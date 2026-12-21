@@ -246,14 +246,16 @@ async function main() {
     await page.locator('.sess', { hasText: '优化侧栏与会话详情布局' }).click()
     assert.equal(await page.locator('header .hacts button').count(), 3)
 
-    // Sidebar filter & Ctrl 1-9 visible order (also verifies clicking clears unread & moves group while keeping Ctrl 1-9 order!)
-    const visibleTitles = await page.locator('.sess .tt').allTextContents()
+    // Sidebar filter & Ctrl 1-9 visible order (collapsed 已沉淀 excludes settled items)
+    const visibleTitles = await page.locator('#slist .sess .tt').allTextContents()
     assert.ok(visibleTitles.length >= 2)
     await page.keyboard.press('Control+2')
     assert.equal(await page.locator('header .crumb b').textContent(), visibleTitles[1])
     await page.keyboard.press('Control+1')
     assert.equal(await page.locator('header .crumb b').textContent(), visibleTitles[0])
-    await page.locator('.sess', { hasText: '优化侧栏与会话详情布局' }).click()
+    await page.locator('#szone .sz-head').click()
+    await page.locator('#szone.open').waitFor()
+    await page.locator('#szone .sess', { hasText: '优化侧栏与会话详情布局' }).click()
 
     await page.locator('header .chg').click()
     await shot('work-inspector-dark-1440')
@@ -296,13 +298,13 @@ async function main() {
       assert.equal(await page.evaluate(() => localStorage.getItem('sonnet-theme')), 'system')
     }
 
-    // Review view
-    await page.locator('.sess', { hasText: '优化侧栏与会话详情布局' }).click()
+    // Review view (open settled session from expanded 已沉淀 drawer)
+    await page.locator('#szone .sess', { hasText: '优化侧栏与会话详情布局' }).click()
     await page.getByRole('button', { name: /审阅/ }).first().click()
     await shot('review-dark-1440')
 
     await setThemeMode('light', false)
-    await page.locator('.sess', { hasText: '优化侧栏与会话详情布局' }).click()
+    await page.locator('#szone .sess', { hasText: '优化侧栏与会话详情布局' }).click()
     await checkTheme(page, 'light', reference)
     await page.setViewportSize({ width: 1100, height: 900 })
     await setThemeMode('dark')

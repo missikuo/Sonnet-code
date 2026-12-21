@@ -89,6 +89,10 @@ pub enum TaskEdit {
         pinned: bool,
     },
     Read,
+    Settle {
+        settled: bool,
+        unread: Option<bool>,
+    },
     UpdateQueued {
         entry: QueuedPrompt,
     },

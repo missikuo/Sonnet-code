@@ -28,6 +28,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
     mode: 'Auto',
     group: '今天',
     unread: true,
+    settled: false,
     elapsed: 38,
     started_at: null,
     turns: [
@@ -120,6 +121,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
     mode: 'Ask',
     group: '今天',
     unread: true,
+    settled: false,
     elapsed: 12,
     started_at: ago(3),
     turns: [

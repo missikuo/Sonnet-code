@@ -202,3 +202,55 @@ async fn conflict_detection_uses_current_dir_lock() {
         .unwrap();
     assert!(matches!(r2, SendOutcome::Conflict { task } if task.id == t1.id));
 }
+
+#[tokio::test]
+async fn settle_task_edit_persists_and_undoes_across_restart() {
+    let data = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    init_repo(repo.path());
+    let svc = DesktopService::open(data.path().to_path_buf(), None)
+        .await
+        .unwrap();
+    let ws = svc
+        .open_workspace(repo.path().to_string_lossy().into_owned())
+        .await
+        .unwrap();
+    let task = svc.create_task(ws.id).await.unwrap();
+    assert!(!task.settled);
+
+    svc.edit_task(
+        task.id,
+        TaskEdit::Settle {
+            settled: true,
+            unread: Some(false),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(svc.get_task(task.id).await.unwrap().settled);
+    assert_ne!(
+        svc.get_task(task.id).await.unwrap().state,
+        ade_core::TaskState::Closed
+    );
+
+    drop(svc);
+    let svc = DesktopService::open(data.path().to_path_buf(), None)
+        .await
+        .unwrap();
+    let reloaded = svc.get_task(task.id).await.unwrap();
+    assert!(reloaded.settled);
+    assert!(!reloaded.unread);
+
+    svc.edit_task(
+        task.id,
+        TaskEdit::Settle {
+            settled: false,
+            unread: Some(true),
+        },
+    )
+    .await
+    .unwrap();
+    let undone = svc.get_task(task.id).await.unwrap();
+    assert!(!undone.settled);
+    assert!(undone.unread);
+}

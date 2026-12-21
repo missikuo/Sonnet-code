@@ -13,4 +13,12 @@ export const durationMs = {
   loaderOnce: 700,
   loaderStepMax: 220,
   loaderStepSpan: 1100,
+  longPress: 320,
+  dragFly: 360,
+  dragCollapse: 260,
+  dragCollapseDelay: 80,
+  dragSnapBack: 240,
+  dragAnimFallback: 120,
+  settleTook: 900,
+  dragClickSuppress: 400,
 } as const;

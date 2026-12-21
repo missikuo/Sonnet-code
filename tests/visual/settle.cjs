@@ -1,0 +1,313 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { chromium } = require("playwright");
+const { checkSource } = require("./tokens.cjs");
+
+const ROOT = path.resolve(__dirname, "../..");
+const DIST = path.join(ROOT, "dist");
+const OUT = path.join(ROOT, "test-results/ui-settle");
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".json": "application/json",
+  ".woff2": "font/woff2",
+};
+
+function serveDist() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = (req.url || "/").split("?")[0];
+      let filePath = path.join(DIST, urlPath === "/" ? "index.html" : urlPath);
+      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        filePath = path.join(DIST, "index.html");
+      }
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+      fs.createReadStream(filePath).pipe(res);
+    });
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      resolve({ server, url: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+}
+
+async function dispatchPointer(page, type, targetSelector, opts) {
+  await page.evaluate(
+    ({ type, targetSelector, opts }) => {
+      const target = targetSelector
+        ? document.querySelector(targetSelector)
+        : document.elementFromPoint(opts.clientX, opts.clientY) || document.body;
+      const ev = new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        isPrimary: true,
+        button: opts.button ?? 0,
+        pointerId: opts.pointerId ?? 1,
+        pointerType: opts.pointerType ?? "mouse",
+        clientX: opts.clientX,
+        clientY: opts.clientY,
+      });
+      target.dispatchEvent(ev);
+    },
+    { type, targetSelector, opts },
+  );
+}
+
+async function main() {
+  checkSource();
+  fs.mkdirSync(OUT, { recursive: true });
+  const dist = await serveDist();
+  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const errors = [];
+
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: "dark",
+      locale: "zh-CN",
+    });
+    context.setDefaultTimeout(6000);
+    const page = await context.newPage();
+    page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(`console.error: ${m.text()}`);
+    });
+
+    const protoPage = await context.newPage();
+    await protoPage.route(/^https?:/, (route) => route.abort());
+    await protoPage.emulateMedia({ reducedMotion: "reduce" });
+    await protoPage.goto(pathToFileURL(path.join(ROOT, "design/prototype.html")).href);
+
+    await page.goto(dist.url, { waitUntil: "networkidle" });
+    await page.locator(".app").waitFor();
+    await page.locator("#szone").waitFor({ state: "visible" });
+
+    // 4-way static screenshots vs prototype
+    for (const width of [1440, 1100]) {
+      await page.setViewportSize({ width, height: 900 });
+      await protoPage.setViewportSize({ width, height: 900 });
+      for (const theme of ["light", "dark"]) {
+        await page.locator(`.thseg button[aria-label="${theme === "light" ? "浅色" : "深色"}"]`).click();
+        await page.mouse.move(0, 0);
+        await page.waitForFunction((t) => {
+          if (document.documentElement.dataset.theme !== t) return false;
+          const active = document.querySelector(t === "light" ? ".thseg .tl" : ".thseg .td");
+          const inactive = document.querySelector(t === "light" ? ".thseg .td" : ".thseg .tl");
+          if (!active || !inactive) return false;
+          const activeBg = getComputedStyle(active).backgroundColor;
+          const inactiveBg = getComputedStyle(inactive).backgroundColor;
+          const targetBg = t === "light" ? "rgb(244, 242, 237)" : "rgb(42, 40, 36)";
+          return activeBg === targetBg && inactiveBg === "rgba(0, 0, 0, 0)";
+        }, theme);
+        await page.waitForTimeout(100);
+        await page.screenshot({ path: path.join(OUT, `app-${theme}-${width}.png`) });
+        if (width === 1440) {
+          await protoPage.evaluate(async (t) => {
+            window.setTheme(t);
+            await document.fonts.ready;
+          }, theme);
+          await protoPage.waitForTimeout(100);
+          await protoPage.screenshot({ path: path.join(OUT, `proto-${theme}-${width}.png`) });
+        }
+      }
+    }
+
+    await protoPage.close();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('.thseg button[aria-label="深色"]').click();
+    await page.mouse.move(0, 0);
+
+    // 1. Expand upward & collapse back
+    const collapsedBox = await page.locator("#szone").boundingBox();
+    const footBox = await page.locator(".sfoot-wrap").boundingBox();
+    assert.ok(collapsedBox.y + collapsedBox.height <= footBox.y, "已沉淀区应固定在底栏上方");
+    const idleSettleAnim = await page.evaluate(() =>
+      getComputedStyle(document.querySelector("#szone .sz-ic .gl.ks path")).animationName,
+    );
+    assert.equal(idleSettleAnim, "none", "平时沉淀图形应静止");
+
+    await page.locator("#szone .sz-head").click();
+    await page.waitForTimeout(300);
+    const expandedBox = await page.locator("#szone").boundingBox();
+    assert.ok(expandedBox.y < collapsedBox.y, "点开已沉淀应向上展开");
+    assert.ok(Math.abs(expandedBox.y + expandedBox.height - (collapsedBox.y + collapsedBox.height)) < 2);
+    await page.locator("#szone .sz-head").click();
+    await page.waitForTimeout(300);
+
+    // 2. Short press (<320ms) does not drag; move >6px cancels pending press
+    const targetRow = '#slist .sess[data-task-id="00000000-0000-4000-8000-000000000102"]';
+    const rowBox = await page.locator(targetRow).boundingBox();
+    const rowCx = rowBox.x + rowBox.width / 2;
+    const rowCy = rowBox.y + rowBox.height / 2;
+    await dispatchPointer(page, "pointerdown", targetRow, { clientX: rowCx, clientY: rowCy, pointerId: 10 });
+    await page.waitForTimeout(100);
+    await dispatchPointer(page, "pointermove", null, { clientX: rowCx + 12, clientY: rowCy, pointerId: 10 });
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator(".sghost").count(), 0, "320ms 内移动 >6px 应取消长按");
+    await dispatchPointer(page, "pointerup", null, { clientX: rowCx + 12, clientY: rowCy, pointerId: 10 });
+
+    // 3. Long press 320ms -> Escape cancels drag without settling or stopping task
+    await page.mouse.move(rowCx, rowCy);
+    await page.mouse.down();
+    await page.waitForTimeout(380);
+    await page.locator(".sghost.lift").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#szone.armed").count(), 1);
+    const armedHint = await page.evaluate(() => getComputedStyle(document.querySelector("#szone .sz-t"), "::after").content);
+    assert.match(armedHint, /拖到这里/);
+    const armedAnim = await page.evaluate(() =>
+      getComputedStyle(document.querySelector("#szone .sz-ic .gl.ks path")).animationName,
+    );
+    assert.equal(armedAnim, "ksW", "拖动拿起时沉淀图形应加速播放");
+
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#szone.armed").count(), 0, "Esc 应立即解除沉淀区高亮");
+    await page.locator(".sghost").waitFor({ state: "detached", timeout: 2000 });
+    await page.mouse.up();
+    assert.equal(await page.locator(".sghost").count(), 0, "Esc 应取消拖动并移除浮层");
+    assert.equal(await page.locator("#szone.armed").count(), 0);
+    assert.equal(await page.locator("#szone .s-cnt").textContent(), "0", "Esc 取消不应沉淀");
+    assert.equal(await page.locator(".toast.show").count(), 0);
+
+    // 4. Drag outside -> snap back, no settle
+    await page.mouse.move(rowCx, rowCy);
+    await page.mouse.down();
+    await page.waitForTimeout(380);
+    await page.mouse.move(rowCx + 240, rowCy + 100, { steps: 6 });
+    await page.waitForTimeout(60);
+    assert.equal(await page.locator("#szone.over").count(), 0);
+    await page.mouse.up();
+    await page.locator(".sghost").waitFor({ state: "detached", timeout: 2000 });
+    assert.equal(await page.locator(".sghost").count(), 0);
+    assert.equal(await page.locator("#szone .s-cnt").textContent(), "0");
+
+    // 5. Touch pointercancel cancels cleanly without settling
+    await dispatchPointer(page, "pointerdown", targetRow, { clientX: rowCx, clientY: rowCy, pointerId: 21, pointerType: "touch" });
+    await page.waitForTimeout(380);
+    await page.locator(".sghost").waitFor({ state: "visible" });
+    const szBox = await page.locator("#szone .sz-head").boundingBox();
+    await dispatchPointer(page, "pointermove", null, { clientX: szBox.x + 60, clientY: szBox.y + 18, pointerId: 21, pointerType: "touch" });
+    assert.equal(await page.locator("#szone.over").count(), 1);
+    const overHint = await page.evaluate(() => getComputedStyle(document.querySelector("#szone .sz-t"), "::after").content);
+    assert.match(overHint, /松手沉淀/);
+    await dispatchPointer(page, "pointercancel", null, { clientX: szBox.x + 60, clientY: szBox.y + 18, pointerId: 21, pointerType: "touch" });
+    await page.locator(".sghost").waitFor({ state: "detached", timeout: 2000 });
+    assert.equal(await page.locator(".sghost").count(), 0);
+    assert.equal(await page.locator("#szone .s-cnt").textContent(), "0", "pointercancel 不应提交沉淀");
+
+    // 6. Mouse drag onto #szone -> capture mid-drag screenshot -> drop -> settle + toast + Ctrl Z undo restores original index & unread
+    const beforeTitles = await page.locator("#slist .sess .tt").allTextContents();
+    assert.deepEqual(beforeTitles, ["优化侧栏与会话详情布局", "升级 Vite 与构建配置"]);
+    await page.mouse.move(rowCx, rowCy);
+    await page.mouse.down();
+    await page.waitForTimeout(380);
+    await page.mouse.move(szBox.x + szBox.width / 2, szBox.y - 10, { steps: 10 });
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator("#szone.over").count(), 1);
+    assert.equal(await page.locator(".sghost.near").count(), 1);
+    await page.screenshot({ path: path.join(OUT, "app-dark-1440-drag-over.png") });
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2500 });
+
+    assert.equal(await page.locator("#szone .s-cnt").textContent(), "1");
+    assert.deepEqual(await page.locator("#slist .sess .tt").allTextContents(), ["优化侧栏与会话详情布局"]);
+    await page.locator(".toast.show", { hasText: "已沉淀「升级 Vite 与构建配置」" }).waitFor({ state: "visible" });
+    await page.waitForTimeout(140);
+    await page.locator("#szone .sz-head").click();
+    await page.locator("#szone.open").waitFor();
+    await page.waitForTimeout(360);
+    await page.screenshot({ path: path.join(OUT, "app-dark-1440-expanded-toast.png") });
+
+    // Confirm no drag-back from settled zone
+    const settledRow = '#szone .sess[data-task-id="00000000-0000-4000-8000-000000000102"]';
+    const srBox = await page.locator(settledRow).boundingBox();
+    await page.mouse.move(srBox.x + srBox.width / 2, srBox.y + srBox.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(380);
+    assert.equal(await page.locator(".sghost").count(), 0, "暂不支持从沉淀区拖回");
+    await page.mouse.up();
+
+    // Undo via Ctrl+Z -> restores original order (index 1) AND unread dot
+    await page.keyboard.press("Control+z");
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2000 });
+    assert.equal(await page.locator("#szone .s-cnt").textContent(), "0");
+    assert.deepEqual(await page.locator("#slist .sess .tt").allTextContents(), beforeTitles);
+    assert.equal(await page.locator(`${targetRow} .udot`).count(), 1, "撤销应恢复未读标记");
+
+    // 7. Touch drag drop onto #szone completes settle, click 撤销 button restores
+    const rowBox2 = await page.locator(targetRow).boundingBox();
+    await dispatchPointer(page, "pointerdown", targetRow, {
+      clientX: rowBox2.x + rowBox2.width / 2,
+      clientY: rowBox2.y + rowBox2.height / 2,
+      pointerId: 33,
+      pointerType: "touch",
+    });
+    await page.waitForTimeout(380);
+    const szHead2 = await page.locator("#szone .sz-head").boundingBox();
+    await dispatchPointer(page, "pointermove", null, {
+      clientX: szHead2.x + szHead2.width / 2,
+      clientY: szHead2.y + 18,
+      pointerId: 33,
+      pointerType: "touch",
+    });
+    await dispatchPointer(page, "pointerup", null, {
+      clientX: szHead2.x + szHead2.width / 2,
+      clientY: szHead2.y + 18,
+      pointerId: 33,
+      pointerType: "touch",
+    });
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2500 });
+    assert.equal(await page.locator("#szone .s-cnt").textContent(), "1", "触屏松手在沉淀区应完成沉淀");
+    await page.locator(".toast.show button", { hasText: "撤销" }).click();
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2000 });
+    assert.equal(await page.locator("#szone .s-cnt").textContent(), "0");
+    assert.deepEqual(await page.locator("#slist .sess .tt").allTextContents(), beforeTitles);
+
+    // 8. Reduced motion still settles cleanly without animation hang
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const rowBox3 = await page.locator(targetRow).boundingBox();
+    await page.mouse.move(rowBox3.x + rowBox3.width / 2, rowBox3.y + rowBox3.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(380);
+    const szHead3 = await page.locator("#szone .sz-head").boundingBox();
+    await page.mouse.move(szHead3.x + szHead3.width / 2, szHead3.y + 18, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2000 });
+    assert.equal(await page.locator("#szone .s-cnt").textContent(), "1", "减少动态效果下仍应能完成沉淀");
+
+    // 9. Ctrl 1-9 strictly follows current visible sidebar order
+    await page.waitForTimeout(420);
+    await page.locator("#szone .sz-head").click(); // collapse
+    await page.waitForFunction(() => !document.querySelector("#szone")?.classList.contains("open"));
+    await page.waitForTimeout(260);
+    await page.keyboard.press("Control+1");
+    await page.waitForFunction(() => document.querySelector("header .crumb b")?.textContent === "优化侧栏与会话详情布局");
+    await page.keyboard.press("Control+2");
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator("header .crumb b").textContent(), "优化侧栏与会话详情布局", "折叠时 Ctrl+2 不应选中隐藏的已沉淀项");
+    await page.locator("#szone .sz-head").click(); // expand
+    await page.locator("#szone.open").waitFor();
+    await page.keyboard.press("Control+2");
+    await page.waitForFunction(() => document.querySelector("header .crumb b")?.textContent === "升级 Vite 与构建配置");
+    assert.equal(await page.locator("header .crumb b").textContent(), "升级 Vite 与构建配置", "展开时 Ctrl+2 应按可见顺序选中已沉淀项");
+
+    console.log("settle verification passed:", { out: OUT });
+    assert.deepEqual(errors, [], `控制台/页面错误: ${errors.join("; ")}`);
+    await context.close();
+  } finally {
+    await browser.close();
+    dist.server.close();
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

@@ -365,6 +365,17 @@ impl SessionStore {
         .await
     }
 
+    pub async fn set_settled(&self, id: Uuid, settled: bool, unread: Option<bool>) -> Result<Task> {
+        self.edit(id, |task| {
+            task.settled = settled;
+            if let Some(value) = unread {
+                task.unread = value;
+            }
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn delete_task(&self, id: Uuid) -> Result<()> {
         let mut tx = self.write().await?;
         let (_, task) = load(&mut tx, id).await?;
@@ -588,6 +599,7 @@ fn draft() -> Task {
         mode: ApprovalMode::Auto,
         group: TaskGroup::Today,
         unread: false,
+        settled: false,
         elapsed: 0,
         started_at: None,
         turns: vec![],

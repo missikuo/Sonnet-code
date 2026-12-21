@@ -403,3 +403,60 @@ async fn metadata_is_isolated_and_persistent() -> Result<()> {
     assert!(db.profiles().await?.is_empty());
     Ok(())
 }
+
+#[tokio::test]
+async fn settle_persists_across_restart_preserves_state_and_restores_position() -> Result<()> {
+    let (dir, db, ws, p) = setup().await?;
+    let a = db.create_task(ws).await?.id;
+    let b = db.create_task(ws).await?.id;
+    let c = db.create_task(ws).await?.id;
+    let _turn = start(db.send(send(b, p, "运行中会话")).await?).turns[0].id;
+    db.edit(b, |task| {
+        task.unread = true;
+        Ok(())
+    })
+    .await?;
+
+    // Legacy JSON without `settled` must deserialize with `settled: false`.
+    let mut legacy = serde_json::to_value(db.task(a).await?)?;
+    legacy.as_object_mut().unwrap().remove("settled");
+    let decoded: Task = serde_json::from_value(legacy)?;
+    assert!(!decoded.settled);
+
+    // Settling only updates sidebar metadata; live state stays Run.
+    let before_order: Vec<Uuid> = db.workspaces().await?[0]
+        .tasks
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    let settled = db.set_settled(b, true, Some(false)).await?;
+    assert!(settled.settled);
+    assert!(!settled.unread);
+    assert_eq!(settled.state, TaskState::Run);
+
+    // Reopen database and confirm persistence + unchanged row ordering.
+    drop(db);
+    let db = SessionStore::open(dir.path().join("test.db")).await?;
+    let reloaded = db.task(b).await?;
+    assert!(reloaded.settled);
+    assert!(!reloaded.unread);
+    assert_eq!(reloaded.state, TaskState::Paused);
+    let after_order: Vec<Uuid> = db.workspaces().await?[0]
+        .tasks
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(after_order, before_order);
+
+    // Undo restores settled=false, unread=true, and exact original position.
+    let undone = db.set_settled(b, false, Some(true)).await?;
+    assert!(!undone.settled);
+    assert!(undone.unread);
+    let restored_order: Vec<Uuid> = db.workspaces().await?[0]
+        .tasks
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(restored_order, vec![c, b, a]);
+    Ok(())
+}

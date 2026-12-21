@@ -17,12 +17,17 @@ export function sortPinnedFirst(tasks: Task[]): Task[] {
 }
 
 export function isActiveSidebarTask(task: Task): boolean {
+  if (task.settled) return false
   if (task.state === 'closed') return false
   if (task.state === 'done' && !task.unread) return false
   return true
 }
 
-export function partitionSidebarTasks(tasks: Task[], filter: SideFilter) {
+export function partitionSidebarTasks(
+  tasks: Task[],
+  filter: SideFilter,
+  settledOpen = false,
+) {
   const filtered =
     filter === 'live'
       ? tasks.filter((t) => ['run', 'ask', 'wait'].includes(t.state) || t.unread)
@@ -32,7 +37,7 @@ export function partitionSidebarTasks(tasks: Task[], filter: SideFilter) {
   return {
     active,
     settled,
-    visibleOrder: [...active, ...settled],
+    visibleOrder: settledOpen ? [...active, ...settled] : active,
   }
 }
 

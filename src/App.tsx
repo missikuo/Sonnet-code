@@ -86,6 +86,7 @@ import {
   createBrowserPreviewSnapshot,
   createBrowserPreviewUsage,
 } from "./state/previewSeed";
+import { useSettleDrag } from "./state/useSettleDrag";
 
 const tauriWindow = isTauri() ? getCurrentWindow() : null;
 const MAX_TERMINAL_BUFFER = 65_536;
@@ -162,6 +163,7 @@ function createDraftTask(
     mode: snapshot.preferences.default_mode,
     group: "今天",
     unread: false,
+    settled: false,
     elapsed: 0,
     started_at: null,
     turns: [],
@@ -196,7 +198,9 @@ export default function App() {
   const [codePath, setCodePath] = useState<string | null>(null);
   const [detailsMode, setDetailsMode] = useState<"auto" | "on" | "off">("auto");
   const [sideFilter, setSideFilter] = useState<SideFilter>("all");
+  const [settledOpen, setSettledOpen] = useState(false);
   const [sidebarNowMs, setSidebarNowMs] = useState(() => Date.now());
+  const szoneRef = useRef<HTMLDivElement | null>(null);
   const [reviewPath, setReviewPath] = useState<string | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [script, setScript] = useState<{
@@ -314,8 +318,9 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [hasRunningTask, pageVisible]);
   const sidebarPartition = useMemo(
-    () => partitionSidebarTasks(workspace?.tasks ?? [], sideFilter),
-    [workspace?.tasks, sideFilter],
+    () =>
+      partitionSidebarTasks(workspace?.tasks ?? [], sideFilter, settledOpen),
+    [workspace?.tasks, sideFilter, settledOpen],
   );
   const sidebarOrderRef = useRef<Task[]>([]);
   sidebarOrderRef.current = sidebarPartition.visibleOrder;
@@ -818,6 +823,12 @@ export default function App() {
                 return { ...t, group: edit.pinned ? "已置顶" : "今天" };
               case "read":
                 return { ...t, unread: false };
+              case "settle":
+                return {
+                  ...t,
+                  settled: edit.settled,
+                  unread: edit.unread ?? t.unread,
+                };
               case "update_queued":
                 return {
                   ...t,
@@ -1642,7 +1653,10 @@ export default function App() {
       },
     ];
     if (workspace) {
-      for (const t of sidebarPartition.visibleOrder) {
+      for (const t of [
+        ...sidebarPartition.active,
+        ...sidebarPartition.settled,
+      ]) {
         const lastTurn = t.turns[t.turns.length - 1];
         const leading =
           t.state === "run" ||
@@ -1675,7 +1689,8 @@ export default function App() {
     newTask,
     openTask,
     pickWorkspace,
-    sidebarPartition.visibleOrder,
+    sidebarPartition.active,
+    sidebarPartition.settled,
     snapshot.preferences.theme,
     updatePreferences,
     workspace,
@@ -1739,6 +1754,68 @@ export default function App() {
     detailsMode === "on" || (detailsMode === "auto" && isWideViewport);
   const contextPct = task ? estimateContextPct(task) : 0;
 
+  const settleTask = useCallback(
+    async (targetId: string): Promise<boolean> => {
+      const ownerWs = snapshotRef.current.workspaces.find((ws) =>
+        ws.tasks.some((t) => t.id === targetId),
+      );
+      const prev = ownerWs?.tasks.find((t) => t.id === targetId);
+      if (!prev || prev.settled) return false;
+      const prevSettled = prev.settled;
+      const prevUnread = prev.unread;
+      const prevTitle = prev.title || "新会话";
+
+      const applyLocal = (settled: boolean, unread: boolean) => {
+        setSnapshot((snap) => ({
+          ...snap,
+          workspaces: snap.workspaces.map((ws) => ({
+            ...ws,
+            tasks: ws.tasks.map((t) =>
+              t.id === targetId ? { ...t, settled, unread } : t,
+            ),
+          })),
+        }));
+      };
+
+      applyLocal(true, false);
+      try {
+        if (isTauri()) {
+          await desktop.editTask(targetId, {
+            kind: "settle",
+            settled: true,
+            unread: false,
+          });
+          await refreshTask(targetId);
+        }
+      } catch (err) {
+        applyLocal(prevSettled, prevUnread);
+        reportError(err);
+        return false;
+      }
+
+      notify(`已沉淀「${prevTitle}」`, async () => {
+        applyLocal(prevSettled, prevUnread);
+        try {
+          if (isTauri()) {
+            await desktop.editTask(targetId, {
+              kind: "settle",
+              settled: prevSettled,
+              unread: prevUnread,
+            });
+            await refreshTask(targetId);
+          }
+        } catch (err) {
+          applyLocal(true, false);
+          throw err;
+        }
+      });
+      return true;
+    },
+    [notify, refreshTask, reportError],
+  );
+
+  const settleDrag = useSettleDrag({ zoneRef: szoneRef, onSettle: settleTask });
+
   const openWorkspaceMenu = (anchor: HTMLElement) => {
     const entries: MenuEntry[] = snapshot.workspaces.map((ws) => ({
       label: ws.name,
@@ -1792,7 +1869,7 @@ export default function App() {
     ]);
   };
 
-  const renderSidebarRow = (item: Task) => {
+  const renderSidebarRow = (item: Task, draggable = false) => {
     const isActive = view === "work" && task?.id === item.id;
     const prof = snapshot.profiles.find((p) => p.id === item.profile_id);
     const lastTurn = item.turns[item.turns.length - 1];
@@ -1842,6 +1919,9 @@ export default function App() {
         key={item.id}
         role="button"
         tabIndex={0}
+        draggable={false}
+        data-task-id={item.id}
+        data-settle-drag={draggable ? "true" : undefined}
         className={`sess ${isActive ? "act" : ""} ${item.unread ? "unread" : ""}`.trim()}
         data-tip={item.branch || stateNames[item.state]}
         onClick={() => openTask(item.id, "work")}
@@ -2502,7 +2582,9 @@ export default function App() {
                   </span>
                 </div>
                 {sidebarPartition.active.length > 0 ? (
-                  sidebarPartition.active.map(renderSidebarRow)
+                  sidebarPartition.active.map((item) =>
+                    renderSidebarRow(item, true),
+                  )
                 ) : (
                   <div className="sgrp-empty">
                     {sideFilter === "live"
@@ -2510,21 +2592,46 @@ export default function App() {
                       : "暂无进行中的会话"}
                   </div>
                 )}
-
-                {sidebarPartition.settled.length > 0 && (
-                  <>
-                    <div className="sgrp-head">
-                      <span>
-                        已完成
-                        <span className="n">
-                          {sidebarPartition.settled.length}
-                        </span>
-                      </span>
-                    </div>
-                    {sidebarPartition.settled.map(renderSidebarRow)}
-                  </>
-                )}
               </div>
+            </div>
+
+            <div
+              ref={szoneRef}
+              id="szone"
+              className={`szone${settledOpen ? " open" : ""}${settleDrag.phase === "armed" ? " armed" : ""}${settleDrag.phase === "over" ? " over" : ""}${settleDrag.took ? " took" : ""}`}
+            >
+              <div className="sz-list">
+                <div>
+                  {sidebarPartition.settled.length > 0 ? (
+                    sidebarPartition.settled.map((item) =>
+                      renderSidebarRow(item, false),
+                    )
+                  ) : (
+                    <div className="sz-empty">
+                      长按进行中的会话，拖到这里沉淀
+                    </div>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="sz-head"
+                aria-expanded={settledOpen}
+                onClick={() => setSettledOpen((v) => !v)}
+              >
+                <span className="sz-ic">
+                  <Loader kind="settle" size={16} />
+                </span>
+                <span className="sz-t">已沉淀</span>
+                <span
+                  key={settleDrag.bumpSeq}
+                  className={`s-cnt${settleDrag.bumpSeq > 0 ? " bump" : ""}`}
+                >
+                  {sidebarPartition.settled.length}
+                </span>
+                <span className="sp" />
+                <Icon name="chev" />
+              </button>
             </div>
 
             <div className="sfoot-wrap">

@@ -836,6 +836,12 @@ impl DesktopService {
             TaskEdit::Read => {
                 self.inner.store.mark_read(task_id).await?;
             }
+            TaskEdit::Settle { settled, unread } => {
+                self.inner
+                    .store
+                    .set_settled(task_id, settled, unread)
+                    .await?;
+            }
             TaskEdit::UpdateQueued { entry } => {
                 self.inner.store.edit_queue(task_id, entry).await?;
             }
@@ -2263,6 +2269,7 @@ diff --git a/x.txt b/x.txt
             mode: ApprovalMode::Auto,
             group: ade_core::TaskGroup::Today,
             unread: false,
+            settled: false,
             elapsed: 0,
             started_at: None,
             turns: vec![mk_turn(p1, Some("claude-sid")), mk_turn(p2, None)],

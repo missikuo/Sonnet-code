@@ -176,6 +176,8 @@ pub struct Task {
     pub mode: ApprovalMode,
     pub group: TaskGroup,
     pub unread: bool,
+    #[serde(default)]
+    pub settled: bool,
     pub elapsed: u32,
     pub started_at: Option<DateTime<Utc>>,
     pub turns: Vec<Turn>,
