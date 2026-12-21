@@ -14,16 +14,21 @@
 }
 
 #v-board .item {
-  margin: 0 0 8px;
-  padding: 10px 12px;
+  margin: 0 0 10px;
+  padding: 12px;
   border-radius: var(--rl);
+  background: var(--card-bg);
+  border: 1px solid var(--card-bd);
   cursor: default;
-  transition: background var(--duration-pop) ease-out;
+  transition:
+    background var(--duration-ui-fast),
+    border-color var(--duration-ui-fast);
 }
 
 #v-board .item:hover,
 #v-board .item:focus-within {
-  background: var(--hover);
+  background: var(--card-bg2);
+  border-color: var(--sb-tree);
 }
 
 .board-card-main {

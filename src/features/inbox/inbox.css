@@ -23,6 +23,46 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill2) var(--clear);
+}
+
+#v-inbox .rowl .li {
+  padding: 11px 12px;
+  margin: 0;
+  border-radius: var(--rl);
+  background: var(--card-bg);
+  border: 1px solid var(--card-bd);
+  align-items: flex-start;
+  gap: 10px;
+  transition:
+    background var(--duration-ui-fast),
+    border-color var(--duration-ui-fast),
+    box-shadow var(--duration-ui-fast);
+}
+
+#v-inbox .rowl .li:hover {
+  background: var(--card-bg2);
+}
+
+#v-inbox .rowl .li.act {
+  background: var(--card-bg2);
+  border-color: var(--inbox-act-border);
+  box-shadow: var(--inbox-act-ring);
+}
+
+#v-inbox .detail {
+  background: var(--card-bg);
+  border: 1px solid var(--card-bd);
+  border-radius: var(--r-card);
+  padding: 20px 24px;
+  height: fit-content;
+  max-height: 100%;
+  overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--fill2) var(--clear);
 }
