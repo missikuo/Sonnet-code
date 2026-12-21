@@ -1,10 +1,12 @@
 #onboard.ob-root {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
+  gap: 88px;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 56px 24px 40px 11%;
+  padding: 48px 72px;
+  background: var(--bg);
   outline: none;
 }
 
@@ -18,9 +20,67 @@
   left: auto;
   top: auto;
   transform: none;
-  width: min(560px, 100%);
+  width: min(490px, 100%);
   max-width: 100%;
   margin: auto 0;
+}
+
+#onboard .obr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  width: 310px;
+  flex: none;
+}
+
+#onboard .obr-cap {
+  font: italic 400 13.5px/1.6 var(--brand-font), var(--serif);
+  color: var(--muted);
+  text-align: center;
+}
+
+#onboard .px-showcase {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+#onboard .px-sc-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border-radius: var(--rl);
+  background: var(--card-bg);
+  border: 1px solid var(--card-bd);
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-ui-fast),
+    color var(--duration-ui-fast),
+    background var(--duration-ui-fast);
+}
+
+#onboard .px-sc-item:hover,
+#onboard .px-sc-item.act {
+  border-color: var(--accent);
+  color: var(--fg);
+  background: var(--card-bg2);
+}
+
+@media (max-width: 1099px) {
+  #onboard.ob-root {
+    gap: 0;
+    padding: 48px 36px;
+  }
+
+  #onboard .obr {
+    display: none;
+  }
 }
 
 @media (max-width: 720px) {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BrandMark, Icon, Loader, ProviderLogo } from "../../components/visual";
+import { LOADER_META, type LoaderKind } from "../../components/visual/Loader";
 import type { ApprovalMode, Provider, ProviderProfile, Workspace } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { providerNames, type ViewProps } from "../context";
@@ -11,6 +12,17 @@ export interface OnboardingViewProps extends ViewProps {
 }
 
 const PROVIDERS: Provider[] = ["claude_code", "codex", "antigravity"];
+
+const SHOWCASE_KINDS: LoaderKind[] = [
+  "sonnet",
+  "thinking",
+  "searching",
+  "reading",
+  "planning",
+  "coding",
+  "waiting",
+  "delegating",
+];
 
 const MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = [
   { value: "Ask", label: "逐项审批" },
@@ -45,6 +57,7 @@ export function OnboardingView(props: OnboardingViewProps) {
 
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
+  const [previewKind, setPreviewKind] = useState<LoaderKind>("thinking");
 
   const completeOnboarding = async (confirmWhenEmpty: boolean) => {
     if (finishing) return;
@@ -422,6 +435,27 @@ export function OnboardingView(props: OnboardingViewProps) {
           {finishError && <div className="ob-inline-err">{finishError}</div>}
         </div>
       </div>
+
+      <aside className="obr" aria-label="状态动效预览">
+        <Loader kind={previewKind} size={128} />
+        <div className="obr-cap">
+          「{LOADER_META[previewKind].name}」 · 十四行诗笔画动态语汇
+        </div>
+        <div className="px-showcase" role="group" aria-label="切换预览动效">
+          {SHOWCASE_KINDS.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              className={`px-sc-item${previewKind === kind ? " act" : ""}`}
+              aria-pressed={previewKind === kind}
+              onClick={() => setPreviewKind(kind)}
+            >
+              <Loader kind={kind} size={22} />
+              <span>{LOADER_META[kind].name}</span>
+            </button>
+          ))}
+        </div>
+      </aside>
     </div>
   );
 }
