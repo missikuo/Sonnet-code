@@ -19,7 +19,6 @@ pub enum Theme {
 pub struct Preferences {
     pub onboarded: bool,
     pub theme: Theme,
-    pub texture: u8,
     pub reduce_motion: bool,
     pub default_mode: ApprovalMode,
     pub worktree: bool,
@@ -36,8 +35,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             onboarded: false,
-            theme: Theme::Dark,
-            texture: 2,
+            theme: Theme::System,
             reduce_motion: false,
             default_mode: ApprovalMode::Auto,
             worktree: true,

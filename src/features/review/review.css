@@ -37,7 +37,7 @@
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) transparent;
+  scrollbar-color: var(--fill2) var(--clear);
 }
 
 .rv-list .frow {
@@ -50,7 +50,7 @@
 .rv-list .frow .cb {
   display: inline-block;
   border: 0;
-  background-color: transparent;
+  background-color: var(--clear);
   cursor: pointer;
   flex: none;
 }
@@ -123,7 +123,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) transparent;
+  scrollbar-color: var(--fill2) var(--clear);
   padding-right: 6px;
 }
 
@@ -132,7 +132,7 @@
   top: 0;
   z-index: 2;
   background: var(--bg);
-  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  background: var(--review-sticky);
   padding: 4px 0 10px;
   margin-bottom: 4px;
   flex-wrap: wrap;
@@ -160,7 +160,7 @@
   align-items: center;
   height: 18px;
   padding: 0 6px;
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   font-size: 11px;
   background: var(--fill);
   color: var(--muted);
@@ -199,7 +199,7 @@
   overflow-x: auto;
   overflow-y: visible;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) transparent;
+  scrollbar-color: var(--fill2) var(--clear);
   min-width: 0;
   padding-bottom: 8px;
 }

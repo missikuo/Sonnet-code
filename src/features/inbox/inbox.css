@@ -24,7 +24,7 @@
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) transparent;
+  scrollbar-color: var(--fill2) var(--clear);
 }
 
 .inbox-list-empty {

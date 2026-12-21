@@ -16,9 +16,9 @@
 }
 
 .sn-term-host .xterm-viewport {
-  background-color: transparent !important;
+  background-color: var(--clear) !important;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) transparent;
+  scrollbar-color: var(--fill2) var(--clear);
 }
 
 .sn-term-host .xterm-viewport::-webkit-scrollbar {
@@ -27,7 +27,7 @@
 
 .sn-term-host .xterm-viewport::-webkit-scrollbar-thumb {
   background: var(--fill2);
-  border-radius: 3px;
+  border-radius: var(--r-xs);
 }
 
 .sn-term-branch {

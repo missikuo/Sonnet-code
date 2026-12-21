@@ -28,7 +28,7 @@
   --sl-color-success-600: var(--ok);
   --sl-color-warning-600: var(--warn);
   --sl-color-danger-600: var(--bad);
-  --sl-border-radius-small: 4px;
+  --sl-border-radius-small: var(--r-sm);
   --sl-border-radius-medium: var(--r);
   --sl-border-radius-large: var(--rl);
   --sl-panel-background-color: var(--pop);
@@ -61,11 +61,11 @@
   --sl-tooltip-background-color: var(--pop);
   --sl-tooltip-color: var(--fg2);
   --sl-tooltip-font-size: 12px;
-  --sl-tooltip-border-radius: 5px;
+  --sl-tooltip-border-radius: var(--r-menu-item);
   --sl-tooltip-padding: 4px 8px;
   --sl-tooltip-arrow-size: 0px;
-  --sl-transition-fast: 120ms;
-  --sl-transition-medium: 160ms;
+  --sl-transition-fast: var(--duration-pop);
+  --sl-transition-medium: var(--duration-view);
 }
 
 sl-button {
@@ -82,12 +82,12 @@ sl-button[variant='primary']::part(base) {
 }
 sl-menu {
   padding: 5px;
-  border-radius: 8px;
+  border-radius: var(--r-popover);
   box-shadow: var(--popsh);
 }
 sl-menu-item::part(base) {
   height: 28px;
-  border-radius: 5px;
+  border-radius: var(--r-menu-item);
   font: 13px/28px var(--font);
   color: var(--fg2);
 }
@@ -99,7 +99,7 @@ sl-dialog {
   --width: 420px;
 }
 sl-tooltip {
-  --show-delay: 450ms;
+  --show-delay: var(--delay-tooltip);
 }
 sl-tooltip::part(body) {
   box-shadow: var(--popsh);

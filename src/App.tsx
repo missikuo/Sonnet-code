@@ -4,9 +4,11 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
 } from "react";
 import {
@@ -20,14 +22,8 @@ import {
   type PaletteItem,
   type ToastState,
 } from "./components/ui";
-import {
-  Background,
-  BrandMark,
-  Icon,
-  Meter,
-  ProviderLogo,
-  type TextureLevel,
-} from "./components/visual";
+import { BrandMark, Icon, Meter, ProviderLogo } from "./components/visual";
+import { durationMs } from "./styles/tokens";
 import { AutomationsView } from "./features/automations";
 import { BoardView } from "./features/board";
 import {
@@ -81,7 +77,6 @@ import {
 
 const tauriWindow = isTauri() ? getCurrentWindow() : null;
 const GROUP_ORDER: TaskGroup[] = ["已置顶", "今天", "昨天", "更早"];
-const TEXTURE_LEVELS: TextureLevel[] = ["off", "faint", "standard"];
 const MAX_TERMINAL_BUFFER = 65_536;
 const VIEW_LABELS: Record<View, string> = {
   work: "工作台",
@@ -124,6 +119,12 @@ function emptySnapshot(): DesktopSnapshot {
   };
 }
 
+function subscribeToSystemTheme(onChange: () => void) {
+  const query = window.matchMedia("(prefers-color-scheme: light)");
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
 function orderedTasks(tasks: Task[]): Task[] {
   return GROUP_ORDER.flatMap((group) => tasks.filter((t) => t.group === group));
 }
@@ -163,9 +164,14 @@ function createDraftTask(
 }
 
 export default function App() {
-  const [snapshot, setSnapshot] = useState<DesktopSnapshot>(() =>
-    isTauri() ? emptySnapshot() : createBrowserPreviewSnapshot(),
-  );
+  const [snapshot, setSnapshot] = useState<DesktopSnapshot>(() => {
+    const initial = isTauri()
+      ? emptySnapshot()
+      : createBrowserPreviewSnapshot();
+    const mode = document.documentElement.dataset.themeMode;
+    if (mode === "light" || mode === "dark") initial.preferences.theme = mode;
+    return initial;
+  });
   const [usageSamples, setUsageSamples] = useState<UsageSample[]>(() =>
     isTauri() ? [] : createBrowserPreviewUsage(),
   );
@@ -269,27 +275,25 @@ export default function App() {
     pushHistory(view, workspace?.id ?? null, task?.id ?? null);
   }, [ready, view, workspace?.id, task?.id, pushHistory]);
 
-  // Apply theme, texture and reduce motion to document root
+  const { theme, reduce_motion: reduceMotion } = snapshot.preferences;
+  const resolvedTheme = useSyncExternalStore(subscribeToSystemTheme, () =>
+    resolveTheme(theme),
+  );
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = resolvedTheme;
+    root.dataset.themeMode = theme;
+    root.classList.toggle("nomotion", reduceMotion);
+  }, [theme, resolvedTheme, reduceMotion]);
+
   useEffect(() => {
-    const apply = () => {
-      const resolved = resolveTheme(snapshot.preferences.theme);
-      document.documentElement.dataset.theme = resolved;
-      document.body.dataset.bg = String(snapshot.preferences.texture);
-      document.body.classList.toggle(
-        "nomotion",
-        snapshot.preferences.reduce_motion,
-      );
-    };
-    apply();
-    if (snapshot.preferences.theme !== "system") return;
-    const mq = window.matchMedia("(prefers-color-scheme: light)");
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
-  }, [
-    snapshot.preferences.theme,
-    snapshot.preferences.texture,
-    snapshot.preferences.reduce_motion,
-  ]);
+    if (!ready) return;
+    try {
+      localStorage.setItem("sonnet-theme", theme);
+    } catch {
+      // Desktop preferences remain authoritative without a first-paint cache.
+    }
+  }, [ready, theme]);
 
   const clearToastTimer = useCallback(() => {
     if (toastTimerRef.current !== undefined) {
@@ -301,7 +305,7 @@ export default function App() {
   const showToastInternal = useCallback(
     (message: string, undo?: () => Promise<unknown> | void) => {
       clearToastTimer();
-      const duration = undo ? 6000 : 3200;
+      const duration = undo ? durationMs.undo : durationMs.toast;
       undoRef.current = undo ?? null;
       toastMetaRef.current.startedAt = Date.now();
       toastMetaRef.current.remaining = duration;
@@ -358,7 +362,10 @@ export default function App() {
       meta.paused = paused;
       if (paused) {
         const elapsed = Date.now() - meta.startedAt;
-        meta.remaining = Math.max(400, meta.remaining - elapsed);
+        meta.remaining = Math.max(
+          durationMs.toastResumeMin,
+          meta.remaining - elapsed,
+        );
         clearToastTimer();
       } else {
         meta.startedAt = Date.now();
@@ -1642,13 +1649,10 @@ export default function App() {
     snapshot.profiles[0] ??
     null;
   const activeLimits = profileLimits(snapshot.limits, activeProfile?.id);
-  const textureLevel =
-    TEXTURE_LEVELS[snapshot.preferences.texture] ?? "standard";
   const showInspectorHere = Boolean(
     inspector && (view === "work" || view === "review"),
   );
   const isOnboarding = view === "onboarding";
-  const resolvedTheme = resolveTheme(snapshot.preferences.theme);
 
   const usageRingPct = useMemo(() => {
     const rem =
@@ -2070,13 +2074,10 @@ export default function App() {
     </div>
   ) : null;
 
+  if (!ready) return null;
+
   return (
     <div className={isOnboarding ? "onboarding" : ""}>
-      <Background
-        level={textureLevel}
-        reducedMotion={snapshot.preferences.reduce_motion}
-      />
-
       {isOnboarding ? (
         <>
           {tauriWindow && (

@@ -6,9 +6,9 @@ const { pathToFileURL } = require("node:url");
 const { chromium } = require("playwright");
 
 const source = path.resolve(__dirname, "../../design/prototype.html");
-const output = path.resolve(__dirname, "../../test-results/prototype-v13");
+const output = path.resolve(__dirname, "../../test-results/prototype");
 const sourceHash =
-  "fb28e643875757b3071a3735c9dd9be45d8d6dd54f63a2863758fe7879255835";
+  "4d47bfa91cd0cb0ca44ff158b9e1ffb34ce0286af11eb3f4d78b210aac33aaad";
 const themes = ["dark", "light"];
 const sizes = [1440, 1100, 1099, 1279, 1280, 1640, 1641];
 
@@ -26,29 +26,34 @@ async function capture(page, width, theme, name, selector) {
 async function scene(page, width, theme) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(pathToFileURL(source).href);
-  await page.waitForFunction(
-    () => document.querySelector("video")?.readyState >= 2,
-  );
-  const video = await page.evaluate(async (theme) => {
+  const canvas = await page.evaluate(async (theme) => {
     window.setTheme(theme);
     await document.fonts.ready;
-    const bg = document.querySelector("video");
-    bg.pause();
-    await new Promise((resolve) => {
-      bg.addEventListener("seeked", resolve, { once: true });
-      bg.currentTime = 1;
-    });
-    return [bg.videoWidth, bg.videoHeight, bg.duration];
+    const app = document.querySelector(".app");
+    const dots = getComputedStyle(app, "::before");
+    return {
+      video: document.querySelectorAll("video, #bgv").length,
+      background: getComputedStyle(app).backgroundColor,
+      image: dots.backgroundImage,
+      size: dots.backgroundSize,
+      mask: dots.maskImage,
+      radius: getComputedStyle(document.querySelector("#side")).borderRadius,
+    };
   }, theme);
-  assert.deepEqual(video, [1440, 900, 8]);
+  assert.equal(canvas.video, 0);
+  assert.equal(canvas.background, theme === "dark" ? "rgb(20, 19, 17)" : "rgb(239, 234, 224)");
+  assert.match(canvas.image, /^radial-gradient/);
+  assert.equal(canvas.size, "10px 10px");
+  assert.match(canvas.mask, /280px.*520px/);
+  assert.equal(canvas.radius, "16px");
   const boxes = {};
   const snap = async (name, selector) => {
     boxes[name] = await capture(page, width, theme, name, selector);
   };
-  await snap("work", "#w-head");
+  await snap("work", "#w-thread .user");
   const metrics = await page.evaluate(() =>
     Object.fromEntries(
-      ["header", "#side", "#status", "#w-head", "#composer", "#dcard"].map(
+      ["header", "#side", "#status", "#w-head", "#w-thread", "#composer", "#dcard", ".nav button", ".sess", "#szone"].map(
         (key) => {
           const { x, y, width, height } = document
             .querySelector(key)
@@ -58,13 +63,36 @@ async function scene(page, width, theme) {
       ),
     ),
   );
-  assert.equal(metrics.header.height, 40);
+  const rail = width < 1100 ? 72 : 264;
+  assert.deepEqual(metrics.header, { x: rail, y: 0, width: width - rail, height: 48 });
+  assert.deepEqual(metrics["#side"], { x: 8, y: 8, width: rail - 8, height: 884 });
   assert.equal(metrics["#status"].height, 30);
-  assert.equal(metrics["#side"].width, width < 1100 ? 60 : 224);
-  assert.equal(metrics["#dcard"].width, width < 1280 ? 0 : 268);
-  assert.ok(metrics["#composer"].width <= 720);
-  assert.equal(metrics["#composer"].x, metrics["#w-head"].x);
+  assert.equal(metrics["#w-head"].height, 0);
+  assert.equal(metrics["#w-thread"].y, 48);
+  assert.equal(metrics[".nav button"].height, 36);
+  assert.equal(metrics[".sess"].height, width < 1100 ? 0 : 36);
+  assert.equal(metrics["#szone"].height, width < 1100 ? 0 : 36);
+  assert.equal(metrics["#dcard"].width, 264);
+  assert.equal(metrics["#dcard"].x, width - 292);
+  const composer = metrics["#composer"];
+  assert.equal(composer.width, width === 1280 ? 674 : 720);
+  assert.equal(composer.x, metrics["#w-thread"].x - (width === 1280 ? 6 : 0));
   if (width === 1440 || width === 1100) {
+    await page.locator('#side [data-act="focus"]').click();
+    assert.equal(await page.locator("#side").isVisible(), false);
+    assert.equal((await page.locator("header").boundingBox()).x, 0);
+    await page.locator("header .sbopen").click();
+    assert.deepEqual(await page.locator("#side").boundingBox(), metrics["#side"]);
+    await page.locator(".sz-head").click();
+    const expanded = await page.locator("#szone").boundingBox();
+    const collapsed = metrics["#szone"];
+    assert.ok(expanded.y < collapsed.y);
+    assert.equal(expanded.y + expanded.height, collapsed.y + collapsed.height);
+    await page.locator(".sz-head").click();
+    assert.deepEqual(await page.locator("#szone").boundingBox(), collapsed);
+    await page.locator('#side [data-act="palette"]').click();
+    await page.locator("#pal").waitFor({ state: "visible" });
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Control+k");
     await snap("palette", "#pal");
     await page.keyboard.press("Escape");
@@ -76,7 +104,7 @@ async function scene(page, width, theme) {
     await page.locator('#insp [data-k="hist"]').click();
     await snap("commits", "#insp .ipane");
     await page.keyboard.press("Control+Shift+b");
-    await page.locator('#w-head [data-act="toggleCode"]').click();
+    await page.locator('header [data-act="toggleCode"]').click();
     await snap("code", "#rc-code");
     await page.locator('#rc-code [data-act="closeCode"]').click();
     await page.keyboard.press("Control+Backquote");
@@ -128,6 +156,7 @@ async function main() {
       reducedMotion: "reduce",
       locale: "zh-CN",
     });
+    page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route(/^https?:/, (route) => route.abort());

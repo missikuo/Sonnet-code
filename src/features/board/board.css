@@ -6,7 +6,7 @@
   align-content: start;
   padding: 0 4px 24px 2px;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) transparent;
+  scrollbar-color: var(--fill2) var(--clear);
 }
 
 #v-board .lanes.board-lanes-single {
@@ -18,7 +18,7 @@
   padding: 10px 12px;
   border-radius: var(--rl);
   cursor: default;
-  transition: background 0.12s ease-out;
+  transition: background var(--duration-pop) ease-out;
 }
 
 #v-board .item:hover,

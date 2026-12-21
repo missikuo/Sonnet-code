@@ -401,15 +401,6 @@ export const collectKnownFiles = (
   return Array.from(set);
 };
 
-export const resolveThemeMode = (): "dark" | "light" => {
-  if (typeof document !== "undefined") {
-    const attr = document.documentElement.dataset.theme;
-    if (attr === "light") return "light";
-    if (attr === "dark") return "dark";
-  }
-  return "dark";
-};
-
 export const invokeStopTurn = async (
   props: WorkbenchProps,
   taskId: string,

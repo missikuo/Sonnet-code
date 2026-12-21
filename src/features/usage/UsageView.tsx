@@ -16,6 +16,7 @@ import {
   safeNonNegative,
   type UsageRange,
 } from "./format";
+import { durationMs } from "../../styles/tokens";
 import "./usage.css";
 
 export interface UsageViewProps extends ViewProps {
@@ -121,7 +122,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
 
   // Keep relative ranges & reset countdowns fresh automatically
   useEffect(() => {
-    const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    const id = window.setInterval(() => setNowTick(Date.now()), durationMs.relativeTimeRefresh);
     return () => window.clearInterval(id);
   }, []);
 
@@ -611,7 +612,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           {hasChartData && (
             <>
               <path d={areaPath} fill="var(--accent)" opacity="0.12" />
-              <path className="uln" d={totalPath} stroke="var(--accent)" />
+              <path className="uln" d={totalPath} stroke="var(--u-total)" />
               {activeProvidersInChart.length > 1 &&
                 activeProvidersInChart.map((prov) => {
                   const pPath = chartBuckets
@@ -666,7 +667,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                   y={padT}
                   width={colW}
                   height={plotH}
-                  fill="transparent"
+                  fill="var(--clear)"
                   tabIndex={i === (hoverIdx ?? 0) ? 0 : -1}
                   role="button"
                   aria-label={`${b.label} 合计 ${formatMetric(b.total)}`}
@@ -1111,21 +1112,21 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                       <i
                         style={{
                           flex: stats.tokensIn,
-                          background: "var(--accent)",
+                          background: "var(--faint)",
                           display: stats.tokensIn > 0 ? "block" : "none",
                         }}
                       />
                       <i
                         style={{
                           flex: stats.tokensCached,
-                          background: "var(--ok)",
+                          background: "var(--accent)",
                           display: stats.tokensCached > 0 ? "block" : "none",
                         }}
                       />
                       <i
                         style={{
                           flex: stats.tokensOut,
-                          background: "var(--warn)",
+                          background: "var(--u-codex)",
                           display: stats.tokensOut > 0 ? "block" : "none",
                         }}
                       />
@@ -1136,17 +1137,17 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                 </div>
                 <div className="uleg">
                   <span>
-                    <i style={{ background: "var(--accent)" }} />
+                    <i style={{ background: "var(--faint)" }} />
                     未缓存输入 <b>{formatTokens(stats.tokensIn)}</b> (
                     {formatPct(stats.tokensIn / typeTotal)})
                   </span>
                   <span>
-                    <i style={{ background: "var(--ok)" }} />
+                    <i style={{ background: "var(--accent)" }} />
                     缓存读取 <b>{formatTokens(stats.tokensCached)}</b> (
                     {formatPct(stats.tokensCached / typeTotal)})
                   </span>
                   <span>
-                    <i style={{ background: "var(--warn)" }} />
+                    <i style={{ background: "var(--u-codex)" }} />
                     输出 <b>{formatTokens(stats.tokensOut)}</b> (
                     {formatPct(stats.tokensOut / typeTotal)})
                   </span>
@@ -1167,14 +1168,14 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                       <i
                         style={{
                           flex: stats.standardTokens,
-                          background: "var(--accent)",
+                          background: "var(--faint)",
                           display: stats.standardTokens > 0 ? "block" : "none",
                         }}
                       />
                       <i
                         style={{
                           flex: stats.fastTokens,
-                          background: "var(--warn)",
+                          background: "var(--accent)",
                           display: stats.fastTokens > 0 ? "block" : "none",
                         }}
                       />
@@ -1185,12 +1186,12 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                 </div>
                 <div className="uleg">
                   <span>
-                    <i style={{ background: "var(--accent)" }} />
+                    <i style={{ background: "var(--faint)" }} />
                     标准 <b>{formatTokens(stats.standardTokens)}</b>
                     {stats.hasCost ? ` (${formatUsd(stats.standardCost)})` : ""}
                   </span>
                   <span>
-                    <i style={{ background: "var(--warn)" }} />
+                    <i style={{ background: "var(--accent)" }} />
                     快速 <b>{formatTokens(stats.fastTokens)}</b>
                     {stats.hasCost ? ` (${formatUsd(stats.fastCost)})` : ""}
                   </span>

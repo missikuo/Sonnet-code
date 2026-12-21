@@ -423,7 +423,6 @@ fn parse_hhmm(value: &str) -> Result<u16> {
 }
 
 fn validate_preferences(preferences: &Preferences) -> Result<()> {
-    ensure!(preferences.texture <= 2, "背景纹理档位必须为 0、1 或 2");
     ensure!(!preferences.editor.trim().is_empty(), "外部编辑器不能为空");
     match (
         preferences.quiet_start.as_deref().filter(|s| !s.is_empty()),
@@ -2182,10 +2181,28 @@ diff --git a/x.txt b/x.txt
         let svc = DesktopService::open(data.path().to_path_buf(), None)
             .await
             .unwrap();
-        let mut prefs = Preferences::default();
-        prefs.texture = 9;
+        let legacy = serde_json::json!({ "theme": "light", "texture": 9, "editor": "Cursor" });
+        svc.inner
+            .store
+            .save_setting(PREFERENCES_KEY, &legacy)
+            .await
+            .unwrap();
+        let mut prefs = svc.desktop_snapshot().await.unwrap().preferences;
+        assert!(matches!(prefs.theme, crate::Theme::Light));
+        assert_eq!(prefs.editor, "Cursor");
+        svc.save_preferences(prefs.clone()).await.unwrap();
+        let saved = svc
+            .inner
+            .store
+            .setting(PREFERENCES_KEY)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(saved.get("texture").is_none());
+        assert_eq!(saved["theme"], "light");
+        prefs.editor.clear();
         assert!(svc.save_preferences(prefs.clone()).await.is_err());
-        prefs.texture = 1;
+        prefs.editor = "Cursor".into();
         prefs.quiet_start = Some("22:00".into());
         assert!(svc.save_preferences(prefs.clone()).await.is_err());
         prefs.quiet_end = Some("22:00".into());

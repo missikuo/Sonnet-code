@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "rea
 import { Icon, ProviderLogo } from "../../components/visual";
 import type { ApprovalDecision, Task, TaskState, Turn } from "../../ipc";
 import { providerNames, stateNames, type MenuEntry, type ViewProps } from "../context";
+import { durationMs } from "../../styles/tokens";
 import "./inbox.css";
 
 export interface InboxViewProps extends ViewProps {
@@ -143,7 +144,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
 
   // Refresh relative timestamps and expire snoozes periodically
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    const id = window.setInterval(() => setNowMs(Date.now()), durationMs.relativeTimeRefresh);
     return () => window.clearInterval(id);
   }, []);
 

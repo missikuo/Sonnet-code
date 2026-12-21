@@ -406,7 +406,7 @@ const isHashCommentFile = (filePath?: string): boolean => {
 
 /**
  * Lightweight, safe tokenizer for diff lines (rendered as React spans, never HTML strings).
- * Avoids treating CSS hex colors (`#eceef2`), JS private fields (`this.#foo`),
+ * Avoids treating CSS hex colors, JS private fields (`this.#foo`),
  * and Rust lifetimes (`'a`) as comments or unterminated strings.
  */
 export function tokenizeLine(code: string, filePath?: string): Token[] {
@@ -510,7 +510,7 @@ export function tokenizeLine(code: string, filePath?: string): Token[] {
       continue;
     }
 
-    // Hex color literal (`#eceef2`) or JS private field (`#foo`) stays plain
+    // Hex color literal or JS private field (`#foo`) stays plain
     if (ch === "#") {
       const restMatch = /^#[A-Za-z0-9_]+/.exec(code.slice(i));
       if (restMatch) {

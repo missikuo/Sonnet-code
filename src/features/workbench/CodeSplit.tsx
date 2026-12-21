@@ -10,7 +10,6 @@ import {
   guessLangFromPath,
   invokeOpenExternal,
   reconstructFileFromHunks,
-  resolveThemeMode,
 } from "./utils";
 
 interface CodeSplitProps {
@@ -88,7 +87,6 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [tokens, setTokens] = useState<HighlightToken[][] | null>(null);
   const [panelWidth, setPanelWidth] = useState(420);
-  const [systemThemeTick, setSystemThemeTick] = useState(0);
   const dragStartRef = useRef<{ x: number; width: number } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -166,15 +164,6 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
     };
   }, [canReadDirect, path, task.id, wb.onReadFile, canReadDirect ? "" : previewHunkText]);
 
-  // Listen to OS theme switches when preference is "system"
-  useEffect(() => {
-    if (wb.snapshot.preferences.theme !== "system") return;
-    const mq = window.matchMedia("(prefers-color-scheme: light)");
-    const onChange = () => setSystemThemeTick((v) => v + 1);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, [wb.snapshot.preferences.theme]);
-
   useEffect(() => {
     if (status !== "ready" || !content) {
       setTokens(null);
@@ -183,7 +172,6 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
     let cancelled = false;
     const lang = guessLangFromPath(path);
     const loader = LANG_LOADERS[lang];
-    const theme = resolveThemeMode() === "light" ? "github-light" : "github-dark";
 
     if (!loader) {
       setTokens(null);
@@ -200,12 +188,13 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
         }
         const result = hl.codeToTokens(content, {
           lang,
-          theme,
+          themes: { light: "github-light", dark: "github-dark" },
+          defaultColor: "light-dark()",
         });
         if (!cancelled) {
           setTokens(
             result.tokens.map((line) =>
-              line.map((t) => ({ content: t.content, color: t.color })),
+              line.map((t) => ({ content: t.content, color: t.htmlStyle?.color })),
             ),
           );
         }
@@ -220,7 +209,7 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
     return () => {
       cancelled = true;
     };
-  }, [content, path, status, systemThemeTick, wb.snapshot.preferences.theme]);
+  }, [content, path, status]);
 
   useEffect(() => {
     const endDrag = () => {

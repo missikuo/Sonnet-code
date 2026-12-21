@@ -1,4 +1,3 @@
-export { Background, type BackgroundProps, type TextureLevel } from './Background'
 export {
   BrandMark,
   SonnetMark,

@@ -18,6 +18,7 @@ import type {
   Turn,
 } from "../../ipc";
 import { providerNames, stateNames, type ViewProps } from "../context";
+import { durationMs } from "../../styles/tokens";
 import "./board.css";
 
 export interface BoardViewProps extends ViewProps {
@@ -178,7 +179,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
   useEffect(() => {
     if (!hasRunningTask) return;
     setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const id = window.setInterval(() => setNowMs(Date.now()), durationMs.elapsedRefresh);
     return () => window.clearInterval(id);
   }, [hasRunningTask]);
 

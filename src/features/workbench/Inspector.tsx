@@ -21,6 +21,7 @@ import {
   invokeRollback,
   parseDiffLines,
 } from "./utils";
+import { durationMs } from "../../styles/tokens";
 import "./workbench.css";
 
 interface PeekState {
@@ -141,7 +142,7 @@ export function Inspector(props: WorkbenchProps) {
           message: pending.message,
         })
         .catch(() => undefined);
-    }, 300);
+    }, durationMs.draftSave);
   };
 
   const handleGenerateMessage = () => {

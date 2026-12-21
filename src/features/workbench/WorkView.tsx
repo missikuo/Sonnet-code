@@ -21,6 +21,7 @@ import {
   profileRemainingPct,
   resolveActiveModel,
 } from "./utils";
+import { durationMs } from "../../styles/tokens";
 import "./workbench.css";
 
 const VIRTUALIZE_THRESHOLD = 20;
@@ -210,7 +211,7 @@ export function WorkView(props: WorkbenchProps) {
             refs: pending.refs,
           })
           .catch(() => undefined);
-      }, 300);
+      }, durationMs.draftSave);
     },
     [task],
   );
@@ -235,7 +236,7 @@ export function WorkView(props: WorkbenchProps) {
   useEffect(() => {
     if (!task || task.state !== "run") return;
     setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const id = window.setInterval(() => setNowMs(Date.now()), durationMs.elapsedRefresh);
     return () => window.clearInterval(id);
   }, [task?.id, task?.state]);
 

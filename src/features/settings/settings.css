@@ -5,7 +5,7 @@
   padding-right: 6px;
   padding-bottom: 28px;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) transparent;
+  scrollbar-color: var(--fill2) var(--clear);
 }
 
 #v-settings .seg2 {

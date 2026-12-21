@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../visual'
+import { durationMs } from '../../styles/tokens'
 
 export interface PaletteItem {
   id: string
@@ -66,7 +67,7 @@ export function Palette({ open, items, onClose, onError, search }: PaletteProps)
         .catch(() => {
           if (searchSeqRef.current === seq) setRemoteItems([])
         })
-    }, 120)
+    }, durationMs.paletteSearch)
     return () => window.clearTimeout(timer)
   }, [open, query, search])
 

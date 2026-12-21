@@ -169,7 +169,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
             id: '00000000-0000-4000-8000-000000000201',
             title: '视觉还原清单',
             body_md:
-              '## 检查项\n- 动态星浪背景与径向遮罩\n- 深浅两套主题对比度\n- 1440px / 1100px 窗口断点',
+              '## 检查项\n- 画布与点阵背景\n- 深浅两套主题对比度\n- 1440px / 1100px 窗口断点',
             edited_at: ago(90),
           },
         ],
@@ -272,8 +272,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
     ],
     preferences: {
       onboarded: true,
-      theme: 'dark',
-      texture: 2,
+      theme: 'system',
       reduce_motion: false,
       default_mode: 'Auto',
       worktree: true,

@@ -256,7 +256,7 @@ export function SettingsView(props: SettingsViewProps) {
   const handleResetPreferences = async () => {
     const confirmed = await props.confirm(
       "重置所有偏好设置",
-      "将主题、背景纹理、编辑器、默认审批模式与通知选项恢复为默认值（保留工作区与账号）。",
+      "将主题、编辑器、默认审批模式与通知选项恢复为默认值（保留工作区与账号）。",
       "恢复默认",
       true,
     );
@@ -515,7 +515,7 @@ export function SettingsView(props: SettingsViewProps) {
         <div className="set-danger-row">
           <div>
             <b>重置所有偏好设置</b>
-            <small>恢复主题、背景纹理、编辑器、审批模式与通知为默认值</small>
+            <small>恢复主题、编辑器、审批模式与通知为默认值</small>
           </div>
           <button
             type="button"
@@ -534,11 +534,6 @@ export function SettingsView(props: SettingsViewProps) {
       { value: "dark", label: "深色" },
       { value: "light", label: "浅色" },
       { value: "system", label: "跟随系统" },
-    ];
-    const textureOptions: Array<{ value: number; label: string }> = [
-      { value: 0, label: "关" },
-      { value: 1, label: "淡" },
-      { value: 2, label: "标准" },
     ];
 
     return (
@@ -564,30 +559,9 @@ export function SettingsView(props: SettingsViewProps) {
           </div>
         </div>
 
-        <div className="srow">
-          <div>
-            <b>背景纹理</b>
-            <small>星浪 ASCII 纹理的浓度</small>
-          </div>
-          <div className="seg2 set-seg-wrap" role="radiogroup" aria-label="背景纹理">
-            {textureOptions.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={prefs.texture === option.value}
-                className={prefs.texture === option.value ? "on" : ""}
-                onClick={() => void patchPrefs({ texture: option.value })}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <SwitchRow
           title="减少动效"
-          description="关闭界面过渡和背景视频动画"
+          description="关闭界面过渡和动态效果"
           checked={prefs.reduce_motion}
           onToggle={() => void patchPrefs({ reduce_motion: !prefs.reduce_motion })}
         />

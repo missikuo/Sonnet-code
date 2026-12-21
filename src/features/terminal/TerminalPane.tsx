@@ -35,37 +35,25 @@ const SCRIPT_COMMANDS: Record<ProjectScript, string> = {
   build: "pnpm build",
 };
 
-function readCssToken(name: string, fallback: string): string {
-  try {
-    const val = getComputedStyle(document.documentElement)
-      .getPropertyValue(name)
-      .trim();
-    return val || fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 function readTerminalTheme(): ITheme {
-  const isLight = document.documentElement.dataset.theme === "light";
-  const bg = readCssToken("--bg", isLight ? "#f6f6f4" : "#06080c");
-  const fg = readCssToken("--fg", isLight ? "#16181d" : "#eceef2");
-  const fg2 = readCssToken("--fg2", isLight ? "#33363d" : "#c4c7cf");
-  const muted = readCssToken("--muted", isLight ? "#585c66" : "#9a9ea8");
-  const faint = readCssToken("--faint", isLight ? "#656973" : "#737782");
-  const accent = readCssToken("--accent", isLight ? "#2a62d9" : "#7aa8ff");
-  const ok = readCssToken("--ok", isLight ? "#246e42" : "#7cc79a");
-  const warn = readCssToken("--warn", isLight ? "#8f5d14" : "#e3a857");
-  const bad = readCssToken("--bad", isLight ? "#a33d29" : "#e7826f");
+  const style = getComputedStyle(document.documentElement);
+  const token = (name: string) => style.getPropertyValue(name).trim();
+  const bg = token("--bg");
+  const fg = token("--fg");
+  const fg2 = token("--fg2");
+  const muted = token("--muted");
+  const faint = token("--faint");
+  const accent = token("--accent");
+  const ok = token("--ok");
+  const warn = token("--warn");
+  const bad = token("--bad");
 
   return {
     background: bg,
     foreground: fg2,
     cursor: accent,
     cursorAccent: bg,
-    selectionBackground: isLight
-      ? "rgba(42, 98, 217, 0.22)"
-      : "rgba(122, 168, 255, 0.28)",
+    selectionBackground: token("--lf"),
     black: bg,
     red: bad,
     green: ok,
@@ -423,10 +411,9 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
     ptyReadyRef.current = false;
 
     try {
-      const fontFamily = readCssToken(
-        "--mono",
-        "'JetBrains Mono', Consolas, monospace",
-      );
+      const fontFamily = getComputedStyle(document.documentElement)
+        .getPropertyValue("--mono")
+        .trim();
       term = new Terminal({
         fontFamily,
         fontSize: 12,

@@ -17,9 +17,9 @@ export const RANGE_MS: Record<UsageRange, number> = {
 };
 
 export const PROVIDER_COLOR: Record<Provider, string> = {
-  claude_code: "var(--accent)",
-  codex: "var(--ok)",
-  antigravity: "var(--warn)",
+  claude_code: "var(--u-claude)",
+  codex: "var(--u-codex)",
+  antigravity: "var(--u-antigravity)",
 };
 
 export const safeNonNegative = (v: number): number =>

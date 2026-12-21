@@ -4,6 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sonnet</title>
+    <script>
+      const root = document.documentElement;
+      let mode = "system";
+      try {
+        const cached = localStorage.getItem("sonnet-theme");
+        if (cached === "light" || cached === "dark") mode = cached;
+      } catch {
+        // Storage can be unavailable before WebView2 finishes initialization.
+      }
+      root.dataset.themeMode = mode;
+      root.dataset.theme =
+        mode === "system"
+          ? matchMedia("(prefers-color-scheme: light)").matches
+            ? "light"
+            : "dark"
+          : mode;
+    </script>
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
   </head>
   <body>
     <div id="root"></div>

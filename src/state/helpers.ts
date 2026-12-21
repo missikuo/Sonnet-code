@@ -66,8 +66,7 @@ export function resolveTheme(theme: 'dark' | 'light' | 'system'): 'dark' | 'ligh
 export function defaultPreferences() {
   return {
     onboarded: false,
-    theme: 'dark' as const,
-    texture: 2,
+    theme: 'system' as const,
     reduce_motion: false,
     default_mode: 'Auto' as const,
     worktree: true,

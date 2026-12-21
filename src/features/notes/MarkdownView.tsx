@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "../../components/visual";
+import { durationMs } from "../../styles/tokens";
 import "./notes.css";
 
 function sanitizeUrl(raw: string): string | null {
@@ -25,7 +26,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
       .writeText(code)
       .then(() => {
         setCopied(true);
-        window.setTimeout(() => setCopied(false), 1600);
+        window.setTimeout(() => setCopied(false), durationMs.copied);
       })
       .catch(() => {
         // Ignore clipboard errors in restricted contexts.

@@ -2,6 +2,8 @@ const fs = require('node:fs')
 const http = require('node:http')
 const path = require('node:path')
 const { chromium } = require('playwright')
+const assert = require('node:assert/strict')
+const { checkSource, referenceThemes, checkFirstPaint, checkTheme, checkChart } = require('./tokens.cjs')
 
 const DIST = path.resolve(__dirname, '../../dist')
 const OUT = path.resolve(__dirname, '../../test-results/app-visual')
@@ -11,8 +13,6 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.mp4': 'video/mp4',
   '.json': 'application/json',
   '.woff2': 'font/woff2',
 }
@@ -37,13 +37,17 @@ function serve() {
 }
 
 async function main() {
+  checkSource()
   fs.mkdirSync(OUT, { recursive: true })
   const { server, url } = await serve()
   const browser = await chromium.launch({ channel: 'msedge', headless: true })
   const errors = []
 
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark', locale: 'zh-CN' })
+    context.setDefaultTimeout(6000)
+    const reference = await referenceThemes(context)
+    await checkFirstPaint(context, url, OUT)
     const page = await context.newPage()
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`))
     page.on('console', (msg) => {
@@ -51,15 +55,25 @@ async function main() {
     })
 
     await page.goto(url, { waitUntil: 'networkidle' })
-    await page.waitForTimeout(300)
+    await page.locator('.app').waitFor()
+    await checkTheme(page, 'dark', reference)
 
     const shot = async (name) => {
       await page.waitForTimeout(180)
       await page.screenshot({ path: path.join(OUT, `${name}.png`) })
     }
 
-    // Dark 1440 views
-    await shot('work-dark-1440')
+    const toggle = page.getByRole('button', { name: '切换主题' })
+    for (const width of [1440, 1100]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const theme of ['dark', 'light']) {
+        await page.mouse.move(0, 0)
+        await checkTheme(page, theme, reference)
+        await shot(`work-${theme}-${width}`)
+        await toggle.click()
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
     await page.locator('header .chg').click()
     await shot('work-inspector-dark-1440')
     await page.locator('header .chg').click()
@@ -72,6 +86,13 @@ async function main() {
 
     await page.locator('button.quota').click()
     await shot('usage-cost-dark-1440')
+    await page.getByRole('tab', { name: 'token' }).click()
+    for (const theme of ['dark', 'light']) {
+      await page.mouse.move(0, 0)
+      await shot(`usage-token-${theme}-1440`)
+      await checkChart(page, theme)
+      await toggle.click()
+    }
     await page.locator('#v-usage').getByRole('tab', { name: '限制' }).click()
     await shot('usage-limits-dark-1440')
 
@@ -83,23 +104,28 @@ async function main() {
 
     await page.locator('button[aria-label="设置"]').click()
     await shot('settings-dark-1440')
+    await page.getByRole('tab', { name: '外观' }).click()
+    assert.equal(await page.getByText('背景纹理').count(), 0)
+    await page.getByRole('radio', { name: '跟随系统' }).click()
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme })
+      await page.waitForFunction(t => document.documentElement.dataset.theme === t, colorScheme)
+      assert.equal(await page.evaluate(() => localStorage.getItem('sonnet-theme')), 'system')
+    }
 
     // Review view
     await page.locator('.sess').first().click()
     await page.getByRole('button', { name: /审阅/ }).first().click()
     await shot('review-dark-1440')
 
-    // Light 1440 work & usage
-    await page.locator('button[aria-label="切换主题"]').click()
+    await toggle.click()
     await page.locator('.sess').first().click()
-    await shot('work-light-1440')
-
-    // Narrow 1100 dark
-    await page.locator('button[aria-label="切换主题"]').click()
-    await page.setViewportSize({ width: 1099, height: 800 })
-    await shot('work-dark-1099')
+    await checkTheme(page, 'light', reference)
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await toggle.click()
+    await checkTheme(page, 'dark', reference)
     await page.locator('nav.nav').getByRole('button', { name: '并行看板' }).click()
-    await shot('board-dark-1099')
+    await shot('board-dark-1100')
 
     await context.close()
     console.log(`Captured screenshots in ${OUT}`)

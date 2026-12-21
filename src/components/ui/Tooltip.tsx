@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { durationMs } from '../../styles/tokens'
 
 interface TipState {
   text: string
@@ -74,7 +75,7 @@ export function TooltipHost() {
     }
 
     const onOver = (event: MouseEvent) => {
-      showFor(event.target as HTMLElement | null, 450)
+      showFor(event.target as HTMLElement | null, durationMs.tooltipHover)
     }
 
     const onOut = (event: MouseEvent) => {
@@ -84,7 +85,7 @@ export function TooltipHost() {
     }
 
     const onFocusIn = (event: FocusEvent) => {
-      showFor(event.target as HTMLElement | null, 250)
+      showFor(event.target as HTMLElement | null, durationMs.tooltipFocus)
     }
 
     const onFocusOut = () => clear()
