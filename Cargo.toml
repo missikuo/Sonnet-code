@@ -1,0 +1,24 @@
+[workspace]
+members = ["crates/ade-core", "crates/ade-ipc", "src-tauri"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+ade-core = { path = "crates/ade-core" }
+ade-ipc = { path = "crates/ade-ipc" }
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = "2"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "process", "io-util", "time", "fs"] }
+ts-rs = { version = "11", features = ["chrono-impl", "uuid-impl"] }
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[profile.dev]
+debug = 0

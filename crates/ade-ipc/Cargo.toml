@@ -1,0 +1,12 @@
+[package]
+name = "ade-ipc"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+ade-core.workspace = true
+serde.workspace = true
+tauri.workspace = true
+ts-rs.workspace = true
+uuid.workspace = true
