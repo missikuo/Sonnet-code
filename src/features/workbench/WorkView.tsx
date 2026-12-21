@@ -21,6 +21,7 @@ import {
   profileRemainingPct,
   resolveActiveModel,
 } from "./utils";
+import { useAutoCollapse } from "../../state/autoCollapse";
 import { durationMs } from "../../styles/tokens";
 import "./workbench.css";
 
@@ -66,6 +67,9 @@ export function WorkView(props: WorkbenchProps) {
     null,
   );
   const [showJump, setShowJump] = useState(false);
+  const [autoCollapse] = useAutoCollapse();
+  const [composerFocused, setComposerFocused] = useState(false);
+  const [compCollapsed, setCompCollapsed] = useState(false);
 
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
@@ -131,6 +135,7 @@ export function WorkView(props: WorkbenchProps) {
       pinnedBottomRef.current = true;
       prevTurnsLenRef.current = task?.turns.length ?? 0;
       setShowJump(false);
+      setCompCollapsed(false);
     }
   }, [flushDraftSave, task?.draft, task?.id, task?.refs, task?.turns.length]);
 
@@ -274,6 +279,22 @@ export function WorkView(props: WorkbenchProps) {
     });
   }, [lastReplyLen, shouldVirtualize, turns.length, virtualizer]);
 
+  const syncCompCollapse = useCallback(
+    (el: HTMLDivElement | null, focused = composerFocused) => {
+      if (!el || !autoCollapse || isNewTask(task) || focused) {
+        setCompCollapsed(false);
+        return;
+      }
+      const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+      setCompCollapsed(dist > 32 && el.scrollHeight > el.clientHeight + 20);
+    },
+    [autoCollapse, composerFocused, task],
+  );
+
+  useEffect(() => {
+    syncCompCollapse(threadRef.current);
+  }, [syncCompCollapse, turns.length]);
+
   const handleThreadScroll = () => {
     const el = threadRef.current;
     if (!el) return;
@@ -281,6 +302,7 @@ export function WorkView(props: WorkbenchProps) {
     const atBottom = dist < 48;
     pinnedBottomRef.current = atBottom;
     setShowJump(!atBottom);
+    syncCompCollapse(el);
   };
 
   const scrollToBottom = () => {
@@ -288,11 +310,17 @@ export function WorkView(props: WorkbenchProps) {
     if (!el) return;
     pinnedBottomRef.current = true;
     setShowJump(false);
+    setCompCollapsed(false);
     if (shouldVirtualize && turns.length > 0) {
       virtualizer.scrollToIndex(turns.length - 1, { align: "end" });
     } else {
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     }
+  };
+
+  const expandComposer = () => {
+    setCompCollapsed(false);
+    requestAnimationFrame(() => taRef.current?.focus());
   };
 
   // Close narrow-width DetailsCard on Escape
@@ -825,7 +853,7 @@ export function WorkView(props: WorkbenchProps) {
             )}
           </div>
 
-          {showJump && (
+          {showJump && !compCollapsed && (
             <div className="wb-jump-wrap">
               <button
                 type="button"
@@ -839,7 +867,20 @@ export function WorkView(props: WorkbenchProps) {
           )}
         </div>
 
-        <div id="w-comp">
+        <div
+          id="w-comp"
+          className={compCollapsed ? "collapsed" : undefined}
+          onFocusCapture={() => {
+            setComposerFocused(true);
+            setCompCollapsed(false);
+          }}
+          onBlurCapture={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setComposerFocused(false);
+              syncCompCollapse(threadRef.current, false);
+            }
+          }}
+        >
           <Composer
             wb={props}
             task={activeTask}
@@ -851,6 +892,32 @@ export function WorkView(props: WorkbenchProps) {
             onSendPrompt={handleSendPrompt}
             onStop={live(activeTask) ? handleStopActive : undefined}
           />
+          <div
+            className="comp-mini"
+            id="comp-mini"
+            role="button"
+            tabIndex={0}
+            aria-label="展开输入框"
+            onClick={expandComposer}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                expandComposer();
+              }
+            }}
+          >
+            <span className="cm-txt">{draft || "继续提问…"}</span>
+            <button
+              type="button"
+              className="cm-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                scrollToBottom();
+              }}
+            >
+              回到最新 ↓
+            </button>
+          </div>
         </div>
       </div>
 
