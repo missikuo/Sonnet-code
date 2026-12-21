@@ -1,0 +1,117 @@
+use ade_core::{
+    ApprovalMode, Automation, Comment, LimitWindow, Note, Provider, ProviderProfile, QueuedPrompt,
+    Reference, TaskDir, Workspace,
+};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    Dark,
+    Light,
+    System,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(default)]
+pub struct Preferences {
+    pub onboarded: bool,
+    pub theme: Theme,
+    pub texture: u8,
+    pub reduce_motion: bool,
+    pub default_mode: ApprovalMode,
+    pub worktree: bool,
+    pub enter_to_send: bool,
+    pub hidden_details: Vec<String>,
+    pub notify_done: bool,
+    pub notify_approval: bool,
+    pub quiet_start: Option<String>,
+    pub quiet_end: Option<String>,
+    pub editor: String,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            onboarded: false,
+            theme: Theme::Dark,
+            texture: 2,
+            reduce_motion: false,
+            default_mode: ApprovalMode::Auto,
+            worktree: true,
+            enter_to_send: true,
+            hidden_details: vec!["git".into(), "load".into()],
+            notify_done: true,
+            notify_approval: true,
+            quiet_start: None,
+            quiet_end: None,
+            editor: "VS Code".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct DesktopSnapshot {
+    pub workspaces: Vec<Workspace>,
+    pub profiles: Vec<ProviderProfile>,
+    pub detected: Vec<Provider>,
+    pub limits: Vec<LimitWindow>,
+    pub preferences: Preferences,
+    pub active_workspace: Option<Uuid>,
+    pub active_task: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SendResult {
+    Started { task_id: Uuid },
+    Queued { task_id: Uuid },
+    Conflict { task_id: Uuid, title: String },
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TaskEdit {
+    Draft {
+        text: String,
+        refs: Vec<Reference>,
+    },
+    Options {
+        profile_id: Option<Uuid>,
+        model: Option<String>,
+        mode: ApprovalMode,
+        dir: TaskDir,
+    },
+    Rename {
+        title: String,
+    },
+    Pin {
+        pinned: bool,
+    },
+    Read,
+    UpdateQueued {
+        entry: QueuedPrompt,
+    },
+    RemoveQueued {
+        id: Uuid,
+    },
+    CommitDraft {
+        message: String,
+    },
+    Review {
+        path: String,
+        reviewed: bool,
+        comments: Vec<Comment>,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum WorkspaceEdit {
+    SaveNote { note: Note },
+    DeleteNote { id: Uuid },
+    SaveAutomation { automation: Automation },
+    DeleteAutomation { id: Uuid },
+}

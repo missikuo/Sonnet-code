@@ -1,4 +1,7 @@
+mod contracts;
+
 use ade_core::CoreEvent;
+pub use contracts::*;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use ts_rs::TS;

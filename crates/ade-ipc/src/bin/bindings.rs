@@ -1,5 +1,8 @@
 use ade_core::*;
-use ade_ipc::{RuntimeInfo, EVENT_NAME};
+use ade_ipc::{
+    DesktopSnapshot, Preferences, RuntimeInfo, SendResult, TaskEdit, Theme, WorkspaceEdit,
+    EVENT_NAME,
+};
 use std::{env, fs, path::Path};
 use ts_rs::TS;
 
@@ -41,6 +44,12 @@ fn main() -> std::io::Result<()> {
         Trigger,
         Automation,
         Workspace,
+        Theme,
+        Preferences,
+        DesktopSnapshot,
+        SendResult,
+        TaskEdit,
+        WorkspaceEdit,
         CoreEvent,
     );
     if env::args().nth(1).as_deref() == Some("--check") {
