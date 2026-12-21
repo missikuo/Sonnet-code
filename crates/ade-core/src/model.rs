@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use ts_rs::TS;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum Provider {
     ClaudeCode,
@@ -56,6 +56,8 @@ pub enum Speed {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct UsageSample {
+    pub task_id: Uuid,
+    pub turn_id: Uuid,
     pub profile_id: Uuid,
     pub model: String,
     pub ts: DateTime<Utc>,
@@ -75,23 +77,67 @@ pub enum TaskState {
     Wait,
     Done,
     Stop,
+    Failed,
+    Paused,
     Closed,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+impl TaskState {
+    pub fn is_live(self) -> bool {
+        matches!(self, Self::Run | Self::Ask | Self::Wait)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskDir {
     Current,
     Tree,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub enum ApprovalMode {
     Auto,
     Ask,
+    ReadOnly,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalDecision {
+    AllowOnce,
+    AllowSession,
+    Deny,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct ApprovalRequest {
+    pub id: String,
+    pub title: String,
+    pub details: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictChoice {
+    Tree,
+    Wait,
+    Current,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct SendInput {
+    pub task_id: Uuid,
+    pub prompt: String,
+    pub refs: Vec<Reference>,
+    pub profile_id: Uuid,
+    pub model: String,
+    pub mode: ApprovalMode,
+    pub dir: TaskDir,
+    pub conflict: Option<ConflictChoice>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub enum TaskGroup {
     #[serde(rename = "已置顶")]
     Pinned,
@@ -120,6 +166,7 @@ pub struct QueuedPrompt {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Task {
     pub id: Uuid,
+    pub updated_at: DateTime<Utc>,
     pub title: String,
     pub branch: String,
     pub dir: TaskDir,
@@ -165,6 +212,9 @@ pub struct Turn {
     pub changed_files: Vec<FileChange>,
     pub elapsed: u32,
     pub denied: bool,
+    pub error: Option<String>,
+    pub approval: Option<ApprovalRequest>,
+    pub native_session_id: Option<String>,
     pub snapshot_ref: Option<String>,
 }
 
@@ -190,6 +240,10 @@ pub struct FileChange {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Comment {
     pub line: u32,
+    pub old_line: Option<u32>,
+    pub new_line: Option<u32>,
+    pub context: String,
+    pub revision: String,
     pub text: String,
     pub time: DateTime<Utc>,
 }
@@ -221,6 +275,9 @@ pub enum Trigger {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct Automation {
     pub id: Uuid,
+    pub profile_id: Uuid,
+    pub model: String,
+    pub mode: ApprovalMode,
     pub title: String,
     pub trigger: Trigger,
     pub prompt: String,
@@ -243,6 +300,19 @@ pub struct Workspace {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CoreEvent {
+    TaskChanged {
+        workspace_id: Uuid,
+        task_id: Uuid,
+    },
+    TaskRemoved {
+        workspace_id: Uuid,
+        task_id: Uuid,
+    },
+    ApprovalRequested {
+        task_id: Uuid,
+        turn_id: Uuid,
+        request: ApprovalRequest,
+    },
     TextDelta {
         task_id: Uuid,
         turn_id: Uuid,

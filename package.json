@@ -9,6 +9,7 @@
     "tauri": "tauri",
     "build": "pnpm typecheck && vite build",
     "typecheck": "tsc --noEmit",
+    "test:prototype": "node tests/visual/prototype.cjs",
     "bindings": "cargo run --quiet -p ade-ipc --bin bindings --",
     "bindings:check": "pnpm bindings --check",
     "format:check": "prettier --check index.html package.json tsconfig.json vite.config.ts src/main.tsx src/App.tsx src/ipc/index.ts src-tauri/*.json src-tauri/capabilities/*.json && cargo fmt --all -- --check"
@@ -31,6 +32,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6",
+    "playwright": "1.61.1",
     "prettier": "^3",
     "typescript": "^6",
     "vite": "^8"
