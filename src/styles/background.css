@@ -1,0 +1,66 @@
+#bgv {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: var(--vf);
+  opacity: var(--vo);
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+#root {
+  isolation: isolate;
+}
+.background {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+#bgv[data-level='faint'] {
+  opacity: calc(var(--vo) * 0.65);
+}
+.side {
+  background: var(--sidebar);
+}
+.app {
+  z-index: 1;
+}
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+:root .veil,
+[data-theme='dark'] .veil {
+  background:
+    radial-gradient(
+      ellipse 62% 78% at 54% 46%,
+      rgba(6, 8, 12, 0.7),
+      rgba(6, 8, 12, 0.42) 62%,
+      rgba(6, 8, 12, 0.2)
+    ),
+    linear-gradient(
+      rgba(6, 8, 12, 0.25),
+      rgba(6, 8, 12, 0) 18%,
+      rgba(6, 8, 12, 0) 82%,
+      rgba(6, 8, 12, 0.35)
+    );
+}
+[data-theme='light'] .veil {
+  background:
+    radial-gradient(
+      ellipse 62% 78% at 54% 46%,
+      rgba(246, 246, 244, 0.78),
+      rgba(246, 246, 244, 0.5) 62%,
+      rgba(246, 246, 244, 0.26)
+    ),
+    linear-gradient(
+      rgba(246, 246, 244, 0.3),
+      rgba(246, 246, 244, 0) 18%,
+      rgba(246, 246, 244, 0) 82%,
+      rgba(246, 246, 244, 0.4)
+    );
+}

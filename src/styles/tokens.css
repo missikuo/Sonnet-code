@@ -1,0 +1,78 @@
+:root {
+  --font: Inter, 'Noto Sans SC', sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+  --serif: 'Noto Serif SC', serif;
+  --r: 6px;
+  --rl: 10px;
+}
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --tier1: rgba(255, 255, 255, 0.022);
+  --tier2: rgba(255, 255, 255, 0.045);
+  --accentbg: rgba(122, 168, 255, 0.14);
+  --warnbg: rgba(227, 168, 87, 0.14);
+  --okbg: rgba(106, 196, 140, 0.13);
+  --bg: #06080c;
+  --fg: #eceef2;
+  --fg2: #c4c7cf;
+  --muted: #9a9ea8;
+  --faint: #737782;
+  --badbg: rgba(231, 130, 111, 0.14);
+  --fill: rgba(255, 255, 255, 0.06);
+  --fill2: rgba(255, 255, 255, 0.1);
+  --hover: rgba(255, 255, 255, 0.05);
+  --pop: #12151b;
+  --popsh: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --accent: #7aa8ff;
+  --onaccent: #07101f;
+  --warn: #e3a857;
+  --ok: #7cc79a;
+  --bad: #e7826f;
+  --addbg: rgba(124, 199, 154, 0.09);
+  --delbg: rgba(231, 130, 111, 0.09);
+  --ck: #c39bff;
+  --cs: #9fd3a8;
+  --ct: #7cc4f0;
+  --cf: #f0d08a;
+  --vf: none;
+  --vo: 0.5;
+  --lf: rgba(122, 168, 255, 0.34);
+  --sidebar: rgba(6, 8, 12, 0.42);
+  --scrim: rgba(0, 0, 0, 0.28);
+}
+[data-theme='light'] {
+  color-scheme: light;
+  --tier1: rgba(20, 24, 32, 0.025);
+  --tier2: rgba(20, 24, 32, 0.045);
+  --accentbg: rgba(42, 98, 217, 0.1);
+  --warnbg: rgba(190, 120, 30, 0.12);
+  --okbg: rgba(40, 140, 80, 0.11);
+  --bg: #f6f6f4;
+  --fg: #16181d;
+  --fg2: #33363d;
+  --muted: #585c66;
+  --faint: #858993;
+  --badbg: rgba(196, 81, 59, 0.1);
+  --fill: rgba(20, 24, 32, 0.05);
+  --fill2: rgba(20, 24, 32, 0.085);
+  --hover: rgba(20, 24, 32, 0.04);
+  --pop: #ffffff;
+  --popsh: 0 12px 32px rgba(20, 24, 32, 0.14), 0 0 0 1px rgba(20, 24, 32, 0.07);
+  --accent: #2a62d9;
+  --onaccent: #fff;
+  --warn: #b7791f;
+  --ok: #2f8a55;
+  --bad: #c4513b;
+  --addbg: rgba(47, 138, 85, 0.08);
+  --delbg: rgba(196, 81, 59, 0.08);
+  --ck: #7a3fc4;
+  --cs: #2f7a3e;
+  --ct: #1f6aa3;
+  --cf: #8a5d00;
+  --vf: invert(1);
+  --vo: 0.34;
+  --lf: rgba(42, 98, 217, 0.2);
+  --sidebar: rgba(246, 246, 244, 0.55);
+  --scrim: rgba(20, 24, 32, 0.16);
+}
