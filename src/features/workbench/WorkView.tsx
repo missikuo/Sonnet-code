@@ -319,8 +319,15 @@ export function WorkView(props: WorkbenchProps) {
   };
 
   const expandComposer = () => {
+    setComposerFocused(true);
     setCompCollapsed(false);
-    requestAnimationFrame(() => taRef.current?.focus());
+    requestAnimationFrame(() => {
+      if (taRef.current) {
+        taRef.current.focus();
+      } else {
+        setComposerFocused(false);
+      }
+    });
   };
 
   // Close narrow-width DetailsCard on Escape
@@ -870,28 +877,31 @@ export function WorkView(props: WorkbenchProps) {
         <div
           id="w-comp"
           className={compCollapsed ? "collapsed" : undefined}
-          onFocusCapture={() => {
-            setComposerFocused(true);
-            setCompCollapsed(false);
-          }}
-          onBlurCapture={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-              setComposerFocused(false);
-              syncCompCollapse(threadRef.current, false);
-            }
-          }}
         >
-          <Composer
-            wb={props}
-            task={activeTask}
-            draft={draft}
-            refs={refs}
-            onDraftChange={handleDraftChange}
-            onRefsChange={handleRefsChange}
-            textareaRef={taRef}
-            onSendPrompt={handleSendPrompt}
-            onStop={live(activeTask) ? handleStopActive : undefined}
-          />
+          <div
+            onFocusCapture={() => {
+              setComposerFocused(true);
+              setCompCollapsed(false);
+            }}
+            onBlurCapture={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setComposerFocused(false);
+                syncCompCollapse(threadRef.current, false);
+              }
+            }}
+          >
+            <Composer
+              wb={props}
+              task={activeTask}
+              draft={draft}
+              refs={refs}
+              onDraftChange={handleDraftChange}
+              onRefsChange={handleRefsChange}
+              textareaRef={taRef}
+              onSendPrompt={handleSendPrompt}
+              onStop={live(activeTask) ? handleStopActive : undefined}
+            />
+          </div>
           <div
             className="comp-mini"
             id="comp-mini"
