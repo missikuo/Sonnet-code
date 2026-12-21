@@ -1,0 +1,16 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/
+.ade-worktrees/
+.vite/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.db
+*.log
+coverage/
+test-results/
+playwright-report/
