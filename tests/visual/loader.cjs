@@ -328,7 +328,7 @@ async function main() {
 
     // Verify app reduce_motion toggle & OS prefers-reduced-motion
     await page.locator('button[aria-label="设置"]').click();
-    await page.getByRole("tab", { name: "外观" }).click();
+    await page.getByRole("tab", { name: "对话与交互" }).click();
     await page.getByRole("switch", { name: "减少动效" }).click();
     await page.waitForFunction(() => document.documentElement.classList.contains("nomotion"));
     const appReduced = await page.evaluate(() =>

@@ -201,6 +201,7 @@ export default function App() {
   const [settledOpen, setSettledOpen] = useState(false);
   const [sidebarNowMs, setSidebarNowMs] = useState(() => Date.now());
   const szoneRef = useRef<HTMLDivElement | null>(null);
+  const slistRef = useRef<HTMLDivElement | null>(null);
   const [reviewPath, setReviewPath] = useState<string | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [script, setScript] = useState<{
@@ -1814,7 +1815,74 @@ export default function App() {
     [notify, refreshTask, reportError],
   );
 
-  const settleDrag = useSettleDrag({ zoneRef: szoneRef, onSettle: settleTask });
+  const restoreTask = useCallback(
+    async (targetId: string): Promise<boolean> => {
+      const ownerWs = snapshotRef.current.workspaces.find((ws) =>
+        ws.tasks.some((t) => t.id === targetId),
+      );
+      const prev = ownerWs?.tasks.find((t) => t.id === targetId);
+      if (!prev || prev.state === "closed") return false;
+      const prevSettled = prev.settled;
+      const prevUnread = prev.unread;
+      const nextUnread = prev.state === "done" ? true : prev.unread;
+      if (!prevSettled && nextUnread === prevUnread) return false;
+      const prevTitle = prev.title || "新会话";
+
+      const applyLocal = (settled: boolean, unread: boolean) => {
+        setSnapshot((snap) => ({
+          ...snap,
+          workspaces: snap.workspaces.map((ws) => ({
+            ...ws,
+            tasks: ws.tasks.map((t) =>
+              t.id === targetId ? { ...t, settled, unread } : t,
+            ),
+          })),
+        }));
+      };
+
+      applyLocal(false, nextUnread);
+      try {
+        if (isTauri()) {
+          await desktop.editTask(targetId, {
+            kind: "settle",
+            settled: false,
+            unread: nextUnread,
+          });
+          await refreshTask(targetId);
+        }
+      } catch (err) {
+        applyLocal(prevSettled, prevUnread);
+        reportError(err);
+        return false;
+      }
+
+      notify(`已移回进行中「${prevTitle}」`, async () => {
+        applyLocal(prevSettled, prevUnread);
+        try {
+          if (isTauri()) {
+            await desktop.editTask(targetId, {
+              kind: "settle",
+              settled: prevSettled,
+              unread: prevUnread,
+            });
+            await refreshTask(targetId);
+          }
+        } catch (err) {
+          applyLocal(false, nextUnread);
+          throw err;
+        }
+      });
+      return true;
+    },
+    [notify, refreshTask, reportError],
+  );
+
+  const settleDrag = useSettleDrag({
+    zoneRef: szoneRef,
+    listRef: slistRef,
+    onSettle: settleTask,
+    onRestore: restoreTask,
+  });
 
   const openWorkspaceMenu = (anchor: HTMLElement) => {
     const entries: MenuEntry[] = snapshot.workspaces.map((ws) => ({
@@ -1869,7 +1937,7 @@ export default function App() {
     ]);
   };
 
-  const renderSidebarRow = (item: Task, draggable = false) => {
+  const renderSidebarRow = (item: Task, dragMode?: "settle" | "restore") => {
     const isActive = view === "work" && task?.id === item.id;
     const prof = snapshot.profiles.find((p) => p.id === item.profile_id);
     const lastTurn = item.turns[item.turns.length - 1];
@@ -1921,7 +1989,8 @@ export default function App() {
         tabIndex={0}
         draggable={false}
         data-task-id={item.id}
-        data-settle-drag={draggable ? "true" : undefined}
+        data-settle-drag={dragMode === "settle" ? "true" : undefined}
+        data-settle-drag-back={dragMode === "restore" ? "true" : undefined}
         className={`sess ${isActive ? "act" : ""} ${item.unread ? "unread" : ""}`.trim()}
         data-tip={item.branch || stateNames[item.state]}
         onClick={() => openTask(item.id, "work")}
@@ -2548,7 +2617,11 @@ export default function App() {
                 </button>
               </nav>
 
-              <div className="sl" id="slist">
+              <div
+                ref={slistRef}
+                className={`sl${settleDrag.restorePhase === "armed" ? " restore-armed" : ""}${settleDrag.restorePhase === "over" ? " restore-over" : ""}`}
+                id="slist"
+              >
                 <div className="sgrp-head">
                   <span>
                     进行中
@@ -2583,7 +2656,7 @@ export default function App() {
                 </div>
                 {sidebarPartition.active.length > 0 ? (
                   sidebarPartition.active.map((item) =>
-                    renderSidebarRow(item, true),
+                    renderSidebarRow(item, "settle"),
                   )
                 ) : (
                   <div className="sgrp-empty">
@@ -2604,7 +2677,10 @@ export default function App() {
                 <div>
                   {sidebarPartition.settled.length > 0 ? (
                     sidebarPartition.settled.map((item) =>
-                      renderSidebarRow(item, false),
+                      renderSidebarRow(
+                        item,
+                        item.state !== "closed" ? "restore" : undefined,
+                      ),
                     )
                   ) : (
                     <div className="sz-empty">

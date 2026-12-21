@@ -93,7 +93,12 @@ header .sbopen{grid-column:1;display:none;margin-right:6px}
 .sfoot-bar .acct-me>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sfoot-bar .gearb{width:32px;height:32px;border-radius:var(--r-popover);color:var(--muted);flex:none}
 .sfoot-bar .gearb .i{width:17px;height:17px}
-.sess[data-settle-drag="true"]{touch-action:pan-y}
+.sess[data-settle-drag="true"],.sess[data-settle-drag-back="true"]{touch-action:pan-y}
+#slist{border-radius:var(--r-card);transition:background var(--duration-settle-transition),box-shadow var(--duration-settle-transition)}
+#slist.restore-armed{background:var(--fill);box-shadow:var(--shadow-settle-ring)}
+#slist.restore-over{background:var(--accentbg);box-shadow:var(--shadow-settle-over)}
+#slist.restore-armed .sgrp-head>span:first-child::after{content:" · 拖到这里";color:var(--faint);font-weight:400}
+#slist.restore-over .sgrp-head>span:first-child::after{content:" · 松手移回";color:var(--accent);font-weight:500}
 .sess.pressing{transform:scale(.985);transition:transform var(--duration-press) var(--ease-settle-out)}
 .sess.dragging{opacity:.32}
 body.sdragging,body.sdragging *{cursor:grabbing!important;user-select:none}

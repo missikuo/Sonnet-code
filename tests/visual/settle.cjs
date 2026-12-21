@@ -225,21 +225,48 @@ async function main() {
     await page.waitForTimeout(360);
     await page.screenshot({ path: path.join(OUT, "app-dark-1440-expanded-toast.png") });
 
-    // Confirm no drag-back from settled zone
+    // Drag back from expanded settled zone into #slist -> restores, then Ctrl+Z re-settles
     const settledRow = '#szone .sess[data-task-id="00000000-0000-4000-8000-000000000102"]';
     const srBox = await page.locator(settledRow).boundingBox();
+    const slBox = await page.locator("#slist").boundingBox();
     await page.mouse.move(srBox.x + srBox.width / 2, srBox.y + srBox.height / 2);
     await page.mouse.down();
     await page.waitForTimeout(380);
-    assert.equal(await page.locator(".sghost").count(), 0, "暂不支持从沉淀区拖回");
+    await page.locator(".sghost").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#slist.restore-armed").count(), 1, "从已沉淀拿起应高亮进行中列表");
+    await page.mouse.move(slBox.x + slBox.width / 2, slBox.y + 40, { steps: 10 });
+    await page.waitForTimeout(160);
+    assert.equal(await page.locator("#slist.restore-over").count(), 1, "拖入进行中列表应显示松手移回提示");
+    await page.screenshot({ path: path.join(OUT, "app-dark-1440-restore-over.png") });
     await page.mouse.up();
-
-    // Undo via Ctrl+Z -> restores original order (index 1) AND unread dot
-    await page.keyboard.press("Control+z");
-    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2000 });
-    assert.equal(await page.locator("#szone .s-cnt").textContent(), "0");
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2500 });
     assert.deepEqual(await page.locator("#slist .sess .tt").allTextContents(), beforeTitles);
-    assert.equal(await page.locator(`${targetRow} .udot`).count(), 1, "撤销应恢复未读标记");
+    await page.locator(".toast.show", { hasText: "已移回进行中「升级 Vite 与构建配置」" }).waitFor({ state: "visible" });
+    await page.keyboard.press("Control+z");
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2000 });
+    assert.equal(await page.locator("#szone .s-cnt").textContent(), "1", "撤销移回后应重新回到已沉淀");
+
+    // Drag-back Esc cancel check
+    await page.waitForTimeout(420);
+    const srBoxCancel = await page.locator(settledRow).boundingBox();
+    await page.mouse.move(srBoxCancel.x + srBoxCancel.width / 2, srBoxCancel.y + srBoxCancel.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(380);
+    await page.locator(".sghost").waitFor({ state: "visible" });
+    await page.keyboard.press("Escape");
+    await page.locator(".sghost").waitFor({ state: "detached", timeout: 2000 });
+    await page.mouse.up();
+    assert.equal(await page.locator("#szone .s-cnt").textContent(), "1", "Esc 取消拖回不应移回进行中");
+
+    // Drag back into #slist so subsequent touch-settle test starts from 进行中
+    const srBox2 = await page.locator(settledRow).boundingBox();
+    await page.mouse.move(srBox2.x + srBox2.width / 2, srBox2.y + srBox2.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(380);
+    await page.mouse.move(slBox.x + slBox.width / 2, slBox.y + 40, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2500 });
+    assert.deepEqual(await page.locator("#slist .sess .tt").allTextContents(), beforeTitles);
 
     // 7. Touch drag drop onto #szone completes settle, click 撤销 button restores
     const rowBox2 = await page.locator(targetRow).boundingBox();
@@ -265,6 +292,7 @@ async function main() {
     });
     await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2500 });
     assert.equal(await page.locator("#szone .s-cnt").textContent(), "1", "触屏松手在沉淀区应完成沉淀");
+    await page.waitForTimeout(420);
     await page.locator(".toast.show button", { hasText: "撤销" }).click();
     await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2000 });
     assert.equal(await page.locator("#szone .s-cnt").textContent(), "0");

@@ -3,9 +3,12 @@ import { durationMs } from '../styles/tokens'
 
 export type SettleDragPhase = 'idle' | 'armed' | 'over'
 
+type DragDirection = 'settle' | 'restore'
+
 interface PendingPress {
   row: HTMLElement
   taskId: string
+  direction: DragDirection
   pointerId: number
   startX: number
   startY: number
@@ -15,6 +18,7 @@ interface PendingPress {
 interface ActiveDrag {
   row: HTMLElement
   taskId: string
+  direction: DragDirection
   pointerId: number
   ghost: HTMLElement
   offsetX: number
@@ -44,25 +48,47 @@ function releaseCapture(el: HTMLElement, pointerId: number) {
   }
 }
 
-function inDropZone(zone: HTMLElement | null, x: number, y: number): boolean {
+function inDropZone(
+  zone: HTMLElement | null,
+  x: number,
+  y: number,
+  direction: DragDirection,
+): boolean {
   if (!zone) return false
   const r = zone.getBoundingClientRect()
   if (r.width === 0 || r.height === 0) return false
-  return x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 16 && y <= r.bottom + 8
+  const topMargin = direction === 'settle' ? 16 : 8
+  const bottomMargin = direction === 'settle' ? 8 : 12
+  return (
+    x >= r.left - 8 &&
+    x <= r.right + 8 &&
+    y >= r.top - topMargin &&
+    y <= r.bottom + bottomMargin
+  )
 }
 
 interface UseSettleDragOptions {
   zoneRef: RefObject<HTMLElement | null>
+  listRef?: RefObject<HTMLElement | null>
   onSettle: (taskId: string) => Promise<boolean>
+  onRestore?: (taskId: string) => Promise<boolean>
 }
 
-export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
+export function useSettleDrag({
+  zoneRef,
+  listRef,
+  onSettle,
+  onRestore,
+}: UseSettleDragOptions) {
   const [phase, setPhase] = useState<SettleDragPhase>('idle')
+  const [restorePhase, setRestorePhase] = useState<SettleDragPhase>('idle')
   const [took, setTook] = useState(false)
   const [bumpSeq, setBumpSeq] = useState(0)
 
   const onSettleRef = useRef(onSettle)
   onSettleRef.current = onSettle
+  const onRestoreRef = useRef(onRestore)
+  onRestoreRef.current = onRestore
 
   const pendRef = useRef<PendingPress | null>(null)
   const dragRef = useRef<ActiveDrag | null>(null)
@@ -70,6 +96,17 @@ export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
   const suppressClickUntilRef = useRef(0)
 
   useEffect(() => {
+    const getTargetZone = (direction: DragDirection) =>
+      direction === 'settle' ? zoneRef.current : (listRef?.current ?? null)
+
+    const setDirectionPhase = (direction: DragDirection, next: SettleDragPhase) => {
+      if (direction === 'settle') {
+        setPhase(next)
+      } else {
+        setRestorePhase(next)
+      }
+    }
+
     const clearPending = () => {
       const pend = pendRef.current
       if (!pend) return
@@ -84,6 +121,7 @@ export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
       document.body.style.touchAction = ''
       document.body.classList.remove('sdragging')
       setPhase('idle')
+      setRestorePhase('idle')
     }
 
     const restoreRow = (row: HTMLElement) => {
@@ -166,14 +204,24 @@ export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
     const commitDrop = (drag: ActiveDrag) => {
       cleanupDragChrome(drag)
       suppressClickUntilRef.current = Date.now() + durationMs.dragClickSuppress
-      const zone = zoneRef.current
-      const head = zone?.querySelector<HTMLElement>('.sz-head') ?? zone
+      const zone = getTargetZone(drag.direction)
+      const head =
+        drag.direction === 'settle'
+          ? (zone?.querySelector<HTMLElement>('.sz-head') ?? zone)
+          : (zone?.querySelector<HTMLElement>('.sgrp-head') ?? zone)
 
-      const runSettle = async () => {
-        const ok = await onSettleRef.current(drag.taskId)
-        if (ok) {
-          triggerTook()
-        } else {
+      const runCommit = async () => {
+        if (drag.direction === 'settle') {
+          const ok = await onSettleRef.current(drag.taskId)
+          if (ok) {
+            triggerTook()
+          } else {
+            restoreRow(drag.row)
+          }
+          return
+        }
+        const ok = (await onRestoreRef.current?.(drag.taskId)) ?? false
+        if (!ok) {
           restoreRow(drag.row)
         }
       }
@@ -186,7 +234,7 @@ export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
       ) {
         drag.ghost.remove()
         restoreRow(drag.row)
-        void runSettle()
+        void runCommit()
         return
       }
 
@@ -243,7 +291,7 @@ export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
         if (done) return
         done = true
         window.clearTimeout(collapseTimer)
-        void runSettle().finally(() => {
+        void runCommit().finally(() => {
           collapse.cancel()
           restoreRow(drag.row)
         })
@@ -267,6 +315,7 @@ export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
       ghost.classList.remove('act', 'pressing')
       ghost.classList.add('sghost')
       ghost.removeAttribute('data-settle-drag')
+      ghost.removeAttribute('data-settle-drag-back')
       ghost.removeAttribute('tabindex')
       ghost.setAttribute('aria-hidden', 'true')
       ghost.style.width = `${rect.width}px`
@@ -285,13 +334,15 @@ export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
       pend.row.classList.add('dragging')
       document.body.classList.add('sdragging')
 
-      const over = inDropZone(zoneRef.current, pend.startX, pend.startY)
+      const targetZone = getTargetZone(pend.direction)
+      const over = inDropZone(targetZone, pend.startX, pend.startY, pend.direction)
       ghost.classList.toggle('near', over)
-      setPhase(over ? 'over' : 'armed')
+      setDirectionPhase(pend.direction, over ? 'over' : 'armed')
 
       dragRef.current = {
         row: pend.row,
         taskId: pend.taskId,
+        direction: pend.direction,
         pointerId: pend.pointerId,
         ghost,
         offsetX: pend.startX - rect.left,
@@ -317,16 +368,32 @@ export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
       if (!event.isPrimary) return
       if (event.pointerType === 'mouse' && event.button !== 0) return
       const target = event.target as HTMLElement | null
-      const row = target?.closest<HTMLElement>('#slist .sess[data-settle-drag="true"]')
-      if (!row || target?.closest('button, .chev')) return
+      if (target?.closest('button, .chev')) return
+
+      const settleRow = target?.closest<HTMLElement>(
+        '#slist .sess[data-settle-drag="true"]',
+      )
+      const restoreRowEl =
+        !settleRow && onRestoreRef.current
+          ? target?.closest<HTMLElement>(
+              '#szone.open .sess[data-settle-drag-back="true"]',
+            )
+          : null
+
+      const row = settleRow ?? restoreRowEl
+      if (!row) return
+      const direction: DragDirection = settleRow ? 'settle' : 'restore'
       const taskId = row.dataset.taskId
       if (!taskId) return
-      if (!zoneRef.current || zoneRef.current.getBoundingClientRect().height === 0) return
+      const targetZone = getTargetZone(direction)
+      if (!targetZone || targetZone.getBoundingClientRect().height === 0) return
+
       clearPending()
       row.classList.add('pressing')
       const pend: PendingPress = {
         row,
         taskId,
+        direction,
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
@@ -350,9 +417,14 @@ export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
       drag.lastY = event.clientY
       drag.ghost.style.left = `${event.clientX - drag.offsetX}px`
       drag.ghost.style.top = `${event.clientY - drag.offsetY}px`
-      const over = inDropZone(zoneRef.current, event.clientX, event.clientY)
+      const over = inDropZone(
+        getTargetZone(drag.direction),
+        event.clientX,
+        event.clientY,
+        drag.direction,
+      )
       drag.ghost.classList.toggle('near', over)
-      setPhase(over ? 'over' : 'armed')
+      setDirectionPhase(drag.direction, over ? 'over' : 'armed')
     }
 
     const onPointerUp = (event: PointerEvent) => {
@@ -364,7 +436,12 @@ export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
       const drag = dragRef.current
       if (!drag || event.pointerId !== drag.pointerId) return
       dragRef.current = null
-      const over = inDropZone(zoneRef.current, event.clientX, event.clientY)
+      const over = inDropZone(
+        getTargetZone(drag.direction),
+        event.clientX,
+        event.clientY,
+        drag.direction,
+      )
       if (over) {
         commitDrop(drag)
       } else {
@@ -443,7 +520,7 @@ export function useSettleDrag({ zoneRef, onSettle }: UseSettleDragOptions) {
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('blur', onWindowBlur)
     }
-  }, [zoneRef])
+  }, [listRef, zoneRef])
 
-  return { phase, took, bumpSeq }
+  return { phase, restorePhase, took, bumpSeq }
 }
