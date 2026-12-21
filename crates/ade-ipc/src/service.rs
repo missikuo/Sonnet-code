@@ -403,7 +403,7 @@ fn format_approval(id: &Value, kind: &str, detail: &Value) -> ApprovalRequest {
 }
 
 fn is_non_git_error(err: &anyhow::Error) -> bool {
-    let msg = err.to_string().to_ascii_lowercase();
+    let msg = err.root_cause().to_string().to_ascii_lowercase();
     msg.contains("not a git repository")
         || msg.contains("不是 git 仓库")
         || msg.contains("fatal: not a git")
@@ -582,10 +582,11 @@ impl DesktopService {
                 None if task.turns.is_empty() && task.state == TaskState::Draft => ws.path.clone(),
                 None => {
                     let probe = ws.path.clone();
-                    let no_wt =
-                        tokio::task::spawn_blocking(move || is_repo_without_worktree_support(&probe))
-                            .await
-                            .unwrap_or(false);
+                    let no_wt = tokio::task::spawn_blocking(move || {
+                        is_repo_without_worktree_support(&probe)
+                    })
+                    .await
+                    .unwrap_or(false);
                     if no_wt {
                         ws.path.clone()
                     } else {
@@ -873,15 +874,17 @@ impl DesktopService {
                         let Some(change) = changes.into_iter().find(|c| c.path == target) else {
                             return Ok::<_, anyhow::Error>(None);
                         };
-                        let kind = if change.index == '?' || change.index == 'A' || change.worktree == 'A'
-                        {
-                            ChangeKind::A
-                        } else if change.index == 'D' || change.worktree == 'D' {
-                            ChangeKind::D
-                        } else {
-                            ChangeKind::M
-                        };
-                        let diff_text = truncate_diff(git::diff(&root, &target).unwrap_or_default());
+                        let kind =
+                            if change.index == '?' || change.index == 'A' || change.worktree == 'A'
+                            {
+                                ChangeKind::A
+                            } else if change.index == 'D' || change.worktree == 'D' {
+                                ChangeKind::D
+                            } else {
+                                ChangeKind::M
+                            };
+                        let diff_text =
+                            truncate_diff(git::diff(&root, &target).unwrap_or_default());
                         let (plus, minus) = count_diff_lines(&diff_text);
                         let hunks = if diff_text.is_empty() {
                             Vec::new()
@@ -937,7 +940,14 @@ impl DesktopService {
         let ws_id = self.inner.store.workspace_id(task_id).await?;
         self.inner.store.delete_task(task_id).await?;
         self.inner.discards.lock().await.remove(&task_id);
-        if self.inner.task_options.lock().await.remove(&task_id).is_some() {
+        if self
+            .inner
+            .task_options
+            .lock()
+            .await
+            .remove(&task_id)
+            .is_some()
+        {
             let _ = self.persist_task_options().await;
         }
         self.emit_delta(CoreEvent::TaskRemoved {
@@ -1053,13 +1063,7 @@ impl DesktopService {
         let ws = self.inner.store.workspace(ws_id).await?;
 
         let cwd = if task.dir == TaskDir::Tree {
-            let existing = self
-                .inner
-                .worktrees
-                .lock()
-                .await
-                .get(&task_id)
-                .cloned();
+            let existing = self.inner.worktrees.lock().await.get(&task_id).cloned();
             let wt = match existing {
                 Some(wt) if wt.path.is_dir() => Some(wt),
                 Some(_) => bail!("该会话的独立工作树目录不存在或已被移除"),
@@ -1121,12 +1125,8 @@ impl DesktopService {
             }
             Ok(None) => {}
             Err(err) => {
-                self.record_notice(
-                    task_id,
-                    turn_id,
-                    &format!("已跳过本轮转折点快照: {err}"),
-                )
-                .await;
+                self.record_notice(task_id, turn_id, &format!("已跳过本轮转折点快照: {err}"))
+                    .await;
             }
         }
 
@@ -1804,7 +1804,9 @@ impl DesktopService {
         let wt_to_remove = plan.worktree.clone();
         let (sha, remove_err) = tokio::task::spawn_blocking(move || {
             let sha = git::merge(&plan)?;
-            let remove_err = git::remove_merged(&wt_to_remove).err().map(|e| e.to_string());
+            let remove_err = git::remove_merged(&wt_to_remove)
+                .err()
+                .map(|e| e.to_string());
             Ok::<_, anyhow::Error>((sha, remove_err))
         })
         .await??;
@@ -2197,7 +2199,10 @@ diff --git a/x.txt b/x.txt
             .unwrap();
         profile.label = "Work 2".into();
         svc.update_profile(profile.clone()).await.unwrap();
-        assert_eq!(svc.desktop_snapshot().await.unwrap().profiles[0].label, "Work 2");
+        assert_eq!(
+            svc.desktop_snapshot().await.unwrap().profiles[0].label,
+            "Work 2"
+        );
         let mut wrong_provider = profile.clone();
         wrong_provider.provider = Provider::ClaudeCode;
         assert!(svc.update_profile(wrong_provider).await.is_err());
@@ -2392,6 +2397,15 @@ diff --git a/x.txt b/x.txt
         let ended = svc.get_task(task.id).await.unwrap();
         assert_eq!(ended.state, TaskState::Stop);
         assert!(ended.turns[0].denied);
+    }
+
+    #[test]
+    fn non_git_detection_uses_git_error_not_directory_name() {
+        let not_repo = anyhow::anyhow!("fatal: not a git repository").context("git rev-parse");
+        assert!(is_non_git_error(&not_repo));
+        let denied =
+            anyhow::anyhow!("access denied").context("git rev-parse (not a git repository)");
+        assert!(!is_non_git_error(&denied));
     }
 
     #[tokio::test]

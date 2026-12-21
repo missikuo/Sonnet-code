@@ -470,7 +470,19 @@ impl SessionStore {
                 }
             };
         let mut out = Vec::with_capacity(rows.len());
-        for (task_id, turn_id, profile_id, model, ts, cost_usd, tokens_in, tokens_cached, tokens_out, speed) in rows {
+        for (
+            task_id,
+            turn_id,
+            profile_id,
+            model,
+            ts,
+            cost_usd,
+            tokens_in,
+            tokens_cached,
+            tokens_out,
+            speed,
+        ) in rows
+        {
             let parsed_ts = DateTime::parse_from_rfc3339(&ts)
                 .map(|d| d.with_timezone(&Utc))
                 .unwrap_or_else(|_| Utc::now());

@@ -44,15 +44,16 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let service =
-                match tauri::async_runtime::block_on(DesktopService::open_default(app.handle().clone())) {
-                    Ok(service) => service,
-                    Err(err) => {
-                        let msg = err.to_string();
-                        show_startup_error(&msg);
-                        return Err(Box::<dyn std::error::Error>::from(msg));
-                    }
-                };
+            let service = match tauri::async_runtime::block_on(DesktopService::open_default(
+                app.handle().clone(),
+            )) {
+                Ok(service) => service,
+                Err(err) => {
+                    let msg = err.to_string();
+                    show_startup_error(&msg);
+                    return Err(Box::<dyn std::error::Error>::from(msg));
+                }
+            };
             app.manage(service);
             Ok(())
         })

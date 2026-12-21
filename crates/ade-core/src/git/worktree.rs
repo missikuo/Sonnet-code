@@ -260,7 +260,10 @@ pub struct Discard {
 fn removable(root: &Path) -> Result<()> {
     let admin = absolute(root, "--git-dir")?;
     ensure!(!admin.join("locked").try_exists()?, "工作树已锁定");
-    ensure!(!root.join(TREES).try_exists()?, "存在嵌套工作树，保留原目录");
+    ensure!(
+        !root.join(TREES).try_exists()?,
+        "存在嵌套工作树，保留原目录"
+    );
     Ok(())
 }
 

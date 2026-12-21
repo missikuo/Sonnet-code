@@ -33,7 +33,10 @@ impl ProviderKind {
             Self::ClaudeCode => ("USERPROFILE", ".local/bin/claude.exe", "claude.exe"),
             Self::Antigravity => ("LOCALAPPDATA", "agy/bin/agy.exe", "agy.exe"),
         };
-        if let Some(base_dir) = env::var_os(base).map(PathBuf::from).filter(|p| p.is_absolute()) {
+        if let Some(base_dir) = env::var_os(base)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+        {
             let exe = base_dir.join(path);
             if Self::valid_exe(&exe) {
                 return Ok(exe);

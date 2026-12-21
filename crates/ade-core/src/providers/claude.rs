@@ -34,10 +34,7 @@ impl Protocol {
                     out.push(Effect::Send(json!({"type":"control_response","response":{"subtype":"error","request_id":id,"error":"Unsupported request"}})));
                     return Ok(());
                 }
-                ensure!(
-                    id.is_string() && req["input"].is_object(),
-                    "工具请求无效"
-                );
+                ensure!(id.is_string() && req["input"].is_object(), "工具请求无效");
                 let reply = |body: Value| json!({"type":"control_response","response":{"subtype":"success","request_id":id,"response":body}});
                 let deny =
                     reply(json!({"behavior":"deny","message":"Denied by host","interrupt":true}));

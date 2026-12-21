@@ -192,7 +192,11 @@ fn restore_handles_file_and_directory_replacement_and_cleans_recovery() -> Resul
     let git_dir = absolute(p, "--git-common-dir")?;
     let leftovers: Vec<_> = fs::read_dir(git_dir)?
         .filter_map(|e| e.ok())
-        .filter(|e| e.file_name().to_string_lossy().starts_with("sonnet-recovery-"))
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("sonnet-recovery-")
+        })
         .collect();
     assert!(leftovers.is_empty(), "recovery dirs leaked: {leftovers:?}");
     Ok(())
