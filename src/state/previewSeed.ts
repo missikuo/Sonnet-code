@@ -1,26 +1,29 @@
 import type { DesktopSnapshot, Task, UsageSample } from '../ipc'
 
+const WS_ID = '00000000-0000-4000-8000-000000000001'
+const CLAUDE_ID = '00000000-0000-4000-8000-000000000011'
+const CODEX_ID = '00000000-0000-4000-8000-000000000012'
+const AGY_ID = '00000000-0000-4000-8000-000000000013'
+const TASK_DONE_ID = '00000000-0000-4000-8000-000000000101'
+const TASK_ASK_ID = '00000000-0000-4000-8000-000000000102'
+
 const now = () => new Date().toISOString()
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString()
 
 /**
  * Browser-only empty/demo seed used strictly when running outside Tauri (`!isTauri()`).
  * Real desktop builds load exclusively from the Rust SQLite backend.
  */
 export function createBrowserPreviewSnapshot(): DesktopSnapshot {
-  const wsId = '00000000-0000-4000-8000-000000000001'
-  const claudeId = '00000000-0000-4000-8000-000000000011'
-  const codexId = '00000000-0000-4000-8000-000000000012'
-  const agyId = '00000000-0000-4000-8000-000000000013'
-
   const taskDone: Task = {
-    id: '00000000-0000-4000-8000-000000000101',
+    id: TASK_DONE_ID,
     updated_at: ago(12),
     title: '优化侧栏与会话详情布局',
     branch: 'sonnet/sidebar-details',
     dir: 'tree',
     state: 'done',
-    profile_id: claudeId,
+    profile_id: CLAUDE_ID,
     model: 'Opus 4.6',
     mode: 'Auto',
     group: '今天',
@@ -32,7 +35,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
         id: '00000000-0000-4000-8000-000000001001',
         prompt: '把会话详情卡片改成右上角浮动，1280px 以下默认收起。',
         refs: [],
-        profile_id: claudeId,
+        profile_id: CLAUDE_ID,
         model: 'Opus 4.6',
         time: ago(14),
         state: 'done',
@@ -40,7 +43,8 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
           { id: 's1', name: '读取', input: 'src/styles/tokens.css', output: 'ok' },
           { id: 's2', name: '编辑', input: 'src/App.tsx', output: 'ok' },
         ],
-        reply: '已完成浮动详情卡定位，并在窄窗口下默认隐藏，可通过 ⓘ 按钮随时呼出。详情见 src/App.tsx。',
+        reply:
+          '已完成浮动详情卡定位，并在窄窗口下默认隐藏，可通过 ⓘ 按钮随时呼出。详情见 src/App.tsx。',
         command: null,
         planned_file: 'src/App.tsx',
         changed_files: [
@@ -105,13 +109,13 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
   }
 
   const taskAsk: Task = {
-    id: '00000000-0000-4000-8000-000000000102',
+    id: TASK_ASK_ID,
     updated_at: ago(3),
     title: '升级 Vite 与构建配置',
     branch: 'sonnet/vite-config',
     dir: 'tree',
     state: 'ask',
-    profile_id: codexId,
+    profile_id: CODEX_ID,
     model: 'GPT-5.4',
     mode: 'Ask',
     group: '今天',
@@ -123,7 +127,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
         id: '00000000-0000-4000-8000-000000001002',
         prompt: '检查并运行类型检查与构建脚本。',
         refs: [],
-        profile_id: codexId,
+        profile_id: CODEX_ID,
         model: 'GPT-5.4',
         time: ago(3),
         state: 'ask',
@@ -156,7 +160,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
   return {
     workspaces: [
       {
-        id: wsId,
+        id: WS_ID,
         name: 'Sonnet',
         path: 'C:\\Projects\\Sonnet',
         tasks: [taskDone, taskAsk],
@@ -164,14 +168,15 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
           {
             id: '00000000-0000-4000-8000-000000000201',
             title: '视觉还原清单',
-            body_md: '## 检查项\n- 动态星浪背景与径向遮罩\n- 深浅两套主题对比度\n- 1440px / 1100px 窗口断点',
+            body_md:
+              '## 检查项\n- 动态星浪背景与径向遮罩\n- 深浅两套主题对比度\n- 1440px / 1100px 窗口断点',
             edited_at: ago(90),
           },
         ],
         automations: [
           {
             id: '00000000-0000-4000-8000-000000000301',
-            profile_id: claudeId,
+            profile_id: CLAUDE_ID,
             model: 'Sonnet 4.6',
             mode: 'ReadOnly',
             title: '每日代码健康检查',
@@ -187,7 +192,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
     ],
     profiles: [
       {
-        id: claudeId,
+        id: CLAUDE_ID,
         provider: 'claude_code',
         label: '工作号',
         models: ['Opus 4.6', 'Sonnet 4.6'],
@@ -196,7 +201,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
         plan: 'Claude Max 5x',
       },
       {
-        id: codexId,
+        id: CODEX_ID,
         provider: 'codex',
         label: '个人号',
         models: ['GPT-5.4', 'GPT-5.3-Codex'],
@@ -205,7 +210,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
         plan: 'ChatGPT Business',
       },
       {
-        id: agyId,
+        id: AGY_ID,
         provider: 'antigravity',
         label: '默认',
         models: ['Gemini Helium High', 'Gemini Hydrogen Medium'],
@@ -217,7 +222,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
     detected: ['claude_code', 'codex', 'antigravity'],
     limits: [
       {
-        profile_id: claudeId,
+        profile_id: CLAUDE_ID,
         kind: 'session',
         remaining_pct: 72,
         resets_at: new Date(Date.now() + 2 * 3600_000).toISOString(),
@@ -225,7 +230,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
         recover_note: null,
       },
       {
-        profile_id: claudeId,
+        profile_id: CLAUDE_ID,
         kind: 'weekly',
         remaining_pct: 58,
         resets_at: new Date(Date.now() + 4 * 86400_000).toISOString(),
@@ -233,7 +238,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
         recover_note: null,
       },
       {
-        profile_id: codexId,
+        profile_id: CODEX_ID,
         kind: 'session',
         remaining_pct: 31,
         resets_at: new Date(Date.now() + 90 * 60_000).toISOString(),
@@ -241,7 +246,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
         recover_note: '+50% 还需 18 分钟',
       },
       {
-        profile_id: codexId,
+        profile_id: CODEX_ID,
         kind: 'weekly',
         remaining_pct: 84,
         resets_at: new Date(Date.now() + 5 * 86400_000).toISOString(),
@@ -249,7 +254,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
         recover_note: null,
       },
       {
-        profile_id: agyId,
+        profile_id: AGY_ID,
         kind: 'session',
         remaining_pct: null,
         resets_at: null,
@@ -257,7 +262,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
         recover_note: null,
       },
       {
-        profile_id: agyId,
+        profile_id: AGY_ID,
         kind: 'weekly',
         remaining_pct: null,
         resets_at: null,
@@ -280,13 +285,126 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
       quiet_end: null,
       editor: 'VS Code',
     },
-    active_workspace: wsId,
+    active_workspace: WS_ID,
     active_task: taskDone.id,
   }
 }
 
+/**
+ * Browser-only usage seed so the Usage charts, KPI cards, and model breakdown
+ * render meaningfully in browser preview and visual regression checks.
+ */
 export function createBrowserPreviewUsage(): UsageSample[] {
-  return []
+  return [
+    {
+      task_id: TASK_DONE_ID,
+      turn_id: '00000000-0000-4000-8000-000000002001',
+      profile_id: CLAUDE_ID,
+      model: 'Opus 4.6',
+      ts: hoursAgo(3),
+      cost_usd: 1.48,
+      tokens_in: 42_000,
+      tokens_cached: 28_500,
+      tokens_out: 4_820,
+      speed: 'standard',
+    },
+    {
+      task_id: TASK_DONE_ID,
+      turn_id: '00000000-0000-4000-8000-000000002002',
+      profile_id: CLAUDE_ID,
+      model: 'Sonnet 4.6',
+      ts: hoursAgo(11),
+      cost_usd: 0.62,
+      tokens_in: 56_000,
+      tokens_cached: 31_000,
+      tokens_out: 6_400,
+      speed: 'fast',
+    },
+    {
+      task_id: TASK_ASK_ID,
+      turn_id: '00000000-0000-4000-8000-000000002003',
+      profile_id: CODEX_ID,
+      model: 'GPT-5.4',
+      ts: hoursAgo(2),
+      cost_usd: 0.84,
+      tokens_in: 38_400,
+      tokens_cached: 19_200,
+      tokens_out: 5_150,
+      speed: 'standard',
+    },
+    {
+      task_id: TASK_ASK_ID,
+      turn_id: '00000000-0000-4000-8000-000000002004',
+      profile_id: CODEX_ID,
+      model: 'GPT-5.3-Codex',
+      ts: hoursAgo(26),
+      cost_usd: 0.41,
+      tokens_in: 24_800,
+      tokens_cached: 12_000,
+      tokens_out: 3_900,
+      speed: 'fast',
+    },
+    {
+      task_id: TASK_DONE_ID,
+      turn_id: '00000000-0000-4000-8000-000000002005',
+      profile_id: AGY_ID,
+      model: 'Gemini Helium High',
+      ts: hoursAgo(18),
+      cost_usd: null,
+      tokens_in: 61_200,
+      tokens_cached: 22_000,
+      tokens_out: 7_350,
+      speed: 'standard',
+    },
+    {
+      task_id: TASK_DONE_ID,
+      turn_id: '00000000-0000-4000-8000-000000002006',
+      profile_id: CLAUDE_ID,
+      model: 'Opus 4.6',
+      ts: hoursAgo(50),
+      cost_usd: 2.15,
+      tokens_in: 71_000,
+      tokens_cached: 48_000,
+      tokens_out: 6_200,
+      speed: 'standard',
+    },
+    {
+      task_id: TASK_ASK_ID,
+      turn_id: '00000000-0000-4000-8000-000000002007',
+      profile_id: CODEX_ID,
+      model: 'GPT-5.4',
+      ts: hoursAgo(78),
+      cost_usd: 1.09,
+      tokens_in: 49_500,
+      tokens_cached: 25_000,
+      tokens_out: 4_400,
+      speed: 'standard',
+    },
+    {
+      task_id: TASK_DONE_ID,
+      turn_id: '00000000-0000-4000-8000-000000002008',
+      profile_id: AGY_ID,
+      model: 'Gemini Hydrogen Medium',
+      ts: hoursAgo(110),
+      cost_usd: null,
+      tokens_in: 33_400,
+      tokens_cached: 9_600,
+      tokens_out: 4_120,
+      speed: 'fast',
+    },
+    {
+      task_id: TASK_DONE_ID,
+      turn_id: '00000000-0000-4000-8000-000000002009',
+      profile_id: CLAUDE_ID,
+      model: 'Sonnet 4.6',
+      ts: hoursAgo(144),
+      cost_usd: 0.93,
+      tokens_in: 68_000,
+      tokens_cached: 40_500,
+      tokens_out: 8_240,
+      speed: 'standard',
+    },
+  ]
 }
 
 export { now }

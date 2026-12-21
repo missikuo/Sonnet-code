@@ -1,26 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { BrandMark, Icon, ProviderLogo } from "../../components/visual";
+import type { ApprovalMode, Provider, ProviderProfile, Workspace } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
-import type { ApprovalMode, Provider, ProviderProfile } from "../../ipc";
 import { providerNames, type ViewProps } from "../context";
+import { DEFAULT_PROVIDER_MODELS, buildLoginGuide } from "../settings/constants";
+import "./onboarding.css";
 
-const PROVIDERS: Array<{ id: Provider; defaultModels: string[]; defaultPlan: string }> = [
-  {
-    id: "claude_code",
-    defaultModels: ["Opus 4.6", "Sonnet 4.6"],
-    defaultPlan: "Claude",
-  },
-  {
-    id: "codex",
-    defaultModels: ["GPT-5.4", "GPT-5.3 Codex"],
-    defaultPlan: "ChatGPT",
-  },
-  {
-    id: "antigravity",
-    defaultModels: ["Gemini 2.5 Pro", "Gemini 2.5 Flash"],
-    defaultPlan: "Google AI",
-  },
-];
+export interface OnboardingViewProps extends ViewProps {
+  onOpenWorkspacePath?: (path: string) => Promise<Workspace | null>;
+}
+
+const PROVIDERS: Provider[] = ["claude_code", "codex", "antigravity"];
 
 const MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = [
   { value: "Ask", label: "逐项审批" },
@@ -31,24 +21,53 @@ const MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = [
 const isTauriRuntime = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-export function OnboardingView(props: ViewProps) {
-  const { snapshot, workspace, preferences } = {
-    snapshot: props.snapshot,
-    workspace: props.workspace,
-    preferences: props.snapshot.preferences,
-  };
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [busyProvider, setBusyProvider] = useState<Provider | null>(null);
-  const [picking, setPicking] = useState(false);
-  const [finishing, setFinishing] = useState(false);
+const hasOpenOverlay = () =>
+  typeof document !== "undefined" &&
+  Boolean(
+    document.querySelector(
+      '.scrim.show, [role="dialog"], [role="menu"], .pal.show, .pop.show',
+    ),
+  );
 
-  const finishOnboarding = async () => {
+export function OnboardingView(props: OnboardingViewProps) {
+  const { snapshot, workspace, onOpenWorkspacePath } = props;
+  const preferences = snapshot.preferences;
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  const [busyProvider, setBusyProvider] = useState<Provider | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [lastAddedProfile, setLastAddedProfile] = useState<ProviderProfile | null>(null);
+
+  const [picking, setPicking] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualPath, setManualPath] = useState("");
+  const [pathError, setPathError] = useState<string | null>(null);
+
+  const [finishing, setFinishing] = useState(false);
+  const [finishError, setFinishError] = useState<string | null>(null);
+
+  const completeOnboarding = async (confirmWhenEmpty: boolean) => {
     if (finishing) return;
+    if (confirmWhenEmpty && snapshot.profiles.length === 0 && !workspace) {
+      const proceed = await props.confirm(
+        "尚未完成初始配置",
+        "还没有添加账号或选择项目文件夹。确定直接进入工作台吗？你随时可以在设置中补全。",
+        "直接进入",
+      );
+      if (!proceed) return;
+    }
+    setFinishError(null);
     setFinishing(true);
     try {
-      await props.updatePreferences({ onboarded: true });
+      const result = (await props.updatePreferences({ onboarded: true })) as boolean | void;
+      if (result === false) {
+        setFinishError("保存引导状态失败，请重试");
+        setFinishing(false);
+        return;
+      }
       props.navigate("work");
     } catch (error) {
+      setFinishError("保存引导状态失败，请重试");
       props.reportError(error);
       setFinishing(false);
     }
@@ -59,9 +78,16 @@ export function OnboardingView(props: ViewProps) {
   }, []);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      if (hasOpenOverlay()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.altKey) {
       return;
     }
+    if (hasOpenOverlay()) return;
     const target = event.target as HTMLElement | null;
     if (target) {
       const tag = target.tagName.toLowerCase();
@@ -70,40 +96,58 @@ export function OnboardingView(props: ViewProps) {
       }
     }
     event.preventDefault();
-    void finishOnboarding();
+    void completeOnboarding(true);
   };
 
-  const handleQuickAdd = async (entry: (typeof PROVIDERS)[number]) => {
+  const copyCommand = (text: string, label: string) => {
+    if (!navigator.clipboard?.writeText) {
+      props.notify("当前环境不支持自动复制，请手动选择命令");
+      return;
+    }
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => props.notify(`已复制${label}`))
+      .catch(() => props.notify("复制失败，请手动选择命令"));
+  };
+
+  const handleQuickAdd = async (provider: Provider) => {
+    setAddError(null);
     const label = await props.prompt(
-      `添加 ${providerNames[entry.id]} 账号`,
+      `添加 ${providerNames[provider]} 账号`,
       "默认账号",
       "添加",
     );
-    if (!label || !label.trim()) return;
+    if (label === null) return;
     const cleanLabel = label.trim();
-    setBusyProvider(entry.id);
+    if (!cleanLabel) {
+      setAddError("账号名称不能为空，请重新输入");
+      props.notify("账号名称不能为空");
+      return;
+    }
+    const defaults = DEFAULT_PROVIDER_MODELS[provider];
+    setBusyProvider(provider);
     try {
+      let profile: ProviderProfile;
       if (isTauriRuntime()) {
-        const profile = await desktop.addProfile(
-          entry.id,
+        profile = await desktop.addProfile(
+          provider,
           cleanLabel,
-          entry.defaultModels,
+          [...defaults.models],
         );
-        props.addProfile(profile);
-        props.notify(`已添加 ${providerNames[entry.id]} · ${profile.label}`);
       } else {
-        const localProfile: ProviderProfile = {
+        profile = {
           id: crypto.randomUUID(),
-          provider: entry.id,
+          provider,
           label: cleanLabel,
-          models: [...entry.defaultModels],
+          models: [...defaults.models],
           auth_strategy: "isolated_home",
           isolated_home: "",
-          plan: entry.defaultPlan,
+          plan: defaults.plan,
         };
-        props.addProfile(localProfile);
-        props.notify(`已添加 ${providerNames[entry.id]} · ${cleanLabel}`);
       }
+      props.addProfile(profile);
+      setLastAddedProfile(profile);
+      props.notify(`已添加 ${providerNames[provider]} · ${profile.label}`);
     } catch (error) {
       props.reportError(error);
     } finally {
@@ -112,10 +156,39 @@ export function OnboardingView(props: ViewProps) {
   };
 
   const handlePickWorkspace = async () => {
+    setPathError(null);
     setPicking(true);
     try {
       await props.pickWorkspace();
     } catch (error) {
+      props.reportError(error);
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const handleManualOpen = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmed = manualPath.trim();
+    if (!trimmed) {
+      setPathError("请输入本地项目文件夹路径");
+      return;
+    }
+    if (!onOpenWorkspacePath) {
+      setPathError("请使用「浏览…」按钮选择项目文件夹");
+      return;
+    }
+    setPathError(null);
+    setPicking(true);
+    try {
+      const opened = await onOpenWorkspacePath(trimmed);
+      if (opened) {
+        setManualPath("");
+        setManualOpen(false);
+        props.notify(`已打开工作区 ${opened.name}`);
+      }
+    } catch (error) {
+      setPathError("无法打开该路径，请确认文件夹存在");
       props.reportError(error);
     } finally {
       setPicking(false);
@@ -138,16 +211,17 @@ export function OnboardingView(props: ViewProps) {
     }
   };
 
+  const guide = lastAddedProfile ? buildLoginGuide(lastAddedProfile) : null;
+
   return (
     <div
       ref={rootRef}
-      className="onboard"
+      className="onboard ob-root"
       id="onboard"
       tabIndex={-1}
       onKeyDown={handleKeyDown}
-      style={{ display: "block", overflowY: "auto" }}
     >
-      <div className="obl">
+      <div className="obl ob-inner">
         <div className="obbrand">
           <BrandMark size={34} label="Sonnet" />
           <span>Sonnet</span>
@@ -159,24 +233,27 @@ export function OnboardingView(props: ViewProps) {
           <div>
             <h3>连接 Agent</h3>
             <p>检测本机已安装的 CLI，可随时在设置中添加多账号隔离配置。</p>
-            {PROVIDERS.map((entry) => {
-              const detected = snapshot.detected.includes(entry.id);
+            {PROVIDERS.map((provider) => {
+              const detected = snapshot.detected.includes(provider);
               const count = snapshot.profiles.filter(
-                (profile) => profile.provider === entry.id,
+                (profile) => profile.provider === provider,
               ).length;
+              const statusText = `${detected ? "已检测到 CLI" : "未检测到"}${count > 0 ? ` · ${count} 个账号` : ""}`;
               return (
-                <div className="obrow" key={entry.id}>
-                  <ProviderLogo provider={entry.id} size={16} />
-                  <b>{providerNames[entry.id]}</b>
-                  <span className={detected ? "ok" : undefined}>
-                    {detected ? "已检测到 CLI" : "未检测到"}
-                    {count > 0 ? ` · ${count} 个账号` : ""}
+                <div className="obrow" key={provider}>
+                  <ProviderLogo provider={provider} size={16} />
+                  <b>{providerNames[provider]}</b>
+                  <span
+                    className={`ob-status-text${detected ? " ok" : ""}`}
+                    title={statusText}
+                  >
+                    {statusText}
                   </span>
                   <button
                     type="button"
                     className="btn ghost"
-                    disabled={busyProvider === entry.id}
-                    onClick={() => void handleQuickAdd(entry)}
+                    disabled={busyProvider === provider}
+                    onClick={() => void handleQuickAdd(provider)}
                   >
                     <Icon name="plus" size={13} />
                     {count > 0 ? "添加账号" : "连接"}
@@ -184,6 +261,36 @@ export function OnboardingView(props: ViewProps) {
                 </div>
               );
             })}
+            {addError && <div className="ob-inline-err">{addError}</div>}
+            {lastAddedProfile && guide && (
+              <div className="ob-login-hint" role="status">
+                <div className="ob-login-hint-head">
+                  <Icon name="info" size={13} />
+                  <b>
+                    在独立终端登录 {providerNames[lastAddedProfile.provider]} · {lastAddedProfile.label}
+                  </b>
+                  <span className="sp" />
+                  <button
+                    type="button"
+                    className="ib"
+                    aria-label="收起登录提示"
+                    onClick={() => setLastAddedProfile(null)}
+                  >
+                    <Icon name="x" size={12} />
+                  </button>
+                </div>
+                <div className="ob-login-cmd">
+                  <code>{guide.command}</code>
+                  <button
+                    type="button"
+                    className="btn sec"
+                    onClick={() => copyCommand(guide.command, "登录命令")}
+                  >
+                    复制
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -220,12 +327,37 @@ export function OnboardingView(props: ViewProps) {
               >
                 浏览…
               </button>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  setPathError(null);
+                  setManualOpen((open) => !open);
+                }}
+              >
+                手动输入
+              </button>
             </div>
-            <div
-              className="obrow"
-              style={{ marginTop: 8, height: 30, cursor: "pointer" }}
-              onClick={() => void handleToggleWorktree()}
-            >
+            {manualOpen && (
+              <form className="ob-manual-path" onSubmit={(e) => void handleManualOpen(e)}>
+                <input
+                  type="text"
+                  className="tinput sm"
+                  aria-label="项目文件夹路径"
+                  placeholder="例如：C:\Projects\MyApp"
+                  value={manualPath}
+                  onChange={(e) => {
+                    setManualPath(e.target.value);
+                    if (pathError) setPathError(null);
+                  }}
+                />
+                <button type="submit" className="btn sec" disabled={picking}>
+                  打开
+                </button>
+              </form>
+            )}
+            {pathError && <div className="ob-inline-err">{pathError}</div>}
+            <div className="obrow" style={{ marginTop: 8, height: 30 }}>
               <span style={{ color: "var(--fg2)" }}>每个会话使用独立工作树</span>
               <button
                 type="button"
@@ -233,10 +365,7 @@ export function OnboardingView(props: ViewProps) {
                 aria-checked={preferences.worktree}
                 aria-label="每个会话使用独立工作树"
                 className={`sw ${preferences.worktree ? "on" : ""}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void handleToggleWorktree();
-                }}
+                onClick={() => void handleToggleWorktree()}
               />
             </div>
           </div>
@@ -264,23 +393,27 @@ export function OnboardingView(props: ViewProps) {
           </div>
         </div>
 
-        <div className="obfoot">
-          <button
-            type="button"
-            className="btn pri"
-            disabled={finishing}
-            onClick={() => void finishOnboarding()}
-          >
-            开始 <kbd style={{ color: "inherit", opacity: 0.72 }}>Enter</kbd>
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={finishing}
-            onClick={() => void finishOnboarding()}
-          >
-            稍后设置
-          </button>
+        <div className="ob-foot-meta">
+          <div className="ob-foot-btns">
+            <button
+              type="button"
+              className="btn pri"
+              disabled={finishing}
+              onClick={() => void completeOnboarding(true)}
+            >
+              {finishing ? "保存中…" : "开始"}{" "}
+              <kbd style={{ color: "inherit", opacity: 0.72 }}>Enter</kbd>
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={finishing}
+              onClick={() => void completeOnboarding(false)}
+            >
+              稍后设置
+            </button>
+          </div>
+          {finishError && <div className="ob-inline-err">{finishError}</div>}
         </div>
       </div>
     </div>

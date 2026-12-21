@@ -227,22 +227,62 @@ export const generateCommitMessage = (files: FileChange[]): string => {
   return `${prefix}: 更新 ${names}${more}`;
 };
 
+export const formatDisplayTime = (iso: string): string => {
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return iso;
+  const d = new Date(ts);
+  const now = new Date();
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return `${hh}:${mm}`;
+  const mo = String(d.getMonth() + 1).padStart(2, "0");
+  const da = String(d.getDate()).padStart(2, "0");
+  if (d.getFullYear() === now.getFullYear()) return `${mo}-${da} ${hh}:${mm}`;
+  return `${d.getFullYear()}-${mo}-${da} ${hh}:${mm}`;
+};
+
+export const isOverlayOpen = (): boolean =>
+  typeof document !== "undefined" &&
+  Boolean(
+    document.querySelector(
+      '.scrim.show, [role="dialog"], [role="menu"], .pal.show',
+    ),
+  );
+
+export const asBoolOrVoid = (value: unknown): boolean | void =>
+  typeof value === "boolean" ? value : undefined;
+
+const DIFF_HEADER_RE =
+  /^(?:diff --git |index |--- |\+\+\+ |new file mode |deleted file mode |old mode |new mode |similarity index |dissimilarity index |rename from |rename to |copy from |copy to |Binary files |GIT binary patch)/;
+
 export const parseDiffLines = (hunks: string[]): ParsedDiffLine[] => {
   const lines: ParsedDiffLine[] = [];
   let oldLn = 0;
   let newLn = 0;
+  let inHunk = false;
 
   for (const hunk of hunks) {
-    const rawLines = hunk.split("\n");
+    const rawLines = hunk.replace(/\r\n/g, "\n").split("\n");
     for (const raw of rawLines) {
       if (raw.startsWith("@@")) {
+        inHunk = true;
         const match = /@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
         if (match) {
           oldLn = Number(match[1]);
           newLn = Number(match[2]);
         }
         lines.push({ kind: "@", oldLine: "", newLine: "", text: raw });
+      } else if (
+        DIFF_HEADER_RE.test(raw) &&
+        (!inHunk || raw.startsWith("diff --git "))
+      ) {
+        inHunk = false;
       } else if (raw.startsWith("+")) {
+        if (!inHunk) continue;
         lines.push({
           kind: "+",
           oldLine: "",
@@ -250,13 +290,15 @@ export const parseDiffLines = (hunks: string[]): ParsedDiffLine[] => {
           text: raw.slice(1),
         });
       } else if (raw.startsWith("-")) {
+        if (!inHunk) continue;
         lines.push({
           kind: "-",
           oldLine: oldLn > 0 ? String(oldLn++) : "",
           newLine: "",
           text: raw.slice(1),
         });
-      } else {
+      } else if (inHunk || raw.trim().length > 0) {
+        if (!inHunk && raw.startsWith("\\ No newline")) continue;
         const text = raw.startsWith(" ") ? raw.slice(1) : raw;
         lines.push({
           kind: " ",
@@ -372,17 +414,18 @@ export const invokeStopTurn = async (
   props: WorkbenchProps,
   taskId: string,
   turnId: string,
-): Promise<void> => {
+): Promise<boolean> => {
   if (props.onStop) {
-    await props.onStop(taskId, turnId);
-    return;
+    const res = asBoolOrVoid(await props.onStop(taskId, turnId));
+    return res !== false;
   }
   if (isTauri()) {
     await desktop.stop(taskId, turnId);
     await props.refreshTask(taskId);
-    return;
+    return true;
   }
   props.notify("当前环境不支持停止任务");
+  return false;
 };
 
 export const invokeApprove = async (
@@ -391,34 +434,38 @@ export const invokeApprove = async (
   turnId: string,
   requestId: string,
   decision: "allow_once" | "allow_session" | "deny",
-): Promise<void> => {
+): Promise<boolean> => {
   if (props.onApprove) {
-    await props.onApprove(taskId, turnId, requestId, decision);
-    return;
+    const res = asBoolOrVoid(
+      await props.onApprove(taskId, turnId, requestId, decision),
+    );
+    return res !== false;
   }
   if (isTauri()) {
     await desktop.approve(taskId, turnId, requestId, decision);
     await props.refreshTask(taskId);
-    return;
+    return true;
   }
   props.notify("当前环境不支持审批操作");
+  return false;
 };
 
 export const invokeRollback = async (
   props: WorkbenchProps,
   taskId: string,
   turnId: string,
-): Promise<void> => {
+): Promise<boolean> => {
   if (props.onRollback) {
-    await props.onRollback(taskId, turnId);
-    return;
+    const res = asBoolOrVoid(await props.onRollback(taskId, turnId));
+    return res === true;
   }
   if (isTauri()) {
     await desktop.rollback(taskId, turnId);
     await props.refreshTask(taskId);
-    return;
+    return true;
   }
   props.notify("当前环境不支持回滚转折点");
+  return false;
 };
 
 export const invokeOpenExternal = async (

@@ -158,6 +158,72 @@ fn delayed_discard() -> Result<()> {
         "dirty"
     );
     fs::write(keep.path.join("x.ignored"), "secret")?;
-    assert!(discard(&keep).is_err());
+    let ignored_discard = discard(&keep)?;
+    std::thread::sleep(ignored_discard.remaining());
+    ignored_discard.finish()?;
+    assert!(!keep.path.exists());
+    Ok(())
+}
+
+#[test]
+fn restore_handles_file_and_directory_replacement_and_cleans_recovery() -> Result<()> {
+    let d = fixture()?;
+    let p = d.path();
+    fs::create_dir_all(p.join("swap"))?;
+    fs::write(p.join("swap/nested.txt"), "nested\n")?;
+    git(p, &["add", "swap/nested.txt"])?;
+    git(p, &["commit", "-m", "dir state"])?;
+    let dir_cp = checkpoint(p)?;
+
+    fs::remove_dir_all(p.join("swap"))?;
+    fs::write(p.join("swap"), "file content\n")?;
+    git(p, &["add", "-A"])?;
+    git(p, &["commit", "-m", "file state"])?;
+    let file_cp = checkpoint(p)?;
+
+    restore(p, &dir_cp)?;
+    assert!(p.join("swap").is_dir());
+    assert_eq!(fs::read_to_string(p.join("swap/nested.txt"))?, "nested\n");
+
+    restore(p, &file_cp)?;
+    assert!(p.join("swap").is_file());
+    assert_eq!(fs::read_to_string(p.join("swap"))?, "file content\n");
+
+    let git_dir = absolute(p, "--git-common-dir")?;
+    let leftovers: Vec<_> = fs::read_dir(git_dir)?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with("sonnet-recovery-"))
+        .collect();
+    assert!(leftovers.is_empty(), "recovery dirs leaked: {leftovers:?}");
+    Ok(())
+}
+
+#[test]
+fn merge_supports_master_default_branch() -> Result<()> {
+    let dir = tempdir()?;
+    let p = dir.path();
+    git(p, &["init", "-b", "master"])?;
+    for (k, v) in [
+        ("user.name", "Test"),
+        ("user.email", "test@sonnet.invalid"),
+        ("commit.gpgsign", "false"),
+        ("core.autocrlf", "false"),
+        ("core.hooksPath", ".disabled"),
+    ] {
+        git(p, &["config", k, v])?;
+    }
+    fs::write(p.join("a"), "base\n")?;
+    git(p, &["add", "."])?;
+    git(p, &["commit", "-m", "initial"])?;
+
+    assert_eq!(default_branch(p)?, "master");
+    let wt = create_worktree(p, "m1", false)?;
+    fs::write(wt.path.join("a"), "from-worktree\n")?;
+    commit_selected(&wt.path, &["a".into()], "wt change")?;
+    let plan = prepare_merge(&wt)?;
+    merge(&plan)?;
+    assert_eq!(fs::read_to_string(p.join("a"))?, "from-worktree\n");
+    remove_merged(&wt)?;
+    assert!(!wt.path.exists());
     Ok(())
 }

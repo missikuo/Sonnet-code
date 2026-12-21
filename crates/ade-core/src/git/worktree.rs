@@ -159,12 +159,43 @@ pub struct MergePlan {
     pub main: String,
 }
 
+pub fn default_branch(root: &Path) -> Result<String> {
+    if let Ok(out) = git(
+        root,
+        &["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"],
+    ) {
+        if let Some(name) = out.strip_prefix("origin/") {
+            if !name.is_empty() {
+                return Ok(name.to_owned());
+            }
+        }
+    }
+    for candidate in ["main", "master"] {
+        let out = command(root)
+            .args([
+                "show-ref",
+                "--verify",
+                "--quiet",
+                &format!("refs/heads/{candidate}"),
+            ])
+            .output()?;
+        if out.status.success() {
+            return Ok(candidate.to_owned());
+        }
+    }
+    repo(root)?
+        .branch
+        .filter(|b| !b.starts_with("sonnet/task-") && !b.starts_with("auto/"))
+        .context("无法检测默认分支，请先切换到目标主分支")
+}
+
 pub fn prepare_merge(tree: &Worktree) -> Result<MergePlan> {
     tree.verify()?;
     let main = repo(&tree.project)?;
+    let target = default_branch(&tree.project)?;
     ensure!(
-        main.branch.as_deref() == Some("main"),
-        "请先在项目目录切换到 main"
+        main.branch.as_deref() == Some(target.as_str()),
+        "请先在项目目录切换到 {target}"
     );
     ready(&tree.project)?;
     reserved(&tree.project, "HEAD")?;
@@ -229,21 +260,18 @@ pub struct Discard {
 fn removable(root: &Path) -> Result<()> {
     let admin = absolute(root, "--git-dir")?;
     ensure!(!admin.join("locked").try_exists()?, "工作树已锁定");
-    ensure!(
-        !root.join(TREES).try_exists()?
-            && git(
-                root,
-                &[
-                    "ls-files",
-                    "-z",
-                    "--others",
-                    "--ignored",
-                    "--exclude-standard"
-                ]
-            )?
-            .is_empty(),
-        "存在忽略文件或嵌套工作树，保留原目录"
-    );
+    ensure!(!root.join(TREES).try_exists()?, "存在嵌套工作树，保留原目录");
+    Ok(())
+}
+
+pub fn remove_merged(tree: &Worktree) -> Result<()> {
+    tree.verify()?;
+    removable(&tree.path)?;
+    ensure!(changes(&tree.path)?.is_empty(), "工作树仍有未提交变更");
+    run(command(&tree.project)
+        .args(["worktree", "remove", "--force"])
+        .arg(&tree.path))?;
+    let _ = git(&tree.project, &["branch", "-d", &tree.branch]);
     Ok(())
 }
 
@@ -285,10 +313,7 @@ impl Discard {
             expected.matches(&isolated)?;
             removable(&isolated)?;
             let mut cmd = command(&self.tree.project);
-            cmd.args(["worktree", "remove"]);
-            if !expected.changes.is_empty() {
-                cmd.arg("--force");
-            }
+            cmd.args(["worktree", "remove", "--force"]);
             run(cmd.arg(&isolated))?;
             Ok(())
         };

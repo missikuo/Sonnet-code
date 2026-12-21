@@ -13,32 +13,68 @@ export function Background({ level = 'standard', reducedMotion = false }: Backgr
 
   useEffect(() => {
     const video = ref.current
-    if (!video) return
+    if (!video || !enabled) return
 
+    let disposed = false
+    let playTimer: number | undefined
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const pause = () => video.pause()
-    const sync = () => {
-      if (reducedMotion || preference.matches || document.hidden || !document.hasFocus()) {
-        pause()
+
+    const clearTimer = () => {
+      if (playTimer !== undefined) {
+        window.clearTimeout(playTimer)
+        playTimer = undefined
+      }
+    }
+
+    const pause = () => {
+      clearTimer()
+      video.pause()
+    }
+
+    const schedulePlay = () => {
+      clearTimer()
+      if (
+        disposed ||
+        reducedMotion ||
+        preference.matches ||
+        document.hidden ||
+        !document.hasFocus()
+      ) {
+        video.pause()
         return
       }
-      video.play().catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === 'AbortError') return
-        console.warn('星浪视频播放失败', error)
-      })
+      // Defer video fetch/playback slightly so initial shell paint stays responsive
+      playTimer = window.setTimeout(() => {
+        playTimer = undefined
+        if (
+          disposed ||
+          reducedMotion ||
+          preference.matches ||
+          document.hidden ||
+          !document.hasFocus()
+        ) {
+          return
+        }
+        video.play().catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === 'AbortError') return
+          console.warn('星浪视频播放失败', error)
+        })
+      }, 250)
     }
 
     window.addEventListener('blur', pause)
-    window.addEventListener('focus', sync)
-    document.addEventListener('visibilitychange', sync)
-    preference.addEventListener('change', sync)
-    sync()
+    window.addEventListener('focus', schedulePlay)
+    document.addEventListener('visibilitychange', schedulePlay)
+    preference.addEventListener('change', schedulePlay)
+    schedulePlay()
     return () => {
+      disposed = true
+      clearTimer()
       window.removeEventListener('blur', pause)
-      window.removeEventListener('focus', sync)
-      document.removeEventListener('visibilitychange', sync)
-      preference.removeEventListener('change', sync)
-      pause()
+      window.removeEventListener('focus', schedulePlay)
+      document.removeEventListener('visibilitychange', schedulePlay)
+      preference.removeEventListener('change', schedulePlay)
+      video.pause()
     }
   }, [enabled, reducedMotion])
 
@@ -55,7 +91,7 @@ export function Background({ level = 'standard', reducedMotion = false }: Backgr
             playsInline
             preload="none"
             poster="/assets/wave.jpg"
-            src="/assets/wave.mp4"
+            src={reducedMotion ? undefined : '/assets/wave.mp4'}
           />
           <div className="veil" />
         </>

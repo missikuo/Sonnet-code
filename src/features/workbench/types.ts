@@ -7,17 +7,24 @@ export interface WorkbenchCallbacks {
     turnId: string,
     requestId: string,
     decision: ApprovalDecision,
-  ) => Promise<void> | void;
-  onStop?: (taskId: string, turnId: string) => Promise<void> | void;
-  onRollback?: (taskId: string, turnId: string) => Promise<void> | void;
+  ) => Promise<boolean | void> | boolean | void;
+  onStop?: (
+    taskId: string,
+    turnId: string,
+  ) => Promise<boolean | void> | boolean | void;
+  onRollback?: (
+    taskId: string,
+    turnId: string,
+  ) => Promise<boolean | void> | boolean | void;
   onCommit?: (
     taskId: string,
     message: string,
     paths: string[],
-  ) => Promise<void> | void;
-  onMerge?: (taskId: string) => Promise<void> | void;
-  onDiscard?: (taskId: string) => Promise<void> | void;
-  onUndoDiscard?: (taskId: string) => Promise<void> | void;
+  ) => Promise<boolean | void> | boolean | void;
+  onMerge?: (taskId: string) => Promise<boolean | void> | boolean | void;
+  onDiscard?: (taskId: string) => Promise<boolean | void> | boolean | void;
+  onUndoDiscard?: (taskId: string) => Promise<boolean | void> | boolean | void;
+  onRefreshGit?: (taskId: string) => Promise<void> | void;
   onListFiles?: (taskId: string, query: string) => Promise<string[]>;
   onReadFile?: (taskId: string, path: string) => Promise<string>;
   onDiff?: (taskId: string, path: string) => Promise<string[]>;

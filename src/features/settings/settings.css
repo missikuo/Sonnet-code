@@ -1,0 +1,167 @@
+#v-settings .spane {
+  display: block;
+  overflow: auto;
+  min-height: 0;
+  padding-right: 6px;
+  padding-bottom: 28px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill2) transparent;
+}
+
+#v-settings .seg2 {
+  width: fit-content;
+  flex: none;
+}
+
+#v-settings .srow > div:first-child {
+  min-width: 0;
+}
+
+.set-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 32px;
+  max-width: 640px;
+  margin-top: 6px;
+}
+
+@media (max-width: 960px) {
+  .set-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.set-panel {
+  background: var(--tier2);
+  border-radius: var(--rl);
+  padding: 14px 16px;
+  margin: 10px 0 18px;
+  max-width: 640px;
+}
+
+.set-login-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.set-login-head b {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.set-login-head .sp {
+  flex: 1;
+}
+
+.set-cmd-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--fill);
+  border-radius: var(--r);
+  padding: 8px 10px;
+  margin: 8px 0;
+}
+
+.set-cmd-box code {
+  flex: 1;
+  min-width: 0;
+  font: 11.5px/1.65 var(--mono);
+  color: var(--fg2);
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.set-account-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  max-width: 640px;
+}
+
+@media (max-width: 1060px) {
+  .set-account-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+.set-account-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.set-account-path {
+  color: var(--faint);
+  font: 11px var(--mono);
+  margin-top: 2px;
+  padding-left: 23px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.set-field-err {
+  color: var(--bad);
+  font-size: 12px;
+  margin-top: 6px;
+  max-width: 640px;
+}
+
+.set-field-label {
+  color: var(--muted);
+}
+
+.set-danger-zone {
+  margin-top: 28px;
+  padding: 14px 16px;
+  max-width: 640px;
+  background: var(--badbg);
+  border-radius: var(--rl);
+}
+
+.set-danger-zone h3 {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--bad);
+  margin-bottom: 6px;
+}
+
+.set-danger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+}
+
+.set-danger-row b {
+  display: block;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.set-danger-row small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.set-rule-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.set-seg-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  width: fit-content;
+}

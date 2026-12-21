@@ -10,6 +10,7 @@ import {
   findProfile,
   fmtDuration,
   fmtMmss,
+  formatDisplayTime,
   invokeApprove,
   invokeRollback,
   invokeStopTurn,
@@ -27,53 +28,376 @@ interface TurnItemProps {
   onRestorePrompt: (prompt: string) => void;
 }
 
-function fmtShortTime(iso: string): string {
-  const ts = Date.parse(iso);
-  if (Number.isNaN(ts)) return iso;
-  const d = new Date(ts);
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
+const TRAILING_PUNCT_RE = /^[。，；：、！？）.,;:)!?]+/;
+
+function safeExternalUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
-function renderReplyWithLinks(
+function renderTextWithFileLinks(
   text: string,
+  keyPrefix: string,
   onOpenFile: (path: string) => void,
-): ReactNode {
-  if (!text) return null;
-  const paragraphs = text.split("\n");
-  return paragraphs.map((para, pi) => {
-    const parts: ReactNode[] = [];
-    let lastIndex = 0;
-    const regex = new RegExp(FILE_PATH_REGEX.source, "g");
-    let match: RegExpExecArray | null = regex.exec(para);
-    while (match !== null) {
-      if (match.index > lastIndex) {
-        parts.push(para.slice(lastIndex, match.index));
-      }
-      const path = match[1];
-      parts.push(
+): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  const regex = new RegExp(FILE_PATH_REGEX.source, "g");
+  let match: RegExpExecArray | null = regex.exec(text);
+
+  while (match !== null) {
+    if (match.index > cursor) {
+      parts.push(text.slice(cursor, match.index));
+    }
+    const path = match[1];
+    const afterStart = match.index + match[0].length;
+    const punctMatch = TRAILING_PUNCT_RE.exec(text.slice(afterStart));
+    const trailingPunct = punctMatch ? punctMatch[0] : "";
+
+    parts.push(
+      <span className="wb-lk-group" key={`${keyPrefix}-f-${match.index}`}>
         <button
-          key={`${pi}-${match.index}`}
           type="button"
           className="lk"
           onClick={() => onOpenFile(path)}
         >
           {path}
-        </button>,
-      );
-      lastIndex = match.index + match[0].length;
-      match = regex.exec(para);
-    }
-    if (lastIndex < para.length) {
-      parts.push(para.slice(lastIndex));
-    }
-    return (
-      <p key={pi} className="wb-reply-para">
-        {parts.length > 0 ? parts : " "}
-      </p>
+        </button>
+        {trailingPunct}
+      </span>,
     );
-  });
+    cursor = afterStart + trailingPunct.length;
+    regex.lastIndex = cursor;
+    match = regex.exec(text);
+  }
+  if (cursor < text.length) {
+    parts.push(text.slice(cursor));
+  }
+  return parts;
+}
+
+const INLINE_MD_RE =
+  /(`[^`]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|(?<!\w)\*(?!\s)[^*\n]+(?<!\s)\*(?!\w)|\[[^\]\n]+\]\([^)\s]+\))/g;
+
+function renderInlineMarkdown(
+  text: string,
+  keyPrefix: string,
+  onOpenFile: (path: string) => void,
+): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  const regex = new RegExp(INLINE_MD_RE.source, "g");
+  let match: RegExpExecArray | null = regex.exec(text);
+
+  while (match !== null) {
+    if (match.index > cursor) {
+      nodes.push(
+        ...renderTextWithFileLinks(
+          text.slice(cursor, match.index),
+          `${keyPrefix}-t-${cursor}`,
+          onOpenFile,
+        ),
+      );
+    }
+    const tok = match[0];
+    const key = `${keyPrefix}-m-${match.index}`;
+    if (tok.startsWith("`") && tok.endsWith("`")) {
+      nodes.push(
+        <code className="wb-md-code" key={key}>
+          {tok.slice(1, -1)}
+        </code>,
+      );
+    } else if (tok.startsWith("**") && tok.endsWith("**")) {
+      nodes.push(
+        <strong key={key}>
+          {renderTextWithFileLinks(tok.slice(2, -2), `${key}-b`, onOpenFile)}
+        </strong>,
+      );
+    } else if (tok.startsWith("~~") && tok.endsWith("~~")) {
+      nodes.push(
+        <del key={key}>
+          {renderTextWithFileLinks(tok.slice(2, -2), `${key}-d`, onOpenFile)}
+        </del>,
+      );
+    } else if (tok.startsWith("*") && tok.endsWith("*")) {
+      nodes.push(
+        <em key={key}>
+          {renderTextWithFileLinks(tok.slice(1, -1), `${key}-i`, onOpenFile)}
+        </em>,
+      );
+    } else if (tok.startsWith("[")) {
+      const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(tok);
+      const url = linkMatch ? safeExternalUrl(linkMatch[2]) : null;
+      if (linkMatch && url) {
+        nodes.push(
+          <a
+            key={key}
+            className="lk"
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {linkMatch[1]}
+          </a>,
+        );
+      } else {
+        nodes.push(tok);
+      }
+    }
+    cursor = match.index + tok.length;
+    match = regex.exec(text);
+  }
+  if (cursor < text.length) {
+    nodes.push(
+      ...renderTextWithFileLinks(
+        text.slice(cursor),
+        `${keyPrefix}-tail`,
+        onOpenFile,
+      ),
+    );
+  }
+  return nodes;
+}
+
+function splitTableCells(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  return /^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(line.trim());
+}
+
+function ReplyMarkdown({
+  text,
+  onOpenFile,
+  onCopyCode,
+}: {
+  text: string;
+  onOpenFile: (path: string) => void;
+  onCopyCode: (code: string) => void;
+}) {
+  if (!text) return null;
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const blocks: ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // Fenced code block
+    const fence = /^```([\w.+-]*)\s*$/.exec(line);
+    if (fence) {
+      const lang = fence[1] || "text";
+      const codeLines: string[] = [];
+      i += 1;
+      while (i < lines.length && !/^```\s*$/.test(lines[i])) {
+        codeLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) i += 1;
+      const codeText = codeLines.join("\n");
+      blocks.push(
+        <div className="wb-md-pre-wrap" key={`pre-${i}`}>
+          <div className="wb-md-pre-head">
+            <span>{lang}</span>
+            <button
+              type="button"
+              className="ib"
+              aria-label="复制代码"
+              data-tip="复制代码"
+              onClick={() => onCopyCode(codeText)}
+            >
+              <Icon name="copy" size={13} />
+            </button>
+          </div>
+          <pre className="wb-md-pre">
+            <code>{codeText}</code>
+          </pre>
+        </div>,
+      );
+      continue;
+    }
+
+    // Blank line
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+
+    // Heading
+    const heading = /^(#{1,4})\s+(.+)$/.exec(line);
+    if (heading) {
+      const level = heading[1].length;
+      const cls = `wb-md-h wb-md-h${level}`;
+      const content = renderInlineMarkdown(heading[2], `h-${i}`, onOpenFile);
+      blocks.push(
+        level === 1 ? (
+          <h3 className={cls} key={`h-${i}`}>
+            {content}
+          </h3>
+        ) : level === 2 ? (
+          <h4 className={cls} key={`h-${i}`}>
+            {content}
+          </h4>
+        ) : (
+          <h5 className={cls} key={`h-${i}`}>
+            {content}
+          </h5>
+        ),
+      );
+      i += 1;
+      continue;
+    }
+
+    // Pipe table
+    if (
+      line.includes("|") &&
+      i + 1 < lines.length &&
+      isTableSeparator(lines[i + 1])
+    ) {
+      const headers = splitTableCells(line);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
+        rows.push(splitTableCells(lines[i]));
+        i += 1;
+      }
+      blocks.push(
+        <div className="wb-md-table-wrap" key={`tbl-${i}`}>
+          <table className="wb-md-table">
+            <thead>
+              <tr>
+                {headers.map((h, hi) => (
+                  <th key={hi}>
+                    {renderInlineMarkdown(h, `th-${i}-${hi}`, onOpenFile)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, ri) => (
+                <tr key={ri}>
+                  {headers.map((_, ci) => (
+                    <td key={ci}>
+                      {renderInlineMarkdown(
+                        row[ci] ?? "",
+                        `td-${i}-${ri}-${ci}`,
+                        onOpenFile,
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      continue;
+    }
+
+    // Blockquote
+    if (/^>\s?/.test(line)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])) {
+        quoteLines.push(lines[i].replace(/^>\s?/, ""));
+        i += 1;
+      }
+      blocks.push(
+        <blockquote className="wb-md-quote" key={`q-${i}`}>
+          {quoteLines.map((ql, qi) => (
+            <div key={qi}>
+              {renderInlineMarkdown(ql, `q-${i}-${qi}`, onOpenFile)}
+            </div>
+          ))}
+        </blockquote>,
+      );
+      continue;
+    }
+
+    // Unordered list
+    if (/^\s*[-*]\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*[-*]\s+/, ""));
+        i += 1;
+      }
+      blocks.push(
+        <ul className="wb-md-list" key={`ul-${i}`}>
+          {items.map((it, ii) => (
+            <li key={ii}>
+              {renderInlineMarkdown(it, `ul-${i}-${ii}`, onOpenFile)}
+            </li>
+          ))}
+        </ul>,
+      );
+      continue;
+    }
+
+    // Ordered list
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*\d+\.\s+/, ""));
+        i += 1;
+      }
+      blocks.push(
+        <ol className="wb-md-list" key={`ol-${i}`}>
+          {items.map((it, ii) => (
+            <li key={ii}>
+              {renderInlineMarkdown(it, `ol-${i}-${ii}`, onOpenFile)}
+            </li>
+          ))}
+        </ol>,
+      );
+      continue;
+    }
+
+    // Paragraph (consecutive plain lines)
+    const paraLines: string[] = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !/^```/.test(lines[i]) &&
+      !/^#{1,4}\s+/.test(lines[i]) &&
+      !/^>\s?/.test(lines[i]) &&
+      !/^\s*[-*]\s+/.test(lines[i]) &&
+      !/^\s*\d+\.\s+/.test(lines[i])
+    ) {
+      if (
+        lines[i].includes("|") &&
+        i + 1 < lines.length &&
+        isTableSeparator(lines[i + 1])
+      ) {
+        break;
+      }
+      paraLines.push(lines[i]);
+      i += 1;
+    }
+    blocks.push(
+      <p key={`p-${i}`} className="wb-reply-para">
+        {paraLines.map((pl, pi) => (
+          <Fragment key={pi}>
+            {pi > 0 && <br />}
+            {renderInlineMarkdown(pl, `p-${i}-${pi}`, onOpenFile)}
+          </Fragment>
+        ))}
+      </p>,
+    );
+  }
+
+  return <div className="wb-md">{blocks}</div>;
 }
 
 export function TurnItem({
@@ -88,16 +412,25 @@ export function TurnItem({
 }: TurnItemProps) {
   const [logExpanded, setLogExpanded] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [expandedSteps, setExpandedSteps] = useState<Set<string>>(() => new Set());
 
   const profile = findProfile(wb.snapshot, turn.profile_id);
   const state = isLast ? task.state : turn.state;
-  const showApprove =
-    Boolean(turn.approval) || (state === "ask" && isLast);
+  const showApprove = Boolean(turn.approval) || (state === "ask" && isLast);
   const couplet = deriveCouplet(turn);
   const canRollback =
     !["run", "ask", "wait", "closed"].includes(task.state) &&
-    Boolean(turn.snapshot_ref || task.turns.length > 0);
+    Boolean(turn.snapshot_ref);
   const isReadOnly = task.mode === "ReadOnly";
+
+  const toggleStep = (id: string) => {
+    setExpandedSteps((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const handleDecision = async (
     decision: "allow_once" | "allow_session" | "deny",
@@ -115,26 +448,37 @@ export function TurnItem({
   };
 
   const handleRollback = async () => {
+    if (!turn.snapshot_ref) return;
     const { removedTurns, removedCommits } = estimateRollbackStats(task, index);
-    const body = `将恢复 ${task.branch} 的工作区快照，移除最近 ${removedTurns} 轮对话和 ${removedCommits} 条提交。这一轮的指令会放回输入框。`;
+    const body = `将恢复 ${task.branch || "当前目录"} 的工作区快照，移除最近 ${removedTurns} 轮对话和 ${removedCommits} 条提交。这一轮的指令会放回输入框。`;
     const ok = await wb.confirm("回滚到转折点？", body, "回滚", true);
     if (!ok) return;
     try {
-      await invokeRollback(wb, task.id, turn.id);
-      onRestorePrompt(turn.prompt);
-      wb.notify("已回滚到转折点，指令已放回输入框");
+      const rolledBack = await invokeRollback(wb, task.id, turn.id);
+      if (rolledBack) {
+        onRestorePrompt(turn.prompt);
+        wb.notify("已回滚到转折点，指令已放回输入框");
+      }
     } catch (err) {
       wb.reportError(err);
     }
   };
 
   const handleCopy = async () => {
+    const isFallbackPrompt = !turn.reply;
     try {
       await navigator.clipboard.writeText(turn.reply || turn.prompt);
-      wb.notify("已复制回复");
+      wb.notify(isFallbackPrompt ? "已复制指令" : "已复制回复");
     } catch (err) {
       wb.reportError(err);
     }
+  };
+
+  const handleCopyCode = (code: string) => {
+    void navigator.clipboard
+      .writeText(code)
+      .then(() => wb.notify("已复制代码"))
+      .catch(wb.reportError);
   };
 
   const handleStop = () => {
@@ -142,11 +486,13 @@ export function TurnItem({
   };
 
   const errLines = turn.error ? turn.error.split("\n") : [];
-  const hasMoreLog = errLines.length > 4;
+  const hasMoreLog = errLines.length > 5;
   const shownErr =
     logExpanded || !hasMoreLog
       ? turn.error
       : `${errLines.slice(0, 4).join("\n")}\n…`;
+
+  const displayTime = formatDisplayTime(turn.time);
 
   return (
     <div className="wb-turn">
@@ -186,29 +532,72 @@ export function TurnItem({
             ? `用时 ${fmtDuration(turn.elapsed || task.elapsed)}`
             : state === "stop"
               ? `用时 ${fmtDuration(turn.elapsed)}`
-              : turn.time}
+              : displayTime}
         </span>
       </div>
 
       {/* Tool steps */}
       {(turn.steps.length > 0 || (state === "run" && isLast)) && (
         <div className="steps">
-          {turn.steps.map((step) => (
-            <div key={step.id}>
-              <span>✓</span>
-              {step.name}
-              {step.input ? ` · ${step.input.slice(0, 96)}` : ""}
-            </div>
-          ))}
+          {turn.steps.map((step) => {
+            const open = expandedSteps.has(step.id);
+            const hasDetail = Boolean(step.input || step.output);
+            return (
+              <div key={step.id}>
+                {hasDetail ? (
+                  <button
+                    type="button"
+                    className="wb-step-btn"
+                    aria-expanded={open}
+                    onClick={() => toggleStep(step.id)}
+                  >
+                    <span className="wb-step-mark">✓</span>
+                    <span className="wb-step-text">
+                      {step.name}
+                      {step.input ? ` · ${step.input}` : ""}
+                    </span>
+                  </button>
+                ) : (
+                  <div>
+                    <span>✓</span>
+                    {step.name}
+                  </div>
+                )}
+                {open && (
+                  <div className="wb-step-detail">
+                    {step.input && (
+                      <>
+                        <div className="wb-step-detail-label">输入</div>
+                        <div>{step.input}</div>
+                      </>
+                    )}
+                    {step.output && (
+                      <>
+                        <div
+                          className="wb-step-detail-label"
+                          style={step.input ? { marginTop: 6 } : undefined}
+                        >
+                          输出
+                        </div>
+                        <div>{step.output}</div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
           {state === "run" && isLast && (
             <div className="now">
               <Meter active />
-              <i>{turn.reply || "正在处理…"}</i>
-              <button
-                type="button"
-                className="btn sec"
-                onClick={handleStop}
-              >
+              <i>
+                {turn.steps.length > 0
+                  ? `${turn.steps[turn.steps.length - 1].name}…`
+                  : turn.reply
+                    ? "正在输出…"
+                    : "正在思考…"}
+              </i>
+              <button type="button" className="btn sec" onClick={handleStop}>
                 停止 <kbd>Esc</kbd>
               </button>
             </div>
@@ -216,10 +605,27 @@ export function TurnItem({
         </div>
       )}
 
+      {/* Live streaming reply body while running */}
+      {state === "run" && isLast && turn.reply && (
+        <div className="wb-live-reply">
+          <ReplyMarkdown
+            text={turn.reply}
+            onOpenFile={(p) => wb.showCode(p)}
+            onCopyCode={handleCopyCode}
+          />
+        </div>
+      )}
+
       {/* Inline approval block */}
       {showApprove && (
         <Fragment>
-          {turn.reply && <p className="wb-reply-para">{turn.reply}</p>}
+          {turn.reply && (
+            <ReplyMarkdown
+              text={turn.reply}
+              onOpenFile={(p) => wb.showCode(p)}
+              onCopyCode={handleCopyCode}
+            />
+          )}
           <div className="approve">
             <div className="q">
               <Icon name="shield" />
@@ -243,7 +649,7 @@ export function TurnItem({
                 type="button"
                 className="btn sec"
                 disabled={approving || isReadOnly}
-                title={isReadOnly ? "只读模式下不可总是允许" : undefined}
+                data-tip={isReadOnly ? "只读模式下不可总是允许" : undefined}
                 onClick={() => void handleDecision("allow_session")}
               >
                 总是允许 <kbd>A</kbd>
@@ -272,11 +678,16 @@ export function TurnItem({
         </div>
       )}
 
-      {/* Reply body (skip when running without final output or waiting for approval) */}
+      {/* Reply body */}
       {!(state === "run" && isLast) &&
         !(state === "wait" && isLast) &&
-        !showApprove &&
-        renderReplyWithLinks(turn.reply, (p) => wb.showCode(p))}
+        !showApprove && (
+          <ReplyMarkdown
+            text={turn.reply}
+            onOpenFile={(p) => wb.showCode(p)}
+            onCopyCode={handleCopyCode}
+          />
+        )}
 
       {/* Error block */}
       {turn.error && (
@@ -356,8 +767,8 @@ export function TurnItem({
           <button
             type="button"
             className="ib"
-            aria-label="复制回复"
-            data-tip="复制回复"
+            aria-label={turn.reply ? "复制回复" : "复制指令"}
+            data-tip={turn.reply ? "复制回复" : "复制指令"}
             onClick={() => void handleCopy()}
           >
             <Icon name="copy" />
@@ -375,7 +786,9 @@ export function TurnItem({
             type="button"
             className="ib"
             aria-label="回滚到本轮开始前"
-            data-tip="回滚到本轮开始前"
+            data-tip={
+              canRollback ? "回滚到本轮开始前" : "无可用转折点快照"
+            }
             disabled={!canRollback}
             onClick={() => void handleRollback()}
           >
@@ -383,16 +796,22 @@ export function TurnItem({
           </button>
           <span className="volta">
             <Icon name="volta" />
-            <span>转折点 {fmtShortTime(turn.time)}</span>
+            <span>转折点 {displayTime}</span>
           </span>
           <span className="sp" />
-          {turn.changed_files.length > 0 && task.files.length > 0 && (
+          {turn.changed_files.length > 0 && (
             <button
               type="button"
               className="btn ghost"
-              onClick={() => wb.showReview(turn.changed_files[0].path)}
+              onClick={() =>
+                task.files.length > 0
+                  ? wb.showReview(turn.changed_files[0].path)
+                  : wb.showInspector("history")
+              }
             >
-              审阅 {turn.changed_files.length} 个文件
+              {task.files.length > 0
+                ? `审阅 ${turn.changed_files.length} 个文件`
+                : `查看 ${turn.changed_files.length} 个已提交文件`}
             </button>
           )}
         </div>

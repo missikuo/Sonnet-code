@@ -1,13 +1,32 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/visual";
 import type { Note } from "../../ipc";
 import type { ViewProps } from "../context";
 import { MarkdownView } from "./MarkdownView";
+import "./notes.css";
 
 type EditState =
   | { mode: "none" }
   | { mode: "new"; title: string; body: string }
   | { mode: "edit"; id: string; title: string; body: string };
+
+type EditorTab = "write" | "split" | "preview";
+
+const hasOpenOverlay = () =>
+  typeof document !== "undefined" &&
+  Boolean(
+    document.querySelector(
+      '.scrim.show, [role="dialog"], [role="menu"], .pal.show, .pop.show',
+    ),
+  );
+
+function isEditDirty(
+  current: EditState,
+  initial: { title: string; body: string } | null,
+): boolean {
+  if (current.mode === "none" || !initial) return false;
+  return current.title !== initial.title || current.body !== initial.body;
+}
 
 function formatEditedAt(value: string): string {
   if (!value) return "刚刚";
@@ -27,16 +46,44 @@ export function NotesView(props: ViewProps) {
   const { workspace, task } = props;
   const notes = workspace?.notes ?? [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [edit, setEdit] = useState<EditState>({ mode: "none" });
+  const [editorTab, setEditorTab] = useState<EditorTab>("write");
   const [saving, setSaving] = useState(false);
+  const initialDraftRef = useRef<{ title: string; body: string } | null>(null);
+  const prevWorkspaceIdRef = useRef<string | undefined>(workspace?.id);
   const titleRef = useRef<HTMLInputElement>(null);
 
+  const filteredNotes = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return notes;
+    return notes.filter(
+      (note) =>
+        note.title.toLowerCase().includes(needle) ||
+        note.body_md.toLowerCase().includes(needle),
+    );
+  }, [notes, query]);
+
   const activeNote: Note | null =
-    notes.find((note) => note.id === selectedId) ?? notes[0] ?? null;
+    filteredNotes.find((note) => note.id === selectedId) ??
+    notes.find((note) => note.id === selectedId) ??
+    filteredNotes[0] ??
+    null;
+
+  const isDirty = isEditDirty(edit, initialDraftRef.current);
 
   useEffect(() => {
-    setEdit({ mode: "none" });
-    setSelectedId(null);
+    if (prevWorkspaceIdRef.current !== workspace?.id) {
+      if (isEditDirty(edit, initialDraftRef.current)) {
+        props.notify("切换工作区时已放弃未保存的笔记更改");
+      }
+      prevWorkspaceIdRef.current = workspace?.id;
+      setEdit({ mode: "none" });
+      setSelectedId(null);
+      setQuery("");
+      initialDraftRef.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace?.id]);
 
   useEffect(() => {
@@ -45,20 +92,44 @@ export function NotesView(props: ViewProps) {
     }
   }, [edit.mode]);
 
-  const startNew = () => {
+  const confirmDiscardIfDirty = useCallback(async (): Promise<boolean> => {
+    if (!isEditDirty(edit, initialDraftRef.current)) return true;
+    return props.confirm(
+      "放弃未保存更改",
+      "当前笔记有未保存的编辑，确定放弃吗？",
+      "放弃更改",
+      true,
+    );
+  }, [edit, props]);
+
+  const startNew = async () => {
+    if (!(await confirmDiscardIfDirty())) return;
+    initialDraftRef.current = { title: "", body: "" };
+    setEditorTab("write");
     setEdit({ mode: "new", title: "", body: "" });
   };
 
   const startEdit = (note: Note) => {
     setSelectedId(note.id);
+    initialDraftRef.current = { title: note.title, body: note.body_md };
+    setEditorTab("write");
     setEdit({ mode: "edit", id: note.id, title: note.title, body: note.body_md });
   };
 
-  const cancelEdit = () => {
+  const selectNote = async (id: string) => {
+    if (edit.mode !== "none" && !(await confirmDiscardIfDirty())) return;
+    setSelectedId(id);
     setEdit({ mode: "none" });
+    initialDraftRef.current = null;
   };
 
-  const saveEdit = async () => {
+  const cancelEdit = useCallback(async () => {
+    if (!(await confirmDiscardIfDirty())) return;
+    setEdit({ mode: "none" });
+    initialDraftRef.current = null;
+  }, [confirmDiscardIfDirty]);
+
+  const saveEdit = useCallback(async () => {
     if (!workspace || edit.mode === "none" || saving) return;
     const title = edit.title.trim() || "未命名笔记";
     const note: Note = {
@@ -72,13 +143,33 @@ export function NotesView(props: ViewProps) {
       await props.editWorkspace({ kind: "save_note", note });
       setSelectedId(note.id);
       setEdit({ mode: "none" });
+      initialDraftRef.current = null;
       props.notify(`已保存笔记『${note.title}』`);
     } catch (error) {
       props.reportError(error);
     } finally {
       setSaving(false);
     }
-  };
+  }, [edit, props, saving, workspace]);
+
+  // View-level Ctrl+S / Escape while editing (works even if focus leaves .detail)
+  useEffect(() => {
+    if (edit.mode === "none") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (hasOpenOverlay()) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        event.stopPropagation();
+        void saveEdit();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        void cancelEdit();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [cancelEdit, edit.mode, saveEdit]);
 
   const deleteNote = async (note: Note) => {
     const ok = await props.confirm(
@@ -92,6 +183,7 @@ export function NotesView(props: ViewProps) {
       await props.editWorkspace({ kind: "delete_note", id: note.id });
       if (edit.mode === "edit" && edit.id === note.id) {
         setEdit({ mode: "none" });
+        initialDraftRef.current = null;
       }
       if (selectedId === note.id) {
         const remaining = notes.filter((item) => item.id !== note.id);
@@ -134,18 +226,6 @@ export function NotesView(props: ViewProps) {
     props.navigate("work");
   };
 
-  const handleEditorKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-      event.preventDefault();
-      event.stopPropagation();
-      void saveEdit();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      cancelEdit();
-    }
-  };
-
   const header = (
     <div className="vhead">
       <h1>笔记</h1>
@@ -156,7 +236,7 @@ export function NotesView(props: ViewProps) {
           type="button"
           className="btn sec"
           disabled={!workspace}
-          onClick={startNew}
+          onClick={() => void startNew()}
         >
           <Icon name="plus" />
           新建笔记
@@ -196,7 +276,7 @@ export function NotesView(props: ViewProps) {
             <Icon name="note" />
             <b>还没有笔记</b>
             <p>把规范、约定写在这里，会话里用 @ 引用。</p>
-            <button type="button" className="btn sec" onClick={startNew}>
+            <button type="button" className="btn sec" onClick={() => void startNew()}>
               新建笔记
             </button>
           </div>
@@ -209,77 +289,176 @@ export function NotesView(props: ViewProps) {
     <section className="view split show" id="v-notes">
       {header}
       <div className="list rowl">
-        {notes.map((note) => {
-          const isSelected =
-            edit.mode !== "new" && activeNote?.id === note.id;
-          const preview =
-            note.body_md.split("\n").find((line) => line.trim() !== "") ?? "空白笔记";
-          return (
-            <div
-              key={note.id}
-              className={`li ${isSelected ? "act" : ""}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => {
-                setSelectedId(note.id);
-                setEdit({ mode: "none" });
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  setSelectedId(note.id);
-                  setEdit({ mode: "none" });
-                }
-              }}
+        <div className="notes-search-wrap">
+          <div className="notes-search">
+            <Icon name="search" size={13} />
+            <label htmlFor="notes-search-input" className="notes-sr-only">
+              搜索笔记
+            </label>
+            <input
+              id="notes-search-input"
+              type="search"
+              placeholder="搜索标题或正文…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                className="ib"
+                aria-label="清除搜索"
+                onClick={() => setQuery("")}
+              >
+                <Icon name="x" size={12} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {filteredNotes.length === 0 ? (
+          <div className="notes-no-match">
+            <div>没有匹配的笔记</div>
+            <button
+              type="button"
+              className="btn ghost"
+              style={{ marginTop: 6 }}
+              onClick={() => setQuery("")}
             >
-              <span className="vg">
-                <Icon name="note" />
-              </span>
-              <div style={{ minWidth: 0 }}>
-                <div className="t1">{note.title}</div>
-                <div
-                  className="t2"
-                  style={{
-                    fontFamily: "var(--font)",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {preview}
+              清除筛选
+            </button>
+          </div>
+        ) : (
+          filteredNotes.map((note) => {
+            const isSelected = edit.mode !== "new" && activeNote?.id === note.id;
+            const preview =
+              note.body_md.split("\n").find((line) => line.trim() !== "") ?? "空白笔记";
+            return (
+              <button
+                key={note.id}
+                type="button"
+                className={`notes-row ${isSelected ? "act" : ""}`}
+                aria-current={isSelected ? "true" : undefined}
+                onClick={() => void selectNote(note.id)}
+              >
+                <span className="vg">
+                  <Icon name="note" />
+                </span>
+                <div className="notes-row-body">
+                  <div className="notes-row-title" title={note.title}>
+                    {note.title}
+                  </div>
+                  <div className="notes-row-preview">{preview}</div>
                 </div>
-              </div>
-            </div>
-          );
-        })}
+              </button>
+            );
+          })
+        )}
       </div>
 
       {edit.mode !== "none" ? (
-        <div className="detail" onKeyDown={handleEditorKeyDown}>
-          <input
-            ref={titleRef}
-            className="tinput"
-            id="ntitle"
-            placeholder="笔记标题"
-            value={edit.title}
-            onChange={(event) =>
-              setEdit((prev) =>
-                prev.mode === "none" ? prev : { ...prev, title: event.target.value },
-              )
-            }
-          />
-          <textarea
-            className="tarea"
-            id="nbody"
-            placeholder="输入 Markdown 内容…"
-            value={edit.body}
-            onChange={(event) =>
-              setEdit((prev) =>
-                prev.mode === "none" ? prev : { ...prev, body: event.target.value },
-              )
-            }
-          />
-          <div className="inline-acts" style={{ maxWidth: 680 }}>
+        <div className="detail">
+          <div className="notes-editor-head">
+            <label htmlFor="ntitle" className="notes-sr-only">
+              笔记标题
+            </label>
+            <input
+              ref={titleRef}
+              className="tinput"
+              id="ntitle"
+              placeholder="笔记标题"
+              value={edit.title}
+              onChange={(event) =>
+                setEdit((prev) =>
+                  prev.mode === "none" ? prev : { ...prev, title: event.target.value },
+                )
+              }
+            />
+            <div className="seg2" role="tablist" aria-label="编辑模式">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={editorTab === "write"}
+                className={editorTab === "write" ? "on" : ""}
+                onClick={() => setEditorTab("write")}
+              >
+                编辑
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={editorTab === "split"}
+                className={editorTab === "split" ? "on" : ""}
+                onClick={() => setEditorTab("split")}
+              >
+                分栏
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={editorTab === "preview"}
+                className={editorTab === "preview" ? "on" : ""}
+                onClick={() => setEditorTab("preview")}
+              >
+                预览
+              </button>
+            </div>
+          </div>
+
+          <label htmlFor="nbody" className="notes-sr-only">
+            笔记 Markdown 正文
+          </label>
+
+          {editorTab === "write" && (
+            <textarea
+              className="tarea"
+              id="nbody"
+              placeholder="输入 Markdown 内容…"
+              value={edit.body}
+              onChange={(event) =>
+                setEdit((prev) =>
+                  prev.mode === "none" ? prev : { ...prev, body: event.target.value },
+                )
+              }
+            />
+          )}
+
+          {editorTab === "preview" && (
+            <div className="notes-preview-box" style={{ maxWidth: 680 }}>
+              {edit.body.trim() ? (
+                <MarkdownView text={edit.body} />
+              ) : (
+                <div style={{ color: "var(--muted)", fontSize: 13 }}>暂无内容</div>
+              )}
+            </div>
+          )}
+
+          {editorTab === "split" && (
+            <div className="notes-split-body">
+              <textarea
+                className="tarea"
+                id="nbody"
+                placeholder="输入 Markdown 内容…"
+                value={edit.body}
+                onChange={(event) =>
+                  setEdit((prev) =>
+                    prev.mode === "none" ? prev : { ...prev, body: event.target.value },
+                  )
+                }
+              />
+              <div className="notes-preview-box">
+                {edit.body.trim() ? (
+                  <MarkdownView text={edit.body} />
+                ) : (
+                  <div style={{ color: "var(--muted)", fontSize: 13 }}>暂无内容</div>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div
+            className="inline-acts"
+            style={{ maxWidth: editorTab === "split" ? 900 : 680, marginTop: 10 }}
+          >
             {edit.mode === "edit" && activeNote && (
               <button
                 type="button"
@@ -289,8 +468,13 @@ export function NotesView(props: ViewProps) {
                 删除笔记
               </button>
             )}
+            {isDirty && (
+              <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)" }}>
+                有未保存更改
+              </span>
+            )}
             <span style={{ flex: 1 }} />
-            <button type="button" className="btn ghost" onClick={cancelEdit}>
+            <button type="button" className="btn ghost" onClick={() => void cancelEdit()}>
               取消 <kbd>Esc</kbd>
             </button>
             <button
@@ -299,13 +483,14 @@ export function NotesView(props: ViewProps) {
               disabled={saving}
               onClick={() => void saveEdit()}
             >
-              保存笔记 <kbd style={{ color: "inherit", opacity: 0.72 }}>Ctrl S</kbd>
+              {saving ? "保存中…" : "保存笔记"}{" "}
+              <kbd style={{ color: "inherit", opacity: 0.72 }}>Ctrl S</kbd>
             </button>
           </div>
         </div>
       ) : activeNote ? (
         <div className="detail">
-          <h2>{activeNote.title}</h2>
+          <h2 className="notes-detail-title">{activeNote.title}</h2>
           <div className="meta">编辑于 {formatEditedAt(activeNote.edited_at)}</div>
           <MarkdownView text={activeNote.body_md} />
           <div className="inline-acts" style={{ marginTop: 18 }}>
@@ -316,14 +501,19 @@ export function NotesView(props: ViewProps) {
             >
               编辑
             </button>
-            <button
-              type="button"
-              className="btn ghost"
-              disabled={!task}
-              onClick={() => void referenceInTask(activeNote)}
+            <span
+              className="notes-ref-wrap"
+              data-tip={!task ? "请先打开或新建一个会话" : undefined}
             >
-              在当前会话中引用
-            </button>
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={!task}
+                onClick={() => void referenceInTask(activeNote)}
+              >
+                在当前会话中引用
+              </button>
+            </span>
             <button
               type="button"
               className="btn ghost danger"
@@ -333,7 +523,13 @@ export function NotesView(props: ViewProps) {
             </button>
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="detail">
+          <div style={{ color: "var(--muted)", fontSize: 13, paddingTop: 12 }}>
+            选择左侧笔记或新建一篇笔记。
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, ProviderLogo } from "../../components/visual";
 import type { ApprovalMode, Automation, Trigger } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { providerNames, stateNames, type ViewProps } from "../context";
+import "./automations.css";
 
 const TRIGGER_OPTIONS: Array<{ value: Trigger; label: string }> = [
   { value: "daily0900", label: "每天 09:00" },
@@ -25,16 +26,37 @@ const modeLabel = (mode: ApprovalMode): string =>
 const isTauriRuntime = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+const hasOpenOverlay = () =>
+  typeof document !== "undefined" &&
+  Boolean(
+    document.querySelector(
+      '.scrim.show, [role="dialog"], [role="menu"], .pal.show, .pop.show',
+    ),
+  );
+
 function formatTime(value: string | null): string {
   if (!value) return "—";
   const parsed = Date.parse(value);
   if (Number.isNaN(parsed)) return value;
+  const diffSec = Math.floor((Date.now() - parsed) / 1000);
+  if (diffSec >= 0 && diffSec < 60) return "刚刚";
+  if (diffSec >= 60 && diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
+  if (diffSec >= 3600 && diffSec < 86_400) return `${Math.floor(diffSec / 3600)} 小时前`;
   return new Date(parsed).toLocaleString("zh-CN", {
     month: "numeric",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "";
+  const s = Math.floor(seconds);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
 }
 
 interface FormDraft {
@@ -50,6 +72,25 @@ interface FormDraft {
   runs: string[];
 }
 
+interface FormErrors {
+  title?: string;
+  prompt?: string;
+  profile?: string;
+}
+
+function isDraftDirty(a: FormDraft | null, b: FormDraft | null): boolean {
+  if (!a || !b) return false;
+  return (
+    a.title !== b.title ||
+    a.trigger !== b.trigger ||
+    a.profile_id !== b.profile_id ||
+    a.model !== b.model ||
+    a.mode !== b.mode ||
+    a.prompt !== b.prompt ||
+    a.enabled !== b.enabled
+  );
+}
+
 export function AutomationsView(props: ViewProps) {
   const { snapshot, workspace } = props;
   const automations = workspace?.automations ?? [];
@@ -57,16 +98,31 @@ export function AutomationsView(props: ViewProps) {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [form, setForm] = useState<FormDraft | null>(null);
+  const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
   const [running, setRunning] = useState(false);
+  const initialFormRef = useRef<FormDraft | null>(null);
+  const runInFlightRef = useRef(false);
+  const prevWorkspaceIdRef = useRef<string | undefined>(workspace?.id);
   const titleRef = useRef<HTMLInputElement>(null);
 
   const activeAuto: Automation | null =
     automations.find((item) => item.id === selectedId) ?? automations[0] ?? null;
 
+  const isDirty = isDraftDirty(form, initialFormRef.current);
+
   useEffect(() => {
-    setSelectedId(null);
-    setForm(null);
+    if (prevWorkspaceIdRef.current !== workspace?.id) {
+      if (isDraftDirty(form, initialFormRef.current)) {
+        props.notify("切换工作区时已放弃未保存的自动化表单");
+      }
+      prevWorkspaceIdRef.current = workspace?.id;
+      setSelectedId(null);
+      setForm(null);
+      setFormErrors({});
+      initialFormRef.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace?.id]);
 
   const formOpen = form !== null;
@@ -78,10 +134,38 @@ export function AutomationsView(props: ViewProps) {
     }
   }, [formId, formOpen]);
 
+  const confirmDiscardIfDirty = useCallback(async (): Promise<boolean> => {
+    if (!isDraftDirty(form, initialFormRef.current)) return true;
+    return props.confirm(
+      "放弃未保存更改",
+      "当前自动化表单有未保存的编辑，确定放弃吗？",
+      "放弃更改",
+      true,
+    );
+  }, [form, props]);
+
+  useEffect(() => {
+    if (!formOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || hasOpenOverlay()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void confirmDiscardIfDirty().then((ok) => {
+        if (!ok) return;
+        setForm(null);
+        setFormErrors({});
+        initialFormRef.current = null;
+      });
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [confirmDiscardIfDirty, formOpen]);
+
   const defaultProfile = profiles[0] ?? null;
 
-  const startNew = () => {
-    setForm({
+  const startNew = async () => {
+    if (!(await confirmDiscardIfDirty())) return;
+    const draft: FormDraft = {
       id: null,
       title: "",
       trigger: "daily0900",
@@ -92,12 +176,15 @@ export function AutomationsView(props: ViewProps) {
       enabled: true,
       last_run: null,
       runs: [],
-    });
+    };
+    initialFormRef.current = draft;
+    setFormErrors({});
+    setForm(draft);
   };
 
-  const startEdit = (item: Automation) => {
-    setSelectedId(item.id);
-    setForm({
+  const startEdit = async (item: Automation) => {
+    if (form && form.id !== item.id && !(await confirmDiscardIfDirty())) return;
+    const draft: FormDraft = {
       id: item.id,
       title: item.title,
       trigger: item.trigger,
@@ -108,28 +195,61 @@ export function AutomationsView(props: ViewProps) {
       enabled: item.enabled,
       last_run: item.last_run,
       runs: [...item.runs],
-    });
+    };
+    setSelectedId(item.id);
+    initialFormRef.current = draft;
+    setFormErrors({});
+    setForm(draft);
+  };
+
+  const selectItem = async (id: string) => {
+    if (form && !(await confirmDiscardIfDirty())) return;
+    setSelectedId(id);
+    setForm(null);
+    setFormErrors({});
+    initialFormRef.current = null;
+  };
+
+  const cancelForm = async () => {
+    if (!(await confirmDiscardIfDirty())) return;
+    setForm(null);
+    setFormErrors({});
+    initialFormRef.current = null;
   };
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!workspace || !form || saving) return;
+
     const title = form.title.trim();
     const prompt = form.prompt.trim();
-    if (!title) {
-      props.notify("请填写自动化名称");
+    const nextErrors: FormErrors = {};
+    if (!title) nextErrors.title = "请填写自动化名称";
+    if (!prompt) nextErrors.prompt = "请填写自动化指令";
+
+    const chosenProfile = profiles.find((entry) => entry.id === form.profile_id);
+    if (!form.profile_id || !chosenProfile) {
+      nextErrors.profile =
+        profiles.length === 0
+          ? "请先前往「设置 › 账号与额度」添加至少一个账号后再创建自动化"
+          : "请选择一个有效的账号与模型";
+    } else if (!form.model.trim() && chosenProfile.models.length === 0) {
+      nextErrors.profile = "该账号尚未配置可用模型";
+    }
+
+    if (nextErrors.title || nextErrors.prompt || nextErrors.profile) {
+      setFormErrors(nextErrors);
+      props.notify(nextErrors.profile ?? nextErrors.title ?? nextErrors.prompt ?? "请检查表单");
       return;
     }
-    if (!prompt) {
-      props.notify("请填写自动化指令");
-      return;
-    }
+
+    const finalModel = form.model.trim() || chosenProfile?.models[0] || "";
     const automation: Automation = {
       id: form.id ?? crypto.randomUUID(),
       title,
       trigger: form.trigger,
-      profile_id: form.profile_id,
-      model: form.model,
+      profile_id: chosenProfile!.id,
+      model: finalModel,
       mode: form.mode,
       prompt,
       enabled: form.enabled,
@@ -141,6 +261,8 @@ export function AutomationsView(props: ViewProps) {
       await props.editWorkspace({ kind: "save_automation", automation });
       setSelectedId(automation.id);
       setForm(null);
+      setFormErrors({});
+      initialFormRef.current = null;
       props.notify(form.id ? `已保存自动化『${title}』` : `已创建自动化『${title}』`);
     } catch (error) {
       props.reportError(error);
@@ -164,6 +286,8 @@ export function AutomationsView(props: ViewProps) {
       await props.editWorkspace({ kind: "delete_automation", id: item.id });
       if (form?.id === item.id) {
         setForm(null);
+        setFormErrors({});
+        initialFormRef.current = null;
       }
       if (selectedId === item.id) {
         const remaining = automations.filter((entry) => entry.id !== item.id);
@@ -183,14 +307,29 @@ export function AutomationsView(props: ViewProps) {
   };
 
   const handleRunNow = async (item: Automation) => {
-    if (!workspace || running) return;
-    const profile =
-      profiles.find((entry) => entry.id === item.profile_id) ?? profiles[0] ?? null;
+    if (!workspace || runInFlightRef.current) return;
+
+    const exactProfile = profiles.find((entry) => entry.id === item.profile_id) ?? null;
+    let profile = exactProfile;
     if (!profile) {
-      props.notify("请先在设置 › 账号与额度中添加账号");
-      return;
+      const fallback = profiles[0] ?? null;
+      if (!fallback) {
+        props.notify("请先在设置 › 账号与额度中添加账号");
+        return;
+      }
+      const ok = await props.confirm(
+        "原绑定账号已不存在",
+        `此自动化原绑定的账号已移除，是否改用「${providerNames[fallback.provider]} · ${fallback.label}」运行一次？`,
+        "使用此账号运行",
+      );
+      if (!ok) return;
+      profile = fallback;
     }
-    const model = item.model || profile.models[0] || "";
+
+    const model =
+      exactProfile && item.model
+        ? item.model
+        : profile.models[0] || item.model || "";
     if (!model) {
       props.notify("该账号尚未配置可用模型");
       return;
@@ -199,10 +338,14 @@ export function AutomationsView(props: ViewProps) {
       props.notify("立即运行需要桌面端后端创建会话与工作树");
       return;
     }
+
+    runInFlightRef.current = true;
     setRunning(true);
+    let createdId: string | null = null;
     try {
       const created = await desktop.createTask(workspace.id);
-      await props.send({
+      createdId = created.id;
+      const result = (await props.send({
         task_id: created.id,
         prompt: item.prompt,
         refs: [],
@@ -211,18 +354,31 @@ export function AutomationsView(props: ViewProps) {
         mode: item.mode,
         dir: "tree",
         conflict: null,
-      });
+      })) as boolean | void;
+
+      if (result === false) {
+        await desktop.deleteTask(created.id).catch(() => {});
+        createdId = null;
+        return;
+      }
+
       const updated: Automation = {
         ...item,
         last_run: new Date().toISOString(),
         runs: [created.id, ...item.runs.filter((runId) => runId !== created.id)],
       };
       await props.editWorkspace({ kind: "save_automation", automation: updated });
-      props.openTask(created.id, "work");
+      if (result !== true) {
+        props.openTask(created.id, "work");
+      }
       props.notify(`已启动自动化『${item.title}』`);
     } catch (error) {
+      if (createdId) {
+        await desktop.deleteTask(createdId).catch(() => {});
+      }
       props.reportError(error);
     } finally {
+      runInFlightRef.current = false;
       setRunning(false);
     }
   };
@@ -242,10 +398,12 @@ export function AutomationsView(props: ViewProps) {
         label: model,
         icon: <ProviderLogo provider={profile.provider} size={13} />,
         checked: form.profile_id === profile.id && form.model === model,
-        run: () =>
+        run: () => {
           setForm((prev) =>
             prev ? { ...prev, profile_id: profile.id, model } : prev,
-          ),
+          );
+          setFormErrors((prev) => ({ ...prev, profile: undefined }));
+        },
       })),
     ]);
     props.menu(anchor, entries);
@@ -266,7 +424,7 @@ export function AutomationsView(props: ViewProps) {
           type="button"
           className="btn sec"
           disabled={!workspace}
-          onClick={startNew}
+          onClick={() => void startNew()}
         >
           <Icon name="plus" />
           新建自动化
@@ -304,10 +462,12 @@ export function AutomationsView(props: ViewProps) {
     ? profiles.find((entry) => entry.id === activeAuto.profile_id) ?? null
     : null;
 
+  const saveBlockedByProfile = Boolean(form && profiles.length === 0);
+
   return (
     <section className="view split show" id="v-auto">
       {header}
-      <div className="list rowl">
+      <div className="list rowl" role="list" aria-label="自动化列表">
         {automations.length === 0 ? (
           <div className="blank" style={{ textAlign: "left" }}>
             还没有自动化
@@ -318,42 +478,35 @@ export function AutomationsView(props: ViewProps) {
             return (
               <div
                 key={item.id}
-                className={`li ${isSelected ? "act" : ""}`}
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  setSelectedId(item.id);
-                  setForm(null);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setSelectedId(item.id);
-                    setForm(null);
-                  }
-                }}
+                role="listitem"
+                className={`auto-row ${isSelected ? "act" : ""}`}
               >
-                <span className="vg">
-                  <span className={`st ${item.enabled ? "run" : ""}`} />
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="t1">{item.title}</div>
-                  <div className="t2" style={{ fontFamily: "var(--font)" }}>
-                    {triggerLabel(item.trigger)} · {item.enabled ? "已启用" : "已暂停"}
-                    {item.last_run ? ` · 上次 ${formatTime(item.last_run)}` : ""}
+                <button
+                  type="button"
+                  className="auto-row-main"
+                  aria-current={isSelected ? "true" : undefined}
+                  onClick={() => void selectItem(item.id)}
+                >
+                  <span className="vg">
+                    <span className={`st ${item.enabled ? "run" : ""}`} />
+                  </span>
+                  <div className="auto-row-body">
+                    <div className="auto-row-title" title={item.title}>
+                      {item.title}
+                    </div>
+                    <div className="auto-row-sub">
+                      {triggerLabel(item.trigger)} · {item.enabled ? "已启用" : "已暂停"}
+                      {item.last_run ? ` · 上次 ${formatTime(item.last_run)}` : ""}
+                    </div>
                   </div>
-                </div>
+                </button>
                 <button
                   type="button"
                   role="switch"
                   aria-checked={item.enabled}
                   aria-label={item.enabled ? `暂停 ${item.title}` : `启用 ${item.title}`}
                   className={`sw ${item.enabled ? "on" : ""}`}
-                  style={{ alignSelf: "center" }}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void handleToggle(item);
-                  }}
+                  onClick={() => void handleToggle(item)}
                 />
               </div>
             );
@@ -363,27 +516,40 @@ export function AutomationsView(props: ViewProps) {
 
       {form ? (
         <form className="detail" onSubmit={(event) => void handleSave(event)}>
-          <h2>{form.id ? "编辑自动化" : "新建自动化"}</h2>
-          <div className="meta">按时间或事件在独立工作树中启动会话</div>
+          <h2>
+            {form.id ? "编辑自动化" : "新建自动化"}
+            {isDirty ? <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 400, marginLeft: 8 }}>未保存</span> : null}
+          </h2>
+          <div className="meta">配置会随工作区保存；桌面端可随时点击「立即运行」在独立工作树中启动会话。</div>
+          <div className="auto-notice" role="status">
+            <Icon name="info" size={13} />
+            <span>定时触发与「提交后」自动调度尚未接入后台引擎，当前仅保存规则并支持手动立即运行。</span>
+          </div>
           <dl className="dl2">
-            <dt>任务名称</dt>
+            <dt>
+              <label htmlFor="aname" className="auto-label">
+                任务名称
+              </label>
+            </dt>
             <dd>
               <input
                 ref={titleRef}
                 className="tinput sm"
                 id="aname"
+                aria-invalid={Boolean(formErrors.title)}
                 placeholder="例如：每日构建与测试检查"
                 value={form.title}
-                onChange={(event) =>
-                  setForm((prev) =>
-                    prev ? { ...prev, title: event.target.value } : prev,
-                  )
-                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setForm((prev) => (prev ? { ...prev, title: value } : prev));
+                  if (formErrors.title) setFormErrors((prev) => ({ ...prev, title: undefined }));
+                }}
               />
+              {formErrors.title && <div className="auto-field-err">{formErrors.title}</div>}
             </dd>
             <dt>运行条件</dt>
             <dd>
-              <div className="seg2" role="radiogroup" aria-label="触发条件">
+              <div className="seg2 auto-seg-wrap" role="radiogroup" aria-label="触发条件">
                 {TRIGGER_OPTIONS.map((option) => (
                   <button
                     key={option.value}
@@ -405,9 +571,16 @@ export function AutomationsView(props: ViewProps) {
             <dt>账号与模型</dt>
             <dd>
               {profiles.length === 0 ? (
-                <span style={{ color: "var(--muted)", fontSize: 12.5 }}>
-                  尚未配置账号，请先前往设置添加
-                </span>
+                <div className="auto-missing-prof">
+                  <span>尚未配置账号，无法保存自动化。</span>
+                  <button
+                    type="button"
+                    className="btn sec"
+                    onClick={() => props.navigate("settings", "accounts")}
+                  >
+                    前往添加账号
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"
@@ -425,10 +598,11 @@ export function AutomationsView(props: ViewProps) {
                   <Icon name="down" className="dd" />
                 </button>
               )}
+              {formErrors.profile && <div className="auto-field-err">{formErrors.profile}</div>}
             </dd>
             <dt>审批模式</dt>
             <dd>
-              <div className="seg2" role="radiogroup" aria-label="审批模式">
+              <div className="seg2 auto-seg-wrap" role="radiogroup" aria-label="审批模式">
                 {MODE_OPTIONS.map((option) => (
                   <button
                     key={option.value}
@@ -447,50 +621,67 @@ export function AutomationsView(props: ViewProps) {
                 ))}
               </div>
             </dd>
-            <dt>自动化指令</dt>
+            <dt>
+              <label htmlFor="aprompt" className="auto-label">
+                自动化指令
+              </label>
+            </dt>
             <dd>
               <textarea
                 className="tarea sm"
                 id="aprompt"
+                aria-invalid={Boolean(formErrors.prompt)}
                 placeholder="需要执行的指令…"
                 value={form.prompt}
-                onChange={(event) =>
-                  setForm((prev) =>
-                    prev ? { ...prev, prompt: event.target.value } : prev,
-                  )
-                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setForm((prev) => (prev ? { ...prev, prompt: value } : prev));
+                  if (formErrors.prompt) setFormErrors((prev) => ({ ...prev, prompt: undefined }));
+                }}
               />
+              {formErrors.prompt && <div className="auto-field-err">{formErrors.prompt}</div>}
             </dd>
           </dl>
           <div className="inline-acts">
             <button
               type="button"
               className="btn ghost"
-              onClick={() => setForm(null)}
+              onClick={() => void cancelForm()}
             >
-              取消
+              取消 <kbd>Esc</kbd>
             </button>
-            <button type="submit" className="btn pri" disabled={saving}>
-              {form.id ? "保存" : "创建"}
+            <button
+              type="submit"
+              className="btn pri"
+              disabled={saving || saveBlockedByProfile}
+              title={saveBlockedByProfile ? "请先添加账号后再保存" : undefined}
+            >
+              {saving ? "保存中…" : form.id ? "保存" : "创建"}
             </button>
           </div>
         </form>
       ) : activeAuto ? (
         <div className="detail">
-          <h2>{activeAuto.title}</h2>
+          <h2 className="auto-detail-title">{activeAuto.title}</h2>
           <div className="meta">
             {activeAuto.enabled ? "已启用" : "已暂停"}
             {activeAuto.last_run
               ? ` · 上次运行 ${formatTime(activeAuto.last_run)}`
               : ""}
           </div>
+          <div className="auto-notice" role="status">
+            <Icon name="info" size={13} />
+            <span>后台定时调度与提交后触发暂未上线，请使用「立即运行」手动触发。</span>
+          </div>
           <dl className="dl2">
             <dt>触发</dt>
-            <dd>{triggerLabel(activeAuto.trigger)}</dd>
+            <dd>{triggerLabel(activeAuto.trigger)}（待调度器接入）</dd>
             <dt>任务</dt>
-            <dd style={{ whiteSpace: "pre-wrap" }}>{activeAuto.prompt}</dd>
+            <dd style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {activeAuto.prompt}
+            </dd>
             <dt>账号与模型</dt>
-            <dd style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <dd style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               {activeProfile ? (
                 <>
                   <ProviderLogo provider={activeProfile.provider} size={13} />
@@ -500,8 +691,8 @@ export function AutomationsView(props: ViewProps) {
                   </span>
                 </>
               ) : (
-                <span style={{ color: "var(--muted)" }}>
-                  {activeAuto.model || "未绑定账号"}
+                <span style={{ color: "var(--warn)" }}>
+                  原绑定账号不存在{activeAuto.model ? `（${activeAuto.model}）` : ""}
                 </span>
               )}
             </dd>
@@ -521,12 +712,12 @@ export function AutomationsView(props: ViewProps) {
               disabled={running}
               onClick={() => void handleRunNow(activeAuto)}
             >
-              立即运行
+              {running ? "启动中…" : "立即运行"}
             </button>
             <button
               type="button"
               className="btn sec"
-              onClick={() => startEdit(activeAuto)}
+              onClick={() => void startEdit(activeAuto)}
             >
               编辑
             </button>
@@ -550,7 +741,15 @@ export function AutomationsView(props: ViewProps) {
           {activeAuto.runs.length === 0 ? (
             <p style={{ color: "var(--muted)", fontSize: 12.5 }}>还没有运行过</p>
           ) : (
-            <table className="grid" style={{ maxWidth: 560 }}>
+            <table className="grid auto-run-table">
+              <thead>
+                <tr>
+                  <th>会话</th>
+                  <th>状态</th>
+                  <th>耗时</th>
+                  <th>最近更新</th>
+                </tr>
+              </thead>
               <tbody>
                 {activeAuto.runs.map((runId) => {
                   const matchedTask = workspace.tasks.find(
@@ -564,9 +763,14 @@ export function AutomationsView(props: ViewProps) {
                         </td>
                         <td>—</td>
                         <td className="m">—</td>
+                        <td className="m">—</td>
                       </tr>
                     );
                   }
+                  const lastTurn =
+                    matchedTask.turns.length > 0
+                      ? matchedTask.turns[matchedTask.turns.length - 1]
+                      : null;
                   const stateColor =
                     matchedTask.state === "done"
                       ? "var(--ok)"
@@ -577,21 +781,39 @@ export function AutomationsView(props: ViewProps) {
                           : matchedTask.state === "run"
                             ? "var(--accent)"
                             : "var(--muted)";
+                  const duration = formatDuration(matchedTask.elapsed);
                   return (
                     <tr
                       className="row"
                       key={runId}
                       style={{ cursor: "pointer" }}
+                      tabIndex={0}
                       onClick={() => props.openTask(matchedTask.id, "work")}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          props.openTask(matchedTask.id, "work");
+                        }
+                      }}
                     >
-                      <td>
+                      <td className="auto-run-title-cell">
                         <b>{matchedTask.title}</b>
+                        {matchedTask.state === "failed" && lastTurn?.error ? (
+                          <span className="auto-run-err" title={lastTurn.error}>
+                            {lastTurn.error}
+                          </span>
+                        ) : matchedTask.branch ? (
+                          <span className="auto-run-meta" title={matchedTask.branch}>
+                            {matchedTask.branch}
+                          </span>
+                        ) : null}
                       </td>
                       <td>
                         <span style={{ color: stateColor }}>
                           {stateNames[matchedTask.state]}
                         </span>
                       </td>
+                      <td className="m">{duration || "—"}</td>
                       <td className="m">{formatTime(matchedTask.updated_at)}</td>
                     </tr>
                   );
@@ -603,7 +825,7 @@ export function AutomationsView(props: ViewProps) {
       ) : (
         <div className="detail">
           <div style={{ color: "var(--muted)", fontSize: 13, paddingTop: 12 }}>
-            点击右上角「新建自动化」，按定时或提交事件自动执行任务。
+            点击右上角「新建自动化」，配置定时或提交事件任务规则。
           </div>
         </div>
       )}

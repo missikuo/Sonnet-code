@@ -35,7 +35,7 @@ impl Protocol {
                     return Ok(());
                 }
                 ensure!(
-                    self.native.is_some() && id.is_string() && req["input"].is_object(),
+                    id.is_string() && req["input"].is_object(),
                     "工具请求无效"
                 );
                 let reply = |body: Value| json!({"type":"control_response","response":{"subtype":"success","request_id":id,"response":body}});

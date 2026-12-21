@@ -191,16 +191,18 @@ impl Protocol {
             "通道未连接"
         );
         let mut effects = vec![];
-        let result = serde_json::from_str::<Value>(line)
-            .map_err(anyhow::Error::from)
-            .and_then(|msg| {
-                ensure!(msg.is_object(), "无效消息");
-                match self.cfg.provider {
-                    ProviderKind::Codex => self.codex(&msg, &mut effects),
-                    ProviderKind::ClaudeCode => self.claude(&msg, &mut effects),
-                    ProviderKind::Antigravity => self.acp(&msg, &mut effects),
-                }
-            });
+        let msg = match serde_json::from_str::<Value>(line) {
+            Ok(msg) if msg.is_object() => msg,
+            _ => {
+                effects.push(Effect::Notice("已忽略 CLI 的非协议文本输出"));
+                return Ok(effects);
+            }
+        };
+        let result = match self.cfg.provider {
+            ProviderKind::Codex => self.codex(&msg, &mut effects),
+            ProviderKind::ClaudeCode => self.claude(&msg, &mut effects),
+            ProviderKind::Antigravity => self.acp(&msg, &mut effects),
+        };
         if result.is_err() {
             self.fail("CLI 协议错误或会话标识不匹配", &mut effects);
         }

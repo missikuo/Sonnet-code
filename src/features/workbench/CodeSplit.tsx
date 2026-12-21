@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "../../components/visual";
 import type { Task } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
@@ -7,6 +8,7 @@ import type { WorkbenchProps } from "./types";
 import {
   basename,
   guessLangFromPath,
+  invokeOpenExternal,
   reconstructFileFromHunks,
   resolveThemeMode,
 } from "./utils";
@@ -23,14 +25,84 @@ interface HighlightToken {
   color?: string;
 }
 
+type ShikiHighlighter = Awaited<
+  ReturnType<typeof import("shiki/core").createHighlighterCore>
+>;
+
+type LangLoader = () => Promise<{ default: unknown }>;
+
+const LANG_LOADERS: Record<string, LangLoader> = {
+  typescript: () => import("shiki/langs/typescript.mjs"),
+  tsx: () => import("shiki/langs/tsx.mjs"),
+  javascript: () => import("shiki/langs/javascript.mjs"),
+  jsx: () => import("shiki/langs/jsx.mjs"),
+  rust: () => import("shiki/langs/rust.mjs"),
+  json: () => import("shiki/langs/json.mjs"),
+  css: () => import("shiki/langs/css.mjs"),
+  scss: () => import("shiki/langs/scss.mjs"),
+  html: () => import("shiki/langs/html.mjs"),
+  markdown: () => import("shiki/langs/markdown.mjs"),
+  toml: () => import("shiki/langs/toml.mjs"),
+  yaml: () => import("shiki/langs/yaml.mjs"),
+  bash: () => import("shiki/langs/bash.mjs"),
+  powershell: () => import("shiki/langs/powershell.mjs"),
+  python: () => import("shiki/langs/python.mjs"),
+  sql: () => import("shiki/langs/sql.mjs"),
+  go: () => import("shiki/langs/go.mjs"),
+};
+
+let highlighterPromise: Promise<ShikiHighlighter> | null = null;
+const loadedLangs = new Set<string>();
+
+function getHighlighter(): Promise<ShikiHighlighter> {
+  if (!highlighterPromise) {
+    highlighterPromise = (async () => {
+      const [{ createHighlighterCore }, { createJavaScriptRegexEngine }, dark, light] =
+        await Promise.all([
+          import("shiki/core"),
+          import("shiki/engine/javascript"),
+          import("shiki/themes/github-dark.mjs"),
+          import("shiki/themes/github-light.mjs"),
+        ]);
+      return createHighlighterCore({
+        themes: [dark.default, light.default],
+        langs: [],
+        engine: createJavaScriptRegexEngine(),
+      });
+    })().catch((err) => {
+      highlighterPromise = null;
+      throw err;
+    });
+  }
+  return highlighterPromise;
+}
+
+const VIRTUALIZE_LINE_THRESHOLD = 300;
+const MIN_WIDTH = 320;
+const MAX_WIDTH = 760;
+
 export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
   const [wrap, setWrap] = useState(false);
   const [content, setContent] = useState<string>("");
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [tokens, setTokens] = useState<HighlightToken[][] | null>(null);
+  const [panelWidth, setPanelWidth] = useState(420);
+  const [systemThemeTick, setSystemThemeTick] = useState(0);
   const dragStartRef = useRef<{ x: number; width: number } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Only recompute preview hunk string when the specific active path changes
+  const matchedFile = task.files.find((f) => f.path === path);
+  const previewHunkText = useMemo(
+    () => (matchedFile ? matchedFile.hunks.join("\n") : ""),
+    [matchedFile],
+  );
+  const previewHunkRef = useRef(previewHunkText);
+  previewHunkRef.current = previewHunkText;
+
+  const canReadDirect = Boolean(wb.onReadFile) || isTauri();
 
   useEffect(() => {
     let cancelled = false;
@@ -43,7 +115,7 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
         if (wb.onReadFile) {
           const text = await wb.onReadFile(task.id, path);
           if (!cancelled) {
-            setContent(text);
+            setContent(text.replace(/\r\n/g, "\n"));
             setStatus("ready");
           }
           return;
@@ -51,15 +123,25 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
         if (isTauri()) {
           const text = await desktop.readFile(task.id, path);
           if (!cancelled) {
-            setContent(text);
+            setContent(text.replace(/\r\n/g, "\n"));
             setStatus("ready");
           }
           return;
         }
-        const matched = task.files.find((f) => f.path === path);
-        if (matched && matched.hunks.length > 0) {
+        if (previewHunkRef.current) {
           if (!cancelled) {
-            setContent(reconstructFileFromHunks(matched));
+            setContent(
+              reconstructFileFromHunks({
+                path,
+                kind: "M",
+                plus: 0,
+                minus: 0,
+                hunks: [previewHunkRef.current],
+                selected: false,
+                reviewed: false,
+                comments: [],
+              }).replace(/\r\n/g, "\n"),
+            );
             setStatus("ready");
           }
           return;
@@ -82,7 +164,16 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
     return () => {
       cancelled = true;
     };
-  }, [path, task.files, task.id, wb.onReadFile]);
+  }, [canReadDirect, path, task.id, wb.onReadFile, canReadDirect ? "" : previewHunkText]);
+
+  // Listen to OS theme switches when preference is "system"
+  useEffect(() => {
+    if (wb.snapshot.preferences.theme !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const onChange = () => setSystemThemeTick((v) => v + 1);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [wb.snapshot.preferences.theme]);
 
   useEffect(() => {
     if (status !== "ready" || !content) {
@@ -91,17 +182,24 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
     }
     let cancelled = false;
     const lang = guessLangFromPath(path);
+    const loader = LANG_LOADERS[lang];
     const theme = resolveThemeMode() === "light" ? "github-light" : "github-dark";
+
+    if (!loader) {
+      setTokens(null);
+      return;
+    }
 
     const highlight = async () => {
       try {
-        const shiki = await import("shiki");
-        const isBundled = Object.prototype.hasOwnProperty.call(
-          shiki.bundledLanguages,
+        const hl = await getHighlighter();
+        if (!loadedLangs.has(lang)) {
+          const mod = await loader();
+          await hl.loadLanguage(mod.default as Parameters<typeof hl.loadLanguage>[0]);
+          loadedLangs.add(lang);
+        }
+        const result = hl.codeToTokens(content, {
           lang,
-        );
-        const result = await shiki.codeToTokens(content, {
-          lang: isBundled ? (lang as keyof typeof shiki.bundledLanguages) : "text",
           theme,
         });
         if (!cancelled) {
@@ -122,28 +220,87 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
     return () => {
       cancelled = true;
     };
-  }, [content, path, status, wb.snapshot.preferences.theme]);
+  }, [content, path, status, systemThemeTick, wb.snapshot.preferences.theme]);
 
   useEffect(() => {
+    const endDrag = () => {
+      if (!dragStartRef.current) return;
+      dragStartRef.current = null;
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
     const onMove = (e: MouseEvent) => {
       const start = dragStartRef.current;
       if (!start) return;
       const delta = start.x - e.clientX;
-      const clamped = Math.max(320, Math.min(760, start.width + delta));
+      const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, start.width + delta));
+      setPanelWidth(clamped);
       onWidthChange(clamped);
     };
-    const onUp = () => {
-      dragStartRef.current = null;
-    };
     window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
+    window.addEventListener("mouseup", endDrag);
+    window.addEventListener("blur", endDrag);
     return () => {
+      endDrag();
       window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("mouseup", endDrag);
+      window.removeEventListener("blur", endDrag);
     };
   }, [onWidthChange]);
 
-  const lines = content ? content.split("\n") : [];
+  const lines = useMemo(
+    () => (content ? content.split("\n") : []),
+    [content],
+  );
+  const shouldVirtualize = !wrap && lines.length > VIRTUALIZE_LINE_THRESHOLD;
+
+  const virtualizer = useVirtualizer({
+    count: shouldVirtualize ? lines.length : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 23,
+    overscan: 24,
+  });
+
+  const handleDragKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    let next = panelWidth;
+    if (e.key === "ArrowLeft") next = Math.min(MAX_WIDTH, panelWidth + 24);
+    else if (e.key === "ArrowRight") next = Math.max(MIN_WIDTH, panelWidth - 24);
+    else if (e.key === "Home") next = MIN_WIDTH;
+    else if (e.key === "End") next = MAX_WIDTH;
+    else return;
+    e.preventDefault();
+    setPanelWidth(next);
+    onWidthChange(next);
+  };
+
+  const handleCopyPath = () => {
+    void navigator.clipboard
+      .writeText(path)
+      .then(() => wb.notify("已复制文件路径"))
+      .catch(wb.reportError);
+  };
+
+  const renderLine = (idx: number) => {
+    const line = lines[idx] ?? "";
+    const tokenLine = tokens?.[idx];
+    return (
+      <>
+        <i>{idx + 1}</i>
+        <span className="wb-ln-text">
+          {tokenLine && tokenLine.length > 0
+            ? tokenLine.map((tok, ti) => (
+                <span
+                  key={ti}
+                  style={tok.color ? { color: tok.color } : undefined}
+                >
+                  {tok.content}
+                </span>
+              ))
+            : line || " "}
+        </span>
+      </>
+    );
+  };
 
   return (
     <div className="codecol" id="codecol" ref={panelRef}>
@@ -151,12 +308,20 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
         className="drag"
         id="drag"
         role="separator"
+        tabIndex={0}
         aria-orientation="vertical"
         aria-label="调整代码分栏宽度"
+        aria-valuemin={MIN_WIDTH}
+        aria-valuemax={MAX_WIDTH}
+        aria-valuenow={Math.round(panelWidth)}
+        onKeyDown={handleDragKeyDown}
         onMouseDown={(e) => {
           e.preventDefault();
-          const current = panelRef.current?.getBoundingClientRect().width ?? 420;
+          const current =
+            panelRef.current?.getBoundingClientRect().width ?? panelWidth;
           dragStartRef.current = { x: e.clientX, width: current };
+          document.body.style.userSelect = "none";
+          document.body.style.cursor = "col-resize";
         }}
       />
       <div className="ctabs">
@@ -164,6 +329,24 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
           <span>{basename(path)}</span>
         </button>
         <span className="sp" />
+        <button
+          type="button"
+          className="ib"
+          aria-label="复制文件路径"
+          data-tip="复制文件路径"
+          onClick={handleCopyPath}
+        >
+          <Icon name="copy" />
+        </button>
+        <button
+          type="button"
+          className="ib"
+          aria-label="在外部编辑器中打开"
+          data-tip="在外部编辑器中打开"
+          onClick={() => void invokeOpenExternal(wb, task.id, "editor")}
+        >
+          <Icon name="edit" />
+        </button>
         <button
           type="button"
           className={`ib ${wrap ? "on" : ""}`.trim()}
@@ -194,30 +377,33 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
           <div className="wb-code-note">{errorMsg || "读取失败"}</div>
         )}
         {status === "ready" && (
-          <div className={`src ${wrap ? "wrap" : ""}`.trim()}>
+          <div
+            ref={scrollRef}
+            className={`src ${wrap ? "wrap" : ""}`.trim()}
+          >
             {lines.length === 0 ? (
               <div className="wb-code-note">文件为空</div>
-            ) : (
-              lines.map((line, idx) => {
-                const tokenLine = tokens?.[idx];
-                return (
-                  <div className="ln" key={idx}>
-                    <i>{idx + 1}</i>
-                    <span className="wb-ln-text">
-                      {tokenLine && tokenLine.length > 0
-                        ? tokenLine.map((tok, ti) => (
-                            <span
-                              key={ti}
-                              style={tok.color ? { color: tok.color } : undefined}
-                            >
-                              {tok.content}
-                            </span>
-                          ))
-                        : line || " "}
-                    </span>
+            ) : shouldVirtualize ? (
+              <div
+                className="wb-code-vlist"
+                style={{ height: `${virtualizer.getTotalSize()}px` }}
+              >
+                {virtualizer.getVirtualItems().map((row) => (
+                  <div
+                    key={row.index}
+                    className="ln wb-code-vitem"
+                    style={{ transform: `translateY(${row.start}px)` }}
+                  >
+                    {renderLine(row.index)}
                   </div>
-                );
-              })
+                ))}
+              </div>
+            ) : (
+              lines.map((_, idx) => (
+                <div className="ln" key={idx}>
+                  {renderLine(idx)}
+                </div>
+              ))
             )}
           </div>
         )}

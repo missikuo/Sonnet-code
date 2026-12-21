@@ -51,10 +51,12 @@ impl Protocol {
                     || r["approvalsReviewer"] != "user"
                     || r["sandbox"]["type"] != sandbox
                     || r["sandbox"]["networkAccess"] == true
-                    || r["model"] != self.cfg.model
                 {
-                    self.fail("Codex 实际权限或模型与请求不符", out);
+                    self.fail("Codex 实际权限与请求不符", out);
                     return Ok(());
+                }
+                if r["model"].as_str().is_some_and(|m| m != self.cfg.model) {
+                    out.push(Effect::Notice("Codex 返回的实际模型名与请求名不一致"));
                 }
                 self.bind(text(&r["thread"], "id")?, out)?;
                 if self.cfg.mode == Mode::Ask {
@@ -167,9 +169,9 @@ impl Protocol {
                 let usage = &p["tokenUsage"]["total"];
                 out.push(Effect::Usage {
                     scope: UsageScope::ThreadTotal,
-                    input: usage["inputTokens"].as_u64().context("缺少输入用量")?,
+                    input: usage["inputTokens"].as_u64().unwrap_or_default(),
                     cached: usage["cachedInputTokens"].as_u64().unwrap_or_default(),
-                    output: usage["outputTokens"].as_u64().context("缺少输出用量")?,
+                    output: usage["outputTokens"].as_u64().unwrap_or_default(),
                     cost_usd: None,
                 });
             }

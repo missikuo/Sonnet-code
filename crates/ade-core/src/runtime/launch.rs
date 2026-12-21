@@ -103,15 +103,45 @@ fn environment(spec: &CommandSpec) -> Result<Vec<u16>> {
         "ProgramFiles",
         "ProgramFiles(x86)",
         "ProgramW6432",
+        "ALLUSERSPROFILE",
+        "CommonProgramFiles",
+        "CommonProgramFiles(x86)",
+        "CommonProgramW6432",
+        "PUBLIC",
         "USERNAME",
+        "USERDOMAIN",
+        "USERDOMAIN_ROAMINGPROFILE",
         "COMPUTERNAME",
         "HOMEDRIVE",
         "HOMEPATH",
+        "OS",
         "PROCESSOR_ARCHITECTURE",
         "NUMBER_OF_PROCESSORS",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "NODE_EXTRA_CA_CERTS",
+        "REQUESTS_CA_BUNDLE",
+        "CURL_CA_BUNDLE",
+        "CARGO_HOME",
+        "RUSTUP_HOME",
+        "PNPM_HOME",
+        "NPM_CONFIG_REGISTRY",
+        "GOPATH",
+        "VIRTUAL_ENV",
+        "CONDA_PREFIX",
+        "UV_CACHE_DIR",
     ] {
         if let Some(value) = env::var_os(key) {
             vars.insert(key.to_uppercase(), (OsString::from(key), value));
+        }
+    }
+    for key in &spec.remove_env {
+        if let Some(name) = key.to_str() {
+            vars.remove(&name.to_uppercase());
         }
     }
     for (key, value) in &spec.env {

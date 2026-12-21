@@ -60,9 +60,9 @@ impl Protocol {
                 if let Some(usage) = r.get("usage").filter(|u| u.is_object()) {
                     out.push(Effect::Usage {
                         scope: UsageScope::Turn,
-                        input: usage["inputTokens"].as_u64().context("缺少输入用量")?,
+                        input: usage["inputTokens"].as_u64().unwrap_or_default(),
                         cached: usage["cachedReadTokens"].as_u64().unwrap_or_default(),
-                        output: usage["outputTokens"].as_u64().context("缺少输出用量")?,
+                        output: usage["outputTokens"].as_u64().unwrap_or_default(),
                         cost_usd: None,
                     });
                 }
@@ -129,7 +129,10 @@ impl Protocol {
             && self.native.as_deref() == p["sessionId"].as_str()
         {
             let update = &p["update"];
-            match text(update, "sessionUpdate")? {
+            let Some(update_kind) = update["sessionUpdate"].as_str() else {
+                return Ok(());
+            };
+            match update_kind {
                 "agent_message_chunk" if update["content"]["type"] == "text" => {
                     if let Some(s) = update["content"]["text"].as_str() {
                         out.push(Effect::TextDelta(s.into()));

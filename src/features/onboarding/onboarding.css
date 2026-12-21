@@ -1,0 +1,107 @@
+#onboard.ob-root {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 56px 24px 40px 11%;
+  outline: none;
+}
+
+#onboard.ob-root:focus,
+#onboard.ob-root:focus-visible {
+  outline: none;
+}
+
+#onboard .obl.ob-inner {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  width: min(560px, 100%);
+  max-width: 100%;
+  margin: auto 0;
+}
+
+@media (max-width: 720px) {
+  #onboard.ob-root {
+    padding: 52px 20px 32px;
+  }
+}
+
+.ob-status-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-login-hint {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--tier2);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ob-login-hint-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--fg);
+}
+
+.ob-login-hint-head .sp {
+  flex: 1;
+}
+
+.ob-login-cmd {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--fill);
+  border-radius: var(--r);
+  padding: 7px 9px;
+}
+
+.ob-login-cmd code {
+  flex: 1;
+  min-width: 0;
+  font: 11px/1.6 var(--mono);
+  color: var(--fg2);
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.ob-manual-path {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ob-manual-path input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ob-inline-err {
+  color: var(--bad);
+  font-size: 12px;
+  margin-top: 6px;
+}
+
+.ob-foot-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 32px;
+}
+
+.ob-foot-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

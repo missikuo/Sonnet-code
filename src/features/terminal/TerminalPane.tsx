@@ -9,6 +9,7 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { Icon } from "../../components/visual";
 import type { Task } from "../../ipc";
@@ -46,22 +47,25 @@ function readCssToken(name: string, fallback: string): string {
 }
 
 function readTerminalTheme(): ITheme {
-  const bg = readCssToken("--bg", "#06080c");
-  const fg = readCssToken("--fg", "#eceef2");
-  const fg2 = readCssToken("--fg2", "#c4c7cf");
-  const muted = readCssToken("--muted", "#9a9ea8");
-  const faint = readCssToken("--faint", "#737782");
-  const accent = readCssToken("--accent", "#7aa8ff");
-  const ok = readCssToken("--ok", "#7cc79a");
-  const warn = readCssToken("--warn", "#e3a857");
-  const bad = readCssToken("--bad", "#e7826f");
+  const isLight = document.documentElement.dataset.theme === "light";
+  const bg = readCssToken("--bg", isLight ? "#f6f6f4" : "#06080c");
+  const fg = readCssToken("--fg", isLight ? "#16181d" : "#eceef2");
+  const fg2 = readCssToken("--fg2", isLight ? "#33363d" : "#c4c7cf");
+  const muted = readCssToken("--muted", isLight ? "#585c66" : "#9a9ea8");
+  const faint = readCssToken("--faint", isLight ? "#656973" : "#737782");
+  const accent = readCssToken("--accent", isLight ? "#2a62d9" : "#7aa8ff");
+  const ok = readCssToken("--ok", isLight ? "#246e42" : "#7cc79a");
+  const warn = readCssToken("--warn", isLight ? "#8f5d14" : "#e3a857");
+  const bad = readCssToken("--bad", isLight ? "#a33d29" : "#e7826f");
 
   return {
     background: bg,
     foreground: fg2,
     cursor: accent,
     cursorAccent: bg,
-    selectionBackground: "rgba(122, 168, 255, 0.25)",
+    selectionBackground: isLight
+      ? "rgba(42, 98, 217, 0.22)"
+      : "rgba(122, 168, 255, 0.28)",
     black: bg,
     red: bad,
     green: ok,
@@ -81,7 +85,40 @@ function readTerminalTheme(): ITheme {
   };
 }
 
-function runPreviewCommand(raw: string, task: Task | null, cwd: string): string | null {
+/** Approximate terminal column width for CJK/fullwidth characters so backspace cleans both cells. */
+function charCellWidth(ch: string): number {
+  const code = ch.codePointAt(0) ?? 0;
+  if (
+    (code >= 0x1100 && code <= 0x115f) ||
+    (code >= 0x2e80 && code <= 0xa4cf) ||
+    (code >= 0xac00 && code <= 0xd7a3) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xfe10 && code <= 0xfe6f) ||
+    (code >= 0xff00 && code <= 0xff60) ||
+    (code >= 0xffe0 && code <= 0xffe6) ||
+    code >= 0x20000
+  ) {
+    return 2;
+  }
+  return 1;
+}
+
+function eraseLastChar(term: Terminal, ch: string) {
+  const w = charCellWidth(ch);
+  term.write(w === 2 ? "\b\b  \b\b" : "\b \b");
+}
+
+function eraseBuffer(term: Terminal, text: string) {
+  for (const ch of Array.from(text).reverse()) {
+    eraseLastChar(term, ch);
+  }
+}
+
+function runPreviewCommand(
+  raw: string,
+  task: Task | null,
+  cwd: string,
+): string | null {
   const cmd = raw.trim().toLowerCase();
   if (!cmd) return null;
   if (cmd === "help") {
@@ -95,7 +132,7 @@ function runPreviewCommand(raw: string, task: Task | null, cwd: string): string 
   }
   if (cmd === "git status") {
     if (!task) return "not attached to a task";
-    const header = `On branch ${task.branch}`;
+    const header = `On branch ${task.branch || "HEAD"}`;
     if (task.files.length === 0) {
       return `${header}\r\nnothing to commit, working tree clean`;
     }
@@ -110,9 +147,7 @@ function runPreviewCommand(raw: string, task: Task | null, cwd: string): string 
   }
   if (cmd === "git log") {
     if (!task || task.log.length === 0) return "No commits yet";
-    return task.log
-      .map((c) => `${c.sha} ${c.message}`)
-      .join("\r\n");
+    return task.log.map((c) => `${c.sha} ${c.message}`).join("\r\n");
   }
   if (cmd === "pnpm test") {
     return "预览终端：未连接真实 PTY。请接入 ade-core ConPTY 以运行测试。";
@@ -136,50 +171,68 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
     onOpen,
     onWrite,
     onResize,
-    onClose,
     shellName = "PowerShell",
   } = props;
 
   const taskId = task?.id ?? "__workspace__";
-  const cwd = useMemo(() => {
-    const base = workspace?.path || ".";
-    if (task && task.dir === "tree") {
-      const slug = task.branch.replace(/[^a-zA-Z0-9_-]/g, "-");
-      return `${base}\\.ade-worktrees\\${slug}`;
-    }
-    return base;
-  }, [task, workspace?.path]);
+  // Do not fabricate worktree directory slugs; core resolves the real worktree root via taskId.
+  const cwd = useMemo(() => workspace?.path || ".", [workspace?.path]);
+  const promptLabel = useMemo(
+    () =>
+      task?.dir === "tree" && task.branch
+        ? `PS ${task.branch}>`
+        : `PS ${cwd}>`,
+    [cwd, task?.branch, task?.dir],
+  );
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const lineBufRef = useRef<string>("");
-  const historyRef = useRef<string[]>([]);
+  const historyByTaskRef = useRef<Map<string, string[]>>(new Map());
   const historyIdxRef = useRef<number>(-1);
   const lastScriptIdRef = useRef<string | null>(null);
+  const pendingScriptRef = useRef<{
+    id: string;
+    taskId: string;
+    name: ProjectScript;
+  } | null>(null);
   const ptyActiveRef = useRef<boolean>(false);
+  const ptyReadyRef = useRef<boolean>(false);
   const onWriteRef = useRef(onWrite);
   const onResizeRef = useRef(onResize);
+  const scriptConsumedRef = useRef(scriptConsumed);
   const taskRef = useRef(task);
+  const taskIdRef = useRef(taskId);
+  const promptLabelRef = useRef(promptLabel);
   const execPreviewLineRef = useRef<(raw: string) => void>(() => {});
   const handleClearRef = useRef<() => void>(() => {});
   const writePromptRef = useRef<(term: Terminal) => void>(() => {});
 
   onWriteRef.current = onWrite;
   onResizeRef.current = onResize;
+  scriptConsumedRef.current = scriptConsumed;
   taskRef.current = task;
+  taskIdRef.current = taskId;
+  promptLabelRef.current = promptLabel;
 
   const [fallbackMode, setFallbackMode] = useState(false);
   const [fallbackLines, setFallbackLines] = useState<string[]>([]);
   const [fallbackInput, setFallbackInput] = useState("");
   const fallbackOutRef = useRef<HTMLPreElement | null>(null);
 
-  const writePrompt = useCallback(
-    (term: Terminal) => {
-      term.write(`\r\n\x1b[34mPS ${cwd}>\x1b[0m `);
-    },
-    [cwd],
-  );
+  const getHistory = useCallback(() => {
+    let list = historyByTaskRef.current.get(taskIdRef.current);
+    if (!list) {
+      list = [];
+      historyByTaskRef.current.set(taskIdRef.current, list);
+    }
+    return list;
+  }, []);
+
+  const writePrompt = useCallback((term: Terminal) => {
+    term.write(`\r\n\x1b[34m${promptLabelRef.current}\x1b[0m `);
+  }, []);
 
   const handleClear = useCallback(() => {
     lineBufRef.current = "";
@@ -192,12 +245,12 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
     try {
       term.clear();
       if (!ptyActiveRef.current) {
-        term.write(`\x1b[34mPS ${cwd}>\x1b[0m `);
+        term.write(`\x1b[34m${promptLabelRef.current}\x1b[0m `);
       }
     } catch {
       // Ignore xterm clear errors in constrained environments
     }
-  }, [cwd, fallbackMode]);
+  }, [fallbackMode]);
 
   const execPreviewLine = useCallback(
     (raw: string) => {
@@ -205,7 +258,11 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
       const lower = trimmed.toLowerCase();
 
       if (trimmed) {
-        historyRef.current = [...historyRef.current.slice(-49), trimmed];
+        const list = getHistory();
+        historyByTaskRef.current.set(
+          taskIdRef.current,
+          [...list.slice(-49), trimmed],
+        );
       }
       historyIdxRef.current = -1;
 
@@ -219,23 +276,125 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
         return;
       }
 
-      const output = runPreviewCommand(raw, task, cwd);
+      const output = runPreviewCommand(raw, taskRef.current, cwd);
       const term = termRef.current;
       if (term) {
         term.write("\r\n");
         if (output !== null) {
           term.write(`${output}\r\n`);
         }
-        term.write(`\x1b[34mPS ${cwd}>\x1b[0m `);
+        term.write(`\x1b[34m${promptLabelRef.current}\x1b[0m `);
       } else {
         setFallbackLines((prev) => {
-          const next = [...prev, `PS ${cwd}> ${raw}`];
+          const next = [...prev, `${promptLabelRef.current} ${raw}`];
           if (output !== null) next.push(output.replace(/\r\n/g, "\n"));
           return next;
         });
       }
     },
-    [cwd, handleClear, showTerminal, task],
+    [cwd, getHistory, handleClear, showTerminal],
+  );
+
+  const feedLocalInput = useCallback((term: Terminal, data: string) => {
+    const chars = Array.from(data);
+    for (let i = 0; i < chars.length; i += 1) {
+      const ch = chars[i];
+      if (ch === "\x1b") {
+        // Handle Up / Down arrow escape sequences
+        const seq = chars.slice(i, i + 3).join("");
+        if (seq === "\x1b[A") {
+          i += 2;
+          const hist = getHistory();
+          if (hist.length === 0) continue;
+          const nextIdx =
+            historyIdxRef.current === -1
+              ? hist.length - 1
+              : Math.max(0, historyIdxRef.current - 1);
+          historyIdxRef.current = nextIdx;
+          const prevLine = hist[nextIdx] ?? "";
+          eraseBuffer(term, lineBufRef.current);
+          lineBufRef.current = prevLine;
+          term.write(prevLine);
+          continue;
+        }
+        if (seq === "\x1b[B") {
+          i += 2;
+          const hist = getHistory();
+          if (historyIdxRef.current === -1) continue;
+          const nextIdx = historyIdxRef.current + 1;
+          eraseBuffer(term, lineBufRef.current);
+          if (nextIdx >= hist.length) {
+            historyIdxRef.current = -1;
+            lineBufRef.current = "";
+          } else {
+            historyIdxRef.current = nextIdx;
+            const nextLine = hist[nextIdx] ?? "";
+            lineBufRef.current = nextLine;
+            term.write(nextLine);
+          }
+          continue;
+        }
+        continue;
+      }
+
+      if (ch === "\r" || ch === "\n") {
+        if (ch === "\r" && chars[i + 1] === "\n") i += 1;
+        const line = lineBufRef.current;
+        lineBufRef.current = "";
+        execPreviewLineRef.current(line);
+      } else if (ch === "\x7f" || ch === "\b") {
+        const arr = Array.from(lineBufRef.current);
+        if (arr.length > 0) {
+          const removed = arr.pop()!;
+          lineBufRef.current = arr.join("");
+          eraseLastChar(term, removed);
+        }
+      } else if (ch === "\x03") {
+        lineBufRef.current = "";
+        term.write("^C");
+        writePromptRef.current(term);
+      } else if (ch === "\x0c") {
+        handleClearRef.current();
+      } else if (ch >= " ") {
+        lineBufRef.current += ch;
+        term.write(ch);
+      }
+    }
+  }, [getHistory]);
+
+  const flushPendingScript = useCallback(
+    (activeTaskId: string) => {
+      const pending = pendingScriptRef.current;
+      if (!pending || pending.taskId !== activeTaskId) return;
+      const cmd = SCRIPT_COMMANDS[pending.name];
+      if (ptyActiveRef.current) {
+        if (!ptyReadyRef.current || !onWriteRef.current) return;
+        pendingScriptRef.current = null;
+        void Promise.resolve(onWriteRef.current(activeTaskId, `${cmd}\r`)).catch(
+          () => {},
+        );
+        scriptConsumedRef.current(pending.id);
+        return;
+      }
+
+      pendingScriptRef.current = null;
+      const term = termRef.current;
+      if (term) {
+        term.write(`${cmd}\r\n`);
+        const out = runPreviewCommand(cmd, taskRef.current, cwd);
+        if (out !== null) term.writeln(out);
+        term.write(`\x1b[34m${promptLabelRef.current}\x1b[0m `);
+      } else {
+        const out = runPreviewCommand(cmd, taskRef.current, cwd);
+        setFallbackLines((prev) => {
+          const next = [...prev, `${promptLabelRef.current} ${cmd}`];
+          if (out !== null) next.push(out.replace(/\r\n/g, "\n"));
+          return next;
+        });
+      }
+      scriptConsumedRef.current(pending.id);
+    },
+    [cwd],
   );
 
   execPreviewLineRef.current = execPreviewLine;
@@ -247,6 +406,12 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
     const host = hostRef.current;
     if (!host) return;
 
+    // Reset per-task editing state on task switch
+    lineBufRef.current = "";
+    historyIdxRef.current = -1;
+    setFallbackInput("");
+    setFallbackLines([]);
+
     let disposed = false;
     let term: Terminal | null = null;
     let fitAddon: FitAddon | null = null;
@@ -255,6 +420,7 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
     let rafId: number | null = null;
     let ptyCleanup: (() => void) | void;
     ptyActiveRef.current = Boolean(onOpen);
+    ptyReadyRef.current = false;
 
     try {
       const fontFamily = readCssToken(
@@ -275,6 +441,39 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
       term.loadAddon(fitAddon);
       term.open(host);
 
+      // Copy/Paste keyboard shortcuts (Ctrl+C with selection copies; Ctrl+V pastes cleanly)
+      const activeTermRef = term;
+      term.attachCustomKeyEventHandler((ev) => {
+        if (ev.type !== "keydown") return true;
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "c") {
+          if (activeTermRef.hasSelection()) {
+            const selected = activeTermRef.getSelection();
+            if (selected) {
+              void navigator.clipboard.writeText(selected).catch(() => {});
+            }
+            return false;
+          }
+          return !ev.shiftKey;
+        }
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "v") {
+          void navigator.clipboard
+            .readText()
+            .then((text) => {
+              if (!text || disposed) return;
+              if (ptyActiveRef.current && ptyReadyRef.current && onWriteRef.current) {
+                void Promise.resolve(onWriteRef.current(taskId, text)).catch(
+                  () => {},
+                );
+              } else {
+                feedLocalInput(activeTermRef, text);
+              }
+            })
+            .catch(() => {});
+          return false;
+        }
+        return true;
+      });
+
       try {
         fitAddon.fit();
       } catch {
@@ -288,8 +487,11 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
       // Never throw if canvas/font metrics fail in headless environments
       termRef.current = null;
       fitRef.current = null;
+      ptyActiveRef.current = false;
+      ptyReadyRef.current = false;
       setFallbackMode(true);
-      setFallbackLines(task?.terminal ?? []);
+      setFallbackLines(taskRef.current?.terminal ?? []);
+      flushPendingScript(taskId);
       return;
     }
 
@@ -300,7 +502,12 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
       if (disposed) return;
       try {
         activeFit.fit();
-        if (onResizeRef.current && activeTerm.cols > 0 && activeTerm.rows > 0) {
+        if (
+          ptyReadyRef.current &&
+          onResizeRef.current &&
+          activeTerm.cols > 0 &&
+          activeTerm.rows > 0
+        ) {
           void Promise.resolve(
             onResizeRef.current(taskId, activeTerm.cols, activeTerm.rows),
           ).catch(() => {});
@@ -336,15 +543,19 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
 
     const startFallbackGreeting = () => {
       ptyActiveRef.current = false;
+      ptyReadyRef.current = false;
       const lines = taskRef.current?.terminal ?? [];
       if (lines.length > 0) {
         for (const line of lines) {
           activeTerm.writeln(line);
         }
       } else {
-        activeTerm.writeln("Sonnet 预览终端（未连接 ConPTY）。输入 help 查看可用命令。");
+        activeTerm.writeln(
+          "Sonnet 预览终端（未连接 ConPTY）。输入 help 查看可用命令。",
+        );
       }
-      activeTerm.write(`\x1b[34mPS ${cwd}>\x1b[0m `);
+      activeTerm.write(`\x1b[34m${promptLabelRef.current}\x1b[0m `);
+      flushPendingScript(taskId);
     };
 
     if (onOpen) {
@@ -369,6 +580,8 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
             return;
           }
           ptyCleanup = cleanup;
+          ptyReadyRef.current = true;
+          flushPendingScript(taskId);
         })
         .catch((err: unknown) => {
           if (disposed) return;
@@ -380,76 +593,23 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
     }
 
     const dataDisposable = activeTerm.onData((data) => {
-      if (ptyActiveRef.current && onWriteRef.current) {
+      if (ptyActiveRef.current && ptyReadyRef.current && onWriteRef.current) {
         void Promise.resolve(onWriteRef.current(taskId, data)).catch(() => {});
         return;
       }
-
-      // Local fallback echo shell line editor
-      if (data === "\r" || data === "\n") {
-        const line = lineBufRef.current;
-        lineBufRef.current = "";
-        execPreviewLineRef.current(line);
-      } else if (data === "\x7f" || data === "\b") {
-        if (lineBufRef.current.length > 0) {
-          lineBufRef.current = lineBufRef.current.slice(0, -1);
-          activeTerm.write("\b \b");
-        }
-      } else if (data === "\x03") {
-        lineBufRef.current = "";
-        activeTerm.write("^C");
-        writePromptRef.current(activeTerm);
-      } else if (data === "\x0c") {
-        handleClearRef.current();
-      } else if (data === "\x1b[A") {
-        const hist = historyRef.current;
-        if (hist.length === 0) return;
-        const nextIdx =
-          historyIdxRef.current === -1
-            ? hist.length - 1
-            : Math.max(0, historyIdxRef.current - 1);
-        historyIdxRef.current = nextIdx;
-        const prevLine = hist[nextIdx] ?? "";
-        while (lineBufRef.current.length > 0) {
-          activeTerm.write("\b \b");
-          lineBufRef.current = lineBufRef.current.slice(0, -1);
-        }
-        lineBufRef.current = prevLine;
-        activeTerm.write(prevLine);
-      } else if (data === "\x1b[B") {
-        const hist = historyRef.current;
-        if (historyIdxRef.current === -1) return;
-        const nextIdx = historyIdxRef.current + 1;
-        while (lineBufRef.current.length > 0) {
-          activeTerm.write("\b \b");
-          lineBufRef.current = lineBufRef.current.slice(0, -1);
-        }
-        if (nextIdx >= hist.length) {
-          historyIdxRef.current = -1;
-          lineBufRef.current = "";
-        } else {
-          historyIdxRef.current = nextIdx;
-          const nextLine = hist[nextIdx] ?? "";
-          lineBufRef.current = nextLine;
-          activeTerm.write(nextLine);
-        }
-      } else if (data >= " ") {
-        lineBufRef.current += data;
-        activeTerm.write(data);
-      }
+      if (ptyActiveRef.current) return;
+      feedLocalInput(activeTerm, data);
     });
 
     return () => {
       disposed = true;
+      ptyReadyRef.current = false;
       if (rafId !== null) cancelAnimationFrame(rafId);
       dataDisposable.dispose();
       resizeObserver?.disconnect();
       themeObserver?.disconnect();
       if (typeof ptyCleanup === "function") {
         ptyCleanup();
-      }
-      if (onClose) {
-        void Promise.resolve(onClose(taskId)).catch(() => {});
       }
       try {
         activeTerm.dispose();
@@ -461,39 +621,50 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
     };
     // We intentionally key terminal lifecycle on taskId + cwd + PTY callbacks
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taskId, cwd, onOpen, onClose]);
+  }, [taskId, cwd, onOpen]);
 
-  // Execute requested project script (dev / test / build)
+  // Queue requested project script (dev / test / build) and run only on matching task once ready
   useEffect(() => {
     if (!script || script.id === lastScriptIdRef.current) return;
+    if (script.taskId !== taskId) return;
     lastScriptIdRef.current = script.id;
-
-    const cmd = SCRIPT_COMMANDS[script.name];
-    if (ptyActiveRef.current && onWrite) {
-      void Promise.resolve(onWrite(taskId, `${cmd}\r`)).catch(() => {});
-    } else if (termRef.current) {
-      const term = termRef.current;
-      term.write(`${cmd}\r\n`);
-      const out = runPreviewCommand(cmd, task, cwd);
-      if (out !== null) term.writeln(out);
-      term.write(`\x1b[34mPS ${cwd}>\x1b[0m `);
-    } else {
-      const out = runPreviewCommand(cmd, task, cwd);
-      setFallbackLines((prev) => {
-        const next = [...prev, `PS ${cwd}> ${cmd}`];
-        if (out !== null) next.push(out.replace(/\r\n/g, "\n"));
-        return next;
-      });
-    }
-
-    scriptConsumed(script.id);
-  }, [cwd, onWrite, script, scriptConsumed, task, taskId]);
+    pendingScriptRef.current = {
+      id: script.id,
+      taskId: script.taskId,
+      name: script.name,
+    };
+    flushPendingScript(taskId);
+  }, [flushPendingScript, script, taskId]);
 
   useEffect(() => {
     if (fallbackMode && fallbackOutRef.current) {
       fallbackOutRef.current.scrollTop = fallbackOutRef.current.scrollHeight;
     }
   }, [fallbackLines, fallbackMode]);
+
+  const handleContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const term = termRef.current;
+    if (term && term.hasSelection()) {
+      const text = term.getSelection();
+      if (text) void navigator.clipboard.writeText(text).catch(() => {});
+      term.clearSelection();
+      return;
+    }
+    void navigator.clipboard
+      .readText()
+      .then((text) => {
+        if (!text) return;
+        if (ptyActiveRef.current && ptyReadyRef.current && onWriteRef.current) {
+          void Promise.resolve(onWriteRef.current(taskId, text)).catch(() => {});
+        } else if (term) {
+          feedLocalInput(term, text);
+        } else {
+          setFallbackInput((prev) => `${prev}${text}`);
+        }
+      })
+      .catch(() => {});
+  };
 
   const handleFallbackKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -514,12 +685,14 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
         <b>终端</b>
         <span>{shellName}</span>
         {!onOpen ? <span className="tag t-queue">预览终端</span> : null}
-        {task ? <span>{task.branch}</span> : null}
+        {task?.branch ? (
+          <span className="sn-term-branch">{task.branch}</span>
+        ) : null}
         <span className="sp" />
         <button
           type="button"
           className="ib"
-          title="清空终端"
+          data-tip="清空终端"
           aria-label="清空终端"
           onClick={handleClear}
         >
@@ -528,7 +701,7 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
         <button
           type="button"
           className="ib"
-          title="收起终端 · Ctrl `"
+          data-tip="收起终端 · Ctrl `"
           aria-label="收起终端"
           onClick={() => showTerminal(false)}
         >
@@ -539,7 +712,7 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
         <>
           <pre ref={fallbackOutRef}>{fallbackLines.join("\n")}</pre>
           <div className="ttyrow">
-            <em>PS {cwd}&gt;</em>
+            <em>{promptLabel}</em>
             <input
               value={fallbackInput}
               spellCheck={false}
@@ -551,7 +724,11 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
           </div>
         </>
       ) : (
-        <div className="sn-term-host" ref={hostRef} />
+        <div
+          className="sn-term-host"
+          ref={hostRef}
+          onContextMenu={handleContextMenu}
+        />
       )}
     </div>
   );

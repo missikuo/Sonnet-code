@@ -1,17 +1,33 @@
-import { useEffect, useMemo, useState, type JSX, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type MouseEvent,
+} from "react";
+import { createPortal } from "react-dom";
 import { Icon, Meter, ProviderLogo } from "../../components/visual";
-import type { ApprovalDecision, ApprovalRequest, Task, TaskState, Turn } from "../../ipc";
+import type {
+  ApprovalDecision,
+  ApprovalRequest,
+  SendInput,
+  Task,
+  TaskState,
+  Turn,
+} from "../../ipc";
 import { providerNames, stateNames, type ViewProps } from "../context";
 import "./board.css";
 
 export interface BoardViewProps extends ViewProps {
-  onStop?: (taskId: string, turnId: string) => Promise<void>;
+  onStop?: (taskId: string, turnId: string) => Promise<boolean | void>;
   onApprove?: (
     taskId: string,
     turnId: string,
     requestId: string,
     decision: ApprovalDecision,
-  ) => Promise<void>;
+  ) => Promise<boolean | void>;
 }
 
 type BoardFilter = "all" | "active" | "ask";
@@ -32,6 +48,12 @@ const LANE_DEFS: Array<{ id: string; label: string; states: TaskState[] }> = [
   { id: "completed", label: "已完成", states: ["done", "stop"] },
 ];
 
+const ARCHIVED_LANE_DEF: { id: string; label: string; states: TaskState[] } = {
+  id: "archived",
+  label: "已归档",
+  states: ["closed"],
+};
+
 const formatElapsed = (seconds: number): string => {
   const s = Math.max(0, Math.floor(seconds));
   if (s < 60) return `${s}s`;
@@ -40,6 +62,16 @@ const formatElapsed = (seconds: number): string => {
   if (m < 60) return `${m}m${rem > 0 ? ` ${rem}s` : ""}`;
   const h = Math.floor(m / 60);
   return `${h}h ${m % 60}m`;
+};
+
+const liveElapsed = (task: Task, nowMs: number): number => {
+  if (task.state === "run" && task.started_at) {
+    const startedMs = Date.parse(task.started_at);
+    if (!Number.isNaN(startedMs)) {
+      return Math.max(task.elapsed, Math.floor((nowMs - startedMs) / 1000));
+    }
+  }
+  return task.elapsed;
 };
 
 const lastTurnOf = (task: Task): Turn | undefined =>
@@ -54,14 +86,53 @@ const diffTotals = (task: Task): { plus: number; minus: number } =>
 const isEditableTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable
+  );
+};
+
+const stateTagClass = (state: TaskState): string => {
+  if (state === "run") return "tag t-run";
+  if (state === "ask") return "tag t-wait";
+  if (state === "failed") return "tag t-fail";
+  if (state === "paused") return "tag t-pause";
+  if (state === "wait") return "tag t-queue";
+  return "";
 };
 
 export function BoardView(props: BoardViewProps): JSX.Element {
-  const { snapshot, workspace, openTask, newTask, onStop, onApprove, reportError, notify } = props;
+  const {
+    snapshot,
+    workspace,
+    openTask,
+    newTask,
+    editTask,
+    send,
+    taskMenu,
+    onStop,
+    onApprove,
+    reportError,
+    notify,
+  } = props;
   const [filter, setFilter] = useState<BoardFilter>("all");
-  const [approvalModal, setApprovalModal] = useState<PendingApprovalModal | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const [approvalModal, setApprovalModal] =
+    useState<PendingApprovalModal | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const busyRef = useRef<string | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const primaryModalBtnRef = useRef<HTMLButtonElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  const setBusy = useCallback((id: string | null) => {
+    busyRef.current = id;
+    setBusyTaskId(id);
+  }, []);
 
   const profilesById = useMemo(() => {
     const map = new Map<string, (typeof snapshot.profiles)[number]>();
@@ -69,120 +140,281 @@ export function BoardView(props: BoardViewProps): JSX.Element {
     return map;
   }, [snapshot.profiles]);
 
-  const boardTasks = useMemo(() => {
-    if (!workspace) return [];
-    return workspace.tasks.filter((t) => t.state !== "draft" && t.state !== "closed");
-  }, [workspace]);
+  const { boardTasks, archivedCount } = useMemo(() => {
+    if (!workspace) return { boardTasks: [] as Task[], archivedCount: 0 };
+    let archived = 0;
+    const list: Task[] = [];
+    for (const t of workspace.tasks) {
+      if (t.state === "draft") continue;
+      if (t.state === "closed") {
+        archived += 1;
+        if (showArchived) list.push(t);
+        continue;
+      }
+      list.push(t);
+    }
+    return { boardTasks: list, archivedCount: archived };
+  }, [workspace, showArchived]);
 
   const counts = useMemo(() => {
     let run = 0;
     let wait = 0;
     let ask = 0;
+    let failed = 0;
     let unread = 0;
     for (const t of boardTasks) {
       if (t.state === "run") run += 1;
       else if (t.state === "wait") wait += 1;
       else if (t.state === "ask") ask += 1;
+      else if (t.state === "failed" || t.state === "paused") failed += 1;
       if (t.unread) unread += 1;
     }
-    return { run, wait, ask, unread };
+    return { run, wait, ask, failed, unread };
   }, [boardTasks]);
+
+  const hasRunningTask = counts.run > 0;
+
+  // Tick elapsed timer smoothly only while at least one task is running
+  useEffect(() => {
+    if (!hasRunningTask) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasRunningTask]);
 
   const visibleTasks = useMemo(() => {
     return boardTasks.filter((t) => {
       if (filter === "ask") return t.state === "ask";
       if (filter === "active") {
-        return t.state === "run" || t.state === "wait" || t.state === "ask" || t.unread;
+        return (
+          t.state === "run" ||
+          t.state === "wait" ||
+          t.state === "ask" ||
+          t.state === "failed" ||
+          t.state === "paused" ||
+          t.unread
+        );
       }
       return true;
     });
   }, [boardTasks, filter]);
 
-  const lanes = useMemo(
-    () =>
-      LANE_DEFS.map((def) => ({
-        ...def,
-        tasks: visibleTasks.filter((t) => def.states.includes(t.state)),
-      })),
-    [visibleTasks],
-  );
+  const lanes = useMemo(() => {
+    const defs =
+      showArchived && filter === "all"
+        ? [...LANE_DEFS, ARCHIVED_LANE_DEF]
+        : LANE_DEFS;
+    const mapped = defs.map((def) => ({
+      ...def,
+      tasks: visibleTasks.filter((t) => def.states.includes(t.state)),
+    }));
+    // Hide unrelated empty lanes when filtering strictly to pending approvals
+    if (filter === "ask") {
+      return mapped.filter((lane) => lane.tasks.length > 0);
+    }
+    return mapped;
+  }, [visibleTasks, filter, showArchived]);
 
   const isEmpty = visibleTasks.length === 0;
 
-  const submitApproval = async (modal: PendingApprovalModal, decision: ApprovalDecision) => {
-    if (!onApprove) {
-      setApprovalModal(null);
-      openTask(modal.taskId, "inbox");
-      return;
+  const closeModal = useCallback(() => {
+    setApprovalModal(null);
+    const prev = openerRef.current;
+    openerRef.current = null;
+    if (prev && prev.isConnected) {
+      requestAnimationFrame(() => prev.focus());
     }
-    setBusyTaskId(modal.taskId);
-    try {
-      await onApprove(modal.taskId, modal.turnId, modal.request.id, decision);
-      setApprovalModal(null);
-      const label =
-        decision === "allow_once"
-          ? "已允许本次操作"
-          : decision === "allow_session"
-            ? "已设为本会话总是允许"
-            : "已拒绝该操作";
-      notify(label);
-    } catch (err) {
-      reportError(err);
-    } finally {
-      setBusyTaskId(null);
-    }
-  };
+  }, []);
 
+  const submitApproval = useCallback(
+    async (modal: PendingApprovalModal, decision: ApprovalDecision) => {
+      if (busyRef.current === modal.taskId) return;
+      if (!onApprove) {
+        closeModal();
+        openTask(modal.taskId, "inbox");
+        return;
+      }
+      setBusy(modal.taskId);
+      try {
+        const result = await onApprove(
+          modal.taskId,
+          modal.turnId,
+          modal.request.id,
+          decision,
+        );
+        if (result === false) {
+          return;
+        }
+        closeModal();
+        const label =
+          decision === "allow_once"
+            ? "已允许本次操作"
+            : decision === "allow_session"
+              ? "已设为本会话总是允许"
+              : "已拒绝该操作";
+        notify(label);
+      } catch (err) {
+        reportError(err);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [closeModal, notify, onApprove, openTask, reportError, setBusy],
+  );
+
+  // Focus primary action on open + trap Tab + capture Escape/Y/A/N
   useEffect(() => {
     if (!approvalModal) return;
+    requestAnimationFrame(() => primaryModalBtnRef.current?.focus());
+
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "Escape") {
         e.preventDefault();
-        setApprovalModal(null);
-      } else if (e.key === "y" || e.key === "Y") {
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        closeModal();
+        return;
+      }
+
+      if (e.key === "Tab") {
+        const container = modalRef.current;
+        if (!container) return;
+        const focusables = Array.from(
+          container.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey) {
+          if (!active || !container.contains(active) || active === first) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (!active || !container.contains(active) || active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+
+      if (
+        e.repeat ||
+        isEditableTarget(e.target) ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey
+      ) {
+        return;
+      }
+      if (busyRef.current === approvalModal.taskId) return;
+
+      if (e.key === "y" || e.key === "Y") {
         e.preventDefault();
+        e.stopPropagation();
         void submitApproval(approvalModal, "allow_once");
       } else if (e.key === "a" || e.key === "A") {
         e.preventDefault();
+        e.stopPropagation();
         void submitApproval(approvalModal, "allow_session");
       } else if (e.key === "n" || e.key === "N") {
         e.preventDefault();
+        e.stopPropagation();
         void submitApproval(approvalModal, "deny");
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [approvalModal, onApprove]);
 
-  const handleStop = async (e: MouseEvent, task: Task) => {
-    e.stopPropagation();
-    const turn = lastTurnOf(task);
-    if (task.state === "wait" && (!onStop || !turn) && task.queue.length > 0) {
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [approvalModal, closeModal, submitApproval]);
+
+  const handleStop = useCallback(
+    async (e: MouseEvent, task: Task) => {
+      e.stopPropagation();
+      if (busyRef.current === task.id) return;
+
+      // Cancel queued prompt directly for waiting tasks instead of invoking stop_turn
+      if (task.state === "wait" && task.queue.length > 0) {
+        setBusy(task.id);
+        try {
+          await editTask(task.id, {
+            kind: "remove_queued",
+            id: task.queue[0].id,
+          });
+          notify("已取消排队");
+        } catch (err) {
+          reportError(err);
+        } finally {
+          setBusy(null);
+        }
+        return;
+      }
+
+      const turn = lastTurnOf(task);
+      if (!onStop || !turn) {
+        openTask(task.id, "work");
+        return;
+      }
+      setBusy(task.id);
       try {
-        await props.editTask(task.id, { kind: "remove_queued", id: task.queue[0].id });
-        notify("已取消排队");
+        const result = await onStop(task.id, turn.id);
+        if (result === false) {
+          return;
+        }
+        notify(task.state === "wait" ? "已取消排队" : "已停止任务");
       } catch (err) {
         reportError(err);
+      } finally {
+        setBusy(null);
       }
-      return;
-    }
-    if (!onStop || !turn) {
-      openTask(task.id, "work");
-      return;
-    }
-    setBusyTaskId(task.id);
-    try {
-      await onStop(task.id, turn.id);
-      notify(task.state === "wait" ? "已取消排队" : "已停止任务");
-    } catch (err) {
-      reportError(err);
-    } finally {
-      setBusyTaskId(null);
-    }
-  };
+    },
+    [editTask, notify, onStop, openTask, reportError, setBusy],
+  );
 
-  const handleOpenApproval = (e: MouseEvent, task: Task) => {
+  const handleRetry = useCallback(
+    async (e: MouseEvent, task: Task) => {
+      e.stopPropagation();
+      if (busyRef.current === task.id) return;
+      const turn = lastTurnOf(task);
+      const profile =
+        (task.profile_id ? profilesById.get(task.profile_id) : undefined) ??
+        (turn?.profile_id ? profilesById.get(turn.profile_id) : undefined) ??
+        snapshot.profiles[0];
+      const model = task.model ?? turn?.model ?? profile?.models[0];
+      if (!turn || !profile || !model) {
+        openTask(task.id, "work");
+        return;
+      }
+      setBusy(task.id);
+      try {
+        const sendFn = send as (input: SendInput) => Promise<boolean | void>;
+        const result = await sendFn({
+          task_id: task.id,
+          prompt: turn.prompt,
+          refs: turn.refs,
+          profile_id: profile.id,
+          model,
+          mode: task.mode,
+          dir: task.dir,
+          conflict: null,
+        });
+        if (result === false) return;
+        notify("已重新发送任务");
+      } catch (err) {
+        reportError(err);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [notify, openTask, profilesById, reportError, send, setBusy, snapshot.profiles],
+  );
+
+  const handleOpenApproval = (
+    e: MouseEvent<HTMLButtonElement>,
+    task: Task,
+  ) => {
     e.stopPropagation();
     const turn = lastTurnOf(task);
     const request = turn?.approval;
@@ -193,6 +425,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
     const profile =
       (turn.profile_id ? profilesById.get(turn.profile_id) : undefined) ??
       (task.profile_id ? profilesById.get(task.profile_id) : undefined);
+    openerRef.current = e.currentTarget;
     setApprovalModal({
       taskId: task.id,
       taskTitle: task.title,
@@ -209,18 +442,13 @@ export function BoardView(props: BoardViewProps): JSX.Element {
     openTask(task.id, "review");
   };
 
-  const handleItemKeyDown = (e: KeyboardEvent<HTMLDivElement>, taskId: string) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      openTask(taskId, "work");
-    }
-  };
-
   const renderStatusMark = (state: TaskState) => {
     if (state === "run") return <Meter active />;
     if (state === "ask") return <span className="st wait" aria-hidden="true" />;
     if (state === "failed") return <span className="st fail" aria-hidden="true" />;
-    if (state === "done" || state === "stop") return <span className="st done" aria-hidden="true" />;
+    if (state === "done" || state === "stop" || state === "closed") {
+      return <span className="st done" aria-hidden="true" />;
+    }
     return <span className="st" aria-hidden="true" />;
   };
 
@@ -230,47 +458,70 @@ export function BoardView(props: BoardViewProps): JSX.Element {
     const profile = profileId ? profilesById.get(profileId) : undefined;
     const diffs = diffTotals(task);
     const promptSnippet = turn?.prompt || task.draft || "暂无指令内容";
-    const metaParts: string[] = [task.branch];
+    const metaParts: string[] = [];
+    if (task.branch) metaParts.push(task.branch);
     if (profile) {
       metaParts.push(providerNames[profile.provider], profile.label);
     }
+    const elapsedSec = liveElapsed(task, nowMs);
     const elapsedText =
-      task.elapsed > 0 ? formatElapsed(task.elapsed) : task.state === "wait" ? "排队中" : "";
-
+      elapsedSec > 0
+        ? formatElapsed(elapsedSec)
+        : task.state === "wait"
+          ? "排队"
+          : "";
+    const badgeCls = stateTagClass(task.state);
     const isBusy = busyTaskId === task.id;
+    const canRetry =
+      (task.state === "failed" ||
+        task.state === "paused" ||
+        task.state === "stop") &&
+      Boolean(turn);
 
     return (
-      <div
-        key={task.id}
-        className="item"
-        role="button"
-        tabIndex={0}
-        onClick={() => openTask(task.id, "work")}
-        onKeyDown={(e) => handleItemKeyDown(e, task.id)}
-      >
-        <div className="it1">
-          <span className="sti">{renderStatusMark(task.state)}</span>
-          <b>{task.title}</b>
-          {task.unread && <span className="udot" title="未读" />}
-          <em>
-            {stateNames[task.state]}
-            {elapsedText ? ` · ${elapsedText}` : ""}
-          </em>
-        </div>
+      <article key={task.id} className="item">
+        <button
+          type="button"
+          className="board-card-main"
+          onClick={() => openTask(task.id, "work")}
+        >
+          <div className="it1">
+            <span className="sti">{renderStatusMark(task.state)}</span>
+            <b title={task.title}>{task.title}</b>
+            {task.unread && task.state !== "ask" && (
+              <span className="udot" title="未读" />
+            )}
+            {badgeCls ? (
+              <span className={badgeCls}>
+                {stateNames[task.state]}
+                {elapsedText && task.state !== "wait" ? (
+                  <span className="board-tag-elapsed">· {elapsedText}</span>
+                ) : null}
+              </span>
+            ) : (
+              <span className="board-state-time">
+                {stateNames[task.state]}
+                {elapsedText ? ` · ${elapsedText}` : ""}
+              </span>
+            )}
+          </div>
 
-        <div className="it2">
-          {profile && (
-            <ProviderLogo
-              provider={profile.provider}
-              size={12}
-              className="ag"
-              label={providerNames[profile.provider]}
-            />
-          )}{" "}
-          {metaParts.join(" · ")}
-        </div>
+          <div className="it2">
+            {profile && (
+              <ProviderLogo
+                provider={profile.provider}
+                size={12}
+                className="ag"
+                label={providerNames[profile.provider]}
+              />
+            )}
+            <span className="it2-text">
+              {metaParts.join(" · ") || (task.dir === "tree" ? "工作树" : "主目录")}
+            </span>
+          </div>
 
-        <div className="it3">{promptSnippet}</div>
+          <div className="it3">{promptSnippet}</div>
+        </button>
 
         <div className="it4 board-item-actions">
           {task.state === "failed" && turn?.error ? (
@@ -279,11 +530,14 @@ export function BoardView(props: BoardViewProps): JSX.Element {
             </span>
           ) : task.files.length > 0 ? (
             <span className="board-diff">
-              {task.files.length} 文件 <span className="board-add">+{diffs.plus}</span>{" "}
+              {task.files.length} 文件{" "}
+              <span className="board-add">+{diffs.plus}</span>{" "}
               <span className="board-del">−{diffs.minus}</span>
             </span>
           ) : (
-            <span>{task.dir === "tree" ? "工作树" : "主目录"}</span>
+            <span className="board-meta-dir">
+              {task.dir === "tree" ? "工作树" : "主目录"}
+            </span>
           )}
           <span className="sp" />
 
@@ -309,15 +563,118 @@ export function BoardView(props: BoardViewProps): JSX.Element {
             </button>
           )}
 
-          {task.state === "done" && task.files.length > 0 && (
-            <button type="button" className="btn sec" onClick={(e) => handleReview(e, task)}>
-              审阅
+          {canRetry && (
+            <button
+              type="button"
+              className="btn sec"
+              disabled={isBusy}
+              onClick={(e) => void handleRetry(e, task)}
+            >
+              {task.state === "paused" ? "继续" : "重试"}
             </button>
           )}
+
+          {task.files.length > 0 &&
+            (task.state === "done" ||
+              task.state === "stop" ||
+              task.state === "failed") && (
+              <button
+                type="button"
+                className="btn sec"
+                onClick={(e) => handleReview(e, task)}
+              >
+                审阅
+              </button>
+            )}
+
+          <button
+            type="button"
+            className="ib board-more-btn"
+            aria-label={`更多操作：${task.title}`}
+            data-tip="更多操作"
+            onClick={(e) => {
+              e.stopPropagation();
+              taskMenu(e.currentTarget, task);
+            }}
+          >
+            <Icon name="more" size={14} />
+          </button>
         </div>
-      </div>
+      </article>
     );
   };
+
+  const modalNode =
+    approvalModal &&
+    createPortal(
+      <>
+        <div className="scrim show" onMouseDown={closeModal} />
+        <div
+          ref={modalRef}
+          className="dlg show"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="board-approval-title"
+        >
+          <h3 id="board-approval-title">
+            审批请求 · {approvalModal.taskTitle}
+          </h3>
+          <div className="board-modal-meta">
+            {approvalModal.branch} · {approvalModal.providerLabel} ·{" "}
+            {approvalModal.accountLabel}
+          </div>
+          <div className="board-modal-approve">
+            <div className="board-modal-q">
+              <Icon name="shield" size={14} />
+              <span>{approvalModal.request.title}</span>
+            </div>
+            <pre className="board-modal-details">
+              {approvalModal.request.details || "无额外详情"}
+            </pre>
+          </div>
+          <div className="board-modal-actions">
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => {
+                const id = approvalModal.taskId;
+                closeModal();
+                openTask(id, "inbox");
+              }}
+            >
+              收件箱查看
+            </button>
+            <span className="sp" />
+            <button
+              type="button"
+              className="btn ghost act-n"
+              disabled={busyTaskId === approvalModal.taskId}
+              onClick={() => void submitApproval(approvalModal, "deny")}
+            >
+              拒绝 <kbd>N</kbd>
+            </button>
+            <button
+              type="button"
+              className="btn sec act-a"
+              disabled={busyTaskId === approvalModal.taskId}
+              onClick={() => void submitApproval(approvalModal, "allow_session")}
+            >
+              总是允许 <kbd>A</kbd>
+            </button>
+            <button
+              ref={primaryModalBtnRef}
+              type="button"
+              className="btn pri"
+              disabled={busyTaskId === approvalModal.taskId}
+              onClick={() => void submitApproval(approvalModal, "allow_once")}
+            >
+              允许本次 <kbd style={{ color: "inherit", opacity: 0.72 }}>Y</kbd>
+            </button>
+          </div>
+        </div>
+      </>,
+      document.body,
+    );
 
   return (
     <section className={`view show${isEmpty ? " isempty" : ""}`} id="v-board">
@@ -325,9 +682,20 @@ export function BoardView(props: BoardViewProps): JSX.Element {
         <h1>并行看板</h1>
         <p>
           运行 {counts.run} · 排队 {counts.wait} · 待审批 {counts.ask}
+          {counts.failed > 0 ? ` · 异常 ${counts.failed}` : ""}
         </p>
         <span className="sp" />
         <div className="acts">
+          {archivedCount > 0 && filter === "all" && (
+            <button
+              type="button"
+              className={`btn ghost board-archive-toggle${showArchived ? " on" : ""}`}
+              aria-pressed={showArchived}
+              onClick={() => setShowArchived((v) => !v)}
+            >
+              {showArchived ? "隐藏已归档" : `已归档 ${archivedCount}`}
+            </button>
+          )}
           <div className="seg2" role="tablist" aria-label="看板筛选">
             <button
               type="button"
@@ -360,7 +728,9 @@ export function BoardView(props: BoardViewProps): JSX.Element {
         </div>
       </div>
 
-      <div className="lanes">
+      <div
+        className={`lanes${filter === "ask" && lanes.length === 1 ? " board-lanes-single" : ""}`}
+      >
         {lanes.map((lane) => (
           <div key={lane.id} className="lane">
             <div className="lh">
@@ -379,87 +749,39 @@ export function BoardView(props: BoardViewProps): JSX.Element {
       <div className="emptyblock">
         <div>
           <Icon name="board" size={28} />
-          <b>{filter === "all" ? "并行看板为空" : "没有匹配筛选条件的会话"}</b>
+          <b>
+            {filter === "all"
+              ? "并行看板为空"
+              : filter === "ask"
+                ? "当前没有待审批的会话"
+                : "没有匹配筛选条件的会话"}
+          </b>
           <p>
             {filter === "all"
               ? "新建会话并发送指令后，任务会按状态出现在这里。"
               : "尝试切换筛选条件以查看其他会话。"}
           </p>
           {filter === "all" ? (
-            <button type="button" className="btn pri" onClick={() => void newTask()}>
+            <button
+              type="button"
+              className="btn pri"
+              onClick={() => void newTask()}
+            >
               新建会话
             </button>
           ) : (
-            <button type="button" className="btn sec" onClick={() => setFilter("all")}>
+            <button
+              type="button"
+              className="btn sec"
+              onClick={() => setFilter("all")}
+            >
               显示全部
             </button>
           )}
         </div>
       </div>
 
-      {approvalModal && (
-        <>
-          <div className="scrim show" onClick={() => setApprovalModal(null)} />
-          <div
-            className="dlg show"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="board-approval-title"
-          >
-            <h3 id="board-approval-title">审批请求 · {approvalModal.taskTitle}</h3>
-            <div className="board-modal-meta">
-              {approvalModal.branch} · {approvalModal.providerLabel} · {approvalModal.accountLabel}
-            </div>
-            <div className="board-modal-approve">
-              <div className="board-modal-q">
-                <Icon name="shield" size={14} />
-                <span>{approvalModal.request.title}</span>
-              </div>
-              <pre className="board-modal-details">
-                {approvalModal.request.details || "无额外详情"}
-              </pre>
-            </div>
-            <div className="board-modal-actions">
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => {
-                  const id = approvalModal.taskId;
-                  setApprovalModal(null);
-                  openTask(id, "inbox");
-                }}
-              >
-                收件箱查看
-              </button>
-              <span className="sp" />
-              <button
-                type="button"
-                className="btn ghost act-n"
-                disabled={busyTaskId === approvalModal.taskId}
-                onClick={() => void submitApproval(approvalModal, "deny")}
-              >
-                拒绝 <kbd>N</kbd>
-              </button>
-              <button
-                type="button"
-                className="btn sec act-a"
-                disabled={busyTaskId === approvalModal.taskId}
-                onClick={() => void submitApproval(approvalModal, "allow_session")}
-              >
-                总是允许 <kbd>A</kbd>
-              </button>
-              <button
-                type="button"
-                className="btn pri act-y"
-                disabled={busyTaskId === approvalModal.taskId}
-                onClick={() => void submitApproval(approvalModal, "allow_once")}
-              >
-                允许本次 <kbd>Y</kbd>
-              </button>
-            </div>
-          </div>
-        </>
-      )}
+      {modalNode}
     </section>
   );
 }

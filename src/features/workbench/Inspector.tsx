@@ -1,13 +1,22 @@
-import { useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { Icon, Meter } from "../../components/visual";
 import type { Commit, FileChange, Task } from "../../ipc";
 import { live, type InspectorTab, type MenuEntry } from "../context";
 import type { WorkbenchProps } from "./types";
 import {
+  asBoolOrVoid,
   basename,
   diffTotals,
   dirname,
   estimateRollbackStats,
+  formatDisplayTime,
   generateCommitMessage,
   invokeRollback,
   parseDiffLines,
@@ -36,9 +45,45 @@ export function Inspector(props: WorkbenchProps) {
   const [selectedCommit, setSelectedCommit] = useState<Commit | null>(null);
   const [peek, setPeek] = useState<PeekState | null>(null);
   const [committing, setCommitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Sync local commit draft & selection when task changes
+  const peekTokenRef = useRef(0);
+  const commitDraftTimerRef = useRef<number | null>(null);
+  const pendingDraftRef = useRef<{ taskId: string; message: string } | null>(null);
+  const editTaskRef = useRef(props.editTask);
+  editTaskRef.current = props.editTask;
+
+  const flushCommitDraft = useCallback(() => {
+    if (commitDraftTimerRef.current !== null) {
+      window.clearTimeout(commitDraftTimerRef.current);
+      commitDraftTimerRef.current = null;
+    }
+    const pending = pendingDraftRef.current;
+    if (!pending) return;
+    pendingDraftRef.current = null;
+    void editTaskRef
+      .current(pending.taskId, { kind: "commit_draft", message: pending.message })
+      .catch(() => undefined);
+  }, []);
+
+  const cancelCommitDraft = useCallback(() => {
+    if (commitDraftTimerRef.current !== null) {
+      window.clearTimeout(commitDraftTimerRef.current);
+      commitDraftTimerRef.current = null;
+    }
+    pendingDraftRef.current = null;
+  }, []);
+
   useEffect(() => {
+    return () => {
+      flushCommitDraft();
+      peekTokenRef.current += 1;
+    };
+  }, [flushCommitDraft]);
+
+  // Sync local commit draft & selection when task changes (flush pending draft first)
+  useEffect(() => {
+    flushCommitDraft();
     setCommitMsg(task?.commit_draft ?? "");
     const set = new Set<string>();
     for (const f of task?.files ?? []) {
@@ -46,7 +91,9 @@ export function Inspector(props: WorkbenchProps) {
     }
     setSelectedPaths(set);
     setSelectedCommit(null);
+    peekTokenRef.current += 1;
     setPeek(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task?.id]);
 
   // Keep selectedPaths synced with added/removed files
@@ -77,23 +124,34 @@ export function Inspector(props: WorkbenchProps) {
   const totals = diffTotals(files);
   const allSelected = files.length > 0 && selectedPaths.size === files.length;
 
-  const handleCommitMsgChange = (val: string) => {
+  const scheduleCommitDraft = (val: string) => {
     setCommitMsg(val);
-    void props
-      .editTask(activeTask.id, { kind: "commit_draft", message: val })
-      .catch(() => undefined);
+    pendingDraftRef.current = { taskId: activeTask.id, message: val };
+    if (commitDraftTimerRef.current !== null) {
+      window.clearTimeout(commitDraftTimerRef.current);
+    }
+    commitDraftTimerRef.current = window.setTimeout(() => {
+      commitDraftTimerRef.current = null;
+      const pending = pendingDraftRef.current;
+      if (!pending) return;
+      pendingDraftRef.current = null;
+      void editTaskRef
+        .current(pending.taskId, {
+          kind: "commit_draft",
+          message: pending.message,
+        })
+        .catch(() => undefined);
+    }, 300);
   };
 
   const handleGenerateMessage = () => {
     const chosen = files.filter((f) => selectedPaths.has(f.path));
-    const msg = generateCommitMessage(
-      chosen.length > 0 ? chosen : files,
-    );
+    const msg = generateCommitMessage(chosen.length > 0 ? chosen : files);
     if (!msg) {
       props.notify("没有可用于生成提交信息的文件");
       return;
     }
-    handleCommitMsgChange(msg);
+    scheduleCommitDraft(msg);
   };
 
   const handleCommit = async () => {
@@ -116,10 +174,15 @@ export function Inspector(props: WorkbenchProps) {
     }
     setCommitting(true);
     try {
-      await props.onCommit(activeTask.id, msg, paths);
-      handleCommitMsgChange("");
-      await props.refreshTask(activeTask.id);
-      props.notify(`已提交 ${paths.length} 个文件`);
+      const ok = asBoolOrVoid(await props.onCommit(activeTask.id, msg, paths));
+      if (ok === true) {
+        cancelCommitDraft();
+        setCommitMsg("");
+        void editTaskRef
+          .current(activeTask.id, { kind: "commit_draft", message: "" })
+          .catch(() => undefined);
+        props.notify(`已提交 ${paths.length} 个文件`);
+      }
     } catch (err) {
       props.reportError(err);
     } finally {
@@ -137,44 +200,57 @@ export function Inspector(props: WorkbenchProps) {
       if (ok) props.showInspector("changes");
       return;
     }
-    const ok = await props.confirm(
-      "合并到 main？",
-      `将把分支 ${activeTask.branch} 合并到 main，合并后此会话将归档。`,
-      "合并",
-    );
-    if (!ok) return;
     if (!props.onMerge) {
       props.notify("当前环境尚未接入合并命令");
       return;
     }
     try {
-      await props.onMerge(activeTask.id);
-      await props.refreshTask(activeTask.id);
-      props.notify("已合并到 main");
+      // Single confirmation owner: App.handleMerge prepares preview and confirms once.
+      const ok = asBoolOrVoid(await props.onMerge(activeTask.id));
+      if (ok === true) {
+        props.notify("已合并到 main");
+      }
     } catch (err) {
       props.reportError(err);
     }
   };
 
   const handleDiscard = async () => {
-    // No confirm dialog per SPEC §4.7 — execute directly with 6s undo toast
     if (!props.onDiscard) {
       props.notify("当前环境尚未接入丢弃工作树命令");
       return;
     }
     try {
-      await props.onDiscard(activeTask.id);
-      props.notify(
-        `已丢弃工作树 ${activeTask.branch}`,
-        props.onUndoDiscard
-          ? async () => {
-              await props.onUndoDiscard?.(activeTask.id);
-              await props.refreshTask(activeTask.id);
-            }
-          : undefined,
-      );
+      const ok = asBoolOrVoid(await props.onDiscard(activeTask.id));
+      if (ok === true) {
+        props.notify(
+          `已丢弃工作树 ${activeTask.branch}`,
+          props.onUndoDiscard
+            ? async () => {
+                const undone = asBoolOrVoid(
+                  await props.onUndoDiscard?.(activeTask.id),
+                );
+                if (undone !== false) {
+                  await props.refreshTask(activeTask.id);
+                }
+              }
+            : undefined,
+        );
+      }
     } catch (err) {
       props.reportError(err);
+    }
+  };
+
+  const handleRefreshGit = async () => {
+    if (!props.onRefreshGit || refreshing) return;
+    setRefreshing(true);
+    try {
+      await props.onRefreshGit(activeTask.id);
+    } catch (err) {
+      props.reportError(err);
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -197,6 +273,13 @@ export function Inspector(props: WorkbenchProps) {
         run: () => props.showInspector("history"),
       },
     ];
+    if (props.onRefreshGit) {
+      entries.push({
+        label: "刷新 Git 状态",
+        icon: <Icon name="retry" />,
+        run: handleRefreshGit,
+      });
+    }
     if (activeTask.dir === "tree" && activeTask.state !== "closed") {
       entries.push(
         {
@@ -236,6 +319,7 @@ export function Inspector(props: WorkbenchProps) {
     e: MouseEvent<HTMLDivElement>,
     file: FileChange,
   ) => {
+    const token = ++peekTokenRef.current;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.max(12, Math.min(window.innerWidth - 436, rect.left - 432));
     const y = Math.max(12, Math.min(window.innerHeight - 280, rect.top));
@@ -247,26 +331,34 @@ export function Inspector(props: WorkbenchProps) {
         lines = [];
       }
     }
+    if (token !== peekTokenRef.current) return;
     setPeek({ file, lines, x, y });
+  };
+
+  const handleRowLeave = () => {
+    peekTokenRef.current += 1;
+    setPeek(null);
   };
 
   const handleRollbackCheckpoint = async (turnId: string, index: number) => {
     const turn = activeTask.turns[index];
-    if (!turn) return;
+    if (!turn || !turn.snapshot_ref) return;
     const { removedTurns, removedCommits } = estimateRollbackStats(
       activeTask,
       index,
     );
     const ok = await props.confirm(
       "回滚到转折点？",
-      `将恢复 ${activeTask.branch} 的工作区快照，移除最近 ${removedTurns} 轮对话和 ${removedCommits} 条提交。`,
+      `将恢复 ${activeTask.branch || "当前目录"} 的工作区快照，移除最近 ${removedTurns} 轮对话和 ${removedCommits} 条提交。`,
       "回滚",
       true,
     );
     if (!ok) return;
     try {
-      await invokeRollback(props, activeTask.id, turnId);
-      props.notify("已回滚到转折点");
+      const rolledBack = await invokeRollback(props, activeTask.id, turnId);
+      if (rolledBack) {
+        props.notify("已回滚到转折点");
+      }
     } catch (err) {
       props.reportError(err);
     }
@@ -302,6 +394,18 @@ export function Inspector(props: WorkbenchProps) {
             </button>
           ))}
           <span className="sp" />
+          {props.onRefreshGit && (
+            <button
+              type="button"
+              className="ib"
+              disabled={refreshing}
+              aria-label="刷新 Git 状态"
+              data-tip="刷新 Git 状态"
+              onClick={() => void handleRefreshGit()}
+            >
+              <Icon name="retry" />
+            </button>
+          )}
           <button
             type="button"
             className="ib"
@@ -316,6 +420,23 @@ export function Inspector(props: WorkbenchProps) {
         {/* Changes tab */}
         {tab === "changes" && (
           <>
+            <div className="ibr">
+              <Icon name="branch" />
+              <span className="wb-t3-trunc">
+                {activeTask.branch || (activeTask.dir === "tree" ? "未创建分支" : "当前目录")}
+              </span>
+              <span className="sp" style={{ flex: 1 }} />
+              <button
+                type="button"
+                className="ib"
+                aria-label="变更选项"
+                data-tip="变更选项"
+                onClick={(e) => openMoreMenu(e.currentTarget)}
+              >
+                <Icon name="more" />
+              </button>
+            </div>
+
             {files.length === 0 ? (
               <div className="blank">
                 <div>{isRunning ? "任务结束后可提交变更" : "没有未提交的变更"}</div>
@@ -329,6 +450,13 @@ export function Inspector(props: WorkbenchProps) {
                         onClick={() => void handleMerge()}
                       >
                         合并到 main
+                      </button>
+                      <button
+                        type="button"
+                        className="btn ghost danger"
+                        onClick={() => void handleDiscard()}
+                      >
+                        丢弃工作树
                       </button>
                     </div>
                   )}
@@ -349,27 +477,13 @@ export function Inspector(props: WorkbenchProps) {
                   )}
                 </div>
 
-                <div className="ibr">
-                  <Icon name="branch" />
-                  <span>{activeTask.branch}</span>
-                  <span className="sp" style={{ flex: 1 }} />
-                  <button
-                    type="button"
-                    className="ib"
-                    aria-label="变更选项"
-                    data-tip="变更选项"
-                    onClick={(e) => openMoreMenu(e.currentTarget)}
-                  >
-                    <Icon name="more" />
-                  </button>
-                </div>
-
                 <div className="commit">
                   <div className="field">
                     <input
                       placeholder="提交信息"
+                      aria-label="提交信息"
                       value={commitMsg}
-                      onChange={(e) => handleCommitMsgChange(e.target.value)}
+                      onChange={(e) => scheduleCommitDraft(e.target.value)}
                       onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
                         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                           e.preventDefault();
@@ -410,11 +524,19 @@ export function Inspector(props: WorkbenchProps) {
                         activeTask.dir === "tree" &&
                         activeTask.state !== "closed"
                       ) {
-                        entries.push({
-                          label: "合并到 main",
-                          icon: <Icon name="branch" />,
-                          run: handleMerge,
-                        });
+                        entries.push(
+                          {
+                            label: "合并到 main",
+                            icon: <Icon name="branch" />,
+                            run: handleMerge,
+                          },
+                          {
+                            label: "丢弃工作树",
+                            icon: <Icon name="trash" />,
+                            danger: true,
+                            run: handleDiscard,
+                          },
+                        );
                       }
                       props.menu(e.currentTarget, entries);
                     }}
@@ -470,7 +592,7 @@ export function Inspector(props: WorkbenchProps) {
                         className="frow"
                         key={file.path}
                         onMouseEnter={(e) => void handleRowEnter(e, file)}
-                        onMouseLeave={() => setPeek(null)}
+                        onMouseLeave={handleRowLeave}
                       >
                         <button
                           type="button"
@@ -489,7 +611,7 @@ export function Inspector(props: WorkbenchProps) {
                           {basename(file.path)}
                         </button>
                         <small>{dirname(file.path)}</small>
-                        <span className="dl">
+                        <span className="dl wb-dl-always">
                           <span className="wb-add">+{file.plus}</span>{" "}
                           <span className="wb-del">−{file.minus}</span>
                         </span>
@@ -516,7 +638,7 @@ export function Inspector(props: WorkbenchProps) {
                   </span>
                   <div className="wb-li-body">
                     <div className="t1">
-                      第 {index + 1} 轮 · {turn.time}
+                      第 {index + 1} 轮 · {formatDisplayTime(turn.time)}
                     </div>
                     <div className="t2 wb-li-sub">
                       {turn.prompt.slice(0, 60)}
@@ -571,25 +693,28 @@ export function Inspector(props: WorkbenchProps) {
                     <Icon name="copy" />
                   </button>
                 </div>
-                <div className="wb-commit-meta">{selectedCommit.time}</div>
+                <div className="wb-commit-meta">
+                  {formatDisplayTime(selectedCommit.time)}
+                </div>
                 <div className="wb-commit-files">
                   {selectedCommit.files.length === 0 ? (
                     <div className="wb-commit-meta">无文件明细</div>
                   ) : (
                     selectedCommit.files.map((f) => (
-                      <div
+                      <button
+                        type="button"
                         key={f.path}
-                        className="frow"
+                        className="frow wb-frow-row"
                         onClick={() => props.showReview(f.path)}
                       >
-                        <span className="fn">{basename(f.path)}</span>
+                        <span className="fn wb-t3-trunc">{basename(f.path)}</span>
                         <small>{dirname(f.path)}</small>
-                        <span className="dl">
+                        <span className="dl wb-dl-always">
                           <span className="wb-add">+{f.plus}</span>{" "}
                           <span className="wb-del">−{f.minus}</span>
                         </span>
                         <em className={f.kind}>{f.kind}</em>
-                      </div>
+                      </button>
                     ))
                   )}
                 </div>
@@ -612,7 +737,8 @@ export function Inspector(props: WorkbenchProps) {
                       <div className="wb-li-body">
                         <div className="t1">{commit.message}</div>
                         <div className="t2">
-                          {commit.sha.slice(0, 7)} · {commit.time}
+                          {commit.sha.slice(0, 7)} ·{" "}
+                          {formatDisplayTime(commit.time)}
                         </div>
                       </div>
                     </button>

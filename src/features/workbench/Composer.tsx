@@ -1,15 +1,17 @@
 import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   useCallback,
   useEffect,
   useRef,
   useState,
+  type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent,
   type RefObject,
 } from "react";
 import { Icon, ProviderLogo } from "../../components/visual";
-import type { ApprovalMode, Reference, Task } from "../../ipc";
+import type { ApprovalMode, Reference, Task, TaskDir } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { live, providerNames, type MenuEntry } from "../context";
 import type { WorkbenchProps } from "./types";
@@ -17,6 +19,7 @@ import {
   APPROVAL_MODES,
   APPROVAL_MODE_META,
   SLASH_COMMANDS,
+  asBoolOrVoid,
   collectKnownFiles,
   findProfile,
   nextApprovalMode,
@@ -36,16 +39,40 @@ interface ComposerProps {
   textareaRef?: RefObject<HTMLTextAreaElement | null>;
   onStop?: () => void;
   onOpenModelMenu?: (anchor: HTMLElement) => void;
+  onSendPrompt?: (input: {
+    prompt: string;
+    refs: Reference[];
+    profile_id: string;
+    model: string;
+    mode: ApprovalMode;
+    dir: TaskDir;
+  }) => Promise<boolean | void> | boolean | void;
+  selectedProfileId?: string | null;
+  selectedModel?: string | null;
+  selectedMode?: ApprovalMode;
+  selectedDir?: TaskDir;
+  onOptionsChange?: (opts: {
+    profile_id: string | null;
+    model: string | null;
+    mode: ApprovalMode;
+  }) => void;
 }
 
 export function openModelPickerMenu(
   wb: WorkbenchProps,
   task: Task | null,
   anchor: HTMLElement,
+  opts?: {
+    activeProfileId?: string | null;
+    activeModel?: string | null;
+    onPick?: (profileId: string, model: string) => void | Promise<unknown>;
+  },
 ) {
   const { snapshot } = wb;
-  const activeProfileId = task?.profile_id ?? snapshot.profiles[0]?.id ?? null;
-  const activeModel = task?.model ?? snapshot.profiles[0]?.models[0] ?? null;
+  const activeProfileId =
+    opts?.activeProfileId ?? task?.profile_id ?? snapshot.profiles[0]?.id ?? null;
+  const activeModel =
+    opts?.activeModel ?? task?.model ?? snapshot.profiles[0]?.models[0] ?? null;
 
   const entries: MenuEntry[] = [];
   for (const profile of snapshot.profiles) {
@@ -62,7 +89,14 @@ export function openModelPickerMenu(
         hint: quotaText,
         checked: profile.id === activeProfileId && model === activeModel,
         run: async () => {
-          if (!task) return;
+          if (opts?.onPick) {
+            await opts.onPick(profile.id, model);
+            return;
+          }
+          if (!task) {
+            wb.notify("请先选择一个项目或新建会话");
+            return;
+          }
           try {
             await wb.editTask(task.id, {
               kind: "options",
@@ -86,6 +120,37 @@ export function openModelPickerMenu(
   wb.menu(anchor, entries);
 }
 
+function mergeFileRefs(existing: Reference[], paths: string[]): Reference[] {
+  const merged = [...existing];
+  for (const path of paths) {
+    if (!path) continue;
+    if (!merged.some((r) => r.kind === "file" && r.path === path)) {
+      merged.push({ kind: "file", path });
+    }
+  }
+  return merged;
+}
+
+function findTokenBeforeCaret(
+  text: string,
+  caret: number,
+  prefix: "@" | "/",
+): { start: number; end: number; query: string } | null {
+  const before = text.slice(0, caret);
+  const re =
+    prefix === "@"
+      ? /(^|\s)(@[^\s@]*)$/
+      : /(^|\s)(\/[^\s/]*)$/;
+  const match = re.exec(before);
+  if (!match) return null;
+  const token = match[2];
+  return {
+    start: caret - token.length,
+    end: caret,
+    query: prefix === "@" ? token.slice(1) : token,
+  };
+}
+
 export function Composer({
   wb,
   task,
@@ -97,18 +162,39 @@ export function Composer({
   textareaRef,
   onStop,
   onOpenModelMenu,
+  onSendPrompt,
+  selectedProfileId,
+  selectedModel,
+  selectedMode,
+  selectedDir,
+  onOptionsChange,
 }: ComposerProps) {
   const localRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composerRef = useRef<HTMLDivElement | null>(null);
+  const menuAnchorRef = useRef<HTMLDivElement | null>(null);
+  const draftRef = useRef(draft);
+  const refsRef = useRef(refs);
+  const prevDraftLenRef = useRef(draft.length);
+  const mentionSeqRef = useRef(0);
+  const dragDepthRef = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [sending, setSending] = useState(false);
 
+  draftRef.current = draft;
+  refsRef.current = refs;
+
   const taRef = textareaRef ?? localRef;
   const isRunning = task ? live(task) : false;
-  const profile = findProfile(wb.snapshot, task?.profile_id ?? null);
-  const model = resolveActiveModel(task, profile);
-  const mode: ApprovalMode = task?.mode ?? wb.snapshot.preferences.default_mode;
+  const effectiveProfileId =
+    selectedProfileId !== undefined ? selectedProfileId : (task?.profile_id ?? null);
+  const profile = findProfile(wb.snapshot, effectiveProfileId);
+  const model =
+    selectedModel ?? resolveActiveModel(task, profile);
+  const mode: ApprovalMode =
+    selectedMode ?? task?.mode ?? wb.snapshot.preferences.default_mode;
+  const dir: TaskDir =
+    selectedDir ?? task?.dir ?? (wb.snapshot.preferences.worktree ? "tree" : "current");
   const enterToSend = wb.snapshot.preferences.enter_to_send;
 
   useEffect(() => {
@@ -121,9 +207,53 @@ export function Composer({
     el.style.height = `${next}px`;
   }, [draft, big, taRef]);
 
+  // Native Tauri drag-drop listener so dropped files include full disk paths
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+
+    const isInsideComposer = (pos: { x: number; y: number }) => {
+      const el = composerRef.current;
+      if (!el) return false;
+      const dpr = window.devicePixelRatio || 1;
+      const x = pos.x / dpr;
+      const y = pos.y / dpr;
+      const rect = el.getBoundingClientRect();
+      return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    };
+
+    void getCurrentWindow()
+      .onDragDropEvent((event) => {
+        if (!active) return;
+        const payload = event.payload;
+        if (payload.type === "enter" || payload.type === "over") {
+          setDragging(isInsideComposer(payload.position));
+        } else if (payload.type === "leave") {
+          setDragging(false);
+        } else if (payload.type === "drop") {
+          const hit = isInsideComposer(payload.position);
+          setDragging(false);
+          if (!hit || payload.paths.length === 0) return;
+          onRefsChange(mergeFileRefs(refsRef.current, payload.paths));
+        }
+      })
+      .then((fn) => {
+        if (!active) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [onRefsChange]);
+
   const addRef = useCallback(
     (item: Reference) => {
-      const exists = refs.some((r) =>
+      const current = refsRef.current;
+      const exists = current.some((r) =>
         r.kind === "file" && item.kind === "file"
           ? r.path === item.path
           : r.kind === "note" && item.kind === "note"
@@ -131,20 +261,52 @@ export function Composer({
             : false,
       );
       if (exists) return;
-      onRefsChange([...refs, item]);
+      onRefsChange([...current, item]);
     },
-    [refs, onRefsChange],
+    [onRefsChange],
   );
 
   const removeRef = useCallback(
     (index: number) => {
-      onRefsChange(refs.filter((_, i) => i !== index));
+      onRefsChange(refsRef.current.filter((_, i) => i !== index));
     },
-    [refs, onRefsChange],
+    [onRefsChange],
+  );
+
+  const replaceTokenRange = useCallback(
+    (range: { start: number; end: number } | null, replacement: string) => {
+      const latest = draftRef.current;
+      if (!range) {
+        if (replacement) onDraftChange(`${latest}${replacement}`);
+        return;
+      }
+      const next =
+        latest.slice(0, range.start) + replacement + latest.slice(range.end);
+      onDraftChange(next);
+      const caret = range.start + replacement.length;
+      requestAnimationFrame(() => {
+        const el = taRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(caret, caret);
+      });
+    },
+    [onDraftChange, taRef],
+  );
+
+  const getMenuAnchor = useCallback(
+    (fallback?: HTMLElement): HTMLElement =>
+      menuAnchorRef.current ?? fallback ?? composerRef.current!,
+    [],
   );
 
   const openMentionMenu = useCallback(
-    async (anchor: HTMLElement, query = "") => {
+    async (
+      anchor: HTMLElement,
+      query = "",
+      range: { start: number; end: number } | null = null,
+    ) => {
+      const seq = ++mentionSeqRef.current;
       const q = query.trim().toLowerCase();
       let filePaths: string[] = [];
       if (task) {
@@ -162,6 +324,8 @@ export function Composer({
           }
         }
       }
+      if (seq !== mentionSeqRef.current) return;
+
       if (filePaths.length === 0) {
         filePaths = collectKnownFiles(task, wb.workspace).filter((p) =>
           p.toLowerCase().includes(q),
@@ -180,14 +344,8 @@ export function Composer({
             icon: <Icon name="file" />,
             run: () => {
               addRef({ kind: "file", path });
-              if (query) {
-                const nextText = draft.replace(
-                  new RegExp(`@${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
-                  "",
-                );
-                onDraftChange(nextText);
-              }
-              taRef.current?.focus();
+              if (range) replaceTokenRange(range, "");
+              else taRef.current?.focus();
             },
           });
         }
@@ -200,14 +358,8 @@ export function Composer({
             icon: <Icon name="note" />,
             run: () => {
               addRef({ kind: "note", id: note.id });
-              if (query) {
-                const nextText = draft.replace(
-                  new RegExp(`@${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
-                  "",
-                );
-                onDraftChange(nextText);
-              }
-              taRef.current?.focus();
+              if (range) replaceTokenRange(range, "");
+              else taRef.current?.focus();
             },
           });
         }
@@ -220,11 +372,15 @@ export function Composer({
       }
       wb.menu(anchor, entries);
     },
-    [addRef, draft, onDraftChange, taRef, task, wb],
+    [addRef, replaceTokenRange, taRef, task, wb],
   );
 
   const openSlashMenu = useCallback(
-    (anchor: HTMLElement, query = "") => {
+    (
+      anchor: HTMLElement,
+      query = "",
+      range: { start: number; end: number } | null = null,
+    ) => {
       const q = query.toLowerCase();
       const matched = SLASH_COMMANDS.filter((c) => c.cmd.includes(q));
       const entries: MenuEntry[] = [{ heading: true, label: "命令" }];
@@ -233,9 +389,14 @@ export function Composer({
           label: item.cmd,
           hint: item.desc,
           run: () => {
-            const next = draft.startsWith("/") ? `${item.cmd} ` : `${draft}${item.cmd} `;
-            onDraftChange(next);
-            taRef.current?.focus();
+            if (range) replaceTokenRange(range, `${item.cmd} `);
+            else {
+              const latest = draftRef.current;
+              const prefix =
+                latest.length > 0 && !/\s$/.test(latest) ? " " : "";
+              onDraftChange(`${latest}${prefix}${item.cmd} `);
+              taRef.current?.focus();
+            }
           },
         });
       }
@@ -244,28 +405,69 @@ export function Composer({
       }
       wb.menu(anchor, entries);
     },
-    [draft, onDraftChange, taRef, wb],
+    [onDraftChange, replaceTokenRange, taRef, wb],
   );
 
-  const cycleMode = useCallback(async () => {
-    const next = nextApprovalMode(mode);
-    if (!task) {
-      await wb.updatePreferences({ default_mode: next });
-      wb.notify(`默认审批模式：${next}`);
-      return;
-    }
-    try {
-      await wb.editTask(task.id, {
-        kind: "options",
-        profile_id: task.profile_id,
-        model: task.model,
-        mode: next,
-        dir: task.dir,
-      });
-    } catch (err) {
-      wb.reportError(err);
-    }
-  }, [mode, task, wb]);
+  const applyModelChoice = useCallback(
+    async (profileId: string, nextModel: string) => {
+      if (onOptionsChange) {
+        onOptionsChange({ profile_id: profileId, model: nextModel, mode });
+      }
+      if (!task) {
+        if (!onOptionsChange) {
+          wb.notify("请先选择一个项目或新建会话");
+        }
+        return;
+      }
+      try {
+        await wb.editTask(task.id, {
+          kind: "options",
+          profile_id: profileId,
+          model: nextModel,
+          mode: task.mode,
+          dir: task.dir,
+        });
+      } catch (err) {
+        wb.reportError(err);
+      }
+    },
+    [mode, onOptionsChange, task, wb],
+  );
+
+  const applyModeChoice = useCallback(
+    async (nextMode: ApprovalMode) => {
+      if (onOptionsChange) {
+        onOptionsChange({
+          profile_id: profile?.id ?? null,
+          model: model || null,
+          mode: nextMode,
+        });
+      }
+      if (!task) {
+        if (!onOptionsChange) {
+          await wb.updatePreferences({ default_mode: nextMode });
+          wb.notify(`默认审批模式：${nextMode}`);
+        }
+        return;
+      }
+      try {
+        await wb.editTask(task.id, {
+          kind: "options",
+          profile_id: task.profile_id,
+          model: task.model,
+          mode: nextMode,
+          dir: task.dir,
+        });
+      } catch (err) {
+        wb.reportError(err);
+      }
+    },
+    [model, onOptionsChange, profile?.id, task, wb],
+  );
+
+  const cycleMode = useCallback(() => {
+    void applyModeChoice(nextApprovalMode(mode));
+  }, [applyModeChoice, mode]);
 
   const handleSend = useCallback(async () => {
     if (sending) return;
@@ -280,6 +482,28 @@ export function Composer({
       wb.navigate("settings", "accounts");
       return;
     }
+
+    const payload = {
+      prompt: trimmed || "分析引用的内容",
+      refs,
+      profile_id: profile.id,
+      model: model || profile.models[0] || "",
+      mode,
+      dir,
+    };
+
+    if (onSendPrompt) {
+      setSending(true);
+      try {
+        await onSendPrompt(payload);
+      } catch (err) {
+        wb.reportError(err);
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
     if (!task) {
       wb.notify("正在创建新会话…");
       await wb.newTask();
@@ -288,34 +512,74 @@ export function Composer({
 
     setSending(true);
     try {
-      await wb.send({
-        task_id: task.id,
-        prompt: trimmed || "分析引用的内容",
-        refs,
-        profile_id: profile.id,
-        model: model || profile.models[0] || "",
-        mode,
-        dir: task.dir,
-        conflict: null,
-      });
+      const res = asBoolOrVoid(
+        await wb.send({
+          task_id: task.id,
+          ...payload,
+          conflict: null,
+        }),
+      );
+      if (res !== false) {
+        onDraftChange("");
+        onRefsChange([]);
+      }
     } catch (err) {
       wb.reportError(err);
     } finally {
       setSending(false);
     }
-  }, [draft, mode, model, profile, refs, sending, taRef, task, wb]);
+  }, [
+    dir,
+    draft,
+    mode,
+    model,
+    onDraftChange,
+    onRefsChange,
+    onSendPrompt,
+    profile,
+    refs,
+    sending,
+    taRef,
+    task,
+    wb,
+  ]);
+
+  const recallQueuedEntry = useCallback(
+    async (entry: Task["queue"][number]) => {
+      if (!task) return;
+      if (draftRef.current.trim() || refsRef.current.length > 0) {
+        const ok = await wb.confirm(
+          "替换当前草稿？",
+          "输入框已有未发送内容，编辑排队消息将替换当前草稿与引用。",
+          "替换",
+        );
+        if (!ok) return;
+      }
+      try {
+        await wb.editTask(task.id, { kind: "remove_queued", id: entry.id });
+        onDraftChange(entry.prompt);
+        onRefsChange(entry.refs);
+        taRef.current?.focus();
+      } catch (err) {
+        wb.reportError(err);
+      }
+    },
+    [onDraftChange, onRefsChange, taRef, task, wb],
+  );
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
 
     if (e.key === "Tab" && e.shiftKey) {
       e.preventDefault();
-      void cycleMode();
+      cycleMode();
       return;
     }
 
     if (e.key === "Enter" && !e.shiftKey) {
-      const shouldSend = enterToSend ? !e.ctrlKey && !e.metaKey : e.ctrlKey || e.metaKey;
+      const shouldSend = enterToSend
+        ? !e.ctrlKey && !e.metaKey
+        : e.ctrlKey || e.metaKey;
       if (shouldSend) {
         e.preventDefault();
         void handleSend();
@@ -323,33 +587,65 @@ export function Composer({
       }
     }
 
-    if (e.key === "ArrowUp" && !draft.trim() && task) {
+    if (e.key === "ArrowUp" && !draft.trim() && refs.length === 0 && task) {
       const lastQueued = task.queue[task.queue.length - 1];
       if (lastQueued) {
         e.preventDefault();
-        onDraftChange(lastQueued.prompt);
+        void recallQueuedEntry(lastQueued);
         return;
       }
       const prevTurn = task.turns[task.turns.length - 1];
       if (prevTurn) {
         e.preventDefault();
         onDraftChange(prevTurn.prompt);
+        onRefsChange(prevTurn.refs);
       }
     }
   };
 
-  const handleTextChange = (value: string) => {
+  const handleTextChange = (
+    value: string,
+    caret: number = value.length,
+  ) => {
+    const grew = value.length >= prevDraftLenRef.current;
+    prevDraftLenRef.current = value.length;
     onDraftChange(value);
-    const anchor = composerRef.current;
-    if (!anchor) return;
-    if (/^\/\S*$/.test(value)) {
-      openSlashMenu(anchor, value);
+    if (!grew) return;
+
+    const anchor = getMenuAnchor();
+    const slashToken = findTokenBeforeCaret(value, caret, "/");
+    if (slashToken && slashToken.start === 0) {
+      openSlashMenu(anchor, slashToken.query, slashToken);
       return;
     }
-    const atMatch = /(?:^|\s)@([^\s@]*)$/.exec(value);
-    if (atMatch) {
-      void openMentionMenu(anchor, atMatch[1]);
+    const atToken = findTokenBeforeCaret(value, caret, "@");
+    if (atToken) {
+      void openMentionMenu(anchor, atToken.query, atToken);
     }
+  };
+
+  const handlePickFiles = async () => {
+    if (isTauri()) {
+      try {
+        const { open } = await import("@tauri-apps/plugin-dialog");
+        const selected = await open({
+          multiple: true,
+          directory: false,
+          title: "选择要引用的文件",
+        });
+        if (typeof selected === "string") {
+          onRefsChange(mergeFileRefs(refsRef.current, [selected]));
+        } else if (Array.isArray(selected) && selected.length > 0) {
+          onRefsChange(mergeFileRefs(refsRef.current, selected));
+        }
+        taRef.current?.focus();
+        return;
+      } catch (err) {
+        wb.reportError(err);
+        return;
+      }
+    }
+    fileInputRef.current?.click();
   };
 
   const handleAttachMenu = (anchor: HTMLElement) => {
@@ -357,21 +653,19 @@ export function Composer({
       {
         label: "添加文件",
         icon: <Icon name="clip" />,
-        run: () => fileInputRef.current?.click(),
+        run: () => handlePickFiles(),
       },
       {
         label: "引用文件或笔记",
         icon: <Icon name="at" />,
         hint: "@",
-        run: () => {
-          void openMentionMenu(anchor, "");
-        },
+        run: () => openMentionMenu(getMenuAnchor(anchor), "", null),
       },
       {
         label: "斜杠命令",
         icon: <Icon name="cmd" />,
         hint: "/",
-        run: () => openSlashMenu(anchor, "/"),
+        run: () => openSlashMenu(getMenuAnchor(anchor), "/", null),
       },
       {
         label: "打开项目笔记",
@@ -387,45 +681,66 @@ export function Composer({
       label: APPROVAL_MODE_META[m].label,
       hint: APPROVAL_MODE_META[m].desc,
       checked: mode === m,
-      run: async () => {
-        if (!task) {
-          await wb.updatePreferences({ default_mode: m });
-          return;
-        }
-        try {
-          await wb.editTask(task.id, {
-            kind: "options",
-            profile_id: task.profile_id,
-            model: task.model,
-            mode: m,
-            dir: task.dir,
-          });
-        } catch (err) {
-          wb.reportError(err);
-        }
-      },
+      run: () => applyModeChoice(m),
     }));
     entries.push({ heading: true, label: "Shift Tab 切换" });
     wb.menu(anchor, entries);
   };
 
-  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+  const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files: File[] = [];
+    if (e.clipboardData.files.length > 0) {
+      files.push(...Array.from(e.clipboardData.files));
+    } else if (e.clipboardData.items) {
+      for (const item of Array.from(e.clipboardData.items)) {
+        if (item.kind === "file") {
+          const file = item.getAsFile();
+          if (file) files.push(file);
+        }
+      }
+    }
+    if (files.length === 0) return;
     e.preventDefault();
+    const paths = files.map((file, idx) => {
+      const maybePath = (file as File & { path?: string }).path;
+      if (maybePath) return maybePath;
+      if (file.name) return file.name;
+      const ext = file.type.split("/")[1] || "bin";
+      return `pasted-${Date.now()}-${idx + 1}.${ext}`;
+    });
+    onRefsChange(mergeFileRefs(refsRef.current, paths));
+    wb.notify(`已添加 ${paths.length} 个粘贴文件`);
+  };
+
+  const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    if (isTauri()) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    if (!dragging) setDragging(true);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (isTauri()) return;
+    e.preventDefault();
+  };
+
+  const handleDragLeave = () => {
+    if (isTauri()) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragging(false);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (isTauri()) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
     setDragging(false);
     const files = Array.from(e.dataTransfer.files);
     if (files.length === 0) return;
-    const added: Reference[] = [];
-    for (const file of files) {
-      const filePath = (file as File & { path?: string }).path || file.name;
-      added.push({ kind: "file", path: filePath });
-    }
-    const merged = [...refs];
-    for (const item of added) {
-      if (item.kind === "file" && !merged.some((r) => r.kind === "file" && r.path === item.path)) {
-        merged.push(item);
-      }
-    }
-    onRefsChange(merged);
+    const paths = files.map(
+      (file) => (file as File & { path?: string }).path || file.name,
+    );
+    onRefsChange(mergeFileRefs(refsRef.current, paths));
   };
 
   const placeholder = big
@@ -440,13 +755,16 @@ export function Composer({
     <div
       ref={composerRef}
       className={`composer ${dragging ? "drag" : ""}`.trim()}
-      onDragOver={(e) => {
-        e.preventDefault();
-        if (!dragging) setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
+      <div
+        ref={menuAnchorRef}
+        aria-hidden="true"
+        style={{ height: 0, width: 0, pointerEvents: "none" }}
+      />
       <input
         ref={fileInputRef}
         type="file"
@@ -455,14 +773,10 @@ export function Composer({
         onChange={(e) => {
           const picked = Array.from(e.target.files ?? []);
           if (picked.length > 0) {
-            const merged = [...refs];
-            for (const f of picked) {
-              const p = (f as File & { path?: string }).path || f.name;
-              if (!merged.some((r) => r.kind === "file" && r.path === p)) {
-                merged.push({ kind: "file", path: p });
-              }
-            }
-            onRefsChange(merged);
+            const paths = picked.map(
+              (f) => (f as File & { path?: string }).path || f.name,
+            );
+            onRefsChange(mergeFileRefs(refsRef.current, paths));
           }
           e.target.value = "";
         }}
@@ -477,19 +791,7 @@ export function Composer({
               <button
                 type="button"
                 className="btn ghost"
-                onClick={async () => {
-                  try {
-                    await wb.editTask(task.id, {
-                      kind: "remove_queued",
-                      id: entry.id,
-                    });
-                    onDraftChange(entry.prompt);
-                    onRefsChange(entry.refs);
-                    taRef.current?.focus();
-                  } catch (err) {
-                    wb.reportError(err);
-                  }
-                }}
+                onClick={() => void recallQueuedEntry(entry)}
               >
                 编辑
               </button>
@@ -541,7 +843,14 @@ export function Composer({
         rows={big ? 3 : 2}
         value={draft}
         placeholder={placeholder}
-        onChange={(e) => handleTextChange(e.target.value)}
+        aria-label="任务指令"
+        onChange={(e) =>
+          handleTextChange(
+            e.target.value,
+            e.target.selectionStart ?? e.target.value.length,
+          )
+        }
+        onPaste={handlePaste}
         onKeyDown={handleKeyDown}
       />
 
@@ -563,7 +872,11 @@ export function Composer({
             if (onOpenModelMenu) {
               onOpenModelMenu(e.currentTarget);
             } else {
-              openModelPickerMenu(wb, task, e.currentTarget);
+              openModelPickerMenu(wb, task, e.currentTarget, {
+                activeProfileId: profile?.id ?? null,
+                activeModel: model || null,
+                onPick: applyModelChoice,
+              });
             }
           }}
         >

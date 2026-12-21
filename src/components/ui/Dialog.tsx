@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 export type DialogRequest =
   | {
@@ -27,39 +27,105 @@ interface DialogProps {
   onClose: () => void
 }
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 export function Dialog({ request, onClose }: DialogProps) {
   const [value, setValue] = useState('')
+  const dialogRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+  const settledRef = useRef(false)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!request) return
+    settledRef.current = false
+    returnFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
     if (request.kind === 'prompt') {
       setValue(request.initial)
-      requestAnimationFrame(() => {
-        inputRef.current?.focus()
-        inputRef.current?.select()
-      })
     } else {
-      requestAnimationFrame(() => confirmRef.current?.focus())
+      setValue('')
     }
   }, [request])
 
   useEffect(() => {
     if (!request) return
+    const frame = requestAnimationFrame(() => {
+      if (request.kind === 'prompt') {
+        inputRef.current?.focus()
+        inputRef.current?.select()
+      } else {
+        confirmRef.current?.focus()
+      }
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      const prev = returnFocusRef.current
+      returnFocusRef.current = null
+      if (prev && prev.isConnected) {
+        requestAnimationFrame(() => prev.focus())
+      }
+    }
+  }, [request])
+
+  useEffect(() => {
+    if (!request) return
+    const finish = (cb: () => void) => {
+      if (settledRef.current) return
+      settledRef.current = true
+      cb()
+      onClose()
+    }
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') {
+        const root = dialogRef.current
+        if (!root) return
+        const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+          (el) => el.offsetParent !== null || el === document.activeElement,
+        )
+        if (focusables.length === 0) {
+          event.preventDefault()
+          return
+        }
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        const active = document.activeElement as HTMLElement | null
+        if (!active || !root.contains(active)) {
+          event.preventDefault()
+          ;(event.shiftKey ? last : first).focus()
+        } else if (event.shiftKey && active === first) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault()
+          first.focus()
+        }
+        return
+      }
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        if (request.kind === 'confirm') request.resolve(false)
-        else request.resolve(null)
-        onClose()
-      } else if (event.key === 'Enter' && request.kind !== 'conflict') {
+        event.stopImmediatePropagation()
+        finish(() => {
+          if (request.kind === 'confirm') request.resolve(false)
+          else request.resolve(null)
+        })
+        return
+      }
+      if (event.key === 'Enter' && !event.isComposing) {
         if (event.target instanceof HTMLButtonElement) return
         event.preventDefault()
-        if (request.kind === 'confirm') request.resolve(true)
-        else request.resolve(value.trim() ? value.trim() : null)
-        onClose()
+        if (request.kind === 'confirm') {
+          finish(() => request.resolve(true))
+        } else if (request.kind === 'prompt') {
+          const trimmed = value.trim()
+          if (!trimmed) return
+          finish(() => request.resolve(trimmed))
+        } else if (request.kind === 'conflict') {
+          finish(() => request.resolve('tree'))
+        }
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -69,15 +135,25 @@ export function Dialog({ request, onClose }: DialogProps) {
   if (!request) return null
 
   const cancel = () => {
+    if (settledRef.current) return
+    settledRef.current = true
     if (request.kind === 'confirm') request.resolve(false)
     else request.resolve(null)
     onClose()
   }
 
+  const trimmedPrompt = value.trim()
+
   return (
     <>
       <div className="scrim show" onMouseDown={cancel} />
-      <div className="dlg show" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+      <div
+        ref={dialogRef}
+        className="dlg show"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dlg-title"
+      >
         {request.kind === 'confirm' && (
           <>
             <h3 id="dlg-title">{request.title}</h3>
@@ -91,6 +167,8 @@ export function Dialog({ request, onClose }: DialogProps) {
                 type="button"
                 className={`btn ${request.danger ? 'dangerf' : 'pri'}`}
                 onClick={() => {
+                  if (settledRef.current) return
+                  settledRef.current = true
                   request.resolve(true)
                   onClose()
                 }}
@@ -107,6 +185,7 @@ export function Dialog({ request, onClose }: DialogProps) {
               ref={inputRef}
               className="tinput"
               value={value}
+              aria-label={request.title}
               onChange={(event) => setValue(event.target.value)}
             />
             <div className="inline-acts">
@@ -116,8 +195,11 @@ export function Dialog({ request, onClose }: DialogProps) {
               <button
                 type="button"
                 className="btn pri"
+                disabled={!trimmedPrompt}
                 onClick={() => {
-                  request.resolve(value.trim() ? value.trim() : null)
+                  if (!trimmedPrompt || settledRef.current) return
+                  settledRef.current = true
+                  request.resolve(trimmedPrompt)
                   onClose()
                 }}
               >
@@ -138,6 +220,8 @@ export function Dialog({ request, onClose }: DialogProps) {
                 type="button"
                 className="btn danger"
                 onClick={() => {
+                  if (settledRef.current) return
+                  settledRef.current = true
                   request.resolve('current')
                   onClose()
                 }}
@@ -148,6 +232,8 @@ export function Dialog({ request, onClose }: DialogProps) {
                 type="button"
                 className="btn sec"
                 onClick={() => {
+                  if (settledRef.current) return
+                  settledRef.current = true
                   request.resolve('wait')
                   onClose()
                 }}
@@ -159,6 +245,8 @@ export function Dialog({ request, onClose }: DialogProps) {
                 type="button"
                 className="btn pri"
                 onClick={() => {
+                  if (settledRef.current) return
+                  settledRef.current = true
                   request.resolve('tree')
                   onClose()
                 }}

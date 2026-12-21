@@ -19,9 +19,22 @@ pub struct Terminal {
     master: Weak<Console>,
 }
 
+fn powershell_program() -> &'static str {
+    let found_pwsh = std::env::var_os("PATH").is_some_and(|path_var| {
+        std::env::split_paths(&path_var)
+            .filter(|dir| dir.is_absolute())
+            .any(|dir| dir.join("pwsh.exe").is_file())
+    });
+    if found_pwsh {
+        "pwsh.exe"
+    } else {
+        "powershell.exe"
+    }
+}
+
 impl Terminal {
     pub fn powershell(cwd: impl Into<PathBuf>, size: PtySize) -> Result<Self> {
-        let mut spec = CommandSpec::new("pwsh.exe", cwd);
+        let mut spec = CommandSpec::new(powershell_program(), cwd);
         spec.args = vec!["-NoLogo".into(), "-NoProfile".into()];
         Self::spawn(&spec, size)
     }
@@ -97,14 +110,14 @@ impl Console {
 
 impl MasterPty for Console {
     fn resize(&self, size: PtySize) -> Result<()> {
-        let mut current = self.size.lock().unwrap();
+        let mut current = self.size.lock().unwrap_or_else(|e| e.into_inner());
         unsafe { ResizePseudoConsole(self.handle, dimensions(size)?)? };
         *current = size;
         Ok(())
     }
 
     fn get_size(&self) -> Result<PtySize> {
-        Ok(*self.size.lock().unwrap())
+        Ok(*self.size.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     fn try_clone_reader(&self) -> Result<Box<dyn Read + Send>> {
@@ -120,7 +133,7 @@ impl MasterPty for Console {
         Ok(Box::new(
             self.writer
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|e| e.into_inner())
                 .take()
                 .context("writer already taken")?,
         ))

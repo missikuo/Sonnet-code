@@ -1,3 +1,60 @@
+.inbox-list-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.inbox-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  flex: none;
+}
+
+.inbox-filters .seg2 button {
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.inbox-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill2) transparent;
+}
+
+.inbox-list-empty {
+  color: var(--muted);
+  font-size: 12.5px;
+  padding: 18px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.inbox-hidden-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 2px;
+  font-size: 11.5px;
+  color: var(--faint);
+  flex: none;
+}
+
+.inbox-hidden-bar .btn {
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
 .inbox-row-top {
   display: flex;
   align-items: center;
@@ -27,6 +84,16 @@
   white-space: nowrap;
 }
 
+.inbox-h2 {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.inbox-prompt {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .inbox-sec-label {
   font-size: 11.5px;
   color: var(--faint);
@@ -38,6 +105,7 @@
   color: var(--fg2);
   margin: 8px 0 10px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
   max-height: 260px;
   overflow: auto;
@@ -47,6 +115,7 @@
   color: var(--fg2);
   max-width: 640px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
   margin-bottom: 14px;
 }
@@ -59,6 +128,7 @@
   font-size: 12.5px;
   color: var(--muted);
   margin-bottom: 16px;
+  overflow-wrap: anywhere;
 }
 
 .inbox-actions {
@@ -82,4 +152,9 @@
   justify-content: center;
   padding-top: 6px;
   flex: none;
+}
+
+/* Guarantee crisp dark ink on primary approval CTA (matching WorkView) */
+#v-inbox .approve .btn.pri {
+  color: var(--onaccent);
 }

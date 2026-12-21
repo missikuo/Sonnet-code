@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type JSX } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { Icon, ProviderLogo } from "../../components/visual";
 import type { ApprovalDecision, Task, TaskState, Turn } from "../../ipc";
-import { providerNames, stateNames, type ViewProps } from "../context";
+import { providerNames, stateNames, type MenuEntry, type ViewProps } from "../context";
 import "./inbox.css";
 
 export interface InboxViewProps extends ViewProps {
@@ -10,8 +10,69 @@ export interface InboxViewProps extends ViewProps {
     turnId: string,
     requestId: string,
     decision: ApprovalDecision,
-  ) => Promise<void>;
+  ) => Promise<boolean | void>;
 }
+
+type InboxFilter = "all" | "ask" | "unread" | "failed";
+
+interface TriageState {
+  snoozed: Record<string, number>;
+  dismissed: Record<string, string>;
+}
+
+const EMPTY_TRIAGE: TriageState = { snoozed: {}, dismissed: {} };
+
+const triageKey = (workspaceId: string) => `sonnet:inbox-triage:${workspaceId}`;
+
+const loadTriage = (workspaceId: string | undefined): TriageState => {
+  if (!workspaceId) return EMPTY_TRIAGE;
+  try {
+    const raw = localStorage.getItem(triageKey(workspaceId));
+    if (!raw) return EMPTY_TRIAGE;
+    const parsed = JSON.parse(raw) as Partial<TriageState>;
+    return {
+      snoozed:
+        parsed && typeof parsed.snoozed === "object" && parsed.snoozed
+          ? parsed.snoozed
+          : {},
+      dismissed:
+        parsed && typeof parsed.dismissed === "object" && parsed.dismissed
+          ? parsed.dismissed
+          : {},
+    };
+  } catch {
+    return EMPTY_TRIAGE;
+  }
+};
+
+const saveTriage = (workspaceId: string | undefined, state: TriageState) => {
+  if (!workspaceId) return;
+  try {
+    localStorage.setItem(triageKey(workspaceId), JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors in restricted environments
+  }
+};
+
+const hasOpenOverlay = (): boolean =>
+  Boolean(
+    document.querySelector(
+      '.scrim.show, [role="dialog"], [role="menu"], .pal.show',
+    ),
+  );
+
+const isInteractiveKeyTarget = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    tag === "BUTTON" ||
+    tag === "A" ||
+    target.isContentEditable
+  );
+};
 
 const lastTurnOf = (task: Task): Turn | undefined =>
   task.turns.length > 0 ? task.turns[task.turns.length - 1] : undefined;
@@ -25,10 +86,10 @@ const stateTagClass = (state: TaskState): string => {
   return "t-done";
 };
 
-const formatTime = (iso: string): string => {
+const formatTime = (iso: string, nowMs: number): string => {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return iso;
-  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  const diffSec = Math.max(0, Math.floor((nowMs - ms) / 1000));
   if (diffSec < 60) return "刚刚";
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`;
@@ -38,15 +99,63 @@ const formatTime = (iso: string): string => {
   ).padStart(2, "0")}`;
 };
 
-const isEditableTarget = (target: EventTarget | null): boolean => {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+const tomorrowMorning = (nowMs: number): number => {
+  const d = new Date(nowMs);
+  d.setDate(d.getDate() + 1);
+  d.setHours(9, 0, 0, 0);
+  return d.getTime();
 };
 
 export function InboxView(props: InboxViewProps): JSX.Element {
-  const { snapshot, workspace, task: activeTask, openTask, editTask, onApprove, notify, reportError } =
-    props;
+  const {
+    snapshot,
+    workspace,
+    task: activeTask,
+    openTask,
+    editTask,
+    pickWorkspace,
+    menu,
+    onApprove,
+    notify,
+    reportError,
+  } = props;
+
+  const [filter, setFilter] = useState<InboxFilter>("all");
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [triage, setTriage] = useState<TriageState>(() =>
+    loadTriage(workspace?.id),
+  );
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [markingAll, setMarkingAll] = useState(false);
+
+  const busyRef = useRef<string | null>(null);
+  const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  const setBusy = useCallback((id: string | null) => {
+    busyRef.current = id;
+    setBusyId(id);
+  }, []);
+
+  useEffect(() => {
+    setTriage(loadTriage(workspace?.id));
+    setFilter("all");
+  }, [workspace?.id]);
+
+  // Refresh relative timestamps and expire snoozes periodically
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const updateTriage = useCallback(
+    (wsId: string | undefined, next: TriageState) => {
+      if (wsId && wsId === workspace?.id) {
+        setTriage(next);
+      }
+      saveTriage(wsId, next);
+    },
+    [workspace?.id],
+  );
 
   const profilesById = useMemo(() => {
     const map = new Map<string, (typeof snapshot.profiles)[number]>();
@@ -54,17 +163,38 @@ export function InboxView(props: InboxViewProps): JSX.Element {
     return map;
   }, [snapshot.profiles]);
 
-  const items = useMemo(() => {
-    if (!workspace) return [];
+  const { allItems, hiddenCount } = useMemo(() => {
+    if (!workspace) return { allItems: [] as Task[], hiddenCount: 0 };
+    let hidden = 0;
     const eligible = workspace.tasks.filter((t) => {
       if (t.state === "closed" || t.state === "draft") return false;
-      if (t.state === "ask" || t.state === "failed" || t.state === "paused" || t.unread) {
-        return true;
+      const inInbox =
+        t.state === "ask" ||
+        t.state === "failed" ||
+        t.state === "paused" ||
+        t.unread ||
+        ((t.state === "done" || t.state === "stop") && t.turns.length > 0);
+      if (!inInbox) return false;
+
+      // Critical pending approval requests always surface
+      if (t.state === "ask") return true;
+
+      const snoozeUntil = triage.snoozed[t.id];
+      if (typeof snoozeUntil === "number" && snoozeUntil > nowMs) {
+        hidden += 1;
+        return false;
       }
-      return (t.state === "done" || t.state === "stop") && t.turns.length > 0;
+
+      const dismissedAt = triage.dismissed[t.id];
+      if (dismissedAt && dismissedAt === t.updated_at) {
+        hidden += 1;
+        return false;
+      }
+
+      return true;
     });
 
-    return [...eligible].sort((a, b) => {
+    eligible.sort((a, b) => {
       const aAsk = a.state === "ask" ? 1 : 0;
       const bAsk = b.state === "ask" ? 1 : 0;
       if (aAsk !== bAsk) return bAsk - aAsk;
@@ -73,14 +203,37 @@ export function InboxView(props: InboxViewProps): JSX.Element {
       if (!Number.isNaN(aTime) && !Number.isNaN(bTime)) return bTime - aTime;
       return b.updated_at.localeCompare(a.updated_at);
     });
-  }, [workspace]);
+
+    return { allItems: eligible, hiddenCount: hidden };
+  }, [workspace, triage, nowMs]);
+
+  const counts = useMemo(() => {
+    let ask = 0;
+    let unread = 0;
+    let failed = 0;
+    for (const t of allItems) {
+      if (t.state === "ask") ask += 1;
+      if (t.unread) unread += 1;
+      if (t.state === "failed" || t.state === "paused") failed += 1;
+    }
+    return { ask, unread, failed };
+  }, [allItems]);
+
+  const items = useMemo(() => {
+    return allItems.filter((t) => {
+      if (filter === "ask") return t.state === "ask";
+      if (filter === "unread") return t.unread;
+      if (filter === "failed") return t.state === "failed" || t.state === "paused";
+      return true;
+    });
+  }, [allItems, filter]);
 
   const [selectedId, setSelectedId] = useState<string | null>(() => {
-    if (activeTask && items.some((t) => t.id === activeTask.id)) return activeTask.id;
-    return items[0]?.id ?? null;
+    if (activeTask && allItems.some((t) => t.id === activeTask.id)) {
+      return activeTask.id;
+    }
+    return allItems[0]?.id ?? null;
   });
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [markingAll, setMarkingAll] = useState(false);
 
   const selected = useMemo(
     () => items.find((t) => t.id === selectedId) ?? items[0] ?? null,
@@ -90,84 +243,175 @@ export function InboxView(props: InboxViewProps): JSX.Element {
   useEffect(() => {
     if (selected && selected.id !== selectedId) {
       setSelectedId(selected.id);
+    } else if (!selected && selectedId !== null) {
+      setSelectedId(null);
     }
   }, [selected, selectedId]);
 
-  const counts = useMemo(() => {
-    let ask = 0;
-    let unread = 0;
-    for (const t of items) {
-      if (t.state === "ask") ask += 1;
-      if (t.unread) unread += 1;
-    }
-    return { ask, unread };
-  }, [items]);
+  const handleDecision = useCallback(
+    async (task: Task, turn: Turn, decision: ApprovalDecision) => {
+      if (!turn.approval || !onApprove) return;
+      if (busyRef.current === task.id) return;
+      setBusy(task.id);
+      try {
+        const result = await onApprove(
+          task.id,
+          turn.id,
+          turn.approval.id,
+          decision,
+        );
+        if (result === false) return;
+        notify(
+          decision === "allow_once"
+            ? "已允许本次操作"
+            : decision === "allow_session"
+              ? "已设为本会话总是允许"
+              : "已拒绝该操作",
+        );
+      } catch (err) {
+        reportError(err);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [notify, onApprove, reportError, setBusy],
+  );
 
-  const handleDecision = async (task: Task, turn: Turn, decision: ApprovalDecision) => {
-    if (!turn.approval || !onApprove) return;
-    setBusyId(task.id);
-    try {
-      await onApprove(task.id, turn.id, turn.approval.id, decision);
-      notify(
-        decision === "allow_once"
-          ? "已允许本次操作"
-          : decision === "allow_session"
-            ? "已设为本会话总是允许"
-            : "已拒绝该操作",
-      );
-    } catch (err) {
-      reportError(err);
-    } finally {
-      setBusyId(null);
-    }
-  };
+  const handleMarkRead = useCallback(
+    async (taskId: string) => {
+      if (busyRef.current === taskId) return;
+      setBusy(taskId);
+      try {
+        await editTask(taskId, { kind: "read" });
+        notify("已标为已读");
+      } catch (err) {
+        reportError(err);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [editTask, notify, reportError, setBusy],
+  );
 
-  const handleMarkRead = async (taskId: string) => {
-    setBusyId(taskId);
-    try {
-      await editTask(taskId, { kind: "read" });
-      notify("已标为已读");
-    } catch (err) {
-      reportError(err);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleMarkAllRead = async () => {
-    const unreadTasks = items.filter((t) => t.unread);
-    if (unreadTasks.length === 0) return;
+  const handleMarkAllRead = useCallback(async () => {
+    const unreadTasks = allItems.filter((t) => t.unread);
+    if (unreadTasks.length === 0 || markingAll) return;
     setMarkingAll(true);
+    let succeeded = 0;
+    let firstError: unknown = null;
     try {
       for (const t of unreadTasks) {
-        await editTask(t.id, { kind: "read" });
+        try {
+          await editTask(t.id, { kind: "read" });
+          succeeded += 1;
+        } catch (err) {
+          if (firstError === null) firstError = err;
+        }
       }
-      notify(`已将 ${unreadTasks.length} 条标为已读`);
-    } catch (err) {
-      reportError(err);
+      const failed = unreadTasks.length - succeeded;
+      if (failed === 0) {
+        notify(`已将 ${succeeded} 条标为已读`);
+      } else {
+        notify(`已标为已读 ${succeeded} 条，${failed} 条失败`);
+        if (firstError !== null) reportError(firstError);
+      }
     } finally {
       setMarkingAll(false);
     }
-  };
+  }, [allItems, editTask, markingAll, notify, reportError]);
 
+  const handleSnooze = useCallback(
+    (anchor: HTMLElement, task: Task) => {
+      const wsId = workspace?.id;
+      if (!wsId) return;
+      const apply = (untilMs: number, label: string) => {
+        const prev = loadTriage(wsId);
+        const next: TriageState = {
+          ...prev,
+          snoozed: { ...prev.snoozed, [task.id]: untilMs },
+        };
+        updateTriage(wsId, next);
+        setNowMs(Date.now());
+        notify(`已将「${task.title}」稍后提醒（${label}）`, () => {
+          updateTriage(wsId, prev);
+          setSelectedId(task.id);
+        });
+      };
+      const base = Date.now();
+      const entries: MenuEntry[] = [
+        { label: "30 分钟后", run: () => apply(base + 30 * 60_000, "30 分钟后") },
+        { label: "2 小时后", run: () => apply(base + 2 * 3600_000, "2 小时后") },
+        {
+          label: "明天 09:00",
+          run: () => apply(tomorrowMorning(base), "明天 09:00"),
+        },
+      ];
+      menu(anchor, entries);
+    },
+    [menu, notify, updateTriage, workspace?.id],
+  );
+
+  const handleDismiss = useCallback(
+    (task: Task) => {
+      const wsId = workspace?.id;
+      if (!wsId) return;
+      const prev = loadTriage(wsId);
+      const next: TriageState = {
+        ...prev,
+        dismissed: { ...prev.dismissed, [task.id]: task.updated_at },
+      };
+      updateTriage(wsId, next);
+      notify(`已将「${task.title}」移出收件箱`, () => {
+        updateTriage(wsId, prev);
+        setSelectedId(task.id);
+      });
+    },
+    [notify, updateTriage, workspace?.id],
+  );
+
+  const handleRestoreHidden = useCallback(() => {
+    const wsId = workspace?.id;
+    if (!wsId) return;
+    const prev = loadTriage(wsId);
+    updateTriage(wsId, EMPTY_TRIAGE);
+    notify("已恢复全部隐藏与稍后提醒的通知", () => {
+      updateTriage(wsId, prev);
+    });
+  }, [notify, updateTriage, workspace?.id]);
+
+  // Scoped keyboard navigation & approval hotkeys (guarded against overlays & buttons)
   useEffect(() => {
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (hasOpenOverlay()) return;
+      if (isInteractiveKeyTarget(e.target)) return;
       if (!selected) return;
 
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         const idx = items.findIndex((t) => t.id === selected.id);
         if (idx < 0) return;
-        const nextIdx = e.key === "ArrowDown" ? Math.min(items.length - 1, idx + 1) : Math.max(0, idx - 1);
+        const nextIdx =
+          e.key === "ArrowDown"
+            ? Math.min(items.length - 1, idx + 1)
+            : Math.max(0, idx - 1);
         if (nextIdx !== idx) {
           e.preventDefault();
-          setSelectedId(items[nextIdx].id);
+          const nextItem = items[nextIdx];
+          setSelectedId(nextItem.id);
+          requestAnimationFrame(() => {
+            rowRefs.current.get(nextItem.id)?.scrollIntoView({ block: "nearest" });
+          });
         }
         return;
       }
 
       const turn = lastTurnOf(selected);
-      if (selected.state === "ask" && turn?.approval && onApprove && busyId !== selected.id) {
+      if (
+        selected.state === "ask" &&
+        turn?.approval &&
+        onApprove &&
+        busyRef.current !== selected.id
+      ) {
         if (e.key === "y" || e.key === "Y") {
           e.preventDefault();
           void handleDecision(selected, turn, "allow_once");
@@ -182,19 +426,48 @@ export function InboxView(props: InboxViewProps): JSX.Element {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, items, onApprove, busyId]);
+  }, [selected, items, onApprove, handleDecision]);
+
+  if (!workspace) {
+    return (
+      <section className="view split show isempty" id="v-inbox">
+        <div className="vhead">
+          <h1>收件箱</h1>
+        </div>
+        <div className="emptyblock" style={{ display: "flex" }}>
+          <div>
+            <Icon name="inbox" size={28} />
+            <b>尚未打开工作区</b>
+            <p>选择一个项目文件夹后，审批请求与完成通知会集中显示在这里。</p>
+            <button
+              type="button"
+              className="btn sec"
+              onClick={() => void pickWorkspace().catch(reportError)}
+            >
+              选择项目
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   const selectedTurn = selected ? lastTurnOf(selected) : undefined;
   const selectedProfile = selected
     ? profilesById.get(selected.profile_id ?? selectedTurn?.profile_id ?? "")
     : undefined;
+  const trulyEmpty = allItems.length === 0 && hiddenCount === 0;
 
   return (
-    <section className={`view split show${items.length === 0 ? " isempty" : ""}`} id="v-inbox">
+    <section
+      className={`view split show${trulyEmpty ? " isempty" : ""}`}
+      id="v-inbox"
+    >
       <div className="vhead">
         <h1>收件箱</h1>
         <p>
           待审批 {counts.ask} · 未读 {counts.unread}
+          {counts.failed > 0 ? ` · 异常 ${counts.failed}` : ""}
         </p>
         <span className="sp" />
         <div className="acts">
@@ -204,71 +477,169 @@ export function InboxView(props: InboxViewProps): JSX.Element {
             disabled={counts.unread === 0 || markingAll}
             onClick={() => void handleMarkAllRead()}
           >
-            全部标为已读
+            {markingAll ? "处理中…" : "全部标为已读"}
           </button>
         </div>
       </div>
 
-      <div className="list rowl" role="listbox" aria-label="收件箱列表">
-        {items.map((item) => {
-          const turn = lastTurnOf(item);
-          const profile = profilesById.get(item.profile_id ?? turn?.profile_id ?? "");
-          const isAct = selected?.id === item.id;
-          const snippet =
-            item.state === "ask" && turn?.approval
-              ? turn.approval.title
-              : item.state === "failed" && turn?.error
-                ? turn.error
-                : turn?.reply || turn?.prompt || item.branch;
-
-          return (
-            <div
-              key={item.id}
-              className={`li${isAct ? " act" : ""}`}
-              role="option"
-              aria-selected={isAct}
-              tabIndex={0}
-              onClick={() => setSelectedId(item.id)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setSelectedId(item.id);
-                }
-              }}
+      <div className="inbox-list-col">
+        <div className="inbox-filters">
+          <div className="seg2" role="tablist" aria-label="收件箱筛选">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === "all"}
+              className={filter === "all" ? "on" : ""}
+              onClick={() => setFilter("all")}
             >
-              <div className="inbox-dot-slot">
-                {item.unread ? (
-                  <span className="udot" title="未读" />
-                ) : item.state === "ask" ? (
-                  <span className="st wait" aria-hidden="true" />
-                ) : item.state === "failed" ? (
-                  <span className="st fail" aria-hidden="true" />
-                ) : (
-                  <span className="st done" aria-hidden="true" />
-                )}
-              </div>
-              <div className="inbox-row-body">
-                <div className="inbox-row-top">
-                  <span className="t1">{item.title}</span>
-                  <span className={`tag ${stateTagClass(item.state)}`}>
-                    {stateNames[item.state]}
-                  </span>
-                </div>
-                <div className="t2">
-                  {item.branch}
-                  {profile ? ` · ${profile.label}` : ""} · {formatTime(item.updated_at)}
-                </div>
-                <div className="inbox-snippet">{snippet}</div>
-              </div>
+              全部
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === "ask"}
+              className={filter === "ask" ? "on" : ""}
+              onClick={() => setFilter("ask")}
+            >
+              待审批{counts.ask > 0 ? ` ${counts.ask}` : ""}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === "unread"}
+              className={filter === "unread" ? "on" : ""}
+              onClick={() => setFilter("unread")}
+            >
+              未读{counts.unread > 0 ? ` ${counts.unread}` : ""}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === "failed"}
+              className={filter === "failed" ? "on" : ""}
+              onClick={() => setFilter("failed")}
+            >
+              失败{counts.failed > 0 ? ` ${counts.failed}` : ""}
+            </button>
+          </div>
+        </div>
+
+        <div
+          className="list rowl inbox-list-scroll"
+          role="listbox"
+          aria-label="收件箱列表"
+        >
+          {items.length === 0 ? (
+            <div className="inbox-list-empty">
+              <span>
+                {filter === "all"
+                  ? hiddenCount > 0
+                    ? "所有通知均已隐藏或稍后提醒"
+                    : "没有待处理的通知"
+                  : "当前筛选下没有通知"}
+              </span>
+              {filter !== "all" ? (
+                <button
+                  type="button"
+                  className="btn sec"
+                  onClick={() => setFilter("all")}
+                >
+                  显示全部
+                </button>
+              ) : hiddenCount > 0 ? (
+                <button
+                  type="button"
+                  className="btn sec"
+                  onClick={handleRestoreHidden}
+                >
+                  恢复隐藏 ({hiddenCount})
+                </button>
+              ) : null}
             </div>
-          );
-        })}
+          ) : (
+            items.map((item) => {
+              const turn = lastTurnOf(item);
+              const profile = profilesById.get(
+                item.profile_id ?? turn?.profile_id ?? "",
+              );
+              const isAct = selected?.id === item.id;
+              const snippet =
+                item.state === "ask" && turn?.approval
+                  ? turn.approval.title
+                  : item.state === "failed" && turn?.error
+                    ? turn.error
+                    : turn?.reply || turn?.prompt || item.branch;
+
+              return (
+                <div
+                  key={item.id}
+                  ref={(el) => {
+                    if (el) rowRefs.current.set(item.id, el);
+                    else rowRefs.current.delete(item.id);
+                  }}
+                  className={`li${isAct ? " act" : ""}`}
+                  role="option"
+                  aria-selected={isAct}
+                  tabIndex={0}
+                  onClick={() => setSelectedId(item.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedId(item.id);
+                    }
+                  }}
+                >
+                  <div className="inbox-dot-slot">
+                    {item.unread ? (
+                      <span className="udot" title="未读" />
+                    ) : item.state === "ask" ? (
+                      <span className="st wait" aria-hidden="true" />
+                    ) : item.state === "failed" ? (
+                      <span className="st fail" aria-hidden="true" />
+                    ) : (
+                      <span className="st done" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="inbox-row-body">
+                    <div className="inbox-row-top">
+                      <span className="t1" title={item.title}>
+                        {item.title}
+                      </span>
+                      <span className={`tag ${stateTagClass(item.state)}`}>
+                        {stateNames[item.state]}
+                      </span>
+                    </div>
+                    <div className="t2">
+                      {item.branch}
+                      {profile ? ` · ${profile.label}` : ""} ·{" "}
+                      {formatTime(item.updated_at, nowMs)}
+                    </div>
+                    <div className="inbox-snippet">{snippet}</div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {hiddenCount > 0 && (
+          <div className="inbox-hidden-bar">
+            <span>已隐藏 / 稍后提醒 {hiddenCount} 条</span>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={handleRestoreHidden}
+            >
+              全部恢复
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="detail">
-        {selected && (
+        {selected ? (
           <>
-            <h2>{selected.title}</h2>
+            <h2 className="inbox-h2">{selected.title}</h2>
             <div className="inbox-meta-row">
               <span className={`tag ${stateTagClass(selected.state)}`}>
                 {stateNames[selected.state]}
@@ -283,17 +654,20 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                     label={providerNames[selectedProfile.provider]}
                   />
                   <span>
-                    {providerNames[selectedProfile.provider]} · {selectedProfile.label}
+                    {providerNames[selectedProfile.provider]} ·{" "}
+                    {selectedProfile.label}
                   </span>
                 </>
               )}
               {(selected.model || selectedTurn?.model) && (
                 <>
                   <span>·</span>
-                  <span className="mono">{selected.model ?? selectedTurn?.model}</span>
+                  <span className="mono">
+                    {selected.model ?? selectedTurn?.model}
+                  </span>
                 </>
               )}
-              <span>· {formatTime(selected.updated_at)}</span>
+              <span>· {formatTime(selected.updated_at, nowMs)}</span>
             </div>
 
             {selected.state === "ask" && selectedTurn?.approval && (
@@ -305,27 +679,45 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                 <pre className="inbox-detail-pre">
                   {selectedTurn.approval.details || "无额外详情"}
                 </pre>
-                {selectedTurn.command && !selectedTurn.approval.details.includes(selectedTurn.command) && (
-                  <pre className="inbox-detail-pre">$ {selectedTurn.command}</pre>
-                )}
+                {selectedTurn.command &&
+                  !selectedTurn.approval.details.includes(
+                    selectedTurn.command,
+                  ) && (
+                    <pre className="inbox-detail-pre">
+                      $ {selectedTurn.command}
+                    </pre>
+                  )}
                 {selectedTurn.planned_file &&
-                  !selectedTurn.approval.details.includes(selectedTurn.planned_file) && (
-                    <pre className="inbox-detail-pre">{selectedTurn.planned_file}</pre>
+                  !selectedTurn.approval.details.includes(
+                    selectedTurn.planned_file,
+                  ) && (
+                    <pre className="inbox-detail-pre">
+                      {selectedTurn.planned_file}
+                    </pre>
                   )}
                 <div className="inline-acts">
                   <button
                     type="button"
-                    className="btn pri act-y"
+                    className="btn pri"
                     disabled={!onApprove || busyId === selected.id}
-                    onClick={() => void handleDecision(selected, selectedTurn, "allow_once")}
+                    onClick={() =>
+                      void handleDecision(selected, selectedTurn, "allow_once")
+                    }
                   >
-                    允许本次 <kbd>Y</kbd>
+                    允许本次{" "}
+                    <kbd style={{ color: "inherit", opacity: 0.72 }}>Y</kbd>
                   </button>
                   <button
                     type="button"
                     className="btn sec act-a"
                     disabled={!onApprove || busyId === selected.id}
-                    onClick={() => void handleDecision(selected, selectedTurn, "allow_session")}
+                    onClick={() =>
+                      void handleDecision(
+                        selected,
+                        selectedTurn,
+                        "allow_session",
+                      )
+                    }
                   >
                     总是允许 <kbd>A</kbd>
                   </button>
@@ -333,7 +725,9 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                     type="button"
                     className="btn ghost act-n"
                     disabled={!onApprove || busyId === selected.id}
-                    onClick={() => void handleDecision(selected, selectedTurn, "deny")}
+                    onClick={() =>
+                      void handleDecision(selected, selectedTurn, "deny")
+                    }
                   >
                     拒绝 <kbd>N</kbd>
                   </button>
@@ -341,7 +735,9 @@ export function InboxView(props: InboxViewProps): JSX.Element {
               </div>
             )}
 
-            {(selected.state === "failed" || selected.state === "paused" || selectedTurn?.error) && (
+            {(selected.state === "failed" ||
+              selected.state === "paused" ||
+              selectedTurn?.error) && (
               <div className="errblk">
                 <div className="eh">
                   <Icon name="info" size={14} />
@@ -361,10 +757,14 @@ export function InboxView(props: InboxViewProps): JSX.Element {
             )}
 
             <div className="inbox-sec-label">指令</div>
-            <p>{selectedTurn?.prompt || selected.draft || "暂无指令内容"}</p>
+            <p className="inbox-prompt">
+              {selectedTurn?.prompt || selected.draft || "暂无指令内容"}
+            </p>
 
             <div className="inbox-sec-label">最新回复</div>
-            <div className="inbox-reply">{selectedTurn?.reply || "暂无回复"}</div>
+            <div className="inbox-reply">
+              {selectedTurn?.reply || "暂无回复"}
+            </div>
 
             <div className="inbox-actions">
               <button
@@ -391,8 +791,30 @@ export function InboxView(props: InboxViewProps): JSX.Element {
               >
                 {selected.unread ? "标为已读" : "已读"}
               </button>
+              {selected.state !== "ask" && (
+                <>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={(e) => handleSnooze(e.currentTarget, selected)}
+                  >
+                    稍后提醒
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => handleDismiss(selected)}
+                  >
+                    移出收件箱
+                  </button>
+                </>
+              )}
             </div>
           </>
+        ) : (
+          <div className="inbox-list-empty">
+            <span>选择左侧通知查看详情</span>
+          </div>
         )}
       </div>
 

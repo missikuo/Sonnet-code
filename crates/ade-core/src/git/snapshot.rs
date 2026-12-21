@@ -282,14 +282,43 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
         .chain(to.keys())
         .filter(|n| from.get(*n) != to.get(*n))
         .collect::<BTreeSet<_>>();
+    let descendant_in_from = |name: &str| {
+        let prefix = format!("{name}/");
+        from.keys().any(|k| k.starts_with(&prefix))
+    };
+    let ancestor_in_from = |name: &str| {
+        let mut cur = name;
+        while let Some((parent, _)) = cur.rsplit_once('/') {
+            if from.contains_key(parent) {
+                return true;
+            }
+            cur = parent;
+        }
+        false
+    };
     for name in &paths {
-        ensure!(
-            file_at(root, name)? == from.contains_key(*name),
-            "路径已被其他文件占用: {name}"
-        );
+        if from.contains_key(*name) {
+            ensure!(file_at(root, name)?, "文件已消失: {name}");
+        } else if descendant_in_from(name) || ancestor_in_from(name) {
+            // 文件与目录互换：将在第一阶段移除旧文件并清理空目录后复核。
+            let p = root.join(name);
+            if fs::symlink_metadata(&p).is_ok() {
+                let _ = ordinary(&p)?;
+            }
+        } else {
+            ensure!(!file_at(root, name)?, "路径已被其他文件占用: {name}");
+        }
     }
     let admin = ready(root)?;
     backup.matches(root)?;
+    let index_path = admin.join("index");
+    let prev_index = if index_path.try_exists()? {
+        let p = Scratch(admin.join(format!("sonnet-prev-idx-{}", Uuid::new_v4())));
+        fs::copy(&index_path, &p.0)?;
+        Some(p)
+    } else {
+        None
+    };
     let lock = admin.join("index.lock");
     let mut handle = File::create_new(&lock)?;
     let lock = Scratch(lock);
@@ -303,9 +332,11 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
     ));
     fs::create_dir(&saved)?;
     let apply = || -> Result<()> {
-        for name in paths {
+        // 第一阶段：移走所有变更/删除的旧文件并自下而上清理变空的目录。
+        let mut parent_dirs = BTreeSet::new();
+        for name in &paths {
             let path = root.join(name);
-            if let Some((_, id)) = from.get(name) {
+            if let Some((_, id)) = from.get(*name) {
                 ensure!(file_at(root, name)?, "文件已消失: {name}");
                 let old = saved.join(name);
                 fs::create_dir_all(old.parent().unwrap())?;
@@ -317,8 +348,23 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
                         == *id,
                     "文件已被外部修改: {name}"
                 );
+                let mut cur = path.parent();
+                while let Some(dir) = cur {
+                    if dir == root {
+                        break;
+                    }
+                    parent_dirs.insert(dir.to_path_buf());
+                    cur = dir.parent();
+                }
             }
-            if let Some((_mode, id)) = to.get(name) {
+        }
+        for dir in parent_dirs.into_iter().rev() {
+            let _ = fs::remove_dir(&dir);
+        }
+        // 第二阶段：写入所有新增/恢复的目标文件。
+        for name in &paths {
+            if let Some((_mode, id)) = to.get(*name) {
+                let path = root.join(name);
                 ensure!(!file_at(root, name)?, "文件已存在: {name}");
                 let bytes = checked(command(root).args(["cat-file", "blob", id]).output()?)?;
                 fs::create_dir_all(path.parent().unwrap())?;
@@ -333,8 +379,10 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
             }
         }
         ensure!(repo(root)? == backup.repository, "分支已变化");
+        // 先发布新索引，再更新分支引用；若更新引用失败则回滚索引。
+        lock.publish(&index_path)?;
         let branch = format!("refs/heads/{}", current.branch.as_deref().unwrap());
-        git(
+        if let Err(err) = git(
             root,
             &[
                 "update-ref",
@@ -342,8 +390,12 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
                 target.repository.head.as_deref().unwrap(),
                 backup.repository.head.as_deref().unwrap(),
             ],
-        )?;
-        lock.publish(&admin.join("index"))?;
+        ) {
+            if let Some(prev) = prev_index {
+                let _ = prev.publish(&index_path);
+            }
+            return Err(err);
+        }
         target.matches(root)
     };
     apply().with_context(|| {
@@ -353,6 +405,6 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
             saved.display()
         )
     })?;
-    let _ = fs::remove_dir(saved);
+    let _ = fs::remove_dir_all(saved);
     Ok(backup)
 }

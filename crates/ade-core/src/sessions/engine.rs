@@ -360,8 +360,16 @@ impl SessionStore {
         let removed = task.turns.split_off(index);
         task.draft = removed[0].prompt.clone();
         task.refs = removed[0].refs.clone();
-        task.state = task.turns.last().map_or(TaskState::Draft, |t| t.state);
-        task.elapsed = task.turns.last().map_or(0, |t| t.elapsed);
+        task.queue.clear();
+        if task.turns.is_empty() {
+            task.state = TaskState::Draft;
+            task.elapsed = 0;
+            task.title = "新会话".into();
+            task.branch.clear();
+        } else {
+            task.state = task.turns.last().map_or(TaskState::Draft, |t| t.state);
+            task.elapsed = task.turns.last().map_or(0, |t| t.elapsed);
+        }
         task.unread = false;
         for t in removed {
             sqlx::query("DELETE FROM session_snapshots WHERE task=? AND turn=?")

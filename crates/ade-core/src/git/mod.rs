@@ -13,7 +13,8 @@ mod snapshot;
 mod worktree;
 pub use snapshot::{checkpoint, load_checkpoint, restore, Checkpoint};
 pub use worktree::{
-    create_worktree, discard, merge, prepare_merge, queued_branch, Discard, MergePlan, Worktree,
+    create_worktree, default_branch, discard, merge, prepare_merge, queued_branch, remove_merged,
+    Discard, MergePlan, Worktree,
 };
 #[cfg(test)]
 mod tests;
@@ -67,7 +68,7 @@ fn checked(out: Output) -> Result<Vec<u8>> {
 }
 
 fn run(c: &mut Command) -> Result<String> {
-    Ok(String::from_utf8(checked(c.output()?)?)?
+    Ok(String::from_utf8_lossy(&checked(c.output()?)?)
         .trim_end_matches(['\r', '\n'])
         .to_owned())
 }
@@ -81,10 +82,10 @@ fn lines0(s: &str) -> impl Iterator<Item = &str> {
 }
 
 fn absolute(root: &Path, flag: &str) -> Result<PathBuf> {
-    Ok(PathBuf::from(git(
+    Ok(crate::strip_verbatim(PathBuf::from(git(
         root,
         &["rev-parse", "--path-format=absolute", flag],
-    )?))
+    )?)))
 }
 
 pub fn discover(path: &Path) -> Result<Repository> {
@@ -95,7 +96,7 @@ pub fn discover(path: &Path) -> Result<Repository> {
     let branch = if branch.status.code() == Some(1) {
         None
     } else {
-        let name = String::from_utf8(checked(branch)?)?;
+        let name = String::from_utf8_lossy(&checked(branch)?).into_owned();
         Some(
             name.trim_end()
                 .strip_prefix("refs/heads/")
@@ -109,7 +110,11 @@ pub fn discover(path: &Path) -> Result<Repository> {
     let head = if head.status.code() == Some(1) && branch.is_some() {
         None
     } else {
-        Some(String::from_utf8(checked(head)?)?.trim_end().to_owned())
+        Some(
+            String::from_utf8_lossy(&checked(head)?)
+                .trim_end()
+                .to_owned(),
+        )
     };
     Ok(Repository { root, branch, head })
 }
@@ -226,9 +231,23 @@ pub fn diff(root: &Path, path: &str) -> Result<String> {
 struct Scratch(PathBuf);
 impl Scratch {
     fn publish(mut self, destination: &Path) -> Result<()> {
-        fs::rename(&self.0, destination)?;
-        self.0.clear();
-        Ok(())
+        let mut last_err = None;
+        for attempt in 0..6 {
+            match fs::rename(&self.0, destination) {
+                Ok(()) => {
+                    self.0.clear();
+                    return Ok(());
+                }
+                Err(err) if attempt < 5 && err.kind() == std::io::ErrorKind::PermissionDenied => {
+                    last_err = Some(err);
+                    std::thread::sleep(std::time::Duration::from_millis(25 * (attempt + 1)));
+                }
+                Err(err) => return Err(err.into()),
+            }
+        }
+        Err(last_err
+            .map(anyhow::Error::from)
+            .unwrap_or_else(|| anyhow::anyhow!("无法更新文件: {}", destination.display())))
     }
 }
 impl Drop for Scratch {
@@ -284,8 +303,20 @@ pub fn commit_selected(root: &Path, paths: &[String], message: &str) -> Result<S
         .args(["reset", "-q", &tree, "--"])
         .args(paths))?;
     ensure!(repo(root)? == r, "分支已变化");
+    let backup_index = if index.try_exists()? {
+        let b = Scratch(admin.join(format!("sonnet-idx-bak-{}", Uuid::new_v4())));
+        fs::copy(&index, &b.0)?;
+        Some(b)
+    } else {
+        None
+    };
     run(index_command(root, &temp.0).args(["commit", "-m", message]))?;
-    lock.publish(&index).context("已提交，更新索引失败")?;
+    if let Err(err) = lock.publish(&index) {
+        if let Some(bak) = backup_index {
+            let _ = bak.publish(&index);
+        }
+        return Err(err).context("已提交，更新索引失败（请刷新或检查文件占用）");
+    }
     git(root, &["rev-parse", "HEAD"])
 }
 

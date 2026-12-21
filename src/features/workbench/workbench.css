@@ -124,9 +124,218 @@ button.lk {
   height: 12px;
 }
 
+.wb-lk-group {
+  white-space: nowrap;
+}
+
+.wb-md {
+  color: var(--fg2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wb-md-h {
+  color: var(--fg);
+  font-weight: 600;
+  margin: 4px 0 0;
+  line-height: 1.4;
+}
+
+.wb-md-h1 {
+  font-size: 16px;
+}
+
+.wb-md-h2 {
+  font-size: 15px;
+}
+
+.wb-md-h3,
+.wb-md-h4 {
+  font-size: 13.5px;
+}
+
+.wb-md-list {
+  margin: 2px 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wb-md-quote {
+  margin: 2px 0;
+  padding: 4px 10px;
+  background: var(--tier2);
+  border-radius: var(--r);
+  color: var(--muted);
+}
+
+.wb-md-pre-wrap {
+  background: var(--fill);
+  border-radius: var(--r);
+  overflow: hidden;
+  margin: 2px 0;
+}
+
+.wb-md-pre-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 0 10px;
+  font: 11px var(--mono);
+  color: var(--faint);
+}
+
+.wb-md-pre-head .ib {
+  width: 22px;
+  height: 22px;
+}
+
+.wb-md-pre {
+  margin: 0;
+  padding: 6px 10px 8px;
+  font: 12px/1.65 var(--mono);
+  color: var(--fg);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.wb-md-code {
+  font: 12px var(--mono);
+  background: var(--fill);
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--fg);
+}
+
+.wb-md-table-wrap {
+  overflow-x: auto;
+  margin: 2px 0;
+}
+
+.wb-md-table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+  width: max-content;
+  max-width: 100%;
+}
+
+.wb-md-table th,
+.wb-md-table td {
+  padding: 4px 10px 4px 0;
+  text-align: left;
+  color: var(--fg2);
+  vertical-align: top;
+}
+
+.wb-md-table th {
+  color: var(--faint);
+  font-weight: 500;
+}
+
+.wb-step-btn {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  padding: 1px 4px;
+  margin: 0 -4px;
+  border-radius: 4px;
+}
+
+.wb-step-btn:hover {
+  background: var(--hover);
+  color: var(--fg2);
+}
+
+.wb-step-btn .wb-step-mark {
+  color: var(--ok);
+  margin-right: 8px;
+  flex: none;
+}
+
+.wb-step-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-step-detail {
+  margin: 4px 0 6px 18px;
+  padding: 6px 10px;
+  border-radius: var(--r);
+  background: var(--tier2);
+  font: 11.5px/1.6 var(--mono);
+  color: var(--fg2);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.wb-step-detail-label {
+  color: var(--faint);
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+
+.wb-t3-trunc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-t3-pr {
+  flex: none;
+  white-space: nowrap;
+}
+
 .wb-t3-dd {
   width: 12px;
   height: 12px;
+  flex: none;
+}
+
+.wb-dcard-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.wb-dcard-close {
+  display: none;
+}
+
+.wb-dcard-scrim {
+  display: none;
+}
+
+.wb-dl-always {
+  opacity: 0.9 !important;
+  flex: none;
+}
+
+.wb-frow-row {
+  width: 100%;
+  text-align: left;
+  background: none;
+}
+
+.wb-code-vlist {
+  position: relative;
+  width: 100%;
+}
+
+.wb-code-vitem {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
 }
 
 .wb-t3-empty {
@@ -276,9 +485,26 @@ button.lk {
   color: var(--bad);
 }
 
+.wb-live-reply {
+  margin-top: 6px;
+}
+
 @media (max-width: 1279px) {
   .dcard.on {
     background: var(--pop);
     box-shadow: var(--popsh);
+    z-index: 12;
+  }
+
+  .wb-dcard-close {
+    display: inline-grid;
+  }
+
+  .wb-dcard-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 11;
+    background: var(--scrim);
   }
 }

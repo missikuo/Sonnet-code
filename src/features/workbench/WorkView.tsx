@@ -1,22 +1,22 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon, ProviderLogo, SonnetMark } from "../../components/visual";
-import type { ApprovalMode, Reference, Task } from "../../ipc";
+import { Icon, SonnetMark } from "../../components/visual";
+import type { ApprovalMode, Reference, Task, TaskDir } from "../../ipc";
 import { live, providerNames, type MenuEntry } from "../context";
 import { CodeSplit } from "./CodeSplit";
-import { Composer, openModelPickerMenu } from "./Composer";
+import { Composer } from "./Composer";
 import { DetailsCard } from "./DetailsCard";
 import { TurnItem } from "./TurnItem";
 import type { WorkbenchProps } from "./types";
 import {
-  APPROVAL_MODES,
-  APPROVAL_MODE_META,
   STARTER_PROMPTS,
+  asBoolOrVoid,
   findProfile,
   getElapsedSeconds,
   invokeApprove,
   invokeStopTurn,
   isNewTask,
+  isOverlayOpen,
   isProfileExhausted,
   profileRemainingPct,
   resolveActiveModel,
@@ -25,10 +25,30 @@ import "./workbench.css";
 
 const VIRTUALIZE_THRESHOLD = 20;
 
+interface PendingSend {
+  prompt: string;
+  refs: Reference[];
+  profile_id: string;
+  model: string;
+  mode: ApprovalMode;
+  dir: TaskDir;
+}
+
 export function WorkView(props: WorkbenchProps) {
   const { task, workspace, snapshot, codePath } = props;
   const [draft, setDraft] = useState(task?.draft ?? "");
   const [refs, setRefs] = useState<Reference[]>(task?.refs ?? []);
+  const [newTaskOpts, setNewTaskOpts] = useState<{
+    profile_id: string | null;
+    model: string | null;
+    mode: ApprovalMode;
+    dir: TaskDir;
+  }>(() => ({
+    profile_id: snapshot.profiles[0]?.id ?? null,
+    model: snapshot.profiles[0]?.models[0] ?? null,
+    mode: snapshot.preferences.default_mode,
+    dir: snapshot.preferences.worktree ? "tree" : "current",
+  }));
   const [detailsMode, setDetailsMode] = useState<"auto" | "on" | "off">("auto");
   const detailsEffectiveOpen = detailsMode !== "off";
   const toggleDetails = () => {
@@ -52,55 +72,148 @@ export function WorkView(props: WorkbenchProps) {
   const threadRef = useRef<HTMLDivElement | null>(null);
   const pinnedBottomRef = useRef(true);
   const prevTaskIdRef = useRef<string | null>(task?.id ?? null);
+  const prevTurnsLenRef = useRef<number>(task?.turns.length ?? 0);
+  const lastTurnCountByTaskRef = useRef<Map<string, number>>(new Map());
   const saveTimerRef = useRef<number | null>(null);
+  const pendingDraftRef = useRef<{
+    taskId: string;
+    text: string;
+    refs: Reference[];
+  } | null>(null);
+  const pendingSendRef = useRef<PendingSend | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+  const editTaskRef = useRef(props.editTask);
+  editTaskRef.current = props.editTask;
 
-  // Sync draft/refs when switching tasks
+  const flushDraftSave = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const pending = pendingDraftRef.current;
+    if (!pending) return;
+    pendingDraftRef.current = null;
+    void editTaskRef
+      .current(pending.taskId, {
+        kind: "draft",
+        text: pending.text,
+        refs: pending.refs,
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const cancelDraftSave = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    pendingDraftRef.current = null;
+  }, []);
+
+  // Flush any pending draft on unmount
   useEffect(() => {
-    if (prevTaskIdRef.current !== (task?.id ?? null)) {
-      prevTaskIdRef.current = task?.id ?? null;
+    return () => {
+      flushDraftSave();
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+      }
+    };
+  }, [flushDraftSave]);
+
+  // Sync draft/refs when switching tasks (flush pending save for previous task first)
+  useEffect(() => {
+    const nextId = task?.id ?? null;
+    if (prevTaskIdRef.current !== nextId) {
+      flushDraftSave();
+      prevTaskIdRef.current = nextId;
       setDraft(task?.draft ?? "");
       setRefs(task?.refs ?? []);
       setDismissedBannerKey(null);
       pinnedBottomRef.current = true;
+      prevTurnsLenRef.current = task?.turns.length ?? 0;
       setShowJump(false);
     }
-  }, [task?.draft, task?.id, task?.refs]);
+  }, [flushDraftSave, task?.draft, task?.id, task?.refs, task?.turns.length]);
 
-  // Also clear local draft when core clears task.draft after send
-  const lastTurnCountRef = useRef(task?.turns.length ?? 0);
+  // Clear local draft when backend advances turn count for the same task and clears task.draft
   useEffect(() => {
-    const count = task?.turns.length ?? 0;
-    if (count > lastTurnCountRef.current && task && !task.draft) {
+    if (!task) return;
+    const prev = lastTurnCountByTaskRef.current.get(task.id);
+    const count = task.turns.length;
+    if (prev !== undefined && count > prev && !task.draft) {
+      cancelDraftSave();
       setDraft("");
       setRefs(task.refs);
     }
-    lastTurnCountRef.current = count;
-  }, [task]);
+    lastTurnCountByTaskRef.current.set(task.id, count);
+  }, [cancelDraftSave, task]);
 
-  // Persist draft edits (debounced)
+  // Keep new-task default profile hydrated when profiles load lazily
+  useEffect(() => {
+    if (newTaskOpts.profile_id || snapshot.profiles.length === 0) return;
+    const first = snapshot.profiles[0];
+    setNewTaskOpts((prev) => ({
+      ...prev,
+      profile_id: first.id,
+      model: first.models[0] ?? null,
+    }));
+  }, [newTaskOpts.profile_id, snapshot.profiles]);
+
+  // Submit pending prompt immediately once a newly created draft task arrives
+  useEffect(() => {
+    const pending = pendingSendRef.current;
+    if (!pending || !task || task.state !== "draft" || task.turns.length > 0) {
+      return;
+    }
+    pendingSendRef.current = null;
+    void (async () => {
+      try {
+        const res = asBoolOrVoid(
+          await props.send({
+            task_id: task.id,
+            ...pending,
+            conflict: null,
+          }),
+        );
+        if (res !== false) {
+          cancelDraftSave();
+          setDraft("");
+          setRefs([]);
+        }
+      } catch (err) {
+        props.reportError(err);
+      }
+    })();
+  }, [cancelDraftSave, props, task]);
+
+  // Persist draft edits (debounced per task)
   const scheduleDraftSave = useCallback(
     (nextText: string, nextRefs: Reference[]) => {
       if (!task) return;
+      pendingDraftRef.current = {
+        taskId: task.id,
+        text: nextText,
+        refs: nextRefs,
+      };
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
       }
       saveTimerRef.current = window.setTimeout(() => {
         saveTimerRef.current = null;
-        void props
-          .editTask(task.id, { kind: "draft", text: nextText, refs: nextRefs })
+        const pending = pendingDraftRef.current;
+        if (!pending) return;
+        pendingDraftRef.current = null;
+        void editTaskRef
+          .current(pending.taskId, {
+            kind: "draft",
+            text: pending.text,
+            refs: pending.refs,
+          })
           .catch(() => undefined);
       }, 300);
     },
-    [props, task],
+    [task],
   );
-
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-      }
-    };
-  }, []);
 
   const handleDraftChange = useCallback(
     (text: string) => {
@@ -136,16 +249,31 @@ export function WorkView(props: WorkbenchProps) {
     overscan: 6,
   });
 
-  // Auto-scroll to bottom when pinned
+  // Auto-scroll to bottom smoothly without thrashing scrollToIndex on streaming deltas
+  const lastReplyLen = turns[turns.length - 1]?.reply.length ?? 0;
   useEffect(() => {
     const el = threadRef.current;
-    if (!el || !pinnedBottomRef.current) return;
-    if (shouldVirtualize && turns.length > 0) {
-      virtualizer.scrollToIndex(turns.length - 1, { align: "end" });
-    } else {
-      el.scrollTop = el.scrollHeight;
+    if (!el || !pinnedBottomRef.current) {
+      prevTurnsLenRef.current = turns.length;
+      return;
     }
-  }, [shouldVirtualize, turns.length, turns[turns.length - 1]?.reply, virtualizer]);
+    const turnAdded = turns.length > prevTurnsLenRef.current;
+    prevTurnsLenRef.current = turns.length;
+
+    if (scrollRafRef.current !== null) {
+      cancelAnimationFrame(scrollRafRef.current);
+    }
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const node = threadRef.current;
+      if (!node || !pinnedBottomRef.current) return;
+      if (shouldVirtualize && turnAdded && turns.length > 0) {
+        virtualizer.scrollToIndex(turns.length - 1, { align: "end" });
+      } else {
+        node.scrollTop = node.scrollHeight;
+      }
+    });
+  }, [lastReplyLen, shouldVirtualize, turns.length, virtualizer]);
 
   const handleThreadScroll = () => {
     const el = threadRef.current;
@@ -168,7 +296,21 @@ export function WorkView(props: WorkbenchProps) {
     }
   };
 
-  // Keyboard shortcuts Y / A / N for inline approval when not typing
+  // Close narrow-width DetailsCard overlay on Escape
+  useEffect(() => {
+    if (detailsMode !== "on" || codePath) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (isOverlayOpen()) return;
+      if (typeof window !== "undefined" && window.innerWidth >= 1280) return;
+      e.preventDefault();
+      setDetailsMode("off");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [codePath, detailsMode]);
+
+  // Keyboard shortcuts Y / A / N for inline approval (gated on no open overlay)
   useEffect(() => {
     if (!task) return;
     const lastTurn = task.turns[task.turns.length - 1];
@@ -178,6 +320,7 @@ export function WorkView(props: WorkbenchProps) {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isOverlayOpen()) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -192,14 +335,22 @@ export function WorkView(props: WorkbenchProps) {
       const requestId = lastTurn.approval?.id ?? lastTurn.id;
       if (key === "y") {
         e.preventDefault();
-        void invokeApprove(props, task.id, lastTurn.id, requestId, "allow_once").catch(
-          props.reportError,
-        );
+        void invokeApprove(
+          props,
+          task.id,
+          lastTurn.id,
+          requestId,
+          "allow_once",
+        ).catch(props.reportError);
       } else if (key === "a" && task.mode !== "ReadOnly") {
         e.preventDefault();
-        void invokeApprove(props, task.id, lastTurn.id, requestId, "allow_session").catch(
-          props.reportError,
-        );
+        void invokeApprove(
+          props,
+          task.id,
+          lastTurn.id,
+          requestId,
+          "allow_session",
+        ).catch(props.reportError);
       } else if (key === "n") {
         e.preventDefault();
         void invokeApprove(props, task.id, lastTurn.id, requestId, "deny").catch(
@@ -218,6 +369,41 @@ export function WorkView(props: WorkbenchProps) {
     void invokeStopTurn(props, task.id, lastTurn.id).catch(props.reportError);
   }, [props, task]);
 
+  const handleSendPrompt = useCallback(
+    async (input: PendingSend): Promise<boolean> => {
+      cancelDraftSave();
+
+      // If no task exists yet, or task is archived, create a fresh task and auto-submit on mount
+      if (!task || task.state === "closed") {
+        pendingSendRef.current = input;
+        try {
+          await props.newTask();
+          return true;
+        } catch (err) {
+          pendingSendRef.current = null;
+          props.reportError(err);
+          return false;
+        }
+      }
+
+      const res = asBoolOrVoid(
+        await props.send({
+          task_id: task.id,
+          ...input,
+          conflict: null,
+        }),
+      );
+      if (res !== false) {
+        cancelDraftSave();
+        setDraft("");
+        setRefs([]);
+        return true;
+      }
+      return false;
+    },
+    [cancelDraftSave, props, task],
+  );
+
   const handleRetryPrompt = useCallback(
     async (promptText: string) => {
       if (!task) return;
@@ -227,21 +413,19 @@ export function WorkView(props: WorkbenchProps) {
         return;
       }
       try {
-        await props.send({
-          task_id: task.id,
+        await handleSendPrompt({
           prompt: promptText,
           refs: [],
           profile_id: profile.id,
           model: resolveActiveModel(task, profile),
           mode: task.mode,
           dir: task.dir,
-          conflict: null,
         });
       } catch (err) {
         props.reportError(err);
       }
     },
-    [props, snapshot, task],
+    [handleSendPrompt, props, snapshot, task],
   );
 
   const handleRestorePrompt = useCallback(
@@ -254,10 +438,15 @@ export function WorkView(props: WorkbenchProps) {
 
   // ---------- New Session Page ----------
   if (isNewTask(task)) {
-    const profile = findProfile(snapshot, task?.profile_id ?? null);
-    const activeModel = resolveActiveModel(task, profile);
-    const mode: ApprovalMode = task?.mode ?? snapshot.preferences.default_mode;
-    const dir = task?.dir ?? (snapshot.preferences.worktree ? "tree" : "current");
+    const profile = findProfile(
+      snapshot,
+      task ? task.profile_id : newTaskOpts.profile_id,
+    );
+    const activeModel = task
+      ? resolveActiveModel(task, profile)
+      : (newTaskOpts.model ?? profile?.models[0] ?? "");
+    const mode: ApprovalMode = task ? task.mode : newTaskOpts.mode;
+    const dir: TaskDir = task ? task.dir : newTaskOpts.dir;
 
     const openWorkspaceMenu = (anchor: HTMLElement) => {
       const entries: MenuEntry[] = [
@@ -296,6 +485,7 @@ export function WorkView(props: WorkbenchProps) {
                 dir: "tree",
               });
             } else {
+              setNewTaskOpts((prev) => ({ ...prev, dir: "tree" }));
               await props.updatePreferences({ worktree: true });
             }
           },
@@ -314,33 +504,12 @@ export function WorkView(props: WorkbenchProps) {
                 dir: "current",
               });
             } else {
+              setNewTaskOpts((prev) => ({ ...prev, dir: "current" }));
               await props.updatePreferences({ worktree: false });
             }
           },
         },
       ];
-      props.menu(anchor, entries);
-    };
-
-    const openPermMenu = (anchor: HTMLElement) => {
-      const entries: MenuEntry[] = APPROVAL_MODES.map((m) => ({
-        label: APPROVAL_MODE_META[m].label,
-        hint: APPROVAL_MODE_META[m].desc,
-        checked: mode === m,
-        run: async () => {
-          if (task) {
-            await props.editTask(task.id, {
-              kind: "options",
-              profile_id: task.profile_id,
-              model: task.model,
-              mode: m,
-              dir,
-            });
-          } else {
-            await props.updatePreferences({ default_mode: m });
-          }
-        },
-      }));
       props.menu(anchor, entries);
     };
 
@@ -351,6 +520,7 @@ export function WorkView(props: WorkbenchProps) {
             <SonnetMark size={34} />
           </div>
           <h1>写下第一行。</h1>
+          {/* Project + Directory only; Model + Approval live cleanly in Composer bar */}
           <div className="nopts">
             <button
               type="button"
@@ -370,23 +540,6 @@ export function WorkView(props: WorkbenchProps) {
               <span>{dir === "tree" ? "新建工作树" : "当前目录"}</span>
               <Icon name="down" className="wb-nopts-dd" />
             </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={(e) => openModelPickerMenu(props, task, e.currentTarget)}
-            >
-              {profile && <ProviderLogo provider={profile.provider} size={13} />}
-              <span>{activeModel || "选择模型"}</span>
-              <Icon name="down" className="wb-nopts-dd" />
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={(e) => openPermMenu(e.currentTarget)}
-            >
-              <span>{mode}</span>
-              <Icon name="down" className="wb-nopts-dd" />
-            </button>
           </div>
           <Composer
             wb={props}
@@ -397,6 +550,21 @@ export function WorkView(props: WorkbenchProps) {
             onDraftChange={handleDraftChange}
             onRefsChange={handleRefsChange}
             textareaRef={taRef}
+            onSendPrompt={handleSendPrompt}
+            selectedProfileId={profile?.id ?? null}
+            selectedModel={activeModel}
+            selectedMode={mode}
+            selectedDir={dir}
+            onOptionsChange={(opts) => {
+              if (!task) {
+                setNewTaskOpts((prev) => ({
+                  ...prev,
+                  profile_id: opts.profile_id,
+                  model: opts.model,
+                  mode: opts.mode,
+                }));
+              }
+            }}
           />
           <div className="starts">
             {STARTER_PROMPTS.map((text) => (
@@ -441,6 +609,7 @@ export function WorkView(props: WorkbenchProps) {
   });
   const lastTurn = activeTask.turns[activeTask.turns.length - 1];
   const elapsedSeconds = getElapsedSeconds(activeTask, nowMs);
+  const errText = lastTurn?.error ?? "";
 
   // Determine banner (never silently switch accounts)
   let banner: {
@@ -451,7 +620,18 @@ export function WorkView(props: WorkbenchProps) {
     action?: { label: string; run: () => void };
   } | null = null;
 
-  if (quotaExhausted && activeProfile) {
+  if (activeTask.state === "closed") {
+    banner = {
+      key: `closed:${activeTask.id}`,
+      tone: "mut",
+      icon: "info",
+      text: "该会话已归档。在下方发送新指令将自动创建新会话。",
+      action: {
+        label: "新建会话",
+        run: () => void props.newTask().catch(props.reportError),
+      },
+    };
+  } else if (quotaExhausted && activeProfile) {
     banner = {
       key: `quota:${activeProfile.id}`,
       tone: "warn",
@@ -481,6 +661,50 @@ export function WorkView(props: WorkbenchProps) {
             label: "账号与额度",
             run: () => props.navigate("settings", "accounts"),
           },
+    };
+  } else if (
+    errText &&
+    /conflict|合并冲突|冲突/i.test(errText)
+  ) {
+    banner = {
+      key: `conflict:${lastTurn?.id ?? activeTask.id}`,
+      tone: "warn",
+      icon: "shield",
+      text: "检测到合并或目录冲突，请在变更栏确认后继续。",
+      action: {
+        label: "打开变更栏",
+        run: () => props.showInspector("changes"),
+      },
+    };
+  } else if (
+    errText &&
+    /401|unauthoriz|login|登录过期|auth|token.*expir/i.test(errText)
+  ) {
+    banner = {
+      key: `auth:${lastTurn?.id ?? activeTask.id}`,
+      tone: "warn",
+      icon: "shield",
+      text: "当前账号登录可能已过期，请检查账号状态。",
+      action: {
+        label: "账号与额度",
+        run: () => props.navigate("settings", "accounts"),
+      },
+    };
+  } else if (
+    errText &&
+    /offline|network|enotfound|econnrefused|断网|网络/i.test(errText)
+  ) {
+    banner = {
+      key: `offline:${lastTurn?.id ?? activeTask.id}`,
+      tone: "bad",
+      icon: "info",
+      text: "网络连接异常，请检查网络或代理设置后重试。",
+      action: lastTurn
+        ? {
+            label: "重试",
+            run: () => void handleRetryPrompt(lastTurn.prompt),
+          }
+        : undefined,
     };
   } else if (activeTask.state === "failed") {
     banner = {
@@ -544,8 +768,9 @@ export function WorkView(props: WorkbenchProps) {
             <div className="wb-chead-title">
               <h1>{activeTask.title || "新会话"}</h1>
               <p>
-                {activeTask.branch} ·{" "}
+                {activeTask.branch || "未创建分支"} ·{" "}
                 {activeTask.dir === "tree" ? "worktree" : "主目录"}
+                {activeTask.state === "closed" ? " · 已归档" : ""}
               </p>
             </div>
             <button
@@ -681,6 +906,7 @@ export function WorkView(props: WorkbenchProps) {
             onDraftChange={handleDraftChange}
             onRefsChange={handleRefsChange}
             textareaRef={taRef}
+            onSendPrompt={handleSendPrompt}
             onStop={live(activeTask) ? handleStopActive : undefined}
           />
         </div>
@@ -699,12 +925,20 @@ export function WorkView(props: WorkbenchProps) {
 
       {!codeOpen && workspace && (
         <div id="w-det">
+          {detailsMode === "on" && (
+            <div
+              className="wb-dcard-scrim"
+              aria-hidden="true"
+              onClick={() => setDetailsMode("off")}
+            />
+          )}
           <DetailsCard
             wb={props}
             task={activeTask}
             workspace={workspace}
             visible={detailsMode}
             nowMs={nowMs}
+            onClose={() => setDetailsMode("off")}
           />
         </div>
       )}

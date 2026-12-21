@@ -24,6 +24,7 @@ pub struct CommandSpec {
     pub cwd: PathBuf,
     pub args: Vec<OsString>,
     pub env: BTreeMap<OsString, OsString>,
+    pub remove_env: Vec<OsString>,
 }
 
 impl CommandSpec {
@@ -33,6 +34,7 @@ impl CommandSpec {
             cwd: cwd.into(),
             args: Vec::new(),
             env: BTreeMap::new(),
+            remove_env: Vec::new(),
         }
     }
 }

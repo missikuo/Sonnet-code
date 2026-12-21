@@ -1,7 +1,182 @@
+#v-board .lanes {
+  min-height: 0;
+  overflow: auto;
+  row-gap: 28px;
+  column-gap: 32px;
+  align-content: start;
+  padding: 0 4px 24px 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill2) transparent;
+}
+
+#v-board .lanes.board-lanes-single {
+  grid-template-columns: minmax(0, 560px);
+}
+
+#v-board .item {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: var(--rl);
+  cursor: default;
+  transition: background 0.12s ease-out;
+}
+
+#v-board .item:hover,
+#v-board .item:focus-within {
+  background: var(--hover);
+}
+
+.board-card-main {
+  display: block;
+  width: 100%;
+  text-align: left;
+  min-width: 0;
+  cursor: pointer;
+}
+
+#v-board .it1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#v-board .sti {
+  width: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+#v-board .it1 b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#v-board .it2 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  padding-left: 26px;
+  margin-top: 2px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#v-board .it2-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#v-board .it3 {
+  padding-left: 26px;
+  margin-top: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#v-board .it4.board-item-actions {
+  padding-left: 26px;
+  margin-top: 6px;
+  min-width: 0;
+  gap: 6px;
+}
+
+.board-state-time {
+  font: 11px var(--mono);
+  color: var(--faint);
+  flex: none;
+}
+
+.board-tag-elapsed {
+  font: 10.5px var(--mono);
+  opacity: 0.85;
+}
+
+.board-item-actions .btn {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.board-item-actions .ib.board-more-btn {
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+}
+
+#v-board .item:hover .it4 .btn,
+#v-board .item:focus-within .it4 .btn,
+#v-board .item:hover .board-more-btn,
+#v-board .item:focus-within .board-more-btn,
+#v-board .it4 .btn.pri {
+  opacity: 1;
+}
+
+.board-err {
+  color: var(--bad);
+  font-family: var(--font);
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-diff {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-diff .board-add {
+  color: var(--ok);
+}
+
+.board-diff .board-del {
+  color: var(--bad);
+}
+
+.board-meta-dir {
+  color: var(--faint);
+  font-family: var(--font);
+}
+
+.board-lane-empty {
+  color: var(--faint);
+  font-size: 12px;
+  padding: 8px 0 12px;
+}
+
+.board-archive-toggle {
+  height: 26px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.board-archive-toggle.on {
+  background: var(--fill);
+  color: var(--fg);
+}
+
 .board-modal-meta {
   font: 12px var(--mono);
   color: var(--muted);
   margin-bottom: 10px;
+  overflow-wrap: anywhere;
 }
 
 .board-modal-approve {
@@ -25,6 +200,7 @@
   color: var(--fg2);
   margin: 8px 0 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
   max-height: 220px;
   overflow: auto;
@@ -42,34 +218,6 @@
   flex: 1;
 }
 
-.board-item-actions .btn {
-  height: 24px;
-  padding: 0 9px;
-  font-size: 12px;
-}
-
-.item:focus-within .it4 .btn {
-  opacity: 1;
-}
-
-.board-err {
-  color: var(--bad);
-  font-family: var(--font);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.board-diff .board-add {
-  color: var(--ok);
-}
-
-.board-diff .board-del {
-  color: var(--bad);
-}
-
-.board-lane-empty {
-  color: var(--faint);
-  font-size: 12px;
-  padding: 8px 0 12px;
+.board-modal-actions .btn.pri {
+  color: var(--onaccent);
 }

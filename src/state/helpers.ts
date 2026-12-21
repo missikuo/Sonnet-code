@@ -1,8 +1,10 @@
 import type { LimitWindow, ProviderProfile, Task } from '../ipc'
 
 export function relativeTime(iso: string): string {
-  const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000))
-  if (Number.isNaN(diffSec) || diffSec < 60) return '刚刚'
+  const parsed = Date.parse(iso)
+  if (Number.isNaN(parsed)) return '刚刚'
+  const diffSec = Math.max(0, Math.floor((Date.now() - parsed) / 1000))
+  if (diffSec < 60) return '刚刚'
   const diffMin = Math.floor(diffSec / 60)
   if (diffMin < 60) return `${diffMin}m`
   const diffHr = Math.floor(diffMin / 60)
@@ -12,9 +14,10 @@ export function relativeTime(iso: string): string {
 }
 
 export function formatElapsed(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
+  const sTotal = Math.max(0, Math.floor(seconds))
+  if (sTotal < 60) return `${sTotal}s`
+  const m = Math.floor(sTotal / 60)
+  const s = sTotal % 60
   return s ? `${m}m ${s}s` : `${m}m`
 }
 
@@ -23,6 +26,11 @@ export function quotaClass(pct: number | null | undefined): '' | 'mid' | 'low' {
   if (pct < 15) return 'low'
   if (pct < 35) return 'mid'
   return ''
+}
+
+export function formatQuotaPct(pct: number | null | undefined): string {
+  if (pct === null || pct === undefined) return '本地'
+  return `${pct}%`
 }
 
 export function profileLimits(limits: LimitWindow[], profileId: string | null | undefined) {
@@ -71,4 +79,43 @@ export function defaultPreferences() {
     quiet_end: null,
     editor: 'VS Code',
   }
+}
+
+export function stripDiffHeaders(raw: string): string[] {
+  if (!raw) return []
+  const lines = raw.replace(/\r\n/g, '\n').split('\n')
+  const hunks: string[] = []
+  let current: string[] = []
+  let inHunk = false
+
+  for (const line of lines) {
+    if (line.startsWith('@@')) {
+      if (current.length > 0) hunks.push(current.join('\n'))
+      current = [line]
+      inHunk = true
+    } else if (
+      !inHunk &&
+      (line.startsWith('diff --git ') ||
+        line.startsWith('index ') ||
+        line.startsWith('--- ') ||
+        line.startsWith('+++ ') ||
+        line.startsWith('new file mode ') ||
+        line.startsWith('deleted file mode ') ||
+        line.startsWith('old mode ') ||
+        line.startsWith('new mode ') ||
+        line.startsWith('similarity index ') ||
+        line.startsWith('rename from ') ||
+        line.startsWith('rename to ') ||
+        line.startsWith('copy from ') ||
+        line.startsWith('copy to '))
+    ) {
+      continue
+    } else if (inHunk) {
+      current.push(line)
+    } else if (line.startsWith('Binary files ') || line.startsWith('GIT binary patch')) {
+      return [line]
+    }
+  }
+  if (current.length > 0) hunks.push(current.join('\n'))
+  return hunks.length > 0 ? hunks : [raw.replace(/\r\n/g, '\n')]
 }

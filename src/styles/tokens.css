@@ -2,6 +2,7 @@
   --font: Inter, 'Noto Sans SC', sans-serif;
   --mono: 'JetBrains Mono', monospace;
   --serif: 'Noto Serif SC', serif;
+  --brand-font: 'Source Serif 4', 'Georgia', serif;
   --r: 6px;
   --rl: 10px;
 }
@@ -17,7 +18,7 @@
   --fg: #eceef2;
   --fg2: #c4c7cf;
   --muted: #9a9ea8;
-  --faint: #737782;
+  --faint: #848894;
   --badbg: rgba(231, 130, 111, 0.14);
   --fill: rgba(255, 255, 255, 0.06);
   --fill2: rgba(255, 255, 255, 0.1);
@@ -45,25 +46,25 @@
   color-scheme: light;
   --tier1: rgba(20, 24, 32, 0.025);
   --tier2: rgba(20, 24, 32, 0.045);
-  --accentbg: rgba(42, 98, 217, 0.1);
+  --accentbg: rgba(38, 89, 201, 0.1);
   --warnbg: rgba(190, 120, 30, 0.12);
   --okbg: rgba(40, 140, 80, 0.11);
   --bg: #f6f6f4;
   --fg: #16181d;
   --fg2: #33363d;
-  --muted: #585c66;
-  --faint: #858993;
-  --badbg: rgba(196, 81, 59, 0.1);
+  --muted: #4f535d;
+  --faint: #61656f;
+  --badbg: rgba(178, 65, 44, 0.1);
   --fill: rgba(20, 24, 32, 0.05);
   --fill2: rgba(20, 24, 32, 0.085);
   --hover: rgba(20, 24, 32, 0.04);
   --pop: #ffffff;
   --popsh: 0 12px 32px rgba(20, 24, 32, 0.14), 0 0 0 1px rgba(20, 24, 32, 0.07);
-  --accent: #2a62d9;
+  --accent: #2659c9;
   --onaccent: #fff;
-  --warn: #b7791f;
-  --ok: #2f8a55;
-  --bad: #c4513b;
+  --warn: #8c5a0d;
+  --ok: #1f7342;
+  --bad: #b2412c;
   --addbg: rgba(47, 138, 85, 0.08);
   --delbg: rgba(196, 81, 59, 0.08);
   --ck: #7a3fc4;
@@ -72,7 +73,7 @@
   --cf: #8a5d00;
   --vf: invert(1);
   --vo: 0.34;
-  --lf: rgba(42, 98, 217, 0.2);
+  --lf: rgba(38, 89, 201, 0.22);
   --sidebar: rgba(246, 246, 244, 0.55);
   --scrim: rgba(20, 24, 32, 0.16);
 }

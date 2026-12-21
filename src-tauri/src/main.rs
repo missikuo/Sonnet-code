@@ -3,13 +3,56 @@
 use ade_ipc::{commands, DesktopService};
 use tauri::{Manager, RunEvent};
 
+#[cfg(windows)]
+fn show_startup_error(message: &str) {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(
+            hwnd: *mut core::ffi::c_void,
+            text: *const u16,
+            caption: *const u16,
+            u_type: u32,
+        ) -> i32;
+    }
+    let text: Vec<u16> = OsStr::new(message)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let title: Vec<u16> = OsStr::new("Sonnet 启动失败")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    const MB_ICONERROR: u32 = 0x10;
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_ICONERROR,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn show_startup_error(message: &str) {
+    eprintln!("Sonnet 启动失败: {message}");
+}
+
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let service =
-                tauri::async_runtime::block_on(DesktopService::open_default(app.handle().clone()))
-                    .map_err(|err| -> Box<dyn std::error::Error> { err.to_string().into() })?;
+                match tauri::async_runtime::block_on(DesktopService::open_default(app.handle().clone())) {
+                    Ok(service) => service,
+                    Err(err) => {
+                        let msg = err.to_string();
+                        show_startup_error(&msg);
+                        return Err(Box::<dyn std::error::Error>::from(msg));
+                    }
+                };
             app.manage(service);
             Ok(())
         })
@@ -21,7 +64,10 @@ fn main() {
             commands::open_workspace,
             commands::edit_workspace,
             commands::add_profile,
+            commands::update_profile,
+            commands::delete_profile,
             commands::login_profile,
+            commands::list_usage,
             commands::create_task,
             commands::get_task,
             commands::edit_task,
@@ -47,13 +93,20 @@ fn main() {
             commands::terminal_resize,
             commands::terminal_close,
         ])
-        .build(tauri::generate_context!())
-        .expect("Sonnet 启动失败")
-        .run(|app, event| {
-            if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
-                if let Some(service) = app.try_state::<DesktopService>() {
-                    service.shutdown_blocking();
-                }
+        .build(tauri::generate_context!());
+
+    let app = match app {
+        Ok(app) => app,
+        Err(err) => {
+            show_startup_error(&err.to_string());
+            std::process::exit(1);
+        }
+    };
+    app.run(|app, event| {
+        if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
+            if let Some(service) = app.try_state::<DesktopService>() {
+                service.shutdown_blocking();
             }
-        });
+        }
+    });
 }

@@ -1,21 +1,28 @@
-use ade_core::{ApprovalMode, Provider, SendInput, TaskDir};
-use ade_ipc::{DesktopService, Preferences, SendResult, TaskEdit, Theme};
+use ade_core::{ApprovalMode, Provider, ProviderProfile, SendInput, TaskDir};
+use ade_core::sessions::{SendOutcome, SessionStore};
+use ade_ipc::{DesktopService, Preferences, TaskEdit, Theme};
 use std::{fs, path::Path, process::Command};
 use tempfile::TempDir;
 
 fn git_cmd(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let out = Command::new("git")
         .current_dir(dir)
         .args(args)
-        .status()
+        .output()
         .expect("git must run");
-    assert!(status.success(), "git {:?} failed", args);
+    assert!(
+        out.status.success(),
+        "git {:?} failed: {}",
+        args,
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 fn init_repo(dir: &Path) {
     git_cmd(dir, &["init", "-b", "main"]);
     git_cmd(dir, &["config", "user.name", "Test"]);
     git_cmd(dir, &["config", "user.email", "test@sonnet.invalid"]);
+    git_cmd(dir, &["config", "core.autocrlf", "false"]);
     fs::write(dir.join("hello.txt"), "hello world\n").unwrap();
     fs::create_dir_all(dir.join("sub")).unwrap();
     fs::write(dir.join("sub/nested.rs"), "fn main() {}\n").unwrap();
@@ -146,22 +153,27 @@ async fn conflict_detection_uses_current_dir_lock() {
     let data = TempDir::new().unwrap();
     let repo = TempDir::new().unwrap();
     init_repo(repo.path());
-    let svc = DesktopService::open(data.path().to_path_buf(), None)
+    // 使用 SessionStore 直接验证目录锁，避免在单元测试中拉起真实 CLI 进程导致竞态。
+    let store = SessionStore::open(data.path().join("sonnet.db"))
         .await
         .unwrap();
-    let ws = svc
-        .open_workspace(repo.path().to_string_lossy().into_owned())
-        .await
-        .unwrap();
-    let profile = svc
-        .add_profile(Provider::Codex, "Test".into(), vec!["m1".into()])
-        .await
-        .unwrap();
-    let t1 = svc.create_task(ws.id).await.unwrap();
-    let t2 = svc.create_task(ws.id).await.unwrap();
+    let ws = store.open_workspace(repo.path()).await.unwrap();
+    let profile = ProviderProfile {
+        id: uuid::Uuid::new_v4(),
+        provider: Provider::Codex,
+        label: "Test".into(),
+        models: vec!["m1".into()],
+        auth_strategy: ade_core::AuthStrategy::IsolatedHome,
+        isolated_home: data.path().join("profile-1"),
+        plan: "local".into(),
+    };
+    fs::create_dir_all(&profile.isolated_home).unwrap();
+    store.save_profile(&profile).await.unwrap();
+    let t1 = store.create_task(ws.id).await.unwrap();
+    let t2 = store.create_task(ws.id).await.unwrap();
 
-    let r1 = svc
-        .send_prompt(SendInput {
+    let r1 = store
+        .send(SendInput {
             task_id: t1.id,
             prompt: "first".into(),
             refs: vec![],
@@ -173,10 +185,10 @@ async fn conflict_detection_uses_current_dir_lock() {
         })
         .await
         .unwrap();
-    assert!(matches!(r1, SendResult::Started { task_id } if task_id == t1.id));
+    assert!(matches!(r1, SendOutcome::Start { task } if task.id == t1.id));
 
-    let r2 = svc
-        .send_prompt(SendInput {
+    let r2 = store
+        .send(SendInput {
             task_id: t2.id,
             prompt: "second".into(),
             refs: vec![],
@@ -188,6 +200,5 @@ async fn conflict_detection_uses_current_dir_lock() {
         })
         .await
         .unwrap();
-    assert!(matches!(r2, SendResult::Conflict { task_id, .. } if task_id == t1.id));
-    svc.shutdown().await;
+    assert!(matches!(r2, SendOutcome::Conflict { task } if task.id == t1.id));
 }

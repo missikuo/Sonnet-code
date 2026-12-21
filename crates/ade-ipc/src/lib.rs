@@ -27,7 +27,9 @@ pub mod commands {
         err, DesktopService, DesktopSnapshot, DiscardStatus, GitChange, GitCommit, MergePreview,
         Preferences, RuntimeInfo, SendResult, TaskEdit, WorkspaceEdit,
     };
-    use ade_core::{ApprovalDecision, Provider, ProviderProfile, SendInput, Task, Workspace};
+    use ade_core::{
+        ApprovalDecision, Provider, ProviderProfile, SendInput, Task, UsageSample, Workspace,
+    };
     use tauri::{AppHandle, State};
     use uuid::Uuid;
 
@@ -107,6 +109,31 @@ pub mod commands {
         profile_id: Uuid,
     ) -> Result<(), String> {
         service.login_profile(profile_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn update_profile(
+        service: State<'_, DesktopService>,
+        profile: ProviderProfile,
+    ) -> Result<ProviderProfile, String> {
+        service.update_profile(profile).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn delete_profile(
+        service: State<'_, DesktopService>,
+        profile_id: Uuid,
+    ) -> Result<(), String> {
+        service.delete_profile(profile_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn list_usage(
+        service: State<'_, DesktopService>,
+        since: Option<String>,
+        profile_id: Option<Uuid>,
+    ) -> Result<Vec<UsageSample>, String> {
+        service.list_usage(since, profile_id).await.map_err(err)
     }
 
     #[tauri::command]

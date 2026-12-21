@@ -1,11 +1,7 @@
-@import './prototype.css';
 @import './tokens.css';
+@import './prototype.css';
 @import './background.css';
 @import './shoelace.css';
-
-:root {
-  --brand-font: 'Source Serif 4', 'Georgia', serif;
-}
 
 #root,
 #root > div {
@@ -39,7 +35,7 @@ header[data-tauri-drag-region] .win button {
 }
 .win button.close:hover {
   background: var(--bad);
-  color: #fff;
+  color: var(--onaccent);
 }
 
 .chg .add {
@@ -81,6 +77,7 @@ button.mi:disabled {
 .toast.show {
   display: inline-flex;
   align-items: center;
+  gap: 8px;
 }
 
 .pal {
@@ -112,7 +109,4 @@ button.mi:disabled {
 .nomotion *::after {
   animation: none !important;
   transition: none !important;
-}
-.nomotion #bgv {
-  display: none;
 }

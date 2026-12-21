@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon, ProviderLogo } from "../../components/visual";
 import type {
   LimitWindow,
@@ -8,6 +8,7 @@ import type {
   Theme,
 } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
+import { defaultPreferences } from "../../state/helpers";
 import { providerNames, type ViewProps } from "../context";
 import {
   APPROVAL_MODE_OPTIONS,
@@ -18,12 +19,27 @@ import {
   EDITOR_OPTIONS,
   KEYBINDINGS,
   SETTINGS_NAV,
+  buildLoginGuide,
   type PermissionRule,
   type RuleAction,
 } from "./constants";
+import "./settings.css";
+
+export interface SettingsViewProps extends ViewProps {
+  onDeleteProfile?: (profileId: string) => Promise<boolean | void>;
+  onUpdateProfile?: (profile: ProviderProfile) => Promise<boolean | void>;
+}
 
 const isTauriRuntime = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+const hasOpenOverlay = () =>
+  typeof document !== "undefined" &&
+  Boolean(
+    document.querySelector(
+      '.scrim.show, [role="dialog"], [role="menu"], .pal.show, .pop.show',
+    ),
+  );
 
 const RULES_STORAGE_KEY = "sonnet:permission-rules";
 
@@ -148,8 +164,8 @@ function SwitchRow({
   );
 }
 
-export function SettingsView(props: ViewProps) {
-  const { snapshot, settingsTab } = props;
+export function SettingsView(props: SettingsViewProps) {
+  const { snapshot, settingsTab, onDeleteProfile, onUpdateProfile } = props;
   const prefs = snapshot.preferences;
 
   const [addingAccount, setAddingAccount] = useState(false);
@@ -158,16 +174,46 @@ export function SettingsView(props: ViewProps) {
   const [newModels, setNewModels] = useState(
     DEFAULT_PROVIDER_MODELS.claude_code.models.join(", "),
   );
+  const [accountError, setAccountError] = useState<string | null>(null);
   const [savingAccount, setSavingAccount] = useState(false);
+  const [loginGuideProfileId, setLoginGuideProfileId] = useState<string | null>(null);
 
   const [rules, setRules] = useState<PermissionRule[]>(loadPermissionRules);
   const [addingRule, setAddingRule] = useState(false);
   const [ruleOp, setRuleOp] = useState("");
   const [ruleScope, setRuleScope] = useState("全部 Agent");
   const [ruleAction, setRuleAction] = useState<RuleAction>("ask");
+  const [ruleError, setRuleError] = useState<string | null>(null);
 
-  const patchPrefs = (patch: Partial<Preferences>) => {
-    void props.updatePreferences(patch).catch(props.reportError);
+  // Capture Escape to close inline forms/panels without leaving Settings
+  useEffect(() => {
+    if (!addingAccount && !addingRule && !loginGuideProfileId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || hasOpenOverlay()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (loginGuideProfileId) {
+        setLoginGuideProfileId(null);
+      } else if (addingAccount) {
+        setAddingAccount(false);
+        setAccountError(null);
+      } else if (addingRule) {
+        setAddingRule(false);
+        setRuleError(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [addingAccount, addingRule, loginGuideProfileId]);
+
+  const patchPrefs = async (patch: Partial<Preferences>): Promise<boolean> => {
+    try {
+      const result = (await props.updatePreferences(patch)) as boolean | void;
+      return result !== false;
+    } catch (error) {
+      props.reportError(error);
+      return false;
+    }
   };
 
   const persistRules = (next: PermissionRule[]) => {
@@ -175,8 +221,19 @@ export function SettingsView(props: ViewProps) {
     try {
       localStorage.setItem(RULES_STORAGE_KEY, JSON.stringify(next));
     } catch {
-      // Ignore storage quota issues in restricted environments.
+      props.notify("浏览器存储空间不足，权限规则未能持久化");
     }
+  };
+
+  const copyText = (text: string, label: string) => {
+    if (!navigator.clipboard?.writeText) {
+      props.notify("当前环境不支持自动复制，请手动选择命令");
+      return;
+    }
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => props.notify(`已复制${label}`))
+      .catch(() => props.notify("复制失败，请手动选择命令"));
   };
 
   const handleToggleDetail = (key: string) => {
@@ -186,39 +243,78 @@ export function SettingsView(props: ViewProps) {
     } else {
       hidden.add(key);
     }
-    patchPrefs({ hidden_details: Array.from(hidden) });
+    void patchPrefs({ hidden_details: Array.from(hidden) });
   };
 
-  const handleResetDetails = () => {
-    patchPrefs({ hidden_details: [...DEFAULT_HIDDEN_DETAILS] });
-    props.notify("已恢复默认会话详情项");
+  const handleResetDetails = async () => {
+    const ok = await patchPrefs({ hidden_details: [...DEFAULT_HIDDEN_DETAILS] });
+    if (ok) {
+      props.notify("已恢复默认会话详情项");
+    }
+  };
+
+  const handleResetPreferences = async () => {
+    const confirmed = await props.confirm(
+      "重置所有偏好设置",
+      "将主题、背景纹理、编辑器、默认审批模式与通知选项恢复为默认值（保留工作区与账号）。",
+      "恢复默认",
+      true,
+    );
+    if (!confirmed) return;
+    const defaults = defaultPreferences();
+    const ok = await patchPrefs({ ...defaults, onboarded: true });
+    if (ok) {
+      props.notify("已重置偏好设置");
+    }
+  };
+
+  const handleReopenOnboarding = async () => {
+    const confirmed = await props.confirm(
+      "重新打开首次引导",
+      "将重新进入初始配置页面，不会删除已有工作区或账号。",
+      "打开引导",
+    );
+    if (!confirmed) return;
+    const ok = await patchPrefs({ onboarded: false });
+    if (ok) {
+      props.navigate("onboarding");
+    }
   };
 
   const handleCreateAccount = async (event: React.FormEvent) => {
     event.preventDefault();
     const label = newLabel.trim();
     if (!label) {
-      props.notify("请填写账号名称");
+      setAccountError("请填写账号名称");
       return;
     }
-    const models = newModels
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean);
+    const duplicate = snapshot.profiles.some(
+      (p) =>
+        p.provider === newProvider &&
+        p.label.trim().toLowerCase() === label.toLowerCase(),
+    );
+    if (duplicate) {
+      setAccountError(`该提供方下已存在名为「${label}」的账号`);
+      return;
+    }
+    const parsedModels = Array.from(
+      new Set(
+        newModels
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean),
+      ),
+    );
     const fallback = DEFAULT_PROVIDER_MODELS[newProvider];
-    const finalModels = models.length > 0 ? models : [...fallback.models];
+    const finalModels = parsedModels.length > 0 ? parsedModels : [...fallback.models];
+    setAccountError(null);
     setSavingAccount(true);
     try {
+      let created: ProviderProfile;
       if (isTauriRuntime()) {
-        const profile = await desktop.addProfile(
-          newProvider,
-          label,
-          finalModels,
-        );
-        props.addProfile(profile);
-        props.notify(`已添加账号 ${providerNames[newProvider]} · ${profile.label}`);
+        created = await desktop.addProfile(newProvider, label, finalModels);
       } else {
-        const profile: ProviderProfile = {
+        created = {
           id: crypto.randomUUID(),
           provider: newProvider,
           label,
@@ -227,11 +323,12 @@ export function SettingsView(props: ViewProps) {
           isolated_home: "",
           plan: fallback.plan,
         };
-        props.addProfile(profile);
-        props.notify(`已添加账号 ${providerNames[newProvider]} · ${label}`);
       }
+      props.addProfile(created);
+      props.notify(`已添加账号 ${providerNames[newProvider]} · ${created.label}`);
       setNewLabel("");
       setAddingAccount(false);
+      setLoginGuideProfileId(created.id);
     } catch (error) {
       props.reportError(error);
     } finally {
@@ -239,35 +336,66 @@ export function SettingsView(props: ViewProps) {
     }
   };
 
-  const handleLogin = async (profile: ProviderProfile) => {
-    if (isTauriRuntime()) {
-      try {
-        await desktop.login(profile.id);
-        props.notify(`已启动 ${providerNames[profile.provider]} 登录流程`);
-      } catch (error) {
-        props.reportError(error);
-      }
+  const handleRenameProfile = async (profile: ProviderProfile) => {
+    if (!onUpdateProfile) return;
+    const next = await props.prompt("重命名账号", profile.label, "保存");
+    if (next === null) return;
+    const trimmed = next.trim();
+    if (!trimmed) {
+      props.notify("账号名称不能为空");
       return;
     }
-    const hint =
-      profile.provider === "claude_code"
-        ? "claude login"
-        : profile.provider === "codex"
-          ? "codex login"
-          : "agy auth";
-    props.notify(`请在桌面端或终端运行 ${hint} 完成登录`);
+    try {
+      const ok = await onUpdateProfile({ ...profile, label: trimmed });
+      if (ok !== false) props.notify(`已重命名账号为「${trimmed}」`);
+    } catch (error) {
+      props.reportError(error);
+    }
+  };
+
+  const handleDeleteProfile = async (profile: ProviderProfile) => {
+    if (!onDeleteProfile) return;
+    const confirmed = await props.confirm(
+      "移除账号",
+      `将从配置中移除「${providerNames[profile.provider]} · ${profile.label}」。已有会话记录不会被删除。`,
+      "移除",
+      true,
+    );
+    if (!confirmed) return;
+    try {
+      const ok = await onDeleteProfile(profile.id);
+      if (ok !== false) {
+        if (loginGuideProfileId === profile.id) setLoginGuideProfileId(null);
+        props.notify(`已移除账号「${profile.label}」`);
+      }
+    } catch (error) {
+      props.reportError(error);
+    }
   };
 
   const handleAddRule = (event: React.FormEvent) => {
     event.preventDefault();
     const op = ruleOp.trim();
-    if (!op) return;
+    const scope = ruleScope.trim() || "全部 Agent";
+    if (!op) {
+      setRuleError("请填写操作描述");
+      return;
+    }
+    const exists = rules.some(
+      (item) =>
+        item.operation.trim().toLowerCase() === op.toLowerCase() &&
+        item.scope.trim().toLowerCase() === scope.toLowerCase(),
+    );
+    if (exists) {
+      setRuleError("已存在相同操作与范围的规则");
+      return;
+    }
     const next: PermissionRule[] = [
       ...rules,
       {
         id: crypto.randomUUID(),
         operation: op,
-        scope: ruleScope.trim() || "全部 Agent",
+        scope,
         action: ruleAction,
         custom: true,
       },
@@ -276,12 +404,36 @@ export function SettingsView(props: ViewProps) {
     setRuleOp("");
     setRuleScope("全部 Agent");
     setRuleAction("ask");
+    setRuleError(null);
     setAddingRule(false);
+    props.notify("已添加权限规则");
+  };
+
+  const moveRule = (index: number, delta: -1 | 1) => {
+    const targetIdx = index + delta;
+    if (targetIdx < 0 || targetIdx >= rules.length) return;
+    const next = [...rules];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIdx, 0, moved);
+    persistRules(next);
   };
 
   const visibleCount = DETAIL_ITEMS.filter(
     (item) => !prefs.hidden_details.includes(item.key),
   ).length;
+
+  const quietStart = prefs.quiet_start ?? "";
+  const quietEnd = prefs.quiet_end ?? "";
+  const quietError =
+    (Boolean(quietStart) !== Boolean(quietEnd))
+      ? "请同时填写勿扰开始和结束时间，或清除两者"
+      : quietStart && quietEnd && quietStart === quietEnd
+        ? "开始时间与结束时间不能相同"
+        : null;
+
+  const loginProfile = loginGuideProfileId
+    ? snapshot.profiles.find((p) => p.id === loginGuideProfileId) ?? null
+    : null;
 
   const renderGeneral = () => (
     <>
@@ -300,7 +452,7 @@ export function SettingsView(props: ViewProps) {
               EDITOR_OPTIONS.map((editor) => ({
                 label: editor,
                 checked: currentEditor === editor,
-                run: () => patchPrefs({ editor }),
+                run: () => void patchPrefs({ editor }),
               })),
             );
           }}
@@ -314,14 +466,14 @@ export function SettingsView(props: ViewProps) {
         title="按 Enter 发送"
         description="关闭后使用 Ctrl + Enter 发送任务，Enter 用于换行"
         checked={prefs.enter_to_send}
-        onToggle={() => patchPrefs({ enter_to_send: !prefs.enter_to_send })}
+        onToggle={() => void patchPrefs({ enter_to_send: !prefs.enter_to_send })}
       />
 
       <SwitchRow
         title="新会话默认使用独立工作树"
         description="每个会话在独立的 Git worktree 分支上改动"
         checked={prefs.worktree}
-        onToggle={() => patchPrefs({ worktree: !prefs.worktree })}
+        onToggle={() => void patchPrefs({ worktree: !prefs.worktree })}
       />
 
       <div className="srow">
@@ -329,7 +481,7 @@ export function SettingsView(props: ViewProps) {
           <b>默认审批模式</b>
           <small>新会话执行命令与写入文件前的默认策略</small>
         </div>
-        <div className="seg2" role="radiogroup" aria-label="默认审批模式">
+        <div className="seg2 set-seg-wrap" role="radiogroup" aria-label="默认审批模式">
           {APPROVAL_MODE_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -337,11 +489,41 @@ export function SettingsView(props: ViewProps) {
               role="radio"
               aria-checked={prefs.default_mode === option.value}
               className={prefs.default_mode === option.value ? "on" : ""}
-              onClick={() => patchPrefs({ default_mode: option.value })}
+              onClick={() => void patchPrefs({ default_mode: option.value })}
             >
               {option.label}
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="set-danger-zone">
+        <h3>危险区域</h3>
+        <div className="set-danger-row">
+          <div>
+            <b>重新运行首次引导</b>
+            <small>再次查看账号检测、项目文件夹和默认审批配置</small>
+          </div>
+          <button
+            type="button"
+            className="btn sec"
+            onClick={() => void handleReopenOnboarding()}
+          >
+            打开引导
+          </button>
+        </div>
+        <div className="set-danger-row">
+          <div>
+            <b>重置所有偏好设置</b>
+            <small>恢复主题、背景纹理、编辑器、审批模式与通知为默认值</small>
+          </div>
+          <button
+            type="button"
+            className="btn ghost danger"
+            onClick={() => void handleResetPreferences()}
+          >
+            重置偏好
+          </button>
         </div>
       </div>
     </>
@@ -366,7 +548,7 @@ export function SettingsView(props: ViewProps) {
             <b>主题</b>
             <small>深色、浅色或跟随系统外观</small>
           </div>
-          <div className="seg2" role="radiogroup" aria-label="主题">
+          <div className="seg2 set-seg-wrap" role="radiogroup" aria-label="主题">
             {themeOptions.map((option) => (
               <button
                 key={option.value}
@@ -374,7 +556,7 @@ export function SettingsView(props: ViewProps) {
                 role="radio"
                 aria-checked={prefs.theme === option.value}
                 className={prefs.theme === option.value ? "on" : ""}
-                onClick={() => patchPrefs({ theme: option.value })}
+                onClick={() => void patchPrefs({ theme: option.value })}
               >
                 {option.label}
               </button>
@@ -387,7 +569,7 @@ export function SettingsView(props: ViewProps) {
             <b>背景纹理</b>
             <small>星浪 ASCII 纹理的浓度</small>
           </div>
-          <div className="seg2" role="radiogroup" aria-label="背景纹理">
+          <div className="seg2 set-seg-wrap" role="radiogroup" aria-label="背景纹理">
             {textureOptions.map((option) => (
               <button
                 key={option.value}
@@ -395,7 +577,7 @@ export function SettingsView(props: ViewProps) {
                 role="radio"
                 aria-checked={prefs.texture === option.value}
                 className={prefs.texture === option.value ? "on" : ""}
-                onClick={() => patchPrefs({ texture: option.value })}
+                onClick={() => void patchPrefs({ texture: option.value })}
               >
                 {option.label}
               </button>
@@ -407,7 +589,7 @@ export function SettingsView(props: ViewProps) {
           title="减少动效"
           description="关闭界面过渡和背景视频动画"
           checked={prefs.reduce_motion}
-          onToggle={() => patchPrefs({ reduce_motion: !prefs.reduce_motion })}
+          onToggle={() => void patchPrefs({ reduce_motion: !prefs.reduce_motion })}
         />
 
         <div className="shead" style={{ maxWidth: 640 }}>
@@ -417,29 +599,20 @@ export function SettingsView(props: ViewProps) {
             type="button"
             className="btn ghost"
             style={{ height: 24, fontSize: 12 }}
-            onClick={handleResetDetails}
+            onClick={() => void handleResetDetails()}
           >
             恢复默认
           </button>
         </div>
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-            columnGap: 32,
-            maxWidth: 640,
-            marginTop: 6,
-          }}
-        >
+        <div className="set-detail-grid">
           {DETAIL_ITEMS.map((item) => {
             const visible = !prefs.hidden_details.includes(item.key);
             return (
               <div
                 key={item.key}
                 className="srow"
-                style={{ padding: "8px 0", cursor: "pointer" }}
-                onClick={() => handleToggleDetail(item.key)}
+                style={{ padding: "8px 0" }}
               >
                 <div>
                   <span style={{ fontSize: 13, color: visible ? "var(--fg)" : "var(--muted)" }}>
@@ -452,10 +625,7 @@ export function SettingsView(props: ViewProps) {
                   aria-checked={visible}
                   aria-label={item.label}
                   className={`sw ${visible ? "on" : ""}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    handleToggleDetail(item.key);
-                  }}
+                  onClick={() => handleToggleDetail(item.key)}
                 />
               </div>
             );
@@ -473,7 +643,10 @@ export function SettingsView(props: ViewProps) {
         <button
           type="button"
           className="btn sec"
-          onClick={() => setAddingAccount((open) => !open)}
+          onClick={() => {
+            setAccountError(null);
+            setAddingAccount((open) => !open);
+          }}
         >
           <Icon name="plus" />
           添加账号
@@ -482,30 +655,27 @@ export function SettingsView(props: ViewProps) {
 
       {addingAccount && (
         <form
+          className="set-panel"
           onSubmit={(event) => void handleCreateAccount(event)}
-          style={{
-            background: "var(--tier2)",
-            borderRadius: "var(--rl)",
-            padding: "14px 16px",
-            margin: "10px 0 18px",
-            maxWidth: 640,
-          }}
         >
           <dl className="dl2" style={{ margin: 0 }}>
             <dt>提供方</dt>
             <dd>
-              <div className="seg2">
+              <div className="seg2 set-seg-wrap" role="radiogroup" aria-label="选择提供方">
                 {(["claude_code", "codex", "antigravity"] as const).map(
                   (provider) => (
                     <button
                       key={provider}
                       type="button"
+                      role="radio"
+                      aria-checked={newProvider === provider}
                       className={newProvider === provider ? "on" : ""}
                       onClick={() => {
                         setNewProvider(provider);
                         setNewModels(
                           DEFAULT_PROVIDER_MODELS[provider].models.join(", "),
                         );
+                        setAccountError(null);
                       }}
                     >
                       {providerNames[provider]}
@@ -514,18 +684,31 @@ export function SettingsView(props: ViewProps) {
                 )}
               </div>
             </dd>
-            <dt>账号名称</dt>
+            <dt>
+              <label htmlFor="acc-label" className="set-field-label">
+                账号名称
+              </label>
+            </dt>
             <dd>
               <input
+                id="acc-label"
                 className="tinput sm"
                 placeholder="例如：工作号 / 个人号"
                 value={newLabel}
-                onChange={(event) => setNewLabel(event.target.value)}
+                onChange={(event) => {
+                  setNewLabel(event.target.value);
+                  if (accountError) setAccountError(null);
+                }}
               />
             </dd>
-            <dt>可用模型</dt>
+            <dt>
+              <label htmlFor="acc-models" className="set-field-label">
+                可用模型
+              </label>
+            </dt>
             <dd>
               <input
+                id="acc-models"
                 className="tinput sm"
                 placeholder="以逗号分隔模型名"
                 value={newModels}
@@ -533,37 +716,88 @@ export function SettingsView(props: ViewProps) {
               />
             </dd>
           </dl>
+          {accountError && <div className="set-field-err">{accountError}</div>}
           <div className="inline-acts" style={{ justifyContent: "flex-end", marginTop: 12 }}>
             <button
               type="button"
               className="btn ghost"
-              onClick={() => setAddingAccount(false)}
+              onClick={() => {
+                setAddingAccount(false);
+                setAccountError(null);
+              }}
             >
-              取消
+              取消 <kbd>Esc</kbd>
             </button>
             <button
               type="submit"
               className="btn pri"
               disabled={savingAccount}
             >
-              创建账号
+              {savingAccount ? "创建中…" : "创建账号"}
             </button>
           </div>
         </form>
       )}
 
+      {loginProfile && (() => {
+        const guide = buildLoginGuide(loginProfile);
+        const detected = snapshot.detected.includes(loginProfile.provider);
+        return (
+          <div className="set-panel" role="region" aria-label="隔离账号登录指引">
+            <div className="set-login-head">
+              <ProviderLogo provider={loginProfile.provider} size={15} />
+              <b>
+                {providerNames[loginProfile.provider]} · {loginProfile.label} 登录指引
+              </b>
+              <span className="sp" />
+              <button
+                type="button"
+                className="ib"
+                aria-label="关闭登录指引"
+                onClick={() => setLoginGuideProfileId(null)}
+              >
+                <Icon name="x" size={13} />
+              </button>
+            </div>
+            <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.65 }}>
+              为避免读取或覆盖系统默认凭据，Sonnet 不会自动弹出外部登录。
+              {!detected && (
+                <span style={{ color: "var(--warn)" }}>
+                  {" "}当前未检测到该 CLI，请先安装后再执行以下命令。
+                </span>
+              )}
+            </p>
+            <div className="set-cmd-box">
+              <code>{guide.isolatedHome}</code>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => copyText(guide.isolatedHome, "隔离目录路径")}
+              >
+                <Icon name="copy" size={12} />
+                复制路径
+              </button>
+            </div>
+            <div className="set-cmd-box">
+              <code>{guide.command}</code>
+              <button
+                type="button"
+                className="btn sec"
+                onClick={() => copyText(guide.command, "登录命令")}
+              >
+                <Icon name="copy" size={12} />
+                复制命令
+              </button>
+            </div>
+            <small style={{ color: "var(--faint)", fontSize: 11.5 }}>
+              在独立的 PowerShell 终端运行上述命令即可将凭据隔离保存到 <code>{guide.envVar}</code>。
+            </small>
+          </div>
+        );
+      })()}
+
       {snapshot.profiles.length === 0 ? (
-        <div
-          style={{
-            background: "var(--tier2)",
-            borderRadius: "var(--rl)",
-            padding: "18px 20px",
-            maxWidth: 640,
-            marginTop: 8,
-            color: "var(--muted)",
-            fontSize: 13,
-          }}
-        >
+        <div className="set-panel" style={{ color: "var(--muted)", fontSize: 13 }}>
           还没有添加账号。点击上方「添加账号」创建隔离的 CLI 配置。
         </div>
       ) : (
@@ -575,19 +809,9 @@ export function SettingsView(props: ViewProps) {
             (limit) => limit.profile_id === profile.id && limit.kind === "weekly",
           );
           return (
-            <div
-              key={profile.id}
-              style={{
-                display: "grid",
-                gridTemplateColumns: "minmax(0, 1fr) 210px auto",
-                alignItems: "center",
-                gap: 20,
-                padding: "12px 0",
-                maxWidth: 640,
-              }}
-            >
+            <div key={profile.id} className="set-account-row">
               <div style={{ minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <ProviderLogo provider={profile.provider} size={15} />
                   <b style={{ fontWeight: 550 }}>
                     {providerNames[profile.provider]} · {profile.label}
@@ -610,18 +834,43 @@ export function SettingsView(props: ViewProps) {
                 >
                   {profile.models.join(" / ") || "未指定模型"}
                 </div>
+                {profile.isolated_home && (
+                  <div className="set-account-path" title={profile.isolated_home}>
+                    {profile.isolated_home}
+                  </div>
+                )}
               </div>
               <div>
                 <QuotaLine label="5 小时" window={sessionLimit} />
                 <QuotaLine label="本周" window={weeklyLimit} />
               </div>
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => void handleLogin(profile)}
-              >
-                登录
-              </button>
+              <div className="set-account-acts">
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => setLoginGuideProfileId(profile.id)}
+                >
+                  登录指引
+                </button>
+                {onUpdateProfile && (
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => void handleRenameProfile(profile)}
+                  >
+                    重命名
+                  </button>
+                )}
+                {onDeleteProfile && (
+                  <button
+                    type="button"
+                    className="btn ghost danger"
+                    onClick={() => void handleDeleteProfile(profile)}
+                  >
+                    移除
+                  </button>
+                )}
+              </div>
             </div>
           );
         })
@@ -639,6 +888,7 @@ export function SettingsView(props: ViewProps) {
 
       <p className="hint">
         每个账号使用独立的配置目录隔离凭据。拿不到官方额度时显示「本地统计」，不阻塞对话流程。
+        {(!onUpdateProfile || !onDeleteProfile) && " 账号重命名与移除需后端接口接入后启用。"}
       </p>
     </>
   );
@@ -648,15 +898,7 @@ export function SettingsView(props: ViewProps) {
       <div className="shead" style={{ marginTop: 0, maxWidth: 640 }}>
         已配置的服务器
       </div>
-      <div
-        style={{
-          background: "var(--tier2)",
-          borderRadius: "var(--rl)",
-          padding: "20px",
-          maxWidth: 640,
-          marginTop: 8,
-        }}
-      >
+      <div className="set-panel" style={{ padding: "20px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
           <Icon name="layers" size={16} />
           <b style={{ fontWeight: 550 }}>未检测到已连接的 MCP 服务器</b>
@@ -679,7 +921,10 @@ export function SettingsView(props: ViewProps) {
         <button
           type="button"
           className="btn sec"
-          onClick={() => setAddingRule((open) => !open)}
+          onClick={() => {
+            setRuleError(null);
+            setAddingRule((open) => !open);
+          }}
         >
           <Icon name="plus" />
           添加规则
@@ -687,42 +932,51 @@ export function SettingsView(props: ViewProps) {
       </div>
 
       {addingRule && (
-        <form
-          onSubmit={handleAddRule}
-          style={{
-            background: "var(--tier2)",
-            borderRadius: "var(--rl)",
-            padding: "12px 14px",
-            margin: "10px 0 14px",
-            maxWidth: 640,
-          }}
-        >
+        <form className="set-panel" onSubmit={handleAddRule}>
           <dl className="dl2" style={{ margin: 0 }}>
-            <dt>操作描述</dt>
+            <dt>
+              <label htmlFor="rule-op" className="set-field-label">
+                操作描述
+              </label>
+            </dt>
             <dd>
               <input
+                id="rule-op"
                 className="tinput sm"
                 placeholder="例如：访问外部网络"
                 value={ruleOp}
-                onChange={(event) => setRuleOp(event.target.value)}
+                onChange={(event) => {
+                  setRuleOp(event.target.value);
+                  if (ruleError) setRuleError(null);
+                }}
               />
             </dd>
-            <dt>适用范围</dt>
+            <dt>
+              <label htmlFor="rule-scope" className="set-field-label">
+                适用范围
+              </label>
+            </dt>
             <dd>
               <input
+                id="rule-scope"
                 className="tinput sm"
                 placeholder="全部 Agent"
                 value={ruleScope}
-                onChange={(event) => setRuleScope(event.target.value)}
+                onChange={(event) => {
+                  setRuleScope(event.target.value);
+                  if (ruleError) setRuleError(null);
+                }}
               />
             </dd>
             <dt>处理方式</dt>
             <dd>
-              <div className="seg2">
+              <div className="seg2 set-seg-wrap" role="radiogroup" aria-label="规则处理方式">
                 {(["allow", "ask", "deny"] as const).map((action) => (
                   <button
                     key={action}
                     type="button"
+                    role="radio"
+                    aria-checked={ruleAction === action}
                     className={ruleAction === action ? "on" : ""}
                     onClick={() => setRuleAction(action)}
                   >
@@ -732,13 +986,17 @@ export function SettingsView(props: ViewProps) {
               </div>
             </dd>
           </dl>
+          {ruleError && <div className="set-field-err">{ruleError}</div>}
           <div className="inline-acts" style={{ justifyContent: "flex-end", marginTop: 10 }}>
             <button
               type="button"
               className="btn ghost"
-              onClick={() => setAddingRule(false)}
+              onClick={() => {
+                setAddingRule(false);
+                setRuleError(null);
+              }}
             >
-              取消
+              取消 <kbd>Esc</kbd>
             </button>
             <button type="submit" className="btn pri">
               添加
@@ -756,7 +1014,7 @@ export function SettingsView(props: ViewProps) {
           </tr>
         </thead>
         <tbody>
-          {rules.map((rule) => {
+          {rules.map((rule, index) => {
             const meta = ruleActionMeta(rule.action);
             return (
               <tr key={rule.id}>
@@ -765,7 +1023,7 @@ export function SettingsView(props: ViewProps) {
                   {rule.scope}
                 </td>
                 <td>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <span className="set-rule-acts">
                     <button
                       type="button"
                       className={`btn ghost ${meta.cls}`}
@@ -783,11 +1041,34 @@ export function SettingsView(props: ViewProps) {
                       {meta.label}
                       <Icon name="down" size={12} />
                     </button>
+                    <button
+                      type="button"
+                      className="ib"
+                      aria-label="上移规则"
+                      title="上移规则"
+                      disabled={index === 0}
+                      style={{ width: 22, height: 22, transform: "rotate(180deg)" }}
+                      onClick={() => moveRule(index, -1)}
+                    >
+                      <Icon name="down" size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className="ib"
+                      aria-label="下移规则"
+                      title="下移规则"
+                      disabled={index === rules.length - 1}
+                      style={{ width: 22, height: 22 }}
+                      onClick={() => moveRule(index, 1)}
+                    >
+                      <Icon name="down" size={12} />
+                    </button>
                     {rule.custom && (
                       <button
                         type="button"
                         className="ib"
                         aria-label="删除规则"
+                        title="删除规则"
                         style={{ width: 22, height: 22 }}
                         onClick={() =>
                           persistRules(rules.filter((item) => item.id !== rule.id))
@@ -808,7 +1089,7 @@ export function SettingsView(props: ViewProps) {
         未命中任何规则时，按当前会话的审批模式处理（当前默认：
         {APPROVAL_MODE_OPTIONS.find((item) => item.value === prefs.default_mode)?.label ??
           prefs.default_mode}
-        ）。以上规则暂存于本地界面偏好中。
+        ）。以上规则目前暂存于本地界面偏好，尚未与 Rust 后端审批引擎强制联动。
       </p>
     </>
   );
@@ -819,30 +1100,30 @@ export function SettingsView(props: ViewProps) {
         title="会话完成"
         description="完成后发到收件箱，并在后台时发送系统通知"
         checked={prefs.notify_done}
-        onToggle={() => patchPrefs({ notify_done: !prefs.notify_done })}
+        onToggle={() => void patchPrefs({ notify_done: !prefs.notify_done })}
       />
 
       <SwitchRow
         title="需要审批"
         description="等待批准时立即通知，不受勿扰时段影响"
         checked={prefs.notify_approval}
-        onToggle={() => patchPrefs({ notify_approval: !prefs.notify_approval })}
+        onToggle={() => void patchPrefs({ notify_approval: !prefs.notify_approval })}
       />
 
       <div className="srow">
         <div>
           <b>勿扰时段</b>
-          <small>该时段内完成通知只记入收件箱</small>
+          <small>该时段内完成通知只记入收件箱（支持跨夜，例如 22:00 – 08:00）</small>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "none" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "none", flexWrap: "wrap" }}>
           <input
             type="time"
             className="tinput sm"
             aria-label="勿扰开始时间"
-            style={{ width: 102, fontFamily: "var(--mono)" }}
-            value={prefs.quiet_start ?? ""}
+            style={{ width: 108, fontFamily: "var(--mono)" }}
+            value={quietStart}
             onChange={(event) =>
-              patchPrefs({ quiet_start: event.target.value || null })
+              void patchPrefs({ quiet_start: event.target.value || null })
             }
           />
           <span style={{ color: "var(--faint)" }}>–</span>
@@ -850,23 +1131,28 @@ export function SettingsView(props: ViewProps) {
             type="time"
             className="tinput sm"
             aria-label="勿扰结束时间"
-            style={{ width: 102, fontFamily: "var(--mono)" }}
-            value={prefs.quiet_end ?? ""}
+            style={{ width: 108, fontFamily: "var(--mono)" }}
+            value={quietEnd}
             onChange={(event) =>
-              patchPrefs({ quiet_end: event.target.value || null })
+              void patchPrefs({ quiet_end: event.target.value || null })
             }
           />
-          {(prefs.quiet_start || prefs.quiet_end) && (
+          {(quietStart || quietEnd) && (
             <button
               type="button"
               className="btn ghost"
-              onClick={() => patchPrefs({ quiet_start: null, quiet_end: null })}
+              onClick={() => void patchPrefs({ quiet_start: null, quiet_end: null })}
             >
               清除
             </button>
           )}
         </div>
       </div>
+      {quietError && <div className="set-field-err">{quietError}</div>}
+
+      <p className="hint">
+        通知偏好已随桌面端配置保存；系统原生弹窗通知将在后续引擎版本中接入。
+      </p>
     </>
   );
 
@@ -925,16 +1211,7 @@ export function SettingsView(props: ViewProps) {
           </button>
         ))}
       </div>
-      <div
-        className="spane"
-        role="tabpanel"
-        style={{
-          display: "block",
-          overflow: "auto",
-          minHeight: 0,
-          paddingBottom: 28,
-        }}
-      >
+      <div className="spane" role="tabpanel">
         {renderBody()}
       </div>
     </section>

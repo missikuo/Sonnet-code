@@ -1,4 +1,4 @@
-import type { ApprovalMode, Provider } from "../../ipc";
+import type { ApprovalMode, Provider, ProviderProfile } from "../../ipc";
 import type { SettingsTab } from "../context";
 
 export const SETTINGS_NAV: Array<{ id: SettingsTab; label: string }> = [
@@ -46,17 +46,57 @@ export const DETAIL_ITEMS: Array<{ key: string; label: string }> = [
 
 export const DEFAULT_HIDDEN_DETAILS: string[] = ["git", "load"];
 
+/** Canonical default models matching `src/state/previewSeed.ts`. */
 export const DEFAULT_PROVIDER_MODELS: Record<
   Provider,
   { models: string[]; plan: string }
 > = {
   claude_code: { models: ["Opus 4.6", "Sonnet 4.6"], plan: "Claude" },
-  codex: { models: ["GPT-5.4", "GPT-5.3 Codex"], plan: "ChatGPT" },
+  codex: { models: ["GPT-5.4", "GPT-5.3-Codex"], plan: "ChatGPT" },
   antigravity: {
-    models: ["Gemini 2.5 Pro", "Gemini 2.5 Flash"],
+    models: ["Gemini Helium High", "Gemini Hydrogen Medium"],
     plan: "Google AI",
   },
 };
+
+export interface LoginGuide {
+  envVar: string;
+  cliCmd: string;
+  isolatedHome: string;
+  command: string;
+}
+
+/**
+ * Build PowerShell 5.1 isolated login command matching `crates/ade-ipc/src/service.rs`.
+ */
+export function buildLoginGuide(
+  profile: Pick<ProviderProfile, "provider" | "isolated_home">,
+): LoginGuide {
+  const home = profile.isolated_home?.trim() || "<isolated_home>";
+  const escaped = home.replace(/"/g, '`"');
+  const meta =
+    profile.provider === "claude_code"
+      ? { envVar: "CLAUDE_CONFIG_DIR", cliCmd: "claude login" }
+      : profile.provider === "codex"
+        ? { envVar: "CODEX_HOME", cliCmd: "codex login" }
+        : { envVar: "GEMINI_HOME", cliCmd: "agy login" };
+
+  const command = [
+    `$env:USERPROFILE = "${escaped}"`,
+    `$env:HOME = "${escaped}"`,
+    `$env:APPDATA = "${escaped}"`,
+    `$env:LOCALAPPDATA = "${escaped}"`,
+    `$env:${meta.envVar} = "${escaped}"`,
+    meta.cliCmd,
+  ].join("; ");
+
+  return {
+    envVar: meta.envVar,
+    cliCmd: meta.cliCmd,
+    isolatedHome: home,
+    command,
+  };
+}
 
 export const KEYBINDINGS: Array<{ action: string; keys: string }> = [
   { action: "命令面板", keys: "Ctrl K" },

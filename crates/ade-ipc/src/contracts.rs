@@ -126,6 +126,7 @@ pub struct GitChange {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct GitCommit {
     pub id: String,
+    #[ts(type = "number")]
     pub timestamp: i64,
     pub subject: String,
 }
@@ -142,6 +143,7 @@ pub struct MergePreview {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct DiscardStatus {
     pub task_id: Uuid,
+    #[ts(type = "number")]
     pub remaining_ms: u64,
 }
 

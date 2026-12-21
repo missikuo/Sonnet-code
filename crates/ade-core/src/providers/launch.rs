@@ -1,5 +1,5 @@
 use super::{Mode, ProviderKind, SessionConfig};
-use anyhow::{ensure, Context, Result};
+use anyhow::{ensure, Result};
 use std::{collections::BTreeMap, env, ffi::OsString, fs::File, io::Read, path::PathBuf};
 
 #[derive(Debug, Clone)]
@@ -12,24 +12,42 @@ pub struct LaunchSpec {
 }
 
 impl ProviderKind {
-    pub fn executable(self) -> Result<PathBuf> {
-        let (base, path) = match self {
-            Self::Codex => ("APPDATA", "npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"),
-            Self::ClaudeCode => ("USERPROFILE", ".local/bin/claude.exe"),
-            Self::Antigravity => ("LOCALAPPDATA", "agy/bin/agy.exe"),
-        };
-        let base = PathBuf::from(env::var_os(base).context("缺少 Windows 用户目录")?);
-        ensure!(base.is_absolute(), "Windows 用户目录必须为绝对路径");
-        let exe = base.join(path);
+    fn valid_exe(exe: &std::path::Path) -> bool {
+        if exe.symlink_metadata().is_ok_and(|m| m.is_symlink()) {
+            return false;
+        }
         let mut header = [0; 2];
-        File::open(&exe)
-            .with_context(|| format!("找不到 {self:?} 原生程序"))?
-            .read_exact(&mut header)?;
-        ensure!(
-            &header == b"MZ" && !exe.symlink_metadata()?.is_symlink(),
-            "无效的 Windows 可执行文件"
-        );
-        Ok(exe)
+        File::open(exe)
+            .and_then(|mut f| f.read_exact(&mut header))
+            .is_ok()
+            && &header == b"MZ"
+    }
+
+    pub fn executable(self) -> Result<PathBuf> {
+        let (base, path, bin_name) = match self {
+            Self::Codex => (
+                "APPDATA",
+                "npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe",
+                "codex.exe",
+            ),
+            Self::ClaudeCode => ("USERPROFILE", ".local/bin/claude.exe", "claude.exe"),
+            Self::Antigravity => ("LOCALAPPDATA", "agy/bin/agy.exe", "agy.exe"),
+        };
+        if let Some(base_dir) = env::var_os(base).map(PathBuf::from).filter(|p| p.is_absolute()) {
+            let exe = base_dir.join(path);
+            if Self::valid_exe(&exe) {
+                return Ok(exe);
+            }
+        }
+        if let Some(path_var) = env::var_os("PATH") {
+            for dir in env::split_paths(&path_var) {
+                let candidate = dir.join(bin_name);
+                if candidate.is_file() && Self::valid_exe(&candidate) {
+                    return Ok(candidate);
+                }
+            }
+        }
+        anyhow::bail!("找不到 {self:?} 原生程序（已检查默认路径与 PATH）")
     }
 }
 
@@ -157,6 +175,7 @@ impl SessionConfig {
                     && !matches!(
                         k.to_string_lossy().to_ascii_uppercase().as_str(),
                         "SYSTEMROOT"
+                            | "SYSTEMDRIVE"
                             | "WINDIR"
                             | "TEMP"
                             | "TMP"
@@ -165,13 +184,39 @@ impl SessionConfig {
                             | "COMSPEC"
                             | "PROGRAMFILES"
                             | "PROGRAMFILES(X86)"
+                            | "PROGRAMW6432"
                             | "PROGRAMDATA"
+                            | "ALLUSERSPROFILE"
+                            | "COMMONPROGRAMFILES"
+                            | "COMMONPROGRAMFILES(X86)"
+                            | "COMMONPROGRAMW6432"
+                            | "PUBLIC"
                             | "PROCESSOR_ARCHITECTURE"
                             | "NUMBER_OF_PROCESSORS"
                             | "OS"
                             | "USERNAME"
                             | "COMPUTERNAME"
                             | "USERDOMAIN"
+                            | "USERDOMAIN_ROAMINGPROFILE"
+                            | "HOMEDRIVE"
+                            | "HOMEPATH"
+                            | "HTTP_PROXY"
+                            | "HTTPS_PROXY"
+                            | "ALL_PROXY"
+                            | "NO_PROXY"
+                            | "SSL_CERT_FILE"
+                            | "SSL_CERT_DIR"
+                            | "NODE_EXTRA_CA_CERTS"
+                            | "REQUESTS_CA_BUNDLE"
+                            | "CURL_CA_BUNDLE"
+                            | "CARGO_HOME"
+                            | "RUSTUP_HOME"
+                            | "PNPM_HOME"
+                            | "NPM_CONFIG_REGISTRY"
+                            | "GOPATH"
+                            | "VIRTUAL_ENV"
+                            | "CONDA_PREFIX"
+                            | "UV_CACHE_DIR"
                     )
             })
             .collect();
