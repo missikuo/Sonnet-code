@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Icon } from '../visual'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Icon, Loader } from '../visual'
 import { durationMs } from '../../styles/tokens'
 
 export interface PaletteItem {
@@ -8,6 +8,7 @@ export interface PaletteItem {
   label: string
   detail?: string
   hint?: string
+  leading?: ReactNode
   run: () => void | Promise<unknown>
 }
 
@@ -26,6 +27,7 @@ export function Palette({ open, items, onClose, onError, search }: PaletteProps)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const [remoteItems, setRemoteItems] = useState<PaletteItem[]>([])
+  const [searching, setSearching] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -51,21 +53,30 @@ export function Palette({ open, items, onClose, onError, search }: PaletteProps)
   useEffect(() => {
     if (!open || !search) {
       setRemoteItems([])
+      setSearching(false)
       return
     }
     const q = query.trim()
     if (!q) {
       setRemoteItems([])
+      setSearching(false)
       return
     }
     const seq = ++searchSeqRef.current
+    setSearching(true)
     const timer = window.setTimeout(() => {
       void search(q)
         .then((res) => {
-          if (searchSeqRef.current === seq) setRemoteItems(res)
+          if (searchSeqRef.current === seq) {
+            setRemoteItems(res)
+            setSearching(false)
+          }
         })
         .catch(() => {
-          if (searchSeqRef.current === seq) setRemoteItems([])
+          if (searchSeqRef.current === seq) {
+            setRemoteItems([])
+            setSearching(false)
+          }
         })
     }, durationMs.paletteSearch)
     return () => window.clearTimeout(timer)
@@ -181,7 +192,7 @@ export function Palette({ open, items, onClose, onError, search }: PaletteProps)
       />
       <div ref={rootRef} className="pal show" role="dialog" aria-modal="true" aria-label="命令面板">
         <div className="field">
-          <Icon name="search" size={14} />
+          {searching ? <Loader kind="searching" size={14} /> : <Icon name="search" size={14} />}
           <input
             ref={inputRef}
             role="combobox"
@@ -225,6 +236,7 @@ export function Palette({ open, items, onClose, onError, search }: PaletteProps)
                         onMouseEnter={() => setActive(idx)}
                         onClick={() => executeItem(item)}
                       >
+                        {item.leading}
                         <span>{item.label}</span>
                         {item.detail && <small>{item.detail}</small>}
                         {item.hint && <kbd>{item.hint}</kbd>}

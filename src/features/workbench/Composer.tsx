@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { Icon, ProviderLogo } from "../../components/visual";
+import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import type { ApprovalMode, Reference, Task, TaskDir } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { live, providerNames, type MenuEntry } from "../context";
@@ -907,6 +907,7 @@ export function Composer({
           disabled={sending}
           onClick={() => void handleSend()}
         >
+          {sending && <Loader kind="sonnet" size={13} />}
           <span>{big ? "开始" : "发送"}</span>
           <kbd>{enterToSend ? "Enter" : "Ctrl Enter"}</kbd>
         </button>

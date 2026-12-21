@@ -9,4 +9,8 @@ export const durationMs = {
   undo: 6000,
   elapsedRefresh: 1000,
   relativeTimeRefresh: 30_000,
+  loaderLoop: 3400,
+  loaderOnce: 700,
+  loaderStepMax: 220,
+  loaderStepSpan: 1100,
 } as const;

@@ -8,7 +8,13 @@ import {
   type MouseEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { Icon, Meter, ProviderLogo } from "../../components/visual";
+import {
+  Icon,
+  Loader,
+  ProviderLogo,
+  stepAnimKind,
+  useDocumentVisible,
+} from "../../components/visual";
 import type {
   ApprovalDecision,
   ApprovalRequest,
@@ -124,6 +130,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
     useState<PendingApprovalModal | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const pageVisible = useDocumentVisible();
 
   const busyRef = useRef<string | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
@@ -175,13 +182,13 @@ export function BoardView(props: BoardViewProps): JSX.Element {
 
   const hasRunningTask = counts.run > 0;
 
-  // Tick elapsed timer smoothly only while at least one task is running
+  // Tick elapsed timer smoothly only while at least one task is running and visible
   useEffect(() => {
-    if (!hasRunningTask) return;
+    if (!hasRunningTask || !pageVisible) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), durationMs.elapsedRefresh);
     return () => window.clearInterval(id);
-  }, [hasRunningTask]);
+  }, [hasRunningTask, pageVisible]);
 
   const visibleTasks = useMemo(() => {
     return boardTasks.filter((t) => {
@@ -443,11 +450,23 @@ export function BoardView(props: BoardViewProps): JSX.Element {
     openTask(task.id, "review");
   };
 
-  const renderStatusMark = (state: TaskState) => {
-    if (state === "run") return <Meter active />;
-    if (state === "ask") return <span className="st wait" aria-hidden="true" />;
-    if (state === "failed") return <span className="st fail" aria-hidden="true" />;
-    if (state === "done" || state === "stop" || state === "closed") {
+  const renderStatusMark = (task: Task) => {
+    if (
+      task.state === "run" ||
+      task.state === "ask" ||
+      task.state === "wait" ||
+      task.state === "paused" ||
+      task.state === "failed" ||
+      task.state === "stop"
+    ) {
+      return (
+        <Loader
+          kind={stepAnimKind(task.state, task.title, lastTurnOf(task))}
+          size={15}
+        />
+      );
+    }
+    if (task.state === "done" || task.state === "closed") {
       return <span className="st done" aria-hidden="true" />;
     }
     return <span className="st" aria-hidden="true" />;
@@ -487,7 +506,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
           onClick={() => openTask(task.id, "work")}
         >
           <div className="it1">
-            <span className="sti">{renderStatusMark(task.state)}</span>
+            <span className="sti">{renderStatusMark(task)}</span>
             <b title={task.title}>{task.title}</b>
             {task.unread && task.state !== "ask" && (
               <span className="udot" title="未读" />
@@ -749,7 +768,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
 
       <div className="emptyblock">
         <div>
-          <Icon name="board" size={28} />
+          <Loader kind="thinking" size={52} />
           <b>
             {filter === "all"
               ? "并行看板为空"

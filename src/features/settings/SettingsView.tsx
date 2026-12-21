@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Icon, ProviderLogo } from "../../components/visual";
+import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import type {
   LimitWindow,
   Preferences,
@@ -707,6 +707,7 @@ export function SettingsView(props: SettingsViewProps) {
               className="btn pri"
               disabled={savingAccount}
             >
+              {savingAccount && <Loader kind="coding" size={13} />}
               {savingAccount ? "创建中…" : "创建账号"}
             </button>
           </div>

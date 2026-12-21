@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
-import { Icon, ProviderLogo } from "../../components/visual";
+import {
+  Icon,
+  Loader,
+  ProviderLogo,
+  useDocumentVisible,
+} from "../../components/visual";
 import type { LimitKind, LimitWindow, Provider, ProviderProfile, UsageSample } from "../../ipc";
 import { providerNames, type MenuEntry, type ViewProps } from "../context";
 import {
@@ -118,13 +123,16 @@ export function UsageView(props: UsageViewProps): JSX.Element {
   const [providerFilter, setProviderFilter] = useState<Provider | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const pageVisible = useDocumentVisible();
   const bucketRefs = useRef<Array<SVGRectElement | null>>([]);
 
-  // Keep relative ranges & reset countdowns fresh automatically
+  // Keep relative ranges & reset countdowns fresh only while visible
   useEffect(() => {
+    if (!pageVisible) return;
+    setNowTick(Date.now());
     const id = window.setInterval(() => setNowTick(Date.now()), durationMs.relativeTimeRefresh);
     return () => window.clearInterval(id);
-  }, []);
+  }, [pageVisible]);
 
   useEffect(() => {
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
@@ -741,7 +749,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
       return (
         <div className="emptyblock" style={{ display: "flex" }}>
           <div>
-            <Icon name="gauge" size={28} />
+            <Loader kind="reading" size={52} />
             <b>暂无账号额度信息</b>
             <p>在设置 › 账号与额度中添加账号后，这里会显示 5 小时和本周额度窗口。</p>
           </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BrandMark, Icon, ProviderLogo } from "../../components/visual";
+import { BrandMark, Icon, Loader, ProviderLogo } from "../../components/visual";
 import type { ApprovalMode, Provider, ProviderProfile, Workspace } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { providerNames, type ViewProps } from "../context";
@@ -255,7 +255,11 @@ export function OnboardingView(props: OnboardingViewProps) {
                     disabled={busyProvider === provider}
                     onClick={() => void handleQuickAdd(provider)}
                   >
-                    <Icon name="plus" size={13} />
+                    {busyProvider === provider ? (
+                      <Loader kind="waiting" size={13} />
+                    ) : (
+                      <Icon name="plus" size={13} />
+                    )}
                     {count > 0 ? "添加账号" : "连接"}
                   </button>
                 </div>
@@ -325,6 +329,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 disabled={picking}
                 onClick={() => void handlePickWorkspace()}
               >
+                {picking && <Loader kind="searching" size={13} />}
                 浏览…
               </button>
               <button
@@ -401,6 +406,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               disabled={finishing}
               onClick={() => void completeOnboarding(true)}
             >
+              {finishing && <Loader kind="sonnet" size={13} />}
               {finishing ? "保存中…" : "开始"}{" "}
               <kbd style={{ color: "inherit", opacity: 0.72 }}>Enter</kbd>
             </button>

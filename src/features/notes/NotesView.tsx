@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Icon } from "../../components/visual";
+import { Icon, Loader } from "../../components/visual";
 import type { Note } from "../../ipc";
 import type { ViewProps } from "../context";
 import { MarkdownView } from "./MarkdownView";
@@ -251,7 +251,7 @@ export function NotesView(props: ViewProps) {
         {header}
         <div className="emptyblock" style={{ display: "flex" }}>
           <div>
-            <Icon name="note" />
+            <Loader kind="coding" size={52} />
             <b>尚未打开工作区</b>
             <p>笔记按工作区隔离保存，先选择一个项目文件夹。</p>
             <button
@@ -273,7 +273,7 @@ export function NotesView(props: ViewProps) {
         {header}
         <div className="emptyblock" style={{ display: "flex" }}>
           <div>
-            <Icon name="note" />
+            <Loader kind="coding" size={52} />
             <b>还没有笔记</b>
             <p>把规范、约定写在这里，会话里用 @ 引用。</p>
             <button type="button" className="btn sec" onClick={() => void startNew()}>
@@ -483,6 +483,7 @@ export function NotesView(props: ViewProps) {
               disabled={saving}
               onClick={() => void saveEdit()}
             >
+              {saving && <Loader kind="coding" size={13} />}
               {saving ? "保存中…" : "保存笔记"}{" "}
               <kbd style={{ color: "inherit", opacity: 0.72 }}>Ctrl S</kbd>
             </button>

@@ -309,6 +309,12 @@
   font-weight: 550;
 }
 
+.rv-diff-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .rv-binary-notice {
   margin: 8px 0;
   padding: 20px 16px;

@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Icon } from "../../components/visual";
+import { Icon, Loader } from "../../components/visual";
 import type { Task } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import type { WorkbenchProps } from "./types";
@@ -360,7 +360,10 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
           {path} · 只读{status === "ready" ? ` · ${lines.length} 行` : ""}
         </div>
         {status === "loading" && (
-          <div className="wb-code-note">正在读取文件…</div>
+          <div className="wb-code-note">
+            <Loader kind="reading" size={14} />
+            <span>正在读取文件…</span>
+          </div>
         )}
         {status === "error" && (
           <div className="wb-code-note">{errorMsg || "读取失败"}</div>

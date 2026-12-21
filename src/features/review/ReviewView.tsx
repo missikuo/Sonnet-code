@@ -7,7 +7,7 @@ import {
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { Icon } from "../../components/visual";
+import { Icon, Loader } from "../../components/visual";
 import type { Comment, FileChange, SendInput } from "../../ipc";
 import { live, type ViewProps } from "../context";
 import {
@@ -210,6 +210,7 @@ function CommentComposer({
           disabled={!value.trim() || saving}
           onClick={onSave}
         >
+          {saving && <Loader kind="coding" size={13} />}
           {saving ? "保存中…" : submitLabel}
         </button>
       </div>
@@ -795,7 +796,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         </div>
         <div className="emptyblock" style={{ display: "flex" }}>
           <div>
-            <Icon name="review" />
+            <Loader kind="done" size={52} />
             <b>{task ? "没有待审阅的变更" : "未选择会话"}</b>
             <p>
               {task
@@ -1045,7 +1046,12 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           {diffMeta.modeChange && entries.length === 0 ? (
             <span className="rv-meta-badge">仅权限变更</span>
           ) : null}
-          {isLoadingDiff ? <span className="mut">读取中…</span> : null}
+          {isLoadingDiff ? (
+            <span className="mut rv-diff-loading">
+              <Loader kind="reading" size={13} />
+              读取中…
+            </span>
+          ) : null}
           <span className="sp" />
           <button
             type="button"
@@ -1111,9 +1117,12 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           </div>
         ) : entries.length === 0 ? (
           <div className="rv-empty-diff">
-            {isLoadingDiff
-              ? "正在加载 diff…"
-              : diffMeta.binary
+            {isLoadingDiff ? (
+              <>
+                <Loader kind="reading" size={20} />
+                <span>正在加载 diff…</span>
+              </>
+            ) : diffMeta.binary
                 ? "二进制文件变更（不支持文本 diff 预览）"
                 : diffMeta.modeChange
                   ? "仅文件权限发生变化，无文本差异"
@@ -1369,6 +1378,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             disabled={sending}
             onClick={() => void handleSendBack()}
           >
+            {sending && <Loader kind="sonnet" size={13} />}
             {sending ? "发送中…" : "发回给 Agent 修改"}
           </button>
         ) : null}

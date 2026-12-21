@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon, SonnetMark } from "../../components/visual";
+import { Icon, Loader, useDocumentVisible } from "../../components/visual";
 import type { ApprovalMode, Reference, Task, TaskDir } from "../../ipc";
 import { live, providerNames, type MenuEntry } from "../context";
 import { CodeSplit } from "./CodeSplit";
@@ -64,6 +64,7 @@ export function WorkView(props: WorkbenchProps) {
   };
   const [codeWidth, setCodeWidth] = useState(420);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const pageVisible = useDocumentVisible();
   const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(
     null,
   );
@@ -232,13 +233,13 @@ export function WorkView(props: WorkbenchProps) {
     [draft, scheduleDraftSave],
   );
 
-  // Live 1s timer while running
+  // Live 1s timer while running (paused completely in background tabs)
   useEffect(() => {
-    if (!task || task.state !== "run") return;
+    if (!task || task.state !== "run" || !pageVisible) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), durationMs.elapsedRefresh);
     return () => window.clearInterval(id);
-  }, [task?.id, task?.state]);
+  }, [task?.id, task?.state, pageVisible]);
 
   const turns = task?.turns ?? [];
   const shouldVirtualize = turns.length > VIRTUALIZE_THRESHOLD;
@@ -518,7 +519,7 @@ export function WorkView(props: WorkbenchProps) {
       <section className="view show" id="v-new">
         <div className="newpage">
           <div className="nmark">
-            <SonnetMark size={34} />
+            <Loader kind="thinking" size={78} />
           </div>
           <h1>写下第一行。</h1>
           {/* Project + Directory only; Model + Approval live cleanly in Composer bar */}

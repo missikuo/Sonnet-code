@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { Icon, Meter } from "../../components/visual";
+import { Icon, Loader, stepAnimKind } from "../../components/visual";
 import type { Commit, FileChange, Task } from "../../ipc";
 import { live, type InspectorTab, type MenuEntry } from "../context";
 import type { WorkbenchProps } from "./types";
@@ -120,6 +120,7 @@ export function Inspector(props: WorkbenchProps) {
   }
 
   const activeTask: Task = task;
+  const lastTurn = activeTask.turns[activeTask.turns.length - 1];
   const isRunning = live(activeTask);
   const files = activeTask.files;
   const totals = diffTotals(files);
@@ -404,7 +405,7 @@ export function Inspector(props: WorkbenchProps) {
               data-tip="刷新 Git 状态"
               onClick={() => void handleRefreshGit()}
             >
-              <Icon name="retry" />
+              {refreshing ? <Loader kind="reading" size={13} /> : <Icon name="retry" />}
             </button>
           )}
           <button
@@ -467,7 +468,14 @@ export function Inspector(props: WorkbenchProps) {
                 <div className="checks">
                   {isRunning ? (
                     <>
-                      <Meter active />
+                      <Loader
+                        kind={stepAnimKind(
+                          activeTask.state,
+                          activeTask.title,
+                          lastTurn,
+                        )}
+                        size={15}
+                      />
                       <span>任务运行中，结束后再提交</span>
                     </>
                   ) : (
@@ -551,6 +559,7 @@ export function Inspector(props: WorkbenchProps) {
                     disabled={isRunning || committing}
                     onClick={() => void handleCommit()}
                   >
+                    {committing && <Loader kind="coding" size={13} />}
                     <span>
                       提交{" "}
                       {allSelected || selectedPaths.size === 0

@@ -1,5 +1,11 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { Icon, Meter, ProviderLogo } from "../../components/visual";
+import {
+  Icon,
+  LOADER_META,
+  Loader,
+  ProviderLogo,
+  stepAnimKind,
+} from "../../components/visual";
 import type { Task, Turn } from "../../ipc";
 import { stateNames } from "../context";
 import type { WorkbenchProps } from "./types";
@@ -416,6 +422,7 @@ export function TurnItem({
 
   const profile = findProfile(wb.snapshot, turn.profile_id);
   const state = isLast ? task.state : turn.state;
+  const aheadKind = stepAnimKind(state, task.title, turn);
   const showApprove = Boolean(turn.approval) || (state === "ask" && isLast);
   const couplet = deriveCouplet(turn);
   const canRollback =
@@ -523,6 +530,7 @@ export function TurnItem({
       <div className="ahead">
         {profile && <ProviderLogo provider={profile.provider} size={14} />}
         <b>{turn.model}</b>
+        <Loader kind={aheadKind} size={15} />
         <span className={`tag ${tagClassForState(state)}`}>
           {stateNames[state]}
           {state === "run" && isLast && ` ${fmtMmss(elapsedSeconds)}`}
@@ -537,7 +545,7 @@ export function TurnItem({
       </div>
 
       {/* Tool steps */}
-      {(turn.steps.length > 0 || (state === "run" && isLast)) && (
+      {turn.steps.length > 0 && (
         <div className="steps">
           {turn.steps.map((step) => {
             const open = expandedSteps.has(step.id);
@@ -587,21 +595,30 @@ export function TurnItem({
               </div>
             );
           })}
-          {state === "run" && isLast && (
-            <div className="now">
-              <Meter active />
-              <i>
-                {turn.steps.length > 0
-                  ? `${turn.steps[turn.steps.length - 1].name}…`
-                  : turn.reply
-                    ? "正在输出…"
-                    : "正在思考…"}
-              </i>
-              <button type="button" className="btn sec" onClick={handleStop}>
-                停止 <kbd>Esc</kbd>
-              </button>
+        </div>
+      )}
+
+      {/* Active thinking / running card */}
+      {state === "run" && isLast && (
+        <div className="think-card">
+          <Loader kind={aheadKind} size={20} />
+          <div className="tc-body">
+            <div className="tc-title">
+              <span>{turn.model}</span>
+              <span className={`px-mode ${aheadKind}`}>
+                {LOADER_META[aheadKind].label}
+              </span>
+              <em>{fmtMmss(elapsedSeconds)}</em>
             </div>
-          )}
+            <div className="tc-text">
+              {turn.steps.length > 0
+                ? `${turn.steps[turn.steps.length - 1].name}${turn.steps[turn.steps.length - 1].input ? ` · ${turn.steps[turn.steps.length - 1].input}` : ""}`
+                : turn.reply || "正在思考…"}
+            </div>
+          </div>
+          <button type="button" className="btn sec" onClick={handleStop}>
+            停止 <kbd>Esc</kbd>
+          </button>
         </div>
       )}
 
@@ -670,7 +687,7 @@ export function TurnItem({
       {/* Wait state */}
       {state === "wait" && isLast && !showApprove && (
         <div className="done-approve">
-          <Icon name="clock" />
+          <Loader kind="waiting" size={18} />
           <span>{turn.reply || "已加入队列，其他任务结束后自动开始。"}</span>
           <button type="button" className="btn ghost" onClick={handleStop}>
             取消排队
@@ -693,7 +710,7 @@ export function TurnItem({
       {turn.error && (
         <div className={`errblk ${logExpanded ? "open" : ""}`.trim()}>
           <div className="eh">
-            <Icon name="shield" />
+            <Loader kind="failed" size={20} />
             <b>执行出错</b>
             <span className="sp" />
             {hasMoreLog && (
@@ -738,7 +755,7 @@ export function TurnItem({
       {/* Stop / Denied banner */}
       {state === "stop" && (
         <div className="done-approve">
-          <Icon name="x" />
+          <Loader kind="failed" size={18} />
           <span>
             {turn.denied ? "已拒绝操作，文件保持不变。" : "本轮已停止。"}
           </span>

@@ -1,5 +1,5 @@
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
-import { Icon, Meter } from "../../components/visual";
+import { Icon, Loader, stepAnimKind } from "../../components/visual";
 import type { Task, Workspace } from "../../ipc";
 import { providerNames, type MenuEntry, type ProjectScript } from "../context";
 import type { WorkbenchProps } from "./types";
@@ -150,6 +150,7 @@ export function DetailsCard({
   const ctxPct = estimateContextPct(task);
   const enabledAutos = workspace.automations.filter((a) => a.enabled).length;
   const elapsed = getElapsedSeconds(task, nowMs);
+  const lastTurn = task.turns[task.turns.length - 1];
   const editorName = wb.snapshot.preferences.editor || "VS Code";
 
   const rows: ReactNode[] = [];
@@ -368,11 +369,19 @@ export function DetailsCard({
         <span className="t3v">
           {task.state === "run" ? (
             <>
-              <Meter active />
+              <Loader kind={stepAnimKind(task.state, task.title, lastTurn)} size={14} />
               <span className="mono">{fmtMmss(elapsed)}</span>
             </>
           ) : task.state === "ask" ? (
-            <span className="wb-btn-warn">等待审批</span>
+            <>
+              <Loader kind="waiting" size={14} />
+              <span className="wb-btn-warn">等待审批</span>
+            </>
+          ) : task.state === "failed" ? (
+            <>
+              <Loader kind="failed" size={14} />
+              <span className="wb-btn-bad">执行失败</span>
+            </>
           ) : (
             <span>
               {task.turns.length} 轮 · {fmtDuration(task.elapsed)}

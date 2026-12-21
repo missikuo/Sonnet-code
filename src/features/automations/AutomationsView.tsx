@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon, ProviderLogo } from "../../components/visual";
+import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import type { ApprovalMode, Automation, Trigger } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { providerNames, stateNames, type ViewProps } from "../context";
@@ -439,7 +439,7 @@ export function AutomationsView(props: ViewProps) {
         {header}
         <div className="emptyblock" style={{ display: "flex" }}>
           <div>
-            <Icon name="clock" />
+            <Loader kind="planning" size={52} />
             <b>尚未打开工作区</b>
             <p>自动化任务按工作区隔离配置，先选择一个项目文件夹。</p>
             <button
@@ -656,6 +656,7 @@ export function AutomationsView(props: ViewProps) {
               disabled={saving || saveBlockedByProfile}
               title={saveBlockedByProfile ? "请先添加账号后再保存" : undefined}
             >
+              {saving && <Loader kind="coding" size={13} />}
               {saving ? "保存中…" : form.id ? "保存" : "创建"}
             </button>
           </div>
@@ -712,6 +713,7 @@ export function AutomationsView(props: ViewProps) {
               disabled={running}
               onClick={() => void handleRunNow(activeAuto)}
             >
+              {running && <Loader kind="delegating" size={13} />}
               {running ? "启动中…" : "立即运行"}
             </button>
             <button

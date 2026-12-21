@@ -22,7 +22,13 @@ import {
   type PaletteItem,
   type ToastState,
 } from "./components/ui";
-import { BrandMark, Icon, Meter, ProviderLogo } from "./components/visual";
+import {
+  BrandMark,
+  Icon,
+  Loader,
+  ProviderLogo,
+  stepAnimKind,
+} from "./components/visual";
 import { durationMs } from "./styles/tokens";
 import { AutomationsView } from "./features/automations";
 import { BoardView } from "./features/board";
@@ -1573,11 +1579,20 @@ export default function App() {
     ];
     if (workspace) {
       for (const t of orderedTasks(workspace.tasks)) {
+        const lastTurn = t.turns[t.turns.length - 1];
+        const leading =
+          t.state === "run" ||
+          t.state === "ask" ||
+          t.state === "failed" ||
+          t.state === "stop" ? (
+            <Loader kind={stepAnimKind(t.state, t.title, lastTurn)} size={13} />
+          ) : undefined;
         items.push({
           id: `task-${t.id}`,
           group: "会话",
           label: t.title,
           detail: t.branch || stateNames[t.state],
+          leading,
           run: () => openTask(t.id, "work"),
         });
       }
@@ -2279,11 +2294,21 @@ export default function App() {
                           >
                             <div className="r1">
                               <span className="sti">
-                                {item.state === "run" ? (
-                                  <Meter active />
+                                {item.state === "run" ||
+                                item.state === "ask" ||
+                                item.state === "failed" ||
+                                item.state === "stop" ? (
+                                  <Loader
+                                    kind={stepAnimKind(
+                                      item.state,
+                                      item.title,
+                                      item.turns[item.turns.length - 1],
+                                    )}
+                                    size={14}
+                                  />
                                 ) : (
                                   <span
-                                    className={`st ${item.state === "ask" ? "wait" : item.state === "failed" ? "fail" : item.state === "done" ? "done" : ""}`.trim()}
+                                    className={`st ${item.state === "done" ? "done" : ""}`.trim()}
                                   />
                                 )}
                               </span>

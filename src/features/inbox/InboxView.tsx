@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
-import { Icon, ProviderLogo } from "../../components/visual";
+import {
+  Icon,
+  Loader,
+  ProviderLogo,
+  useDocumentVisible,
+} from "../../components/visual";
 import type { ApprovalDecision, Task, TaskState, Turn } from "../../ipc";
 import { providerNames, stateNames, type MenuEntry, type ViewProps } from "../context";
 import { durationMs } from "../../styles/tokens";
@@ -123,6 +128,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
 
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const pageVisible = useDocumentVisible();
   const [triage, setTriage] = useState<TriageState>(() =>
     loadTriage(workspace?.id),
   );
@@ -142,11 +148,13 @@ export function InboxView(props: InboxViewProps): JSX.Element {
     setFilter("all");
   }, [workspace?.id]);
 
-  // Refresh relative timestamps and expire snoozes periodically
+  // Refresh relative timestamps and expire snoozes only while visible
   useEffect(() => {
+    if (!pageVisible) return;
+    setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), durationMs.relativeTimeRefresh);
     return () => window.clearInterval(id);
-  }, []);
+  }, [pageVisible]);
 
   const updateTriage = useCallback(
     (wsId: string | undefined, next: TriageState) => {
@@ -437,7 +445,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         </div>
         <div className="emptyblock" style={{ display: "flex" }}>
           <div>
-            <Icon name="inbox" size={28} />
+            <Loader kind="waiting" size={52} />
             <b>尚未打开工作区</b>
             <p>选择一个项目文件夹后，审批请求与完成通知会集中显示在这里。</p>
             <button
@@ -478,6 +486,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
             disabled={counts.unread === 0 || markingAll}
             onClick={() => void handleMarkAllRead()}
           >
+            {markingAll && <Loader kind="planning" size={13} />}
             {markingAll ? "处理中…" : "全部标为已读"}
           </button>
         </div>
@@ -741,7 +750,10 @@ export function InboxView(props: InboxViewProps): JSX.Element {
               selectedTurn?.error) && (
               <div className="errblk">
                 <div className="eh">
-                  <Icon name="info" size={14} />
+                  <Loader
+                    kind={selected.state === "paused" ? "waiting" : "failed"}
+                    size={16}
+                  />
                   <b>{selected.state === "paused" ? "已暂停" : "执行失败"}</b>
                 </div>
                 <pre className="elog">
@@ -821,7 +833,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
 
       <div className="emptyblock">
         <div>
-          <Icon name="inbox" size={28} />
+          <Loader kind="waiting" size={52} />
           <b>收件箱为空</b>
           <p>待审批请求、失败提醒和已完成的会话通知会出现在这里。</p>
         </div>
