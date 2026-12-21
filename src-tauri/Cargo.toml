@@ -1,0 +1,13 @@
+[package]
+name = "sonnet"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+ade-ipc.workspace = true
+tauri.workspace = true
+tauri-plugin-dialog = "2"

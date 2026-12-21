@@ -1,0 +1,273 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use ts_rs::TS;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Provider {
+    ClaudeCode,
+    Codex,
+    Antigravity,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthStrategy {
+    IsolatedHome,
+    CredentialSnapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct ProviderProfile {
+    pub id: Uuid,
+    pub provider: Provider,
+    pub label: String,
+    pub models: Vec<String>,
+    pub auth_strategy: AuthStrategy,
+    pub isolated_home: PathBuf,
+    pub plan: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum LimitKind {
+    Session,
+    Weekly,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct LimitWindow {
+    pub profile_id: Uuid,
+    pub kind: LimitKind,
+    pub remaining_pct: Option<u8>,
+    pub resets_at: Option<DateTime<Utc>>,
+    pub pace_pct: Option<u8>,
+    pub recover_note: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Speed {
+    Standard,
+    Fast,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct UsageSample {
+    pub profile_id: Uuid,
+    pub model: String,
+    pub ts: DateTime<Utc>,
+    pub cost_usd: Option<f64>,
+    pub tokens_in: u32,
+    pub tokens_cached: u32,
+    pub tokens_out: u32,
+    pub speed: Speed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskState {
+    Draft,
+    Run,
+    Ask,
+    Wait,
+    Done,
+    Stop,
+    Closed,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskDir {
+    Current,
+    Tree,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+pub enum ApprovalMode {
+    Auto,
+    Ask,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+pub enum TaskGroup {
+    #[serde(rename = "已置顶")]
+    Pinned,
+    #[serde(rename = "今天")]
+    Today,
+    #[serde(rename = "昨天")]
+    Yesterday,
+    #[serde(rename = "更早")]
+    Earlier,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Reference {
+    Note { id: Uuid },
+    File { path: PathBuf },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct QueuedPrompt {
+    pub id: Uuid,
+    pub prompt: String,
+    pub refs: Vec<Reference>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct Task {
+    pub id: Uuid,
+    pub title: String,
+    pub branch: String,
+    pub dir: TaskDir,
+    pub state: TaskState,
+    pub profile_id: Option<Uuid>,
+    pub model: Option<String>,
+    pub mode: ApprovalMode,
+    pub group: TaskGroup,
+    pub unread: bool,
+    pub elapsed: u32,
+    pub started_at: Option<DateTime<Utc>>,
+    pub turns: Vec<Turn>,
+    pub files: Vec<FileChange>,
+    pub log: Vec<Commit>,
+    pub draft: String,
+    pub refs: Vec<Reference>,
+    pub queue: Vec<QueuedPrompt>,
+    pub commit_draft: String,
+    pub terminal: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    pub input: String,
+    pub output: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct Turn {
+    pub id: Uuid,
+    pub prompt: String,
+    pub refs: Vec<Reference>,
+    pub profile_id: Uuid,
+    pub model: String,
+    pub time: DateTime<Utc>,
+    pub state: TaskState,
+    pub steps: Vec<ToolCall>,
+    pub reply: String,
+    pub command: Option<String>,
+    pub planned_file: Option<PathBuf>,
+    pub changed_files: Vec<FileChange>,
+    pub elapsed: u32,
+    pub denied: bool,
+    pub snapshot_ref: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+pub enum ChangeKind {
+    M,
+    A,
+    D,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct FileChange {
+    pub path: PathBuf,
+    pub kind: ChangeKind,
+    pub plus: u32,
+    pub minus: u32,
+    pub hunks: Vec<String>,
+    pub selected: bool,
+    pub reviewed: bool,
+    pub comments: Vec<Comment>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct Comment {
+    pub line: u32,
+    pub text: String,
+    pub time: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct Commit {
+    pub sha: String,
+    pub message: String,
+    pub time: DateTime<Utc>,
+    pub files: Vec<FileChange>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct Note {
+    pub id: Uuid,
+    pub title: String,
+    pub body_md: String,
+    pub edited_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Trigger {
+    Daily0900,
+    Daily1800,
+    AfterCommit,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct Automation {
+    pub id: Uuid,
+    pub title: String,
+    pub trigger: Trigger,
+    pub prompt: String,
+    pub enabled: bool,
+    pub last_run: Option<DateTime<Utc>>,
+    pub runs: Vec<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct Workspace {
+    pub id: Uuid,
+    pub name: String,
+    pub path: PathBuf,
+    pub tasks: Vec<Task>,
+    pub notes: Vec<Note>,
+    pub automations: Vec<Automation>,
+    pub history: Vec<Commit>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CoreEvent {
+    TextDelta {
+        task_id: Uuid,
+        turn_id: Uuid,
+        text: String,
+    },
+    ToolCall {
+        task_id: Uuid,
+        turn_id: Uuid,
+        call: ToolCall,
+    },
+    StateChanged {
+        task_id: Uuid,
+        state: TaskState,
+    },
+    DiffSummary {
+        task_id: Uuid,
+        path: PathBuf,
+        change: ChangeKind,
+        plus: u32,
+        minus: u32,
+    },
+    QuotaSnapshot {
+        window: LimitWindow,
+    },
+    Usage {
+        sample: UsageSample,
+    },
+}
