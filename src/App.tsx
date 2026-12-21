@@ -28,12 +28,14 @@ import {
   Loader,
   ProviderLogo,
   stepAnimKind,
+  useDocumentVisible,
 } from "./components/visual";
 import { durationMs } from "./styles/tokens";
 import { AutomationsView } from "./features/automations";
 import { BoardView } from "./features/board";
 import {
   live,
+  providerNames,
   stateNames,
   type InspectorTab,
   type MenuEntry,
@@ -51,6 +53,12 @@ import { TerminalPane } from "./features/terminal";
 import { UsageView } from "./features/usage";
 import { Inspector, WorkView } from "./features/workbench";
 import {
+  estimateContextPct,
+  fmtMmss,
+  getElapsedSeconds,
+  isNewTask,
+} from "./features/workbench/utils";
+import {
   desktop,
   onDelta,
   onTerminalOutput,
@@ -60,7 +68,6 @@ import {
   type SendInput,
   type Task,
   type TaskEdit,
-  type TaskGroup,
   type UsageSample,
   type Workspace,
   type WorkspaceEdit,
@@ -68,13 +75,12 @@ import {
 import {
   defaultPreferences,
   diffTotals,
-  formatElapsed,
-  formatQuotaPct,
-  profileLimits,
-  quotaClass,
+  isPinnedTask,
+  partitionSidebarTasks,
   relativeTime,
   resolveTheme,
   stripDiffHeaders,
+  type SideFilter,
 } from "./state/helpers";
 import {
   createBrowserPreviewSnapshot,
@@ -82,7 +88,6 @@ import {
 } from "./state/previewSeed";
 
 const tauriWindow = isTauri() ? getCurrentWindow() : null;
-const GROUP_ORDER: TaskGroup[] = ["已置顶", "今天", "昨天", "更早"];
 const MAX_TERMINAL_BUFFER = 65_536;
 const VIEW_LABELS: Record<View, string> = {
   work: "工作台",
@@ -131,8 +136,10 @@ function subscribeToSystemTheme(onChange: () => void) {
   return () => query.removeEventListener("change", onChange);
 }
 
-function orderedTasks(tasks: Task[]): Task[] {
-  return GROUP_ORDER.flatMap((group) => tasks.filter((t) => t.group === group));
+function subscribeToWideViewport(onChange: () => void) {
+  const query = window.matchMedia("(min-width: 1280px)");
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
 }
 
 function hasOpenOverlay(): boolean {
@@ -187,6 +194,9 @@ export default function App() {
   const [inspector, setInspector] = useState<InspectorTab | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [codePath, setCodePath] = useState<string | null>(null);
+  const [detailsMode, setDetailsMode] = useState<"auto" | "on" | "off">("auto");
+  const [sideFilter, setSideFilter] = useState<SideFilter>("all");
+  const [sidebarNowMs, setSidebarNowMs] = useState(() => Date.now());
   const [reviewPath, setReviewPath] = useState<string | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [script, setScript] = useState<{
@@ -285,6 +295,30 @@ export default function App() {
   const resolvedTheme = useSyncExternalStore(subscribeToSystemTheme, () =>
     resolveTheme(theme),
   );
+  const isWideViewport = useSyncExternalStore(
+    subscribeToWideViewport,
+    () => window.matchMedia("(min-width: 1280px)").matches,
+    () => true,
+  );
+  const pageVisible = useDocumentVisible();
+  const hasRunningTask = Boolean(
+    workspace?.tasks.some((t) => t.state === "run"),
+  );
+  useEffect(() => {
+    if (!hasRunningTask || !pageVisible) return;
+    setSidebarNowMs(Date.now());
+    const id = window.setInterval(
+      () => setSidebarNowMs(Date.now()),
+      durationMs.elapsedRefresh,
+    );
+    return () => window.clearInterval(id);
+  }, [hasRunningTask, pageVisible]);
+  const sidebarPartition = useMemo(
+    () => partitionSidebarTasks(workspace?.tasks ?? [], sideFilter),
+    [workspace?.tasks, sideFilter],
+  );
+  const sidebarOrderRef = useRef<Task[]>([]);
+  sidebarOrderRef.current = sidebarPartition.visibleOrder;
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = resolvedTheme;
@@ -1114,6 +1148,36 @@ export default function App() {
     if (path) setInspector(null);
   }, []);
 
+  const toggleDetails = useCallback(() => {
+    setDetailsMode((prev) => {
+      if (prev === "auto") {
+        return typeof window !== "undefined" && window.innerWidth < 1280
+          ? "on"
+          : "off";
+      }
+      return prev === "on" ? "off" : "on";
+    });
+  }, []);
+
+  const handleToggleCode = useCallback(() => {
+    if (codePath) {
+      showCode(null);
+      return;
+    }
+    const current = taskRef.current;
+    const lastTurn = current?.turns[current.turns.length - 1];
+    const candidate =
+      current?.files[0]?.path ??
+      lastTurn?.changed_files[0]?.path ??
+      lastTurn?.planned_file ??
+      null;
+    if (candidate) {
+      showCode(candidate);
+    } else {
+      notify("当前会话还没有可查看的文件");
+    }
+  }, [codePath, notify, showCode]);
+
   const showTerminal = useCallback(
     (open: boolean, nextScript?: ProjectScript) => {
       setTerminalOpen(open);
@@ -1387,7 +1451,7 @@ export default function App() {
       }
       if (event.ctrlKey && /^[1-9]$/.test(event.key) && workspace) {
         const idx = Number(event.key) - 1;
-        const pick = orderedTasks(workspace.tasks)[idx];
+        const pick = sidebarOrderRef.current[idx];
         if (pick) {
           event.preventDefault();
           openTask(pick.id, "work");
@@ -1578,7 +1642,7 @@ export default function App() {
       },
     ];
     if (workspace) {
-      for (const t of orderedTasks(workspace.tasks)) {
+      for (const t of sidebarPartition.visibleOrder) {
         const lastTurn = t.turns[t.turns.length - 1];
         const leading =
           t.state === "run" ||
@@ -1611,6 +1675,7 @@ export default function App() {
     newTask,
     openTask,
     pickWorkspace,
+    sidebarPartition.visibleOrder,
     snapshot.preferences.theme,
     updatePreferences,
     workspace,
@@ -1654,34 +1719,25 @@ export default function App() {
   const unreadCount = workspace
     ? workspace.tasks.filter((t) => t.unread || t.state === "ask").length
     : 0;
+  const notesCount = workspace ? workspace.notes.length : 0;
+  const autosCount = workspace ? workspace.automations.length : 0;
   const runningCount = workspace
-    ? workspace.tasks.filter((t) => t.state === "run" || t.state === "ask")
-        .length
+    ? workspace.tasks.filter((t) => t.state === "run").length
     : 0;
   const totals = diffTotals(task);
   const activeProfile =
     snapshot.profiles.find((p) => p.id === task?.profile_id) ??
     snapshot.profiles[0] ??
     null;
-  const activeLimits = profileLimits(snapshot.limits, activeProfile?.id);
   const showInspectorHere = Boolean(
     inspector && (view === "work" || view === "review"),
   );
   const isOnboarding = view === "onboarding";
-
-  const usageRingPct = useMemo(() => {
-    const rem =
-      activeLimits.session?.remaining_pct ?? activeLimits.weekly?.remaining_pct;
-    if (typeof rem === "number" && Number.isFinite(rem)) {
-      return Math.max(0, Math.min(100, Math.round(100 - rem)));
-    }
-    if (task) return Math.min(92, 8 + task.turns.length * 10);
-    return 0;
-  }, [
-    activeLimits.session?.remaining_pct,
-    activeLimits.weekly?.remaining_pct,
-    task,
-  ]);
+  const isExistingConversation =
+    view === "work" && Boolean(task) && !isNewTask(task);
+  const detailsOpen =
+    detailsMode === "on" || (detailsMode === "auto" && isWideViewport);
+  const contextPct = task ? estimateContextPct(task) : 0;
 
   const openWorkspaceMenu = (anchor: HTMLElement) => {
     const entries: MenuEntry[] = snapshot.workspaces.map((ws) => ({
@@ -1697,6 +1753,116 @@ export default function App() {
       run: () => pickWorkspace(),
     });
     menu(anchor, entries);
+  };
+
+  const openWorkspaceOptionsMenu = (anchor: HTMLElement) => {
+    const entries: MenuEntry[] = [
+      {
+        label: "新建会话",
+        hint: "Ctrl N",
+        icon: <Icon name="plus" size={14} />,
+        run: () => newTask(),
+      },
+      {
+        label: "打开项目文件夹…",
+        icon: <Icon name="folder" size={14} />,
+        run: () => pickWorkspace(),
+      },
+      {
+        label: "工作区设置",
+        icon: <Icon name="gear" size={14} />,
+        run: () => navigate("settings"),
+      },
+    ];
+    menu(anchor, entries);
+  };
+
+  const openSideFilterMenu = (anchor: HTMLElement) => {
+    menu(anchor, [
+      {
+        label: "显示全部会话",
+        checked: sideFilter === "all",
+        run: () => setSideFilter("all"),
+      },
+      {
+        label: "仅显示运行中和未读",
+        checked: sideFilter === "live",
+        run: () => setSideFilter("live"),
+      },
+    ]);
+  };
+
+  const renderSidebarRow = (item: Task) => {
+    const isActive = view === "work" && task?.id === item.id;
+    const prof = snapshot.profiles.find((p) => p.id === item.profile_id);
+    const lastTurn = item.turns[item.turns.length - 1];
+    const lead =
+      item.state === "run" ||
+      item.state === "ask" ||
+      item.state === "failed" ||
+      item.state === "stop" ||
+      item.state === "paused" ? (
+        <Loader
+          kind={stepAnimKind(item.state, item.title, lastTurn)}
+          size={14}
+        />
+      ) : item.state === "wait" ? (
+        <span className="st-wait-ic" title="排队中" />
+      ) : item.state === "draft" ? (
+        <span className="st-draft-ic" title="草稿" />
+      ) : prof ? (
+        <ProviderLogo provider={prof.provider} size={15} />
+      ) : (
+        <span className="st-done" title="已完成">
+          <svg viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M2 5.2l2.1 2.1L8 3.2" />
+          </svg>
+        </span>
+      );
+    const meta =
+      item.state === "run" ? (
+        <span className="mt rt">
+          {fmtMmss(getElapsedSeconds(item, sidebarNowMs))}
+        </span>
+      ) : item.state === "ask" ? (
+        <span className="mt wa">待审批</span>
+      ) : item.state === "wait" ? (
+        <span className="mt">排队</span>
+      ) : item.state === "paused" ? (
+        <span className="mt wa">已暂停</span>
+      ) : item.state === "failed" ? (
+        <span className="mt bad">失败</span>
+      ) : item.state === "stop" ? (
+        <span className="mt">已停止</span>
+      ) : (
+        <span className="mt">{relativeTime(item.updated_at)}</span>
+      );
+    return (
+      <div
+        key={item.id}
+        role="button"
+        tabIndex={0}
+        className={`sess ${isActive ? "act" : ""} ${item.unread ? "unread" : ""}`.trim()}
+        data-tip={item.branch || stateNames[item.state]}
+        onClick={() => openTask(item.id, "work")}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openTask(item.id, "work");
+          }
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          taskMenu(event.currentTarget, item);
+        }}
+      >
+        <span className="lead">{lead}</span>
+        <span className="tt">{item.title || "新会话"}</span>
+        {isPinnedTask(item) && <Icon name="pin" className="pin-ic" />}
+        {item.unread && <span className="udot" />}
+        {meta}
+      </div>
+    );
   };
 
   const handleApprove = useCallback(
@@ -2050,7 +2216,7 @@ export default function App() {
     top: 0,
     left: 0,
     right: 0,
-    height: 40,
+    height: 48,
     display: "flex",
     alignItems: "center",
     justifyContent: "flex-end",
@@ -2107,20 +2273,63 @@ export default function App() {
           className={`app ${showInspectorHere ? "withinsp" : ""} ${focusMode ? "focus" : ""} ${terminalOpen ? "tm" : ""}`.trim()}
         >
           <header data-tauri-drag-region>
-            <div className="brand" data-tauri-drag-region>
-              <BrandMark size={16} />
-              <span>Sonnet</span>
-            </div>
+            <button
+              type="button"
+              className="ib sbopen"
+              data-tip="展开侧边栏 · Ctrl B"
+              aria-label="展开侧边栏"
+              onClick={() => setFocusMode(false)}
+            >
+              <Icon name="side" />
+            </button>
             <div className="crumb" data-tauri-drag-region>
               <span>{workspace?.name ?? "未打开项目"}</span>
               <i>/</i>
               <b>
                 {view === "work"
-                  ? (task?.title ?? "新会话")
+                  ? isNewTask(task)
+                    ? "新会话"
+                    : (task?.title ?? "新会话")
                   : VIEW_LABELS[view]}
               </b>
             </div>
             <div className="tools">
+              {isExistingConversation && task && (
+                <span className="hacts">
+                  <button
+                    type="button"
+                    className={`ib ${detailsOpen && !codePath && !showInspectorHere ? "on" : ""}`.trim()}
+                    aria-label="会话详情"
+                    aria-pressed={
+                      detailsOpen && !codePath && !showInspectorHere
+                    }
+                    data-tip="会话详情"
+                    onClick={toggleDetails}
+                  >
+                    <Icon name="info" />
+                  </button>
+                  <button
+                    type="button"
+                    className={`ib ${codePath ? "on" : ""}`.trim()}
+                    aria-label="代码分栏"
+                    aria-pressed={Boolean(codePath)}
+                    data-tip="代码分栏"
+                    onClick={handleToggleCode}
+                  >
+                    <Icon name="insp" />
+                  </button>
+                  <button
+                    type="button"
+                    className="ib"
+                    aria-label="会话选项"
+                    data-tip="会话选项"
+                    onClick={(event) => taskMenu(event.currentTarget, task)}
+                  >
+                    <Icon name="more" />
+                  </button>
+                  <span className="hsep" aria-hidden="true" />
+                </span>
+              )}
               <button
                 type="button"
                 className="ib"
@@ -2153,283 +2362,233 @@ export default function App() {
               >
                 <Icon name="focus" />
               </button>
-              <button
-                type="button"
-                className="ib"
-                data-tip={
-                  resolvedTheme === "dark" ? "切换到浅色" : "切换到深色"
-                }
-                aria-label="切换主题"
-                onClick={() =>
-                  void updatePreferences({
-                    theme: resolvedTheme === "dark" ? "light" : "dark",
-                  })
-                }
-              >
-                <Icon name={resolvedTheme === "dark" ? "sun" : "moon"} />
-              </button>
               {windowControls}
             </div>
           </header>
 
-          <aside className="side">
-            <div className="proj">
+          <aside className="side" id="side">
+            <div className="sbh">
               <button
                 type="button"
                 className="n"
                 onClick={(event) => openWorkspaceMenu(event.currentTarget)}
               >
+                <span className="ws-mark">
+                  <BrandMark tile size={15} />
+                </span>
                 <span>{workspace?.name ?? "选择项目"}</span>
-                <Icon name="down" size={13} />
+                <Icon name="down" className="down" />
+              </button>
+              <span className="sp" />
+              <button
+                type="button"
+                className="ib wsmore"
+                data-tip="工作区选项"
+                aria-label="工作区选项"
+                onClick={(event) =>
+                  openWorkspaceOptionsMenu(event.currentTarget)
+                }
+              >
+                <Icon name="more" />
               </button>
               <button
                 type="button"
                 className="ib"
-                data-tip="新建会话 · Ctrl N"
-                aria-label="新建会话"
-                onClick={() => void newTask().catch(reportError)}
+                data-tip="收起侧边栏 · Ctrl B"
+                aria-label="收起侧边栏"
+                onClick={() => setFocusMode(true)}
               >
-                <Icon name="plus" />
+                <Icon name="side" />
               </button>
             </div>
 
-            <button
-              type="button"
-              className="field"
-              onClick={() => setPaletteOpen(true)}
-            >
-              <Icon name="search" size={14} />
-              <span style={{ flex: 1, textAlign: "left" }}>搜索</span>
-              <kbd>Ctrl K</kbd>
-            </button>
+            <div className="sbbody">
+              <button
+                type="button"
+                className="field qa"
+                onClick={() => setPaletteOpen(true)}
+              >
+                <Icon name="search" />
+                <span>快速操作</span>
+                <kbd>Ctrl K</kbd>
+              </button>
 
-            <nav className="nav" aria-label="主导航">
-              <button
-                type="button"
-                className={view === "inbox" ? "act" : ""}
-                aria-label="收件箱"
-                onClick={() => navigate("inbox")}
-              >
-                <Icon name="inbox" />
-                <span className="nl">收件箱</span>
-                {unreadCount > 0 && <span className="cnt">{unreadCount}</span>}
-              </button>
-              <button
-                type="button"
-                className={view === "notes" ? "act" : ""}
-                aria-label="笔记"
-                onClick={() => navigate("notes")}
-              >
-                <Icon name="note" />
-                <span className="nl">笔记</span>
-              </button>
-              <button
-                type="button"
-                className={view === "auto" ? "act" : ""}
-                aria-label="自动化"
-                onClick={() => navigate("auto")}
-              >
-                <Icon name="clock" />
-                <span className="nl">自动化</span>
-              </button>
-              <button
-                type="button"
-                className={view === "board" ? "act" : ""}
-                aria-label="并行看板"
-                onClick={() => navigate("board")}
-              >
-                <Icon name="board" />
-                <span className="nl">并行看板</span>
-                {runningCount > 0 && <em>{runningCount}</em>}
-              </button>
-            </nav>
-
-            <div className="sl">
-              {!workspace || workspace.tasks.length === 0 ? (
-                <div className="blank">暂无会话</div>
-              ) : (
-                GROUP_ORDER.map((group) => {
-                  const items = workspace.tasks.filter(
-                    (t) => t.group === group,
-                  );
-                  if (items.length === 0) return null;
-                  return (
-                    <div key={group}>
-                      <div className="grp">
-                        <span>{group}</span>
-                        {group === "今天" && (
-                          <button
-                            type="button"
-                            className="ib"
-                            aria-label="新建会话"
-                            onClick={() => void newTask().catch(reportError)}
-                          >
-                            <Icon name="plus" size={13} />
-                          </button>
-                        )}
-                      </div>
-                      {items.map((item) => {
-                        const isActive =
-                          view === "work" && task?.id === item.id;
-                        const prof = snapshot.profiles.find(
-                          (p) => p.id === item.profile_id,
-                        );
-                        return (
-                          <div
-                            key={item.id}
-                            role="button"
-                            tabIndex={0}
-                            className={`sess ${isActive ? "act" : ""} ${item.unread ? "unread" : ""}`.trim()}
-                            onClick={() => openTask(item.id, "work")}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter" || event.key === " ") {
-                                event.preventDefault();
-                                openTask(item.id, "work");
-                              }
-                            }}
-                            onContextMenu={(event) => {
-                              event.preventDefault();
-                              taskMenu(event.currentTarget, item);
-                            }}
-                          >
-                            <div className="r1">
-                              <span className="sti">
-                                {item.state === "run" ||
-                                item.state === "ask" ||
-                                item.state === "failed" ||
-                                item.state === "stop" ? (
-                                  <Loader
-                                    kind={stepAnimKind(
-                                      item.state,
-                                      item.title,
-                                      item.turns[item.turns.length - 1],
-                                    )}
-                                    size={14}
-                                  />
-                                ) : (
-                                  <span
-                                    className={`st ${item.state === "done" ? "done" : ""}`.trim()}
-                                  />
-                                )}
-                              </span>
-                              <b>{item.title}</b>
-                              {item.state === "run" ? (
-                                <span className="tag t-run">
-                                  {formatElapsed(item.elapsed)}
-                                </span>
-                              ) : item.state === "ask" ? (
-                                <span className="tag t-wait">待审批</span>
-                              ) : item.state === "wait" ? (
-                                <span className="tag t-queue">排队</span>
-                              ) : (
-                                <em>{relativeTime(item.updated_at)}</em>
-                              )}
-                            </div>
-                            <div className="r2">
-                              <span>
-                                {item.branch || stateNames[item.state]}
-                              </span>
-                              <span className="sp" />
-                              {item.unread && <span className="udot" />}
-                              {prof && (
-                                <ProviderLogo
-                                  provider={prof.provider}
-                                  size={12}
-                                />
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <div className="sfoot">
-              <button
-                type="button"
-                className="quota"
-                data-tip="用量与限制"
-                onClick={() => navigate("usage")}
-              >
-                <div className="sqh">
-                  {activeProfile && (
-                    <ProviderLogo provider={activeProfile.provider} size={13} />
+              <nav className="nav" aria-label="主导航">
+                <button
+                  type="button"
+                  className={view === "inbox" ? "act" : ""}
+                  aria-label="收件箱"
+                  onClick={() => navigate("inbox")}
+                >
+                  <span className="nic">
+                    <Icon name="inbox" />
+                  </span>
+                  <span className="nl">收件箱</span>
+                  {unreadCount > 0 && (
+                    <span className="cnt">{unreadCount}</span>
                   )}
-                  <span>{activeProfile?.label ?? "未添加账号"}</span>
-                  <span className="sp" />
-                  <Icon name="chev" size={12} />
-                </div>
-                <div className="sq">
-                  <span>5 小时</span>
-                  <span
-                    className={`sqb ${quotaClass(activeLimits.session?.remaining_pct)}`}
-                  >
-                    <i
-                      style={{
-                        width: `${activeLimits.session?.remaining_pct ?? 0}%`,
-                      }}
-                    />
-                    {activeLimits.session?.pace_pct != null && (
-                      <em
-                        style={{ left: `${activeLimits.session.pace_pct}%` }}
-                      />
+                </button>
+                <button
+                  type="button"
+                  className={view === "notes" ? "act" : ""}
+                  aria-label="笔记"
+                  onClick={() => navigate("notes")}
+                >
+                  <span className="nic">
+                    <Icon name="note" />
+                  </span>
+                  <span className="nl">笔记</span>
+                  {notesCount > 0 && <span className="cnt">{notesCount}</span>}
+                </button>
+                <button
+                  type="button"
+                  className={view === "auto" ? "act" : ""}
+                  aria-label="自动化"
+                  onClick={() => navigate("auto")}
+                >
+                  <span className="nic">
+                    <Icon name="clock" />
+                  </span>
+                  <span className="nl">自动化</span>
+                  {autosCount > 0 && <span className="cnt">{autosCount}</span>}
+                </button>
+                <button
+                  type="button"
+                  className={view === "board" ? "act" : ""}
+                  aria-label="并行看板"
+                  onClick={() => navigate("board")}
+                >
+                  <span className="nic">
+                    <Icon name="board" />
+                  </span>
+                  <span className="nl">并行看板</span>
+                  {runningCount > 0 && (
+                    <span className="cnt">{runningCount}</span>
+                  )}
+                </button>
+              </nav>
+
+              <div className="sl" id="slist">
+                <div className="sgrp-head">
+                  <span>
+                    进行中
+                    {sidebarPartition.active.length > 0 && (
+                      <span className="n">
+                        {sidebarPartition.active.length}
+                      </span>
                     )}
                   </span>
-                  <b
-                    className={quotaClass(activeLimits.session?.remaining_pct)}
-                  >
-                    {formatQuotaPct(activeLimits.session?.remaining_pct)}
-                  </b>
-                </div>
-                <div className="sq">
-                  <span>本周</span>
-                  <span
-                    className={`sqb ${quotaClass(activeLimits.weekly?.remaining_pct)}`}
-                  >
-                    <i
-                      style={{
-                        width: `${activeLimits.weekly?.remaining_pct ?? 0}%`,
-                      }}
-                    />
-                    {activeLimits.weekly?.pace_pct != null && (
-                      <em
-                        style={{ left: `${activeLimits.weekly.pace_pct}%` }}
-                      />
-                    )}
+                  <span className="sgrp-acts">
+                    <button
+                      type="button"
+                      className="ib"
+                      aria-label="筛选会话"
+                      data-tip="筛选"
+                      onClick={(event) =>
+                        openSideFilterMenu(event.currentTarget)
+                      }
+                    >
+                      <Icon name="filter" size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="ib"
+                      aria-label="新建会话"
+                      data-tip="新建会话 · Ctrl N"
+                      onClick={() => void newTask().catch(reportError)}
+                    >
+                      <Icon name="plus" size={13} />
+                    </button>
                   </span>
-                  <b className={quotaClass(activeLimits.weekly?.remaining_pct)}>
-                    {formatQuotaPct(activeLimits.weekly?.remaining_pct)}
-                  </b>
                 </div>
-              </button>
+                {sidebarPartition.active.length > 0 ? (
+                  sidebarPartition.active.map(renderSidebarRow)
+                ) : (
+                  <div className="sgrp-empty">
+                    {sideFilter === "live"
+                      ? "暂无运行中或未读会话"
+                      : "暂无进行中的会话"}
+                  </div>
+                )}
+
+                {sidebarPartition.settled.length > 0 && (
+                  <>
+                    <div className="sgrp-head">
+                      <span>
+                        已完成
+                        <span className="n">
+                          {sidebarPartition.settled.length}
+                        </span>
+                      </span>
+                    </div>
+                    {sidebarPartition.settled.map(renderSidebarRow)}
+                  </>
+                )}
+              </div>
             </div>
 
-            <div className="sfoot">
-              <div className="wsdots">
-                {snapshot.workspaces.map((ws) => (
+            <div className="sfoot-wrap">
+              <div className="sfoot-bar">
+                <div className="thseg" role="group" aria-label="明暗">
                   <button
-                    key={ws.id}
                     type="button"
-                    className={ws.id === workspace?.id ? "act" : ""}
-                    data-tip={ws.name}
-                    onClick={() => switchWorkspace(ws.id)}
+                    className="tl"
+                    aria-label="浅色"
+                    aria-pressed={resolvedTheme === "light"}
+                    data-tip="浅色"
+                    onClick={() => void updatePreferences({ theme: "light" })}
                   >
-                    {ws.name.slice(0, 1).toUpperCase()}
+                    <Icon name="sun" />
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    className="td"
+                    aria-label="深色"
+                    aria-pressed={resolvedTheme === "dark"}
+                    data-tip="深色"
+                    onClick={() => void updatePreferences({ theme: "dark" })}
+                  >
+                    <Icon name="moon" />
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="acct-me"
+                  data-tip="用量与限制"
+                  onClick={() => navigate("usage")}
+                >
+                  <span className="av">
+                    {activeProfile && (
+                      <ProviderLogo
+                        provider={activeProfile.provider}
+                        size={14}
+                      />
+                    )}
+                  </span>
+                  <span>
+                    {activeProfile
+                      ? providerNames[activeProfile.provider]
+                      : "未添加账号"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="ib gearb"
+                  data-tip="设置 · Ctrl ,"
+                  aria-label="设置"
+                  onClick={() => navigate("settings")}
+                >
+                  <svg
+                    className="i"
+                    viewBox="0 0 24 24"
+                    style={{ strokeWidth: 1.7 }}
+                    aria-hidden="true"
+                  >
+                    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
               </div>
-              <button
-                type="button"
-                className="ib"
-                data-tip="设置 · Ctrl ,"
-                aria-label="设置"
-                onClick={() => navigate("settings")}
-              >
-                <Icon name="gear" />
-              </button>
             </div>
           </aside>
 
@@ -2437,6 +2596,8 @@ export default function App() {
             {view === "work" && (
               <WorkView
                 {...viewProps}
+                detailsMode={detailsMode}
+                onCloseDetails={() => setDetailsMode("off")}
                 onApprove={handleApprove}
                 onStop={handleStop}
                 onRollback={handleRollback}
@@ -2507,7 +2668,7 @@ export default function App() {
             />
           )}
 
-          <footer className="status">
+          <footer className="status" id="status">
             {(view === "work" || view === "review") && task && (
               <button
                 type="button"
@@ -2515,31 +2676,33 @@ export default function App() {
                   showInspector(showInspectorHere ? null : "changes")
                 }
               >
-                <Icon
-                  name={task.dir === "tree" ? "tree" : "folder"}
-                  size={13}
-                />
+                <Icon name="branch" size={13} />
                 <span>
-                  {task.branch ||
-                    (task.dir === "tree" ? "发送后创建工作树" : "当前目录")}
+                  {isNewTask(task)
+                    ? "新会话 · 发送后创建工作树"
+                    : `${task.branch || "未创建分支"} · ${task.dir === "tree" ? "工作树" : "主目录"}`}
                 </span>
               </button>
             )}
             <span className="sp" />
-            <button
-              type="button"
-              onClick={() => navigate("usage")}
-              data-tip="查看上下文与用量"
-            >
-              <span
-                className="ring"
-                aria-hidden="true"
-                style={{
-                  background: `conic-gradient(var(--accent) 0 ${usageRingPct}%, var(--fill2) 0)`,
-                }}
-              />
-              <span>用量 {usageRingPct}%</span>
-            </button>
+            {(view === "work" || view === "review") &&
+              task &&
+              !isNewTask(task) && (
+                <button
+                  type="button"
+                  onClick={() => navigate("usage")}
+                  data-tip="上下文用量"
+                >
+                  <span
+                    className="ring"
+                    aria-hidden="true"
+                    style={{
+                      background: `conic-gradient(var(--accent) 0 ${contextPct}%, var(--fill2) 0)`,
+                    }}
+                  />
+                  <span>上下文 {contextPct}%</span>
+                </button>
+              )}
             <button
               type="button"
               className={terminalOpen ? "on" : ""}
@@ -2549,7 +2712,7 @@ export default function App() {
               <Icon name="term" size={13} />
               <span>终端</span>
             </button>
-            <span>UTF-8</span>
+            <span style={{ padding: "0 8px" }}>UTF-8 · LF</span>
           </footer>
         </div>
       )}

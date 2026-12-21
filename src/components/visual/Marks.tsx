@@ -50,7 +50,14 @@ export function ProviderLogo({
   )
 }
 
-export function BrandMark({ size = 16, className, label }: MarkProps) {
+export function BrandMark({
+  size = 16,
+  className,
+  label,
+  tile = false,
+}: MarkProps & { tile?: boolean }) {
+  const stroke = tile ? 'var(--sb-tile-fg)' : 'var(--fg)'
+  const accent = tile ? 'var(--c-acc)' : 'var(--accent)'
   return (
     <svg
       viewBox="0 0 24 24"
@@ -58,16 +65,16 @@ export function BrandMark({ size = 16, className, label }: MarkProps) {
       height={size}
       fill="none"
       strokeLinecap="round"
-      strokeWidth="2.1"
+      strokeWidth={tile ? '2.4' : '2.1'}
       className={className}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={!label}
     >
-      <line x1="3.5" y1="5" x2="20.5" y2="5" stroke="var(--fg)" />
-      <line x1="3.5" y1="9.5" x2="15" y2="9.5" stroke="var(--fg)" />
-      <line x1="3.8" y1="15.6" x2="18.2" y2="12.4" stroke="var(--accent)" />
-      <line x1="11" y1="19.5" x2="20.5" y2="19.5" stroke="var(--fg)" />
+      <line x1="4" y1="5.5" x2="20" y2="5.5" stroke={stroke} />
+      <line x1="4" y1="10" x2="15" y2="10" stroke={stroke} />
+      <line x1="4.3" y1="15.8" x2="18" y2="12.8" stroke={accent} />
+      <line x1="11" y1="19.5" x2="20" y2="19.5" stroke={stroke} />
     </svg>
   )
 }

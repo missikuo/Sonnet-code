@@ -153,11 +153,14 @@ export function DetailsCard({
   const lastTurn = task.turns[task.turns.length - 1];
   const editorName = wb.snapshot.preferences.editor || "VS Code";
 
-  const rows: ReactNode[] = [];
+  const card1: ReactNode[] = [];
+  const card2: ReactNode[] = [];
+  const card3: ReactNode[] = [];
+  const card4: ReactNode[] = [];
 
   if (show("env")) {
     const run = () => void invokeOpenExternal(wb, task.id, "folder");
-    rows.push(
+    card1.push(
       <div
         key="env"
         className="t3r wb-clickable"
@@ -174,12 +177,31 @@ export function DetailsCard({
     );
   }
 
+  if (show("editor")) {
+    const run = () => void invokeOpenExternal(wb, task.id, "editor");
+    card1.push(
+      <div
+        key="editor"
+        className="t3r wb-clickable"
+        data-act="editor"
+        role="button"
+        tabIndex={0}
+        onClick={run}
+        onKeyDown={(e) => handleRowKey(e, run)}
+      >
+        <Icon name="edit" />
+        <span className="t3l">在编辑器中打开</span>
+        <span className="t3v wb-t3-trunc">{editorName}</span>
+      </div>,
+    );
+  }
+
   if (show("wt")) {
     const wtLabel =
       task.dir === "tree"
         ? task.branch || "独立工作树"
         : workspace.name;
-    rows.push(
+    card1.push(
       <div
         key="wt"
         className="t3r wb-clickable"
@@ -204,27 +226,29 @@ export function DetailsCard({
     );
   }
 
-  if (show("editor")) {
-    const run = () => void invokeOpenExternal(wb, task.id, "editor");
-    rows.push(
+  if (show("repo")) {
+    const run = () => void invokeOpenExternal(wb, task.id, "folder");
+    card1.push(
       <div
-        key="editor"
+        key="repo"
         className="t3r wb-clickable"
-        data-act="editor"
+        data-act="repo"
         role="button"
         tabIndex={0}
         onClick={run}
         onKeyDown={(e) => handleRowKey(e, run)}
       >
-        <Icon name="edit" />
-        <span className="t3l">在编辑器中打开</span>
-        <span className="t3v wb-t3-trunc">{editorName}</span>
+        <Icon name="folder" />
+        <span className="t3l">仓库</span>
+        <span className="t3v">
+          <span className="mono wb-t3-trunc">{workspace.name}</span>
+        </span>
       </div>,
     );
   }
 
   if (show("scripts")) {
-    rows.push(
+    card1.push(
       <div key="scripts" className="t3r t3col">
         <Icon name="term" />
         <span className="t3l">项目脚本</span>
@@ -245,7 +269,7 @@ export function DetailsCard({
 
   if (show("branch")) {
     const run = () => wb.showInspector("history");
-    rows.push(
+    card2.push(
       <div
         key="branch"
         className="t3r wb-clickable"
@@ -267,53 +291,9 @@ export function DetailsCard({
     );
   }
 
-  if (show("git")) {
-    rows.push(
-      <div key="git" className="t3r t3col">
-        <Icon name="commit" />
-        <span className="t3l">Git 操作</span>
-        <span className="t3chips">
-          <button type="button" onClick={() => wb.showInspector("changes")}>
-            提交
-          </button>
-          <button type="button" onClick={() => wb.showInspector("history")}>
-            历史
-          </button>
-          <button
-            type="button"
-            onClick={() => wb.showInspector("checkpoints")}
-          >
-            转折点
-          </button>
-        </span>
-      </div>,
-    );
-  }
-
-  if (show("repo")) {
-    const run = () => void invokeOpenExternal(wb, task.id, "folder");
-    rows.push(
-      <div
-        key="repo"
-        className="t3r wb-clickable"
-        data-act="repo"
-        role="button"
-        tabIndex={0}
-        onClick={run}
-        onKeyDown={(e) => handleRowKey(e, run)}
-      >
-        <Icon name="folder" />
-        <span className="t3l">仓库</span>
-        <span className="t3v">
-          <span className="mono wb-t3-trunc">{workspace.name}</span>
-        </span>
-      </div>,
-    );
-  }
-
   if (show("changes")) {
     const run = () => wb.showInspector("changes");
-    rows.push(
+    card2.push(
       <div
         key="changes"
         className="t3r wb-clickable"
@@ -342,9 +322,32 @@ export function DetailsCard({
     );
   }
 
+  if (show("git")) {
+    card2.push(
+      <div key="git" className="t3r t3col">
+        <Icon name="commit" />
+        <span className="t3l">Git 操作</span>
+        <span className="t3chips">
+          <button type="button" onClick={() => wb.showInspector("changes")}>
+            提交
+          </button>
+          <button type="button" onClick={() => wb.showInspector("history")}>
+            历史
+          </button>
+          <button
+            type="button"
+            onClick={() => wb.showInspector("checkpoints")}
+          >
+            转折点
+          </button>
+        </span>
+      </div>,
+    );
+  }
+
   if (show("auto")) {
     const run = () => wb.navigate("auto");
-    rows.push(
+    card3.push(
       <div
         key="auto"
         className="t3r wb-clickable"
@@ -362,7 +365,7 @@ export function DetailsCard({
   }
 
   if (show("tasks")) {
-    rows.push(
+    card3.push(
       <div key="tasks" className="t3r">
         <Icon name="review" />
         <span className="t3l">智能体任务</span>
@@ -392,13 +395,32 @@ export function DetailsCard({
     );
   }
 
+  if (show("ctx")) {
+    card4.push(
+      <div key="ctx-head" className="t3r t3col">
+        <Icon name="layers" />
+        <span className="t3l">上下文窗口</span>
+        <span className="t3v mono">估算 ~{Math.round(ctxPct * 2)}k / 200k</span>
+      </div>,
+      <div key="ctx-bar" className="t3bars">
+        <div className="sq">
+          <span>已用</span>
+          <div className="sqb">
+            <i style={{ width: `${ctxPct}%` }} />
+          </div>
+          <b>{ctxPct}%</b>
+        </div>
+      </div>,
+    );
+  }
+
   if (show("limits")) {
     const limitRows = [
       { label: "5 小时", win: session },
       { label: "本周", win: weekly },
     ];
     const run = () => wb.navigate("usage");
-    rows.push(
+    card4.push(
       <div
         key="limits-head"
         className="t3r t3col wb-clickable"
@@ -437,67 +459,66 @@ export function DetailsCard({
     );
   }
 
-  if (show("ctx")) {
-    rows.push(
-      <div key="ctx-head" className="t3r t3col">
-        <Icon name="layers" />
-        <span className="t3l">上下文窗口</span>
-        <span className="t3v mono">估算 ~{Math.round(ctxPct * 2)}k / 200k</span>
-      </div>,
-      <div key="ctx-bar" className="t3bars">
-        <div className="sq">
-          <span />
-          <div className="sqb">
-            <i style={{ width: `${ctxPct}%` }} />
-          </div>
-          <b>{ctxPct}%</b>
-        </div>
-      </div>,
-    );
-  }
+  const groups = [
+    { id: "workspace", rows: card1 },
+    { id: "git", rows: card2 },
+    { id: "activity", rows: card3 },
+    { id: "quota", rows: card4 },
+  ].filter((group) => group.rows.length > 0);
 
-  const dcardClass =
+  const headerBar = (
+    <div className="t3h">
+      <span>会话详情</span>
+      <div className="wb-dcard-acts">
+        <button
+          type="button"
+          className="ib"
+          aria-label="选择显示的内容"
+          data-tip="选择显示的内容"
+          onClick={(e) => openConfigMenu(e.currentTarget)}
+        >
+          <Icon name="more" />
+        </button>
+        {onClose && (
+          <button
+            type="button"
+            className="ib wb-dcard-close"
+            aria-label="关闭会话详情"
+            data-tip="关闭会话详情"
+            onClick={onClose}
+          >
+            <Icon name="x" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  const dstackClass =
     visible === "auto"
-      ? "dcard t3card"
+      ? "dstack"
       : visible === true || visible === "on"
-        ? "dcard t3card on"
-        : "dcard t3card off";
+        ? "dstack on"
+        : "dstack off";
 
   return (
     <div
-      className={dcardClass}
+      className={dstackClass}
       id="dcard"
       onContextMenu={handleContextMenu}
     >
-      <div className="t3h">
-        <span>会话详情</span>
-        <div className="wb-dcard-acts">
-          <button
-            type="button"
-            className="ib"
-            aria-label="选择显示的内容"
-            data-tip="选择显示的内容"
-            onClick={(e) => openConfigMenu(e.currentTarget)}
-          >
-            <Icon name="more" />
-          </button>
-          {onClose && (
-            <button
-              type="button"
-              className="ib wb-dcard-close"
-              aria-label="关闭会话详情"
-              data-tip="关闭会话详情"
-              onClick={onClose}
-            >
-              <Icon name="x" />
-            </button>
-          )}
-        </div>
-      </div>
-      {rows.length > 0 ? (
-        rows
+      {groups.length > 0 ? (
+        groups.map((group, idx) => (
+          <div className="t3card" key={group.id}>
+            {idx === 0 && headerBar}
+            {group.rows}
+          </div>
+        ))
       ) : (
-        <div className="blank">所有项目都已隐藏</div>
+        <div className="t3card">
+          {headerBar}
+          <div className="blank">所有项目都已隐藏</div>
+        </div>
       )}
     </div>
   );

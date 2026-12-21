@@ -21,7 +21,7 @@ header[data-tauri-drag-region] .win button {
 
 .win button {
   width: 40px;
-  height: 40px;
+  height: 48px;
   display: inline-grid;
   place-items: center;
   color: var(--muted);
@@ -60,12 +60,12 @@ button.mi:disabled {
   scrollbar-width: thin;
 }
 
-.dcard {
+.dstack {
   max-height: calc(100% - 28px);
   overflow: auto;
   scrollbar-width: none;
 }
-.dcard::-webkit-scrollbar {
+.dstack::-webkit-scrollbar {
   display: none;
 }
 

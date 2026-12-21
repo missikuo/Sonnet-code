@@ -562,21 +562,7 @@ button.lk {
 }
 
 @media (max-width: 1279px) {
-  .dcard.on {
-    background: var(--pop);
-    box-shadow: var(--popsh);
-    z-index: 12;
-  }
-
   .wb-dcard-close {
     display: inline-grid;
-  }
-
-  .wb-dcard-scrim {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 11;
-    background: var(--scrim);
   }
 }

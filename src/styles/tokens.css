@@ -31,11 +31,17 @@
   --shadow-checkbox: inset 0 0 0 1.2px var(--faint);
   --shadow-focus: 0 0 0 1.5px var(--accent);
   --shadow-composer-focus: 0 0 0 3px var(--sb-glow);
+  --shadow-ring-sb: inset 0 0 0 1px var(--sb-line);
+  --shadow-ring-tree: inset 0 0 0 1px var(--sb-tree);
+  --shadow-thseg: 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 0 0 1px var(--sb-line);
   --shadow-terminal: 0 -20px 40px var(--bg);
   --review-sticky: color-mix(in srgb, var(--bg) 84%, var(--clear));
+  --ok-border: color-mix(in srgb, var(--ok) 45%, var(--clear));
   --u-total: var(--fg2);
   --duration-none: 0ms;
   --duration-pop: 120ms;
+  --duration-ui-fast: 140ms;
+  --duration-ui-chev: 160ms;
   --duration-view: 160ms;
   --duration-loader-loop: 3400ms;
   --duration-loader-once: 700ms;
@@ -97,6 +103,8 @@
   --lf: rgba(26, 127, 99, 0.18);
   --dither: rgba(40, 34, 24, 0.07);
   --scrim: rgba(20, 24, 32, 0.16);
+  --qa-bg: #fff;
+  --shadow-side: 0 1px 2px rgba(30, 50, 56, 0.05), 0 8px 28px rgba(30, 50, 56, 0.07);
   --shadow-composer: 0 2px 12px rgba(0, 0, 0, 0.05);
   --u-claude: #aa4520;
   --u-codex: #3e53b5;
@@ -158,6 +166,8 @@
   --lf: rgba(96, 179, 148, 0.28);
   --dither: rgba(237, 233, 226, 0.045);
   --scrim: rgba(0, 0, 0, 0.28);
+  --qa-bg: var(--card-bg2);
+  --shadow-side: 0 10px 30px rgba(0, 0, 0, 0.35);
   --shadow-composer: 0 6px 24px rgba(0, 0, 0, 0.28);
   --u-claude: #f49a73;
   --u-codex: #9daeff;

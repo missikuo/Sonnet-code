@@ -1,5 +1,41 @@
 import type { LimitWindow, ProviderProfile, Task } from '../ipc'
 
+export type SideFilter = 'all' | 'live'
+
+export function isPinnedTask(task: Task): boolean {
+  return task.group === '已置顶'
+}
+
+export function sortPinnedFirst(tasks: Task[]): Task[] {
+  const pinned: Task[] = []
+  const regular: Task[] = []
+  for (const task of tasks) {
+    if (isPinnedTask(task)) pinned.push(task)
+    else regular.push(task)
+  }
+  return [...pinned, ...regular]
+}
+
+export function isActiveSidebarTask(task: Task): boolean {
+  if (task.state === 'closed') return false
+  if (task.state === 'done' && !task.unread) return false
+  return true
+}
+
+export function partitionSidebarTasks(tasks: Task[], filter: SideFilter) {
+  const filtered =
+    filter === 'live'
+      ? tasks.filter((t) => ['run', 'ask', 'wait'].includes(t.state) || t.unread)
+      : tasks
+  const active = sortPinnedFirst(filtered.filter(isActiveSidebarTask))
+  const settled = sortPinnedFirst(filtered.filter((t) => !isActiveSidebarTask(t)))
+  return {
+    active,
+    settled,
+    visibleOrder: [...active, ...settled],
+  }
+}
+
 export function relativeTime(iso: string): string {
   const parsed = Date.parse(iso)
   if (Number.isNaN(parsed)) return '刚刚'

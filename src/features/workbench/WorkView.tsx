@@ -36,7 +36,14 @@ interface PendingSend {
 }
 
 export function WorkView(props: WorkbenchProps) {
-  const { task, workspace, snapshot, codePath } = props;
+  const {
+    task,
+    workspace,
+    snapshot,
+    codePath,
+    detailsMode = "auto",
+    onCloseDetails,
+  } = props;
   const [draft, setDraft] = useState(task?.draft ?? "");
   const [refs, setRefs] = useState<Reference[]>(task?.refs ?? []);
   const [newTaskOpts, setNewTaskOpts] = useState<{
@@ -50,18 +57,8 @@ export function WorkView(props: WorkbenchProps) {
     mode: snapshot.preferences.default_mode,
     dir: snapshot.preferences.worktree ? "tree" : "current",
   }));
-  const [detailsMode, setDetailsMode] = useState<"auto" | "on" | "off">("auto");
   const detailsEffectiveOpen = detailsMode !== "off";
-  const toggleDetails = () => {
-    setDetailsMode((prev) => {
-      if (prev === "auto") {
-        return typeof window !== "undefined" && window.innerWidth < 1280
-          ? "on"
-          : "off";
-      }
-      return prev === "on" ? "off" : "on";
-    });
-  };
+  const detailsNarrowOpen = detailsMode === "on";
   const [codeWidth, setCodeWidth] = useState(420);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const pageVisible = useDocumentVisible();
@@ -298,7 +295,7 @@ export function WorkView(props: WorkbenchProps) {
     }
   };
 
-  // Close narrow-width DetailsCard overlay on Escape
+  // Close narrow-width DetailsCard on Escape
   useEffect(() => {
     if (detailsMode !== "on" || codePath) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -306,11 +303,11 @@ export function WorkView(props: WorkbenchProps) {
       if (isOverlayOpen()) return;
       if (typeof window !== "undefined" && window.innerWidth >= 1280) return;
       e.preventDefault();
-      setDetailsMode("off");
+      onCloseDetails?.();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [codePath, detailsMode]);
+  }, [codePath, detailsMode, onCloseDetails]);
 
   // Keyboard shortcuts Y / A / N for inline approval (gated on no open overlay)
   useEffect(() => {
@@ -741,70 +738,13 @@ export function WorkView(props: WorkbenchProps) {
   const showBanner = banner && dismissedBannerKey !== banner.key;
   const codeOpen = Boolean(codePath);
 
-  const handleToggleCode = () => {
-    if (codeOpen) {
-      props.showCode(null);
-      return;
-    }
-    const candidate =
-      activeTask.files[0]?.path ??
-      lastTurn?.changed_files[0]?.path ??
-      lastTurn?.planned_file ??
-      null;
-    if (candidate) {
-      props.showCode(candidate);
-    } else {
-      props.notify("当前会话还没有可查看的文件");
-    }
-  };
-
   return (
     <section
-      className={`view show ${codeOpen ? "code" : ""} ${!detailsEffectiveOpen ? "nodet" : ""}`.trim()}
+      className={`view show ${codeOpen ? "code" : ""} ${!detailsEffectiveOpen ? "nodet" : ""} ${detailsNarrowOpen && !codeOpen ? "det-open" : ""}`.trim()}
       id="v-work"
       style={{ ["--codew" as string]: `${codeWidth}px` }}
     >
       <div className="chat">
-        <div id="w-head">
-          <div className="chead">
-            <div className="wb-chead-title">
-              <h1>{activeTask.title || "新会话"}</h1>
-              <p>
-                {activeTask.branch || "未创建分支"} ·{" "}
-                {activeTask.dir === "tree" ? "worktree" : "主目录"}
-                {activeTask.state === "closed" ? " · 已归档" : ""}
-              </p>
-            </div>
-            <button
-              type="button"
-              className={`ib ${detailsMode === "on" && !codeOpen ? "on" : ""}`.trim()}
-              aria-label="会话详情"
-              data-tip="会话详情"
-              onClick={toggleDetails}
-            >
-              <Icon name="info" />
-            </button>
-            <button
-              type="button"
-              className={`ib ${codeOpen ? "on" : ""}`.trim()}
-              aria-label="代码分栏"
-              data-tip="代码分栏"
-              onClick={handleToggleCode}
-            >
-              <Icon name="insp" />
-            </button>
-            <button
-              type="button"
-              className="ib"
-              aria-label="会话选项"
-              data-tip="会话选项"
-              onClick={(e) => props.taskMenu(e.currentTarget, activeTask)}
-            >
-              <Icon name="more" />
-            </button>
-          </div>
-        </div>
-
         {showBanner && banner && (
           <div className={`banner show ${banner.tone}`} id="banner">
             <Icon name={banner.icon} className="bi" />
@@ -927,20 +867,13 @@ export function WorkView(props: WorkbenchProps) {
 
       {!codeOpen && workspace && (
         <div id="w-det">
-          {detailsMode === "on" && (
-            <div
-              className="wb-dcard-scrim"
-              aria-hidden="true"
-              onClick={() => setDetailsMode("off")}
-            />
-          )}
           <DetailsCard
             wb={props}
             task={activeTask}
             workspace={workspace}
             visible={detailsMode}
             nowMs={nowMs}
-            onClose={() => setDetailsMode("off")}
+            onClose={onCloseDetails}
           />
         </div>
       )}

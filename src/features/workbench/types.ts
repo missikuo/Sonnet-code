@@ -2,6 +2,8 @@ import type { ApprovalDecision } from "../../ipc";
 import type { ViewProps } from "../context";
 
 export interface WorkbenchCallbacks {
+  detailsMode?: "auto" | "on" | "off";
+  onCloseDetails?: () => void;
   onApprove?: (
     taskId: string,
     turnId: string,
