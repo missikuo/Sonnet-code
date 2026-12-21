@@ -8,6 +8,7 @@ import type {
   Theme,
 } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
+import { useAutoCollapse } from "../../state/autoCollapse";
 import { defaultPreferences } from "../../state/helpers";
 import { providerNames, type ViewProps } from "../context";
 import {
@@ -20,6 +21,7 @@ import {
   KEYBINDINGS,
   SETTINGS_NAV,
   buildLoginGuide,
+  normalizeSettingsTab,
   type PermissionRule,
   type RuleAction,
 } from "./constants";
@@ -147,26 +149,42 @@ function SwitchRow({
   onToggle: () => void;
 }) {
   return (
-    <div className="srow">
-      <div>
+    <div className="scrow">
+      <div className="scrow-l">
         <b>{title}</b>
         <small>{description}</small>
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={title}
-        className={`sw ${checked ? "on" : ""}`}
-        onClick={onToggle}
-      />
+      <div className="scrow-r">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-label={title}
+          className={`sw ${checked ? "on" : ""}`}
+          onClick={onToggle}
+        />
+      </div>
     </div>
   );
 }
 
+function SettingsNavIcon({ name }: { name: (typeof SETTINGS_NAV)[number]["icon"] }) {
+  if (name === "gear") {
+    return (
+      <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+        <circle cx="12" cy="12" r="3" />
+      </svg>
+    );
+  }
+  return <Icon name={name} />;
+}
+
 export function SettingsView(props: SettingsViewProps) {
   const { snapshot, settingsTab, onDeleteProfile, onUpdateProfile } = props;
+  const activeTab = normalizeSettingsTab(settingsTab);
   const prefs = snapshot.preferences;
+  const [autoCollapse, setAutoCollapse] = useAutoCollapse();
 
   const [addingAccount, setAddingAccount] = useState(false);
   const [newProvider, setNewProvider] = useState<Provider>("claude_code");
@@ -435,184 +453,267 @@ export function SettingsView(props: SettingsViewProps) {
     ? snapshot.profiles.find((p) => p.id === loginGuideProfileId) ?? null
     : null;
 
-  const renderGeneral = () => (
-    <>
-      <div className="srow">
-        <div>
-          <b>默认编辑器</b>
-          <small>“在编辑器中打开”使用的外部程序</small>
-        </div>
-        <button
-          type="button"
-          className="btn sec"
-          onClick={(event) => {
-            const currentEditor = prefs.editor || "VS Code";
-            props.menu(
-              event.currentTarget,
-              EDITOR_OPTIONS.map((editor) => ({
-                label: editor,
-                checked: currentEditor === editor,
-                run: () => void patchPrefs({ editor }),
-              })),
-            );
-          }}
-        >
-          {prefs.editor || "VS Code"}
-          <Icon name="down" className="dd" />
-        </button>
-      </div>
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
-      <SwitchRow
-        title="按 Enter 发送"
-        description="关闭后使用 Ctrl + Enter 发送任务，Enter 用于换行"
-        checked={prefs.enter_to_send}
-        onToggle={() => void patchPrefs({ enter_to_send: !prefs.enter_to_send })}
-      />
-
-      <SwitchRow
-        title="新会话默认使用独立工作树"
-        description="每个会话在独立的 Git worktree 分支上改动"
-        checked={prefs.worktree}
-        onToggle={() => void patchPrefs({ worktree: !prefs.worktree })}
-      />
-
-      <div className="srow">
-        <div>
-          <b>默认审批模式</b>
-          <small>新会话执行命令与写入文件前的默认策略</small>
-        </div>
-        <div className="seg2 set-seg-wrap" role="radiogroup" aria-label="默认审批模式">
-          {APPROVAL_MODE_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={prefs.default_mode === option.value}
-              className={prefs.default_mode === option.value ? "on" : ""}
-              onClick={() => void patchPrefs({ default_mode: option.value })}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="set-danger-zone">
-        <h3>危险区域</h3>
-        <div className="set-danger-row">
-          <div>
-            <b>重新运行首次引导</b>
-            <small>再次查看账号检测、项目文件夹和默认审批配置</small>
-          </div>
-          <button
-            type="button"
-            className="btn sec"
-            onClick={() => void handleReopenOnboarding()}
-          >
-            打开引导
-          </button>
-        </div>
-        <div className="set-danger-row">
-          <div>
-            <b>重置所有偏好设置</b>
-            <small>恢复主题、编辑器、审批模式与通知为默认值</small>
-          </div>
-          <button
-            type="button"
-            className="btn ghost danger"
-            onClick={() => void handleResetPreferences()}
-          >
-            重置偏好
-          </button>
-        </div>
-      </div>
-    </>
-  );
-
-  const renderAppearance = () => {
+  const renderGeneral = () => {
     const themeOptions: Array<{ value: Theme; label: string }> = [
-      { value: "dark", label: "深色" },
       { value: "light", label: "浅色" },
+      { value: "dark", label: "深色" },
       { value: "system", label: "跟随系统" },
     ];
 
     return (
       <>
-        <div className="srow">
-          <div>
-            <b>主题</b>
-            <small>深色、浅色或跟随系统外观</small>
+        <div className="scard-label">外观</div>
+        <div className="scard">
+          <div className="scrow">
+            <div className="scrow-l">
+              <b>界面主题</b>
+              <small>孔雀石浅色纸面、深色煤黑或跟随系统外观</small>
+            </div>
+            <div className="scrow-r">
+              <div className="sseg" role="radiogroup" aria-label="主题">
+                {themeOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={prefs.theme === option.value}
+                    className={prefs.theme === option.value ? "on" : ""}
+                    onClick={() => void patchPrefs({ theme: option.value })}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-          <div className="seg2 set-seg-wrap" role="radiogroup" aria-label="主题">
-            {themeOptions.map((option) => (
+
+          <div className="scrow">
+            <div className="scrow-l">
+              <b>会话详情卡片</b>
+              <small>自定义右侧详情卡片按需显示的字段</small>
+            </div>
+            <div className="scrow-r">
               <button
-                key={option.value}
                 type="button"
-                role="radio"
-                aria-checked={prefs.theme === option.value}
-                className={prefs.theme === option.value ? "on" : ""}
-                onClick={() => void patchPrefs({ theme: option.value })}
+                className="btn sec"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen((open) => !open)}
               >
-                {option.label}
+                已开启 {visibleCount}/{DETAIL_ITEMS.length} 项
+                <Icon name="down" size={12} />
               </button>
-            ))}
+            </div>
           </div>
-        </div>
 
-        <SwitchRow
-          title="减少动效"
-          description="关闭界面过渡和动态效果"
-          checked={prefs.reduce_motion}
-          onToggle={() => void patchPrefs({ reduce_motion: !prefs.reduce_motion })}
-        />
-
-        <div className="shead" style={{ maxWidth: 640 }}>
-          会话详情卡（已开启 {visibleCount}/{DETAIL_ITEMS.length} 项）
-          <span className="sp" />
-          <button
-            type="button"
-            className="btn ghost"
-            style={{ height: 24, fontSize: 12 }}
-            onClick={() => void handleResetDetails()}
-          >
-            恢复默认
-          </button>
-        </div>
-
-        <div className="set-detail-grid">
-          {DETAIL_ITEMS.map((item) => {
-            const visible = !prefs.hidden_details.includes(item.key);
-            return (
-              <div
-                key={item.key}
-                className="srow"
-                style={{ padding: "8px 0" }}
-              >
-                <div>
-                  <span style={{ fontSize: 13, color: visible ? "var(--fg)" : "var(--muted)" }}>
-                    {item.label}
-                  </span>
+          {detailsOpen && (
+            <>
+              <div className="set-detail-grid">
+                {DETAIL_ITEMS.map((item) => {
+                  const visible = !prefs.hidden_details.includes(item.key);
+                  return (
+                    <div key={item.key} className="set-detail-item">
+                      <span
+                        style={{
+                          color: visible ? "var(--fg)" : "var(--muted)",
+                        }}
+                      >
+                        {item.label}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={visible}
+                        aria-label={item.label}
+                        className={`sw ${visible ? "on" : ""}`}
+                        onClick={() => handleToggleDetail(item.key)}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="scrow">
+                <div className="scrow-l">
+                  <small>仅影响右侧详情分组卡显示，不删除任何会话数据。</small>
                 </div>
+                <div className="scrow-r">
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => void handleResetDetails()}
+                  >
+                    恢复默认
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="scard-label">通知与提醒</div>
+        <div className="scard">
+          <SwitchRow
+            title="会话完成"
+            description="完成后发到收件箱，并在后台时发送系统通知"
+            checked={prefs.notify_done}
+            onToggle={() => void patchPrefs({ notify_done: !prefs.notify_done })}
+          />
+
+          <SwitchRow
+            title="需要审批"
+            description="等待批准时立即通知，不受勿扰时段影响"
+            checked={prefs.notify_approval}
+            onToggle={() =>
+              void patchPrefs({ notify_approval: !prefs.notify_approval })
+            }
+          />
+
+          <div className="scrow">
+            <div className="scrow-l">
+              <b>勿扰时段</b>
+              <small>该时段内完成通知只记入收件箱（支持跨夜，例如 22:00 – 08:00）</small>
+            </div>
+            <div className="scrow-r" style={{ flexWrap: "wrap" }}>
+              <input
+                type="time"
+                className="tinput sm"
+                aria-label="勿扰开始时间"
+                style={{ width: 104, fontFamily: "var(--mono)" }}
+                value={quietStart}
+                onChange={(event) =>
+                  void patchPrefs({ quiet_start: event.target.value || null })
+                }
+              />
+              <span style={{ color: "var(--faint)" }}>–</span>
+              <input
+                type="time"
+                className="tinput sm"
+                aria-label="勿扰结束时间"
+                style={{ width: 104, fontFamily: "var(--mono)" }}
+                value={quietEnd}
+                onChange={(event) =>
+                  void patchPrefs({ quiet_end: event.target.value || null })
+                }
+              />
+              {(quietStart || quietEnd) && (
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={visible}
-                  aria-label={item.label}
-                  className={`sw ${visible ? "on" : ""}`}
-                  onClick={() => handleToggleDetail(item.key)}
-                />
-              </div>
-            );
-          })}
+                  className="btn ghost"
+                  onClick={() =>
+                    void patchPrefs({ quiet_start: null, quiet_end: null })
+                  }
+                >
+                  清除
+                </button>
+              )}
+            </div>
+          </div>
+          {quietError && <div className="set-field-err">{quietError}</div>}
+        </div>
+        <p className="hint">
+          通知偏好已随桌面端配置保存；系统原生弹窗通知将在后续引擎版本中接入。
+        </p>
+
+        <div className="set-danger-zone">
+          <h3>危险区域</h3>
+          <div className="set-danger-row">
+            <div>
+              <b>重新运行首次引导</b>
+              <small>再次查看账号检测、项目文件夹和默认审批配置</small>
+            </div>
+            <button
+              type="button"
+              className="btn sec"
+              onClick={() => void handleReopenOnboarding()}
+            >
+              打开引导
+            </button>
+          </div>
+          <div className="set-danger-row">
+            <div>
+              <b>重置所有偏好设置</b>
+              <small>恢复主题、编辑器、审批模式与通知为默认值</small>
+            </div>
+            <button
+              type="button"
+              className="btn ghost danger"
+              onClick={() => void handleResetPreferences()}
+            >
+              重置偏好
+            </button>
+          </div>
         </div>
       </>
     );
   };
 
+  const renderChat = () => (
+    <>
+      <div className="scard-label">发送策略</div>
+      <div className="scard">
+        <SwitchRow
+          title="按 Enter 发送"
+          description="关闭后使用 Ctrl + Enter 发送任务，Enter 用于换行"
+          checked={prefs.enter_to_send}
+          onToggle={() =>
+            void patchPrefs({ enter_to_send: !prefs.enter_to_send })
+          }
+        />
+
+        <div className="scrow">
+          <div className="scrow-l">
+            <b>默认审批模式</b>
+            <small>新会话执行命令与写入文件前的默认策略</small>
+          </div>
+          <div className="scrow-r">
+            <div className="sseg" role="radiogroup" aria-label="默认审批模式">
+              {APPROVAL_MODE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={prefs.default_mode === option.value}
+                  className={prefs.default_mode === option.value ? "on" : ""}
+                  onClick={() => void patchPrefs({ default_mode: option.value })}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="scard-label">阅读与动效</div>
+      <div className="scard">
+        <SwitchRow
+          title="滚动时自动收起输入框"
+          description="向上浏览历史消息时折叠底部输入框，释放阅读空间"
+          checked={autoCollapse}
+          onToggle={() => setAutoCollapse(!autoCollapse)}
+        />
+
+        <SwitchRow
+          title="减少动效"
+          description="关闭界面过渡和动态效果，加载图形显示完整静态笔画"
+          checked={prefs.reduce_motion}
+          onToggle={() =>
+            void patchPrefs({ reduce_motion: !prefs.reduce_motion })
+          }
+        />
+      </div>
+
+      <p className="hint">
+        运行中再次发送当前固定排队（可见、可编辑、可撤回）。立即插话与推理力度待提供方能力核实后接入。
+      </p>
+    </>
+  );
+
   const renderAccounts = () => (
     <>
-      <div className="shead" style={{ marginTop: 0, maxWidth: 640 }}>
-        已配置的账号
+      <div className="scard-label">
+        <span>已配置的账号</span>
         <span className="sp" />
         <button
           type="button"
@@ -772,11 +873,12 @@ export function SettingsView(props: SettingsViewProps) {
       })()}
 
       {snapshot.profiles.length === 0 ? (
-        <div className="set-panel" style={{ color: "var(--muted)", fontSize: 13 }}>
+        <div className="scard scard-pad" style={{ color: "var(--muted)", fontSize: 13 }}>
           还没有添加账号。点击上方「添加账号」创建隔离的 CLI 配置。
         </div>
       ) : (
-        snapshot.profiles.map((profile) => {
+        <div className="scard">
+          {snapshot.profiles.map((profile) => {
           const sessionLimit = snapshot.limits.find(
             (limit) => limit.profile_id === profile.id && limit.kind === "session",
           );
@@ -848,7 +950,8 @@ export function SettingsView(props: SettingsViewProps) {
               </div>
             </div>
           );
-        })
+        })}
+        </div>
       )}
 
       <div className="inline-acts" style={{ marginTop: 14 }}>
@@ -868,30 +971,46 @@ export function SettingsView(props: SettingsViewProps) {
     </>
   );
 
-  const renderMcp = () => (
+  const renderWorkspace = () => (
     <>
-      <div className="shead" style={{ marginTop: 0, maxWidth: 640 }}>
-        已配置的服务器
-      </div>
-      <div className="set-panel" style={{ padding: "20px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-          <Icon name="layers" size={16} />
-          <b style={{ fontWeight: 550 }}>未检测到已连接的 MCP 服务器</b>
+      <div className="scard-label">工作树与编辑器</div>
+      <div className="scard">
+        <SwitchRow
+          title="新会话默认使用独立工作树"
+          description="每个会话在独立的 Git worktree 分支上改动"
+          checked={prefs.worktree}
+          onToggle={() => void patchPrefs({ worktree: !prefs.worktree })}
+        />
+        <div className="scrow">
+          <div className="scrow-l">
+            <b>默认编辑器</b>
+            <small>“在编辑器中打开”使用的外部程序</small>
+          </div>
+          <div className="scrow-r">
+            <button
+              type="button"
+              className="btn sec"
+              onClick={(event) => {
+                const currentEditor = prefs.editor || "VS Code";
+                props.menu(
+                  event.currentTarget,
+                  EDITOR_OPTIONS.map((editor) => ({
+                    label: editor,
+                    checked: currentEditor === editor,
+                    run: () => void patchPrefs({ editor }),
+                  })),
+                );
+              }}
+            >
+              {prefs.editor || "VS Code"}
+              <Icon name="down" className="dd" />
+            </button>
+          </div>
         </div>
-        <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
-          当前工作区尚未配置 <code>.sonnet/mcp.json</code>。配置外部 MCP 服务器后，这里会列出连接状态与工具数量；工具首次调用时按「权限规则」处理。
-        </p>
       </div>
-      <p className="hint">
-        MCP 服务器管理正在接入中。目前不会展示模拟的已连接服务，避免混淆实际运行状态。
-      </p>
-    </>
-  );
 
-  const renderPermissions = () => (
-    <>
-      <div className="shead" style={{ marginTop: 0, maxWidth: 640 }}>
-        规则从上到下匹配，命中第一条即生效
+      <div className="scard-label">
+        <span>权限规则</span>
         <span className="sp" />
         <button
           type="button"
@@ -905,7 +1024,6 @@ export function SettingsView(props: SettingsViewProps) {
           添加规则
         </button>
       </div>
-
       {addingRule && (
         <form className="set-panel" onSubmit={handleAddRule}>
           <dl className="dl2" style={{ margin: 0 }}>
@@ -961,7 +1079,7 @@ export function SettingsView(props: SettingsViewProps) {
               </div>
             </dd>
           </dl>
-          {ruleError && <div className="set-field-err">{ruleError}</div>}
+          {ruleError && <div className="set-field-err" style={{ padding: "8px 0 0" }}>{ruleError}</div>}
           <div className="inline-acts" style={{ justifyContent: "flex-end", marginTop: 10 }}>
             <button
               type="button"
@@ -979,215 +1097,218 @@ export function SettingsView(props: SettingsViewProps) {
           </div>
         </form>
       )}
-
-      <table className="t prt">
-        <thead>
-          <tr>
-            <th>操作</th>
-            <th>适用于</th>
-            <th>处理</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rules.map((rule, index) => {
-            const meta = ruleActionMeta(rule.action);
-            return (
-              <tr key={rule.id}>
-                <td>{rule.operation}</td>
-                <td style={{ color: "var(--muted)", fontFamily: "var(--font)" }}>
-                  {rule.scope}
-                </td>
-                <td>
-                  <span className="set-rule-acts">
-                    <button
-                      type="button"
-                      className={`btn ghost ${meta.cls}`}
-                      onClick={() =>
-                        persistRules(
-                          rules.map((item) =>
-                            item.id === rule.id
-                              ? { ...item, action: nextRuleAction(item.action) }
-                              : item,
-                          ),
-                        )
-                      }
-                      title="点击切换：允许 / 询问 / 拒绝"
-                    >
-                      {meta.label}
-                      <Icon name="down" size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      className="ib"
-                      aria-label="上移规则"
-                      title="上移规则"
-                      disabled={index === 0}
-                      style={{ width: 22, height: 22, transform: "rotate(180deg)" }}
-                      onClick={() => moveRule(index, -1)}
-                    >
-                      <Icon name="down" size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      className="ib"
-                      aria-label="下移规则"
-                      title="下移规则"
-                      disabled={index === rules.length - 1}
-                      style={{ width: 22, height: 22 }}
-                      onClick={() => moveRule(index, 1)}
-                    >
-                      <Icon name="down" size={12} />
-                    </button>
-                    {rule.custom && (
+      <div className="scard scard-pad">
+        <table className="t prt set-perm-table">
+          <thead>
+            <tr>
+              <th>操作</th>
+              <th>适用于</th>
+              <th>处理</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rules.map((rule, index) => {
+              const meta = ruleActionMeta(rule.action);
+              return (
+                <tr key={rule.id}>
+                  <td>{rule.operation}</td>
+                  <td style={{ color: "var(--muted)", fontFamily: "var(--font)" }}>
+                    {rule.scope}
+                  </td>
+                  <td>
+                    <span className="set-rule-acts">
+                      <button
+                        type="button"
+                        className={`btn ghost ${meta.cls}`}
+                        onClick={() =>
+                          persistRules(
+                            rules.map((item) =>
+                              item.id === rule.id
+                                ? { ...item, action: nextRuleAction(item.action) }
+                                : item,
+                            ),
+                          )
+                        }
+                        title="点击切换：允许 / 询问 / 拒绝"
+                      >
+                        {meta.label}
+                        <Icon name="down" size={12} />
+                      </button>
                       <button
                         type="button"
                         className="ib"
-                        aria-label="删除规则"
-                        title="删除规则"
-                        style={{ width: 22, height: 22 }}
-                        onClick={() =>
-                          persistRules(rules.filter((item) => item.id !== rule.id))
-                        }
+                        aria-label="上移规则"
+                        title="上移规则"
+                        disabled={index === 0}
+                        style={{ width: 22, height: 22, transform: "rotate(180deg)" }}
+                        onClick={() => moveRule(index, -1)}
                       >
-                        <Icon name="x" size={12} />
+                        <Icon name="down" size={12} />
                       </button>
-                    )}
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-
-      <p className="hint">
-        未命中任何规则时，按当前会话的审批模式处理（当前默认：
+                      <button
+                        type="button"
+                        className="ib"
+                        aria-label="下移规则"
+                        title="下移规则"
+                        disabled={index === rules.length - 1}
+                        style={{ width: 22, height: 22 }}
+                        onClick={() => moveRule(index, 1)}
+                      >
+                        <Icon name="down" size={12} />
+                      </button>
+                      {rule.custom && (
+                        <button
+                          type="button"
+                          className="ib"
+                          aria-label="删除规则"
+                          title="删除规则"
+                          style={{ width: 22, height: 22 }}
+                          onClick={() =>
+                            persistRules(rules.filter((item) => item.id !== rule.id))
+                          }
+                        >
+                          <Icon name="x" size={12} />
+                        </button>
+                      )}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint" style={{ marginBottom: 18 }}>
+        规则从上到下匹配；未命中时按当前会话审批模式处理（当前默认：
         {APPROVAL_MODE_OPTIONS.find((item) => item.value === prefs.default_mode)?.label ??
           prefs.default_mode}
         ）。以上规则目前暂存于本地界面偏好，尚未与 Rust 后端审批引擎强制联动。
       </p>
-    </>
-  );
 
-  const renderNotifications = () => (
-    <>
-      <SwitchRow
-        title="会话完成"
-        description="完成后发到收件箱，并在后台时发送系统通知"
-        checked={prefs.notify_done}
-        onToggle={() => void patchPrefs({ notify_done: !prefs.notify_done })}
-      />
-
-      <SwitchRow
-        title="需要审批"
-        description="等待批准时立即通知，不受勿扰时段影响"
-        checked={prefs.notify_approval}
-        onToggle={() => void patchPrefs({ notify_approval: !prefs.notify_approval })}
-      />
-
-      <div className="srow">
-        <div>
-          <b>勿扰时段</b>
-          <small>该时段内完成通知只记入收件箱（支持跨夜，例如 22:00 – 08:00）</small>
+      <div className="scard-label">MCP 工具</div>
+      <div className="scard scard-pad">
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+          <Icon name="layers" size={16} />
+          <b style={{ fontWeight: 550 }}>未检测到已连接的 MCP 服务器</b>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "none", flexWrap: "wrap" }}>
-          <input
-            type="time"
-            className="tinput sm"
-            aria-label="勿扰开始时间"
-            style={{ width: 108, fontFamily: "var(--mono)" }}
-            value={quietStart}
-            onChange={(event) =>
-              void patchPrefs({ quiet_start: event.target.value || null })
-            }
-          />
-          <span style={{ color: "var(--faint)" }}>–</span>
-          <input
-            type="time"
-            className="tinput sm"
-            aria-label="勿扰结束时间"
-            style={{ width: 108, fontFamily: "var(--mono)" }}
-            value={quietEnd}
-            onChange={(event) =>
-              void patchPrefs({ quiet_end: event.target.value || null })
-            }
-          />
-          {(quietStart || quietEnd) && (
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => void patchPrefs({ quiet_start: null, quiet_end: null })}
-            >
-              清除
-            </button>
-          )}
-        </div>
+        <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+          当前工作区尚未配置 <code>.sonnet/mcp.json</code>。配置外部 MCP 服务器后，这里会列出连接状态与工具数量；工具首次调用时按「权限规则」处理。
+        </p>
       </div>
-      {quietError && <div className="set-field-err">{quietError}</div>}
-
       <p className="hint">
-        通知偏好已随桌面端配置保存；系统原生弹窗通知将在后续引擎版本中接入。
+        MCP 服务器管理正在接入中。目前不会展示模拟的已连接服务，避免混淆实际运行状态。
       </p>
     </>
   );
 
   const renderKeys = () => (
-    <>
+    <div className="scard">
       {KEYBINDINGS.map((item) => (
-        <div className="srow" key={item.action} style={{ padding: "7px 0" }}>
-          <div>{item.action}</div>
-          <kbd style={{ fontSize: 12, color: "var(--fg2)", flex: "none" }}>
-            {item.keys}
-          </kbd>
+        <div className="scrow" key={item.action}>
+          <div className="scrow-l">
+            <b>{item.action}</b>
+          </div>
+          <div className="scrow-r">
+            <span className="skey">{item.keys}</span>
+          </div>
         </div>
       ))}
-    </>
+    </div>
+  );
+
+  const renderAbout = () => (
+    <div className="scard">
+      <div className="scrow">
+        <div className="scrow-l">
+          <b>版本</b>
+          <small>Sonnet 桌面工作台</small>
+        </div>
+        <div className="scrow-r">
+          <span className="skey">v0.1.0</span>
+        </div>
+      </div>
+      <div className="scrow">
+        <div className="scrow-l">
+          <b>表面系统</b>
+          <small>孔雀石明暗双主题 · 浅纸 / 深煤</small>
+        </div>
+        <div className="scrow-r">
+          <span className="skey">Malachite</span>
+        </div>
+      </div>
+      <div className="scrow">
+        <div className="scrow-l">
+          <b>状态动效</b>
+          <small>统一笔画描边 Loader · 共享时钟与后台暂停</small>
+        </div>
+        <div className="scrow-r">
+          <span style={{ fontSize: 12, color: "var(--muted)" }}>已内置</span>
+        </div>
+      </div>
+      <div className="scrow">
+        <div className="scrow-l">
+          <b>品牌标识</b>
+          <small>保留真实模型提供方标识</small>
+        </div>
+        <div className="scrow-r">
+          <span style={{ fontSize: 12, color: "var(--muted)" }}>
+            Claude · Codex · Antigravity
+          </span>
+        </div>
+      </div>
+    </div>
   );
 
   const renderBody = () => {
-    switch (settingsTab) {
+    switch (activeTab) {
       case "general":
         return renderGeneral();
-      case "appearance":
-        return renderAppearance();
+      case "chat":
+        return renderChat();
       case "accounts":
         return renderAccounts();
-      case "mcp":
-        return renderMcp();
-      case "permissions":
-        return renderPermissions();
-      case "notifications":
-        return renderNotifications();
+      case "workspace":
+        return renderWorkspace();
       case "keys":
         return renderKeys();
+      case "about":
+        return renderAbout();
     }
   };
 
+  const navMeta =
+    SETTINGS_NAV.find((item) => item.id === activeTab) ?? SETTINGS_NAV[0];
+
   return (
-    <section
-      className="view split show"
-      id="v-settings"
-      style={{ gridTemplateColumns: "180px minmax(0,1fr)" }}
-    >
-      <div className="vhead">
-        <h1>设置</h1>
-      </div>
-      <div className="setnav" role="tablist" aria-label="设置分类">
-        {SETTINGS_NAV.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={settingsTab === item.id}
-            className={settingsTab === item.id ? "act" : ""}
-            onClick={() => props.navigate("settings", item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-      <div className="spane" role="tabpanel">
-        {renderBody()}
+    <section className="view show" id="v-settings">
+      <div className="set-shell">
+        <aside className="set-side">
+          <div className="set-side-title">设置</div>
+          <div role="tablist" aria-label="设置分类">
+            {SETTINGS_NAV.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === item.id}
+                className={`set-nav-item${activeTab === item.id ? " act" : ""}`}
+                onClick={() => props.navigate("settings", item.id)}
+              >
+                <SettingsNavIcon name={item.icon} />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </aside>
+        <main className="set-main" role="tabpanel">
+          <div className="set-inner">
+            <div className="set-hdr">
+              <h1>{navMeta.label}</h1>
+              <p>{navMeta.subtitle}</p>
+            </div>
+            {renderBody()}
+          </div>
+        </main>
       </div>
     </section>
   );

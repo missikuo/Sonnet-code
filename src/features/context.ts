@@ -22,12 +22,15 @@ export type View =
 export type InspectorTab = "changes" | "checkpoints" | "history";
 export type SettingsTab =
   | "general"
-  | "appearance"
+  | "chat"
   | "accounts"
+  | "workspace"
+  | "keys"
+  | "about"
+  | "appearance"
   | "mcp"
   | "permissions"
-  | "notifications"
-  | "keys";
+  | "notifications";
 export type ProjectScript = "dev" | "test" | "build";
 
 export interface MenuEntry {

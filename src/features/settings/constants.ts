@@ -1,15 +1,46 @@
 import type { ApprovalMode, Provider, ProviderProfile } from "../../ipc";
 import type { SettingsTab } from "../context";
 
-export const SETTINGS_NAV: Array<{ id: SettingsTab; label: string }> = [
-  { id: "general", label: "通用" },
-  { id: "appearance", label: "外观" },
-  { id: "accounts", label: "账号与额度" },
-  { id: "mcp", label: "MCP 工具" },
-  { id: "permissions", label: "权限规则" },
-  { id: "notifications", label: "通知" },
-  { id: "keys", label: "键盘快捷键" },
+export type CanonicalSettingsTab =
+  | "general"
+  | "chat"
+  | "accounts"
+  | "workspace"
+  | "keys"
+  | "about";
+
+export const SETTINGS_NAV: Array<{
+  id: CanonicalSettingsTab;
+  label: string;
+  subtitle: string;
+  icon: "gear" | "spark" | "gauge" | "folder" | "term" | "info";
+}> = [
+  { id: "general", label: "通用", subtitle: "外观偏好、通知与默认行为", icon: "gear" },
+  { id: "chat", label: "对话与交互", subtitle: "控制发送策略、输入框折叠与动效", icon: "spark" },
+  { id: "accounts", label: "模型与账号", subtitle: "管理模型提供方账号与额度", icon: "gauge" },
+  { id: "workspace", label: "工作区", subtitle: "工作树隔离、编辑器、权限与 MCP 配置", icon: "folder" },
+  { id: "keys", label: "快捷键", subtitle: "全局与会话内高频键盘操作", icon: "term" },
+  { id: "about", label: "关于", subtitle: "Sonnet 工作台版本与界面说明", icon: "info" },
 ];
+
+export function normalizeSettingsTab(tab: SettingsTab): CanonicalSettingsTab {
+  switch (tab) {
+    case "appearance":
+      return "chat";
+    case "notifications":
+      return "general";
+    case "mcp":
+    case "permissions":
+      return "workspace";
+    case "chat":
+    case "accounts":
+    case "workspace":
+    case "keys":
+    case "about":
+    case "general":
+      return tab;
+  }
+}
 
 export const EDITOR_OPTIONS: string[] = [
   "VS Code",
