@@ -1,0 +1,163 @@
+use super::*;
+use tempfile::{tempdir, TempDir};
+
+fn fixture() -> Result<TempDir> {
+    let dir = tempdir()?;
+    let p = dir.path();
+    git(p, &["init", "-b", "main"])?;
+    for (k, v) in [
+        ("user.name", "Test"),
+        ("user.email", "test@sonnet.invalid"),
+        ("commit.gpgsign", "false"),
+        ("core.autocrlf", "false"),
+        ("core.hooksPath", ".disabled"),
+    ] {
+        git(p, &["config", k, v])?;
+    }
+    for name in ["a", "b"] {
+        fs::write(p.join(name), "base\n")?;
+    }
+    fs::write(p.join(".gitignore"), "*.ignored\n")?;
+    git(p, &["add", "."])?;
+    git(p, &["commit", "-m", "initial"])?;
+    Ok(dir)
+}
+
+#[test]
+fn partial_commit() -> Result<()> {
+    let d = fixture()?;
+    let p = d.path();
+    fs::write(p.join("a"), "staged")?;
+    git(p, &["add", "a"])?;
+    fs::write(p.join("a"), "unstaged")?;
+    fs::remove_file(p.join("b"))?;
+    fs::write(p.join("-中文 [1]"), "new\n")?;
+    assert!(diff(p, "-中文 [1]")?.contains("+new"));
+    assert!(diff(p, "b")?.contains("-base"));
+    assert!(commit_selected(p, &["../a".into()], "invalid").is_err());
+    commit_selected(p, &["-中文 [1]".into(), "b".into()], "partial")?;
+    assert_eq!(history(p, 1)?[0].subject, "partial");
+    assert_eq!(git(p, &["show", "HEAD:a"])?, "base");
+    assert_eq!(git(p, &["show", ":a"])?, "staged");
+    assert_eq!(git(p, &["status", "--porcelain"])?, "MM a");
+    Ok(())
+}
+
+#[test]
+fn recover_all_layers_and_external_changes() -> Result<()> {
+    let d = fixture()?;
+    let p = d.path();
+    fs::write(p.join("a"), "index\n")?;
+    git(p, &["add", "a"])?;
+    fs::write(p.join("a"), "disk\r\n")?;
+    fs::remove_file(p.join("b"))?;
+    fs::write(p.join("x"), [0, 255])?;
+    fs::write(p.join("x.ignored"), "secret")?;
+    let before = checkpoint(p)?;
+    assert_eq!(load_checkpoint(p, &before.reference)?, before);
+    assert_eq!(git(p, &["rev-list", "--count", "HEAD"])?, "1");
+    assert!(!git(p, &["ls-tree", "-r", &before.commit])?.contains("ignored"));
+    git(p, &["commit", "-am", "later"])?;
+    fs::remove_file(p.join("x"))?;
+    fs::write(p.join("external"), "outside")?;
+    fs::write(p.join("x.ignored"), "keep")?;
+    let after = restore(p, &before)?;
+    assert_eq!(changes(p)?, before.changes);
+    assert_eq!(fs::read(p.join("x"))?, [0, 255]);
+    assert_eq!(fs::read(p.join("a"))?, b"disk\r\n");
+    assert_eq!(git(p, &["show", ":a"])?, "index");
+    assert_eq!(fs::read_to_string(p.join("x.ignored"))?, "keep");
+    assert!(!p.join("external").exists());
+    restore(p, &after)?;
+    assert_eq!(fs::read_to_string(p.join("external"))?, "outside");
+    git(p, &["checkout", "-b", "wrong"])?;
+    assert!(restore(p, &before).is_err());
+    Ok(())
+}
+
+#[test]
+fn ownership_queue_and_merge() -> Result<()> {
+    let d = fixture()?;
+    let p = d.path();
+    assert!(create_worktree(p, "../bad", false).is_err());
+    let t = create_worktree(p, "42", false)?;
+    assert_eq!(t.branch, "sonnet/task-42");
+    assert!(changes(p)?.is_empty());
+    checkpoint(p)?;
+    let old = prepare_merge(&t)?;
+    fs::write(t.path.join("b"), "task")?;
+    assert!(prepare_merge(&t).is_err());
+    commit_selected(&t.path, &["b".into()], "task")?;
+    assert!(merge(&old).is_err());
+    merge(&prepare_merge(&t)?)?;
+    assert_eq!(fs::read_to_string(p.join("b"))?, "task");
+    git(&t.path, &["checkout", "-b", "external"])?;
+    assert!(discard(&t).is_err());
+    assert_eq!(
+        queued_branch(p, "12")?.branch.as_deref(),
+        Some("task/queued-12")
+    );
+    Ok(())
+}
+
+#[test]
+fn conflict_is_non_mutating() -> Result<()> {
+    let d = fixture()?;
+    let p = d.path();
+    let t = create_worktree(p, "job", true)?;
+    assert_eq!(t.branch, "auto/job");
+    for (path, text) in [(p, "main"), (t.path.as_path(), "task")] {
+        fs::write(path.join("b"), text)?;
+        git(path, &["commit", "-am", text])?;
+    }
+    let plan = prepare_merge(&t)?;
+    assert!(merge(&plan).is_err());
+    assert_eq!(repo(p)?.head.unwrap(), plan.main);
+    assert!(changes(p)?.is_empty());
+    ready(p)?;
+    Ok(())
+}
+
+#[test]
+fn refuse_unrepresentable_and_ignored_collisions() -> Result<()> {
+    let d = fixture()?;
+    let p = d.path();
+    fs::write(p.join("x.ignored"), "tracked")?;
+    git(p, &["add", "-f", "x.ignored"])?;
+    let target = checkpoint(p)?;
+    git(p, &["restore", "--staged", "x.ignored"])?;
+    fs::write(p.join("x.ignored"), "external")?;
+    assert!(restore(p, &target).is_err());
+    assert_eq!(fs::read_to_string(p.join("x.ignored"))?, "external");
+    fs::write(p.join("new"), "new")?;
+    git(p, &["add", "-N", "new"])?;
+    assert!(checkpoint(p).is_err());
+    Ok(())
+}
+
+#[test]
+fn delayed_discard() -> Result<()> {
+    let d = fixture()?;
+    let p = d.path();
+    let keep = create_worktree(p, "keep", false)?;
+    let drop_tree = create_worktree(p, "drop", false)?;
+    let token = discard(&keep)?;
+    assert!(!token.remaining().is_zero());
+    assert_eq!(token.undo(), keep);
+    fs::write(drop_tree.path.join("local"), "dirty")?;
+    let clean = discard(&drop_tree)?;
+    let changed = discard(&keep)?;
+    fs::write(keep.path.join("a"), "external")?;
+    std::thread::sleep(changed.remaining());
+    assert!(changed.finish().is_err());
+    assert_eq!(fs::read_to_string(keep.path.join("a"))?, "external");
+    let saved = clean.finish()?;
+    assert!(!drop_tree.path.exists());
+    assert_eq!(
+        git(p, &["show", &format!("{}:local", saved.commit)])?,
+        "dirty"
+    );
+    fs::write(keep.path.join("x.ignored"), "secret")?;
+    assert!(discard(&keep).is_err());
+    Ok(())
+}

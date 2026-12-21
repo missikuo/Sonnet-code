@@ -1,0 +1,358 @@
+use super::*;
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Checkpoint {
+    pub repository: Repository,
+    pub reference: String,
+    pub commit: String,
+    pub index_tree: String,
+    pub files_tree: String,
+    pub changes: Vec<Change>,
+}
+
+pub(super) fn ordinary(path: &Path) -> Result<fs::Metadata> {
+    let m = fs::symlink_metadata(path)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        ensure!(
+            m.file_attributes() & 0x400 == 0,
+            "拒绝重解析点: {}",
+            path.display()
+        );
+    }
+    ensure!(
+        m.is_dir() || m.is_file(),
+        "不支持链接或特殊文件: {}",
+        path.display()
+    );
+    Ok(m)
+}
+
+fn file_at(root: &Path, name: &str) -> Result<bool> {
+    validate(name)?;
+    let mut p = root.to_owned();
+    for part in name.split('/') {
+        p.push(part);
+        match fs::symlink_metadata(&p) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            result => {
+                result?;
+            }
+        }
+        let m = ordinary(&p)?;
+        if m.is_file() {
+            ensure!(p == root.join(name), "文件与目录冲突: {name}");
+            return Ok(true);
+        }
+    }
+    bail!("不支持嵌套仓库或目录替换: {name}")
+}
+
+fn input(admin: &Path, c: &mut Command, data: &str) -> Result<String> {
+    let path = admin.join(format!("sonnet-input-{}", Uuid::new_v4()));
+    let mut f = File::create_new(&path)?;
+    let path = Scratch(path);
+    f.write_all(data.as_bytes())?;
+    drop(f);
+    run(c.stdin(File::open(&path.0)?))
+}
+
+fn raw_tree(root: &Path, admin: &Path) -> Result<String> {
+    let tracked = git(root, &["ls-files", "-v", "--stage", "-z"])?;
+    let mut paths = BTreeMap::new();
+    for entry in lines0(&tracked) {
+        let (meta, name) = entry.split_once('\t').context("无效索引")?;
+        ensure!(
+            meta.starts_with("H 100644 ") || meta.starts_with("H 100755 "),
+            "不支持稀疏索引、子模块、链接或隐藏索引项: {name}"
+        );
+        validate(name)?;
+        paths.insert(name, &meta[2..8]);
+    }
+    let others = git(
+        root,
+        &[
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            ".",
+            SCOPE,
+        ],
+    )?;
+    for name in lines0(&others) {
+        paths.insert(name, "100644");
+    }
+    let mut files = Vec::new();
+    let mut names = String::new();
+    for (name, mode) in paths {
+        if file_at(root, name)? {
+            #[cfg(unix)]
+            let mode = {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = mode;
+                if root.join(name).metadata()?.permissions().mode() & 0o111 != 0 {
+                    "100755"
+                } else {
+                    "100644"
+                }
+            };
+            names.push_str(name);
+            names.push('\n');
+            files.push((name, mode));
+        }
+    }
+    // 绕过 clean 过滤器，保留工作区的原始字节和换行符。
+    let ids = input(
+        admin,
+        command(root).args(["hash-object", "-w", "--no-filters", "--stdin-paths"]),
+        &names,
+    )?;
+    ensure!(files.len() == ids.lines().count(), "工作区快照不完整");
+    let mut records = String::new();
+    for ((name, mode), id) in files.into_iter().zip(ids.lines()) {
+        records.push_str(&format!("{mode} {id}\t{name}\0"));
+    }
+    let index = Scratch(admin.join(format!("sonnet-{}", Uuid::new_v4())));
+    input(
+        admin,
+        index_command(root, &index.0).args(["update-index", "-z", "--index-info"]),
+        &records,
+    )?;
+    run(index_command(root, &index.0).arg("write-tree"))
+}
+
+fn internal(root: &Path) -> Command {
+    let mut cmd = command(root);
+    cmd.args([
+        "-c",
+        "user.name=Sonnet",
+        "-c",
+        "user.email=snapshot@sonnet.invalid",
+        "commit-tree",
+    ]);
+    cmd
+}
+
+impl Checkpoint {
+    pub(super) fn matches(&self, root: &Path) -> Result<()> {
+        let admin = ready(root)?;
+        ensure!(
+            repo(root)? == self.repository
+                && git(root, &["write-tree"])? == self.index_tree
+                && raw_tree(root, &admin)? == self.files_tree,
+            "分支、暂存区或工作区已变化"
+        );
+        Ok(())
+    }
+
+    fn verify(&self, root: &Path) -> Result<()> {
+        ensure!(
+            &load_checkpoint(root, &self.reference)? == self,
+            "转折点元数据不匹配"
+        );
+        Ok(())
+    }
+}
+
+pub fn load_checkpoint(root: &Path, reference: &str) -> Result<Checkpoint> {
+    let id = reference
+        .strip_prefix("refs/sonnet/checkpoints/")
+        .context("无效的转折点引用")?;
+    Uuid::parse_str(id)?;
+    let commit = git(root, &["rev-parse", "--verify", reference])?;
+    let record = git(
+        root,
+        &[
+            "show",
+            "--no-notes",
+            "--no-show-signature",
+            "-s",
+            "--format=%T%n%P%n%B",
+            &commit,
+        ],
+    )?;
+    let mut fields = record.splitn(3, '\n');
+    let files_tree = fields.next().context("缺少工作区树")?.to_owned();
+    let (head, index) = fields
+        .next()
+        .and_then(|s| s.split_once(' '))
+        .context("缺少转折点父提交")?;
+    let index_tree = git(
+        root,
+        &["rev-parse", "--verify", &format!("{index}^{{tree}}")],
+    )?;
+    let (repository, changes): (Repository, Vec<Change>) =
+        serde_json::from_str(fields.next().context("缺少转折点记录")?)?;
+    ensure!(
+        repository.head.as_deref() == Some(head) && repository.branch.is_some(),
+        "转折点分支或提交不匹配"
+    );
+    Ok(Checkpoint {
+        repository,
+        reference: reference.into(),
+        commit,
+        index_tree,
+        files_tree,
+        changes,
+    })
+}
+
+pub fn checkpoint(root: &Path) -> Result<Checkpoint> {
+    let repository = repo(root)?;
+    let head = repository
+        .head
+        .as_deref()
+        .context("创建转折点需要初始提交")?;
+    ensure!(repository.branch.is_some(), "HEAD 已分离");
+    let admin = ready(root)?;
+    let changes = changes(root)?;
+    ensure!(
+        git(
+            root,
+            &[
+                "diff",
+                "--cached",
+                "--name-only",
+                "-z",
+                "--ita-visible-in-index"
+            ]
+        )? == git(
+            root,
+            &[
+                "diff",
+                "--cached",
+                "--name-only",
+                "-z",
+                "--ita-invisible-in-index"
+            ]
+        )?,
+        "暂不支持 intent-to-add 索引项"
+    );
+    let index_tree = git(root, &["write-tree"])?;
+    let files_tree = raw_tree(root, &admin)?;
+    let index = run(internal(root).args([&index_tree, "-p", head, "-m", "Sonnet index"]))?;
+    let msg = serde_json::to_string(&(&repository, &changes))?;
+    let commit = input(
+        &admin,
+        internal(root).args([&files_tree, "-p", head, "-p", &index]),
+        &msg,
+    )?;
+    let reference = format!("refs/sonnet/checkpoints/{}", Uuid::new_v4());
+    ensure!(repo(root)? == repository, "分支已变化");
+    git(root, &["update-ref", &reference, &commit, ""])?;
+    Ok(Checkpoint {
+        repository,
+        reference,
+        commit,
+        index_tree,
+        files_tree,
+        changes,
+    })
+}
+
+type Tree = BTreeMap<String, (String, String)>;
+fn entries(root: &Path, tree: &str) -> Result<Tree> {
+    let mut entries = Tree::new();
+    for item in lines0(&git(root, &["ls-tree", "-rz", tree])?) {
+        let (meta, name) = item.split_once('\t').context("无效树对象")?;
+        validate(name)?;
+        let (mode, id) = meta.split_once(" blob ").context("不支持子模块")?;
+        ensure!(matches!(mode, "100644" | "100755"), "不支持特殊文件");
+        entries.insert(name.to_owned(), (mode.to_owned(), id.to_owned()));
+    }
+    Ok(entries)
+}
+
+pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
+    let current = repo(root)?;
+    ensure!(
+        current.root == target.repository.root && current.branch == target.repository.branch,
+        "转折点属于其他工作树或分支"
+    );
+    target.verify(root)?;
+    let backup = checkpoint(root)?;
+    let from = entries(root, &backup.files_tree)?;
+    let to = entries(root, &target.files_tree)?;
+    let paths = from
+        .keys()
+        .chain(to.keys())
+        .filter(|n| from.get(*n) != to.get(*n))
+        .collect::<BTreeSet<_>>();
+    for name in &paths {
+        ensure!(
+            file_at(root, name)? == from.contains_key(*name),
+            "路径已被其他文件占用: {name}"
+        );
+    }
+    let admin = ready(root)?;
+    backup.matches(root)?;
+    let lock = admin.join("index.lock");
+    let mut handle = File::create_new(&lock)?;
+    let lock = Scratch(lock);
+    let tmp = Scratch(admin.join(format!("sonnet-{}", Uuid::new_v4())));
+    run(index_command(root, &tmp.0).args(["read-tree", &target.index_tree]))?;
+    std::io::copy(&mut File::open(&tmp.0)?, &mut handle)?;
+    drop(handle);
+    let saved = absolute(root, "--git-common-dir")?.join(format!(
+        "sonnet-recovery-{}",
+        backup.reference.rsplit('/').next().unwrap()
+    ));
+    fs::create_dir(&saved)?;
+    let apply = || -> Result<()> {
+        for name in paths {
+            let path = root.join(name);
+            if let Some((_, id)) = from.get(name) {
+                ensure!(file_at(root, name)?, "文件已消失: {name}");
+                let old = saved.join(name);
+                fs::create_dir_all(old.parent().unwrap())?;
+                fs::rename(&path, &old)?;
+                ensure!(
+                    run(command(root)
+                        .args(["hash-object", "--no-filters", "--"])
+                        .arg(&old))?
+                        == *id,
+                    "文件已被外部修改: {name}"
+                );
+            }
+            if let Some((_mode, id)) = to.get(name) {
+                ensure!(!file_at(root, name)?, "文件已存在: {name}");
+                let bytes = checked(command(root).args(["cat-file", "blob", id]).output()?)?;
+                fs::create_dir_all(path.parent().unwrap())?;
+                File::create_new(&path)?.write_all(&bytes)?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if _mode == "100755" {
+                        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))?;
+                    }
+                }
+            }
+        }
+        ensure!(repo(root)? == backup.repository, "分支已变化");
+        let branch = format!("refs/heads/{}", current.branch.as_deref().unwrap());
+        git(
+            root,
+            &[
+                "update-ref",
+                &branch,
+                target.repository.head.as_deref().unwrap(),
+                backup.repository.head.as_deref().unwrap(),
+            ],
+        )?;
+        lock.publish(&admin.join("index"))?;
+        target.matches(root)
+    };
+    apply().with_context(|| {
+        format!(
+            "恢复未完成；备份 {}，原始文件 {}",
+            backup.reference,
+            saved.display()
+        )
+    })?;
+    let _ = fs::remove_dir(saved);
+    Ok(backup)
+}

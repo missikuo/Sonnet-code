@@ -1,0 +1,307 @@
+use super::*;
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Worktree {
+    pub project: PathBuf,
+    pub path: PathBuf,
+    pub branch: String,
+    owner: String,
+}
+
+fn identifier(id: &str) -> Result<()> {
+    ensure!(
+        !id.is_empty()
+            && id.len() <= 96
+            && id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')),
+        "无效的任务 ID"
+    );
+    Ok(())
+}
+
+fn container(root: &Path) -> Result<PathBuf> {
+    let dir = root.join(TREES);
+    ensure!(
+        snapshot::ordinary(&dir)?.is_dir()
+            && dir.canonicalize()?.parent() == Some(&root.canonicalize()?),
+        "工作树目录不受控"
+    );
+    Ok(dir)
+}
+
+fn reserved(root: &Path, revision: &str) -> Result<()> {
+    let names = git(root, &["ls-tree", "-z", "--name-only", revision])?;
+    ensure!(
+        !lines0(&names).any(|n| n.eq_ignore_ascii_case(TREES)),
+        "分支占用受控目录"
+    );
+    Ok(())
+}
+
+pub fn create_worktree(project: &Path, id: &str, automation: bool) -> Result<Worktree> {
+    identifier(id)?;
+    let r = repo(project)?;
+    let head = r.head.context("需要初始提交")?;
+    ensure!(r.branch.is_some(), "HEAD 已分离");
+    ready(project)?;
+    reserved(project, &head)?;
+    ensure!(
+        git(project, &["ls-files", "-z", "--", ":(icase).ade-worktrees"])?.is_empty(),
+        "索引占用受控目录"
+    );
+    let branch = if automation {
+        format!("auto/{id}")
+    } else {
+        format!("sonnet/task-{id}")
+    };
+    let dir = r.root.join(TREES);
+    if !dir.try_exists()? {
+        fs::create_dir(&dir)?;
+    }
+    let path = container(&r.root)?.join(branch.replace('/', "-"));
+    ensure!(
+        fs::symlink_metadata(&path).is_err() && !path.try_exists()?,
+        "工作树路径已存在"
+    );
+    run(command(project)
+        .args(["worktree", "add", "-b", &branch])
+        .arg(&path)
+        .arg(head))?;
+    let owner = Uuid::new_v4().to_string();
+    let tree = Worktree {
+        project: r.root,
+        path,
+        branch,
+        owner,
+    };
+    let admin = tree.check_registration()?;
+    File::create_new(admin.join("sonnet-owner"))?.write_all(tree.marker().as_bytes())?;
+    Ok(tree)
+}
+
+impl Worktree {
+    fn marker(&self) -> String {
+        format!(
+            "{}\n{}\n{}",
+            self.owner,
+            self.branch,
+            self.project.display()
+        )
+    }
+
+    fn check_registration(&self) -> Result<PathBuf> {
+        identifier(
+            self.branch
+                .strip_prefix("auto/")
+                .or_else(|| self.branch.strip_prefix("sonnet/task-"))
+                .context("非 Sonnet 分支")?,
+        )?;
+        ensure!(
+            self.project == repo(&self.project)?.root
+                && self.path == container(&self.project)?.join(self.branch.replace('/', "-")),
+            "工作树路径不匹配"
+        );
+        ensure!(
+            snapshot::ordinary(&self.path)?.is_dir()
+                && snapshot::ordinary(&self.path.join(".git"))?.is_file(),
+            "工作树目录已替换"
+        );
+        let r = repo(&self.path)?;
+        ensure!(r.branch.as_ref() == Some(&self.branch), "工作树分支已变化");
+        let admin = absolute(&self.path, "--git-dir")?;
+        let common = absolute(&self.project, "--git-common-dir")?;
+        ensure!(
+            admin.canonicalize()?.parent() == Some(&common.join("worktrees").canonicalize()?)
+                && absolute(&self.path, "--git-common-dir")?.canonicalize()?
+                    == common.canonicalize()?,
+            "工作树仓库不匹配"
+        );
+        let link = PathBuf::from(fs::read_to_string(admin.join("gitdir"))?.trim_end());
+        let link = if link.is_absolute() {
+            link
+        } else {
+            admin.join(link)
+        };
+        ensure!(
+            link.canonicalize()? == self.path.join(".git").canonicalize()?,
+            "工作树注册信息不匹配"
+        );
+        Ok(admin)
+    }
+
+    fn verify(&self) -> Result<()> {
+        let admin = self.check_registration()?;
+        ensure!(
+            fs::read_to_string(admin.join("sonnet-owner"))? == self.marker(),
+            "工作树归属不匹配"
+        );
+        ready(&self.path)?;
+        Ok(())
+    }
+}
+
+pub fn queued_branch(project: &Path, id: &str) -> Result<Repository> {
+    identifier(id)?;
+    let r = repo(project)?;
+    ensure!(r.branch.is_some() && r.head.is_some(), "需要已有本地分支");
+    ready(project)?;
+    ensure!(changes(project)?.is_empty(), "主目录有未提交变更");
+    git(project, &["checkout", "-b", &format!("task/queued-{id}")])?;
+    repo(project)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MergePlan {
+    pub worktree: Worktree,
+    pub source: String,
+    pub main: String,
+}
+
+pub fn prepare_merge(tree: &Worktree) -> Result<MergePlan> {
+    tree.verify()?;
+    let main = repo(&tree.project)?;
+    ensure!(
+        main.branch.as_deref() == Some("main"),
+        "请先在项目目录切换到 main"
+    );
+    ready(&tree.project)?;
+    reserved(&tree.project, "HEAD")?;
+    ensure!(
+        git(
+            &tree.project,
+            &["ls-files", "-z", "--", ":(icase).ade-worktrees"]
+        )?
+        .is_empty(),
+        "主目录索引占用受控目录"
+    );
+    ensure!(
+        changes(&tree.path)?.is_empty() && changes(&tree.project)?.is_empty(),
+        "请先提交全部变更"
+    );
+    let source = git(&tree.path, &["rev-parse", "HEAD"])?;
+    reserved(&tree.path, &source)?;
+    Ok(MergePlan {
+        worktree: tree.clone(),
+        source,
+        main: main.head.context("缺少 main 提交")?,
+    })
+}
+
+pub fn merge(confirmed: &MergePlan) -> Result<String> {
+    let tree = &confirmed.worktree;
+    ensure!(
+        &prepare_merge(tree)? == confirmed,
+        "合并条件已变化，请重新确认"
+    );
+    git(
+        &tree.project,
+        &[
+            "merge-tree",
+            "--write-tree",
+            &confirmed.main,
+            &confirmed.source,
+        ],
+    )
+    .context("合并预检失败，请处理冲突")?;
+    git(
+        &tree.project,
+        &[
+            "merge",
+            "--no-autostash",
+            "--no-overwrite-ignore",
+            "--no-edit",
+            "--no-ff",
+            &confirmed.source,
+        ],
+    )?;
+    git(&tree.project, &["rev-parse", "HEAD"])
+}
+
+#[derive(Debug)]
+pub struct Discard {
+    tree: Worktree,
+    backup: Checkpoint,
+    deadline: Instant,
+}
+
+fn removable(root: &Path) -> Result<()> {
+    let admin = absolute(root, "--git-dir")?;
+    ensure!(!admin.join("locked").try_exists()?, "工作树已锁定");
+    ensure!(
+        !root.join(TREES).try_exists()?
+            && git(
+                root,
+                &[
+                    "ls-files",
+                    "-z",
+                    "--others",
+                    "--ignored",
+                    "--exclude-standard"
+                ]
+            )?
+            .is_empty(),
+        "存在忽略文件或嵌套工作树，保留原目录"
+    );
+    Ok(())
+}
+
+pub fn discard(tree: &Worktree) -> Result<Discard> {
+    tree.verify()?;
+    removable(&tree.path)?;
+    let backup = checkpoint(&tree.path)?;
+    Ok(Discard {
+        tree: tree.clone(),
+        backup,
+        deadline: Instant::now() + Duration::from_secs(6),
+    })
+}
+
+impl Discard {
+    pub fn remaining(&self) -> Duration {
+        self.deadline.saturating_duration_since(Instant::now())
+    }
+    pub fn undo(self) -> Worktree {
+        self.tree
+    }
+    pub fn finish(self) -> Result<Checkpoint> {
+        ensure!(self.remaining().is_zero(), "仍在撤销期");
+        self.tree.verify()?;
+        removable(&self.tree.path)?;
+        self.backup.matches(&self.tree.path)?;
+        // 先移动到随机目录，避免复核后继续删除原路径上的新文件。
+        let isolated = container(&self.tree.project)?.join(format!("retiring-{}", Uuid::new_v4()));
+        let relocate = |from: &Path, to: &Path| {
+            run(command(&self.tree.project)
+                .args(["worktree", "move"])
+                .arg(from)
+                .arg(to))
+        };
+        relocate(&self.tree.path, &isolated)?;
+        let remove = || -> Result<()> {
+            let mut expected = self.backup.clone();
+            expected.repository.root = isolated.clone();
+            expected.matches(&isolated)?;
+            removable(&isolated)?;
+            let mut cmd = command(&self.tree.project);
+            cmd.args(["worktree", "remove"]);
+            if !expected.changes.is_empty() {
+                cmd.arg("--force");
+            }
+            run(cmd.arg(&isolated))?;
+            Ok(())
+        };
+        if let Err(error) = remove() {
+            if !self.tree.path.try_exists()? && relocate(&isolated, &self.tree.path).is_ok() {
+                return Err(error);
+            }
+            return Err(error.context(format!(
+                "请检查隔离目录 {}，备份 {}",
+                isolated.display(),
+                self.backup.reference
+            )));
+        }
+        Ok(self.backup)
+    }
+}

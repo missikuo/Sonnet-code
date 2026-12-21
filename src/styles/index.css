@@ -1,0 +1,90 @@
+@import './tokens.css';
+@import './base.css';
+@import './background.css';
+@import './shoelace.css';
+
+:root {
+  --brand-font: 'Source Serif 4', serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 5px;
+}
+
+:where(pre, code, .mono) {
+  font-family: var(--mono);
+}
+.sp {
+  flex: 1;
+}
+.volt {
+  color: var(--accent);
+}
+.ag {
+  flex: none;
+  color: var(--fg2);
+  line-height: 1;
+}
+.obbrand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.obbrand span {
+  font: italic 400 40px/1 var(--brand-font);
+}
+.sti .meter {
+  height: 8px;
+  gap: 1px;
+}
+.sti .meter i {
+  width: 1.2px;
+}
+.sti .meter i:nth-child(even) {
+  height: 8px;
+}
+.sti .meter i:nth-child(odd) {
+  height: 3.5px;
+}
+.t3v .meter {
+  height: 9px;
+}
+button.mi {
+  width: 100%;
+  text-align: left;
+}
+.tip.show {
+  display: block;
+}
+
+:root:has(.background[data-reduced-motion='true']),
+.nomotion {
+  --sl-transition-x-fast: 0ms;
+  --sl-transition-fast: 0ms;
+  --sl-transition-medium: 0ms;
+  --sl-transition-slow: 0ms;
+  --sl-transition-x-slow: 0ms;
+  & *,
+  & *::before,
+  & *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sl-transition-x-fast: 0ms;
+    --sl-transition-fast: 0ms;
+    --sl-transition-medium: 0ms;
+    --sl-transition-slow: 0ms;
+    --sl-transition-x-slow: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
