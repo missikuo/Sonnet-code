@@ -1,0 +1,284 @@
+/* Minimal helpers for Workbench & Inspector (tokens only, no borders/dividers/backdrop-filter) */
+
+.wb-add {
+  color: var(--ok);
+}
+
+.wb-del {
+  color: var(--bad);
+}
+
+.wb-clickable {
+  cursor: pointer;
+}
+
+.wb-thread-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 732px;
+  display: flex;
+  flex-direction: column;
+}
+
+#v-work.code .wb-thread-wrap {
+  max-width: none;
+}
+
+.wb-thread-wrap .thread {
+  flex: 1;
+  max-width: none;
+}
+
+.wb-jump-wrap {
+  position: absolute;
+  bottom: 10px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.wb-jump-wrap .jump {
+  position: static;
+  transform: none;
+  margin: 0;
+  pointer-events: auto;
+  box-shadow: var(--popsh);
+}
+
+.wb-vlist {
+  position: relative;
+  width: 100%;
+}
+
+.wb-vitem {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding-bottom: 18px;
+}
+
+.wb-turn {
+  padding-bottom: 18px;
+}
+
+.wb-turn-spacer {
+  height: 12px;
+}
+
+.wb-chips-inline {
+  padding-bottom: 6px;
+}
+
+.wb-reply-para {
+  margin: 6px 0;
+  color: var(--fg2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+button.lk {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.wb-err-log {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wb-err-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wb-approve-pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wb-approve-note {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.wb-key-hint {
+  color: inherit;
+  opacity: 0.7;
+}
+
+.wb-nopts-dd {
+  width: 12px;
+  height: 12px;
+}
+
+.wb-t3-dd {
+  width: 12px;
+  height: 12px;
+}
+
+.wb-t3-empty {
+  width: 14px;
+  flex: none;
+}
+
+.wb-code-note {
+  font: 12px var(--mono);
+  color: var(--faint);
+  padding: 12px 0;
+}
+
+.wb-ln-text {
+  white-space: pre;
+}
+
+.src.wrap .wb-ln-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wb-commit-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wb-commit-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  margin-left: -6px;
+}
+
+.wb-commit-sha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+
+.wb-commit-msg {
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--fg);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.wb-commit-meta {
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.wb-commit-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wb-insp-empty-acts {
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.wb-peek-lines {
+  max-height: 220px;
+  overflow: hidden;
+}
+
+.wb-peek-line {
+  padding: 0 12px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-peek-line i {
+  width: 24px;
+}
+
+.wb-peek-line b {
+  width: 16px;
+}
+
+.wb-drop-input {
+  display: none;
+}
+
+.wb-li-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.wb-li-sub {
+  font-family: var(--font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-li-btn {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  gap: 10px;
+  padding: 7px 6px;
+  margin: 0 -6px;
+  border-radius: var(--r);
+}
+
+.wb-li-btn:hover {
+  background: var(--hover);
+}
+
+.wb-frow-btn {
+  background: none;
+  text-align: left;
+  min-width: 0;
+}
+
+.wb-frow-btn.fn {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-chead-title {
+  min-width: 0;
+}
+
+.wb-chead-title h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-btn-warn {
+  color: var(--warn);
+}
+
+.wb-btn-bad {
+  color: var(--bad);
+}
+
+@media (max-width: 1279px) {
+  .dcard.on {
+    background: var(--pop);
+    box-shadow: var(--popsh);
+  }
+}

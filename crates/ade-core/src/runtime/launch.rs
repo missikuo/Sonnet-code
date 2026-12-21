@@ -178,19 +178,29 @@ fn new_job() -> Result<OwnedHandle> {
     }
 }
 
+fn is_reparse_point(path: &std::path::Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_attributes() & 0x400 != 0)
+}
+
 pub(super) fn spawn(spec: &CommandSpec, io: Io) -> Result<Session> {
     ensure!(
         spec.cwd.is_absolute(),
         "expected an absolute working directory"
     );
     let cwd = wide(spec.cwd.as_os_str())?;
-    let program = wide(executable(spec)?.as_os_str())?;
+    let exe = executable(spec)?;
+    let program = wide(exe.as_os_str())?;
     let command = command_line(&program, &spec.args)?;
     let env = environment(spec)?;
     let mut owner = new_job()?;
-    let (process, pid) =
+    // Windows Store app execution aliases (reparse points under WindowsApps) can leak or
+    // reject PROC_THREAD_ATTRIBUTE_JOB_LIST across sibling launches; keep their primary thread
+    // suspended until explicitly assigned to their isolated job object.
+    let (process, pid) = if is_reparse_point(&exe) {
+        create(&io, &program, &command, &env, &cwd, &owner, false)?
+    } else {
         create(&io, &program, &command, &env, &cwd, &owner, true).or_else(|err| {
-            // Store execution aliases can reject JOB_LIST. Keep their primary thread suspended until assigned.
             if err
                 .downcast_ref::<windows::core::Error>()
                 .is_some_and(|e| e.code() == ERROR_ACCESS_DENIED.to_hresult())
@@ -200,7 +210,8 @@ pub(super) fn spawn(spec: &CommandSpec, io: Io) -> Result<Session> {
             } else {
                 Err(err)
             }
-        })?;
+        })?
+    };
     let console = match io {
         Io::Pty(console) => Some(console),
         Io::Pipes(..) => None,

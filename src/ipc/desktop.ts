@@ -1,16 +1,23 @@
 import { invoke } from "@tauri-apps/api/core";
-import type {
-  ApprovalDecision,
-  DesktopSnapshot,
-  Preferences,
-  Provider,
-  ProviderProfile,
-  SendInput,
-  SendResult,
-  Task,
-  TaskEdit,
-  Workspace,
-  WorkspaceEdit,
+import { listen } from "@tauri-apps/api/event";
+import {
+  TERMINAL_EVENT_NAME,
+  type ApprovalDecision,
+  type DesktopSnapshot,
+  type DiscardStatus,
+  type GitChange,
+  type GitCommit,
+  type MergePreview,
+  type Preferences,
+  type Provider,
+  type ProviderProfile,
+  type SendInput,
+  type SendResult,
+  type Task,
+  type TaskEdit,
+  type TerminalOutputEvent,
+  type Workspace,
+  type WorkspaceEdit,
 } from "./generated";
 
 export const desktop = {
@@ -50,4 +57,35 @@ export const desktop = {
     invoke<string>("read_file", { taskId, path }),
   openExternal: (taskId: string, target: "editor" | "folder") =>
     invoke<void>("open_external", { taskId, target }),
+  gitChanges: (taskId: string) =>
+    invoke<GitChange[]>("git_changes", { taskId }),
+  gitDiff: (taskId: string, path: string) =>
+    invoke<string>("git_diff", { taskId, path }),
+  gitCommit: (taskId: string, paths: string[], message: string) =>
+    invoke<string>("git_commit", { taskId, paths, message }),
+  gitMergePrepare: (taskId: string) =>
+    invoke<MergePreview>("git_merge_prepare", { taskId }),
+  gitMerge: (planId: string) => invoke<string>("git_merge", { planId }),
+  gitDiscard: (taskId: string) =>
+    invoke<DiscardStatus>("git_discard", { taskId }),
+  gitUndoDiscard: (taskId: string) =>
+    invoke<void>("git_undo_discard", { taskId }),
+  gitHistory: (taskId: string, limit?: number) =>
+    invoke<GitCommit[]>("git_history", { taskId, limit: limit ?? null }),
+  terminalOpen: (taskId: string, cols: number, rows: number) =>
+    invoke<string>("terminal_open", { taskId, cols, rows }),
+  terminalWrite: (terminalId: string, data: string) =>
+    invoke<void>("terminal_write", { terminalId, data }),
+  terminalResize: (terminalId: string, cols: number, rows: number) =>
+    invoke<void>("terminal_resize", { terminalId, cols, rows }),
+  terminalClose: (terminalId: string) =>
+    invoke<void>("terminal_close", { terminalId }),
 };
+
+export const onTerminalOutput = (
+  receive: (event: TerminalOutputEvent) => void,
+) =>
+  listen<TerminalOutputEvent>(TERMINAL_EVENT_NAME, ({ payload }) =>
+    receive(payload),
+  { target: "main" },
+  );

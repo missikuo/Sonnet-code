@@ -1,0 +1,75 @@
+.board-modal-meta {
+  font: 12px var(--mono);
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.board-modal-approve {
+  background: var(--fill);
+  border-radius: var(--rl);
+  padding: 12px 14px;
+  margin-top: 8px;
+}
+
+.board-modal-q {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--fg);
+  font-weight: 550;
+}
+
+.board-modal-details {
+  font: 12px/1.75 var(--mono);
+  color: var(--fg2);
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.board-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.board-modal-actions .sp {
+  flex: 1;
+}
+
+.board-item-actions .btn {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.item:focus-within .it4 .btn {
+  opacity: 1;
+}
+
+.board-err {
+  color: var(--bad);
+  font-family: var(--font);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-diff .board-add {
+  color: var(--ok);
+}
+
+.board-diff .board-del {
+  color: var(--bad);
+}
+
+.board-lane-empty {
+  color: var(--faint);
+  font-size: 12px;
+  padding: 8px 0 12px;
+}

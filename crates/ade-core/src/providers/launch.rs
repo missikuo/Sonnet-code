@@ -1,0 +1,186 @@
+use super::{Mode, ProviderKind, SessionConfig};
+use anyhow::{ensure, Context, Result};
+use std::{collections::BTreeMap, env, ffi::OsString, fs::File, io::Read, path::PathBuf};
+
+#[derive(Debug, Clone)]
+pub struct LaunchSpec {
+    pub exe: PathBuf,
+    pub args: Vec<OsString>,
+    pub cwd: PathBuf,
+    pub env: BTreeMap<OsString, OsString>,
+    pub remove_env: Vec<OsString>,
+}
+
+impl ProviderKind {
+    pub fn executable(self) -> Result<PathBuf> {
+        let (base, path) = match self {
+            Self::Codex => ("APPDATA", "npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"),
+            Self::ClaudeCode => ("USERPROFILE", ".local/bin/claude.exe"),
+            Self::Antigravity => ("LOCALAPPDATA", "agy/bin/agy.exe"),
+        };
+        let base = PathBuf::from(env::var_os(base).context("缺少 Windows 用户目录")?);
+        ensure!(base.is_absolute(), "Windows 用户目录必须为绝对路径");
+        let exe = base.join(path);
+        let mut header = [0; 2];
+        File::open(&exe)
+            .with_context(|| format!("找不到 {self:?} 原生程序"))?
+            .read_exact(&mut header)?;
+        ensure!(
+            &header == b"MZ" && !exe.symlink_metadata()?.is_symlink(),
+            "无效的 Windows 可执行文件"
+        );
+        Ok(exe)
+    }
+}
+
+impl SessionConfig {
+    pub(super) fn validate(&self) -> Result<()> {
+        for dir in [&self.cwd, &self.isolated_home] {
+            ensure!(
+                dir.is_absolute() && dir.is_dir() && dir.to_str().is_some(),
+                "工作目录与账号目录必须是有效的绝对路径"
+            );
+        }
+        let cwd = self.cwd.canonicalize()?;
+        let home = self.isolated_home.canonicalize()?;
+        ensure!(
+            !cwd.starts_with(&home) && !home.starts_with(&cwd),
+            "账号目录与工作目录不能重叠"
+        );
+        if let Some(user) = env::var_os("USERPROFILE") {
+            let user = PathBuf::from(user);
+            for dir in [".codex", ".claude", ".gemini"] {
+                ensure!(
+                    !self
+                        .isolated_home
+                        .as_os_str()
+                        .eq_ignore_ascii_case(user.join(dir).as_os_str()),
+                    "禁止使用默认账号目录"
+                );
+            }
+        }
+        ensure!(
+            !self.model.trim().is_empty()
+                && !self.model.starts_with('-')
+                && !self.model.contains(char::is_control),
+            "模型标识无效"
+        );
+        if let Some(id) = &self.native_session_id {
+            ensure!(
+                !id.is_empty()
+                    && !id.starts_with('-')
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)),
+                "原生会话标识无效"
+            );
+        }
+        ensure!(
+            self.provider == ProviderKind::Codex || self.mode != Mode::ReadOnly,
+            "此通道无法保证只读隔离"
+        );
+        Ok(())
+    }
+
+    pub fn launch_spec(&self) -> Result<LaunchSpec> {
+        self.validate()?;
+        Ok(self.spec_for(self.provider.executable()?))
+    }
+
+    pub(super) fn spec_for(&self, exe: PathBuf) -> LaunchSpec {
+        let mut env: BTreeMap<OsString, OsString> = BTreeMap::new();
+        let home = self.isolated_home.as_os_str();
+        for key in ["USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA"] {
+            env.insert(key.into(), home.into());
+        }
+        let args = match self.provider {
+            ProviderKind::Codex => {
+                env.insert("CODEX_HOME".into(), home.into());
+                vec![
+                    "app-server",
+                    "--stdio",
+                    "-c",
+                    "cli_auth_credentials_store=\"file\"",
+                    "-c",
+                    "windows.sandbox=\"unelevated\"",
+                ]
+            }
+            ProviderKind::ClaudeCode => {
+                env.insert("CLAUDE_CONFIG_DIR".into(), home.into());
+                let mut args = vec![
+                    "-p",
+                    "--input-format",
+                    "stream-json",
+                    "--output-format",
+                    "stream-json",
+                    "--verbose",
+                    "--include-partial-messages",
+                    "--permission-mode",
+                    if self.mode == Mode::Ask {
+                        "manual"
+                    } else {
+                        "acceptEdits"
+                    },
+                    "--permission-prompts",
+                    "host",
+                    "--permission-prompt-tool",
+                    "stdio",
+                    "--setting-sources",
+                    "user",
+                    "--model",
+                    &self.model,
+                ];
+                if let Some(id) = &self.native_session_id {
+                    args.extend(["--resume", id]);
+                }
+                args
+            }
+            ProviderKind::Antigravity => {
+                env.insert("GEMINI_HOME".into(), home.into());
+                env.insert("AGY_CLI_FORCE_FILE_TOKEN_STORAGE".into(), "1".into());
+                env.insert("AGY_ACP_FORCE_FILE_STORAGE".into(), "1".into());
+                env.insert("AGY_CLI_DISABLE_AUTO_UPDATE".into(), "true".into());
+                vec![
+                    "acp",
+                    "--gemini-dir",
+                    home.to_str().expect("validated home"),
+                    "--app-data-dir",
+                    "antigravity-acp",
+                    "--disable-telemetry",
+                ]
+            }
+        };
+        let remove_env = env::vars_os()
+            .map(|(k, _)| k)
+            .filter(|k| {
+                !env.keys().any(|key| key.eq_ignore_ascii_case(k))
+                    && !matches!(
+                        k.to_string_lossy().to_ascii_uppercase().as_str(),
+                        "SYSTEMROOT"
+                            | "WINDIR"
+                            | "TEMP"
+                            | "TMP"
+                            | "PATH"
+                            | "PATHEXT"
+                            | "COMSPEC"
+                            | "PROGRAMFILES"
+                            | "PROGRAMFILES(X86)"
+                            | "PROGRAMDATA"
+                            | "PROCESSOR_ARCHITECTURE"
+                            | "NUMBER_OF_PROCESSORS"
+                            | "OS"
+                            | "USERNAME"
+                            | "COMPUTERNAME"
+                            | "USERDOMAIN"
+                    )
+            })
+            .collect();
+        LaunchSpec {
+            exe,
+            args: args.into_iter().map(Into::into).collect(),
+            cwd: self.cwd.clone(),
+            env,
+            remove_env,
+        }
+    }
+}

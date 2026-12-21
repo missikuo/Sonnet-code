@@ -1,4 +1,5 @@
 export const EVENT_NAME = "ade:delta" as const;
+export const TERMINAL_EVENT_NAME = "ade:terminal" as const;
 export type RuntimeInfo = { version: string, os: string, arch: string, };
 export type Provider = "claude_code" | "codex" | "antigravity";
 export type AuthStrategy = "isolated_home" | "credential_snapshot";
@@ -34,4 +35,9 @@ export type DesktopSnapshot = { workspaces: Array<Workspace>, profiles: Array<Pr
 export type SendResult = { "kind": "started", task_id: string, } | { "kind": "queued", task_id: string, } | { "kind": "conflict", task_id: string, title: string, };
 export type TaskEdit = { "kind": "draft", text: string, refs: Array<Reference>, } | { "kind": "options", profile_id: string | null, model: string | null, mode: ApprovalMode, dir: TaskDir, } | { "kind": "rename", title: string, } | { "kind": "pin", pinned: boolean, } | { "kind": "read" } | { "kind": "update_queued", entry: QueuedPrompt, } | { "kind": "remove_queued", id: string, } | { "kind": "commit_draft", message: string, } | { "kind": "review", path: string, reviewed: boolean, comments: Array<Comment>, };
 export type WorkspaceEdit = { "kind": "save_note", note: Note, } | { "kind": "delete_note", id: string, } | { "kind": "save_automation", automation: Automation, } | { "kind": "delete_automation", id: string, };
+export type GitChange = { path: string, index: string, worktree: string, };
+export type GitCommit = { id: string, timestamp: bigint, subject: string, };
+export type MergePreview = { plan_id: string, task_id: string, branch: string, source: string, main: string, };
+export type DiscardStatus = { task_id: string, remaining_ms: bigint, };
+export type TerminalOutputEvent = { terminal_id: string, task_id: string, data: string, closed: boolean, };
 export type CoreEvent = { "kind": "task_changed", workspace_id: string, task_id: string, } | { "kind": "task_removed", workspace_id: string, task_id: string, } | { "kind": "approval_requested", task_id: string, turn_id: string, request: ApprovalRequest, } | { "kind": "text_delta", task_id: string, turn_id: string, text: string, } | { "kind": "tool_call", task_id: string, turn_id: string, call: ToolCall, } | { "kind": "state_changed", task_id: string, state: TaskState, } | { "kind": "diff_summary", task_id: string, path: string, change: ChangeKind, plus: number, minus: number, } | { "kind": "quota_snapshot", window: LimitWindow, } | { "kind": "usage", sample: UsageSample, };

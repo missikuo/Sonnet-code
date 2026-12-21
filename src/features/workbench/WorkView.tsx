@@ -1,0 +1,713 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon, ProviderLogo, SonnetMark } from "../../components/visual";
+import type { ApprovalMode, Reference, Task } from "../../ipc";
+import { live, providerNames, type MenuEntry } from "../context";
+import { CodeSplit } from "./CodeSplit";
+import { Composer, openModelPickerMenu } from "./Composer";
+import { DetailsCard } from "./DetailsCard";
+import { TurnItem } from "./TurnItem";
+import type { WorkbenchProps } from "./types";
+import {
+  APPROVAL_MODES,
+  APPROVAL_MODE_META,
+  STARTER_PROMPTS,
+  findProfile,
+  getElapsedSeconds,
+  invokeApprove,
+  invokeStopTurn,
+  isNewTask,
+  isProfileExhausted,
+  profileRemainingPct,
+  resolveActiveModel,
+} from "./utils";
+import "./workbench.css";
+
+const VIRTUALIZE_THRESHOLD = 20;
+
+export function WorkView(props: WorkbenchProps) {
+  const { task, workspace, snapshot, codePath } = props;
+  const [draft, setDraft] = useState(task?.draft ?? "");
+  const [refs, setRefs] = useState<Reference[]>(task?.refs ?? []);
+  const [detailsMode, setDetailsMode] = useState<"auto" | "on" | "off">("auto");
+  const detailsEffectiveOpen = detailsMode !== "off";
+  const toggleDetails = () => {
+    setDetailsMode((prev) => {
+      if (prev === "auto") {
+        return typeof window !== "undefined" && window.innerWidth < 1280
+          ? "on"
+          : "off";
+      }
+      return prev === "on" ? "off" : "on";
+    });
+  };
+  const [codeWidth, setCodeWidth] = useState(420);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(
+    null,
+  );
+  const [showJump, setShowJump] = useState(false);
+
+  const taRef = useRef<HTMLTextAreaElement | null>(null);
+  const threadRef = useRef<HTMLDivElement | null>(null);
+  const pinnedBottomRef = useRef(true);
+  const prevTaskIdRef = useRef<string | null>(task?.id ?? null);
+  const saveTimerRef = useRef<number | null>(null);
+
+  // Sync draft/refs when switching tasks
+  useEffect(() => {
+    if (prevTaskIdRef.current !== (task?.id ?? null)) {
+      prevTaskIdRef.current = task?.id ?? null;
+      setDraft(task?.draft ?? "");
+      setRefs(task?.refs ?? []);
+      setDismissedBannerKey(null);
+      pinnedBottomRef.current = true;
+      setShowJump(false);
+    }
+  }, [task?.draft, task?.id, task?.refs]);
+
+  // Also clear local draft when core clears task.draft after send
+  const lastTurnCountRef = useRef(task?.turns.length ?? 0);
+  useEffect(() => {
+    const count = task?.turns.length ?? 0;
+    if (count > lastTurnCountRef.current && task && !task.draft) {
+      setDraft("");
+      setRefs(task.refs);
+    }
+    lastTurnCountRef.current = count;
+  }, [task]);
+
+  // Persist draft edits (debounced)
+  const scheduleDraftSave = useCallback(
+    (nextText: string, nextRefs: Reference[]) => {
+      if (!task) return;
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        void props
+          .editTask(task.id, { kind: "draft", text: nextText, refs: nextRefs })
+          .catch(() => undefined);
+      }, 300);
+    },
+    [props, task],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleDraftChange = useCallback(
+    (text: string) => {
+      setDraft(text);
+      scheduleDraftSave(text, refs);
+    },
+    [refs, scheduleDraftSave],
+  );
+
+  const handleRefsChange = useCallback(
+    (nextRefs: Reference[]) => {
+      setRefs(nextRefs);
+      scheduleDraftSave(draft, nextRefs);
+    },
+    [draft, scheduleDraftSave],
+  );
+
+  // Live 1s timer while running
+  useEffect(() => {
+    if (!task || task.state !== "run") return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [task?.id, task?.state]);
+
+  const turns = task?.turns ?? [];
+  const shouldVirtualize = turns.length > VIRTUALIZE_THRESHOLD;
+
+  const virtualizer = useVirtualizer({
+    count: shouldVirtualize ? turns.length : 0,
+    getScrollElement: () => threadRef.current,
+    estimateSize: () => 220,
+    overscan: 6,
+  });
+
+  // Auto-scroll to bottom when pinned
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!el || !pinnedBottomRef.current) return;
+    if (shouldVirtualize && turns.length > 0) {
+      virtualizer.scrollToIndex(turns.length - 1, { align: "end" });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [shouldVirtualize, turns.length, turns[turns.length - 1]?.reply, virtualizer]);
+
+  const handleThreadScroll = () => {
+    const el = threadRef.current;
+    if (!el) return;
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const atBottom = dist < 48;
+    pinnedBottomRef.current = atBottom;
+    setShowJump(!atBottom);
+  };
+
+  const scrollToBottom = () => {
+    const el = threadRef.current;
+    if (!el) return;
+    pinnedBottomRef.current = true;
+    setShowJump(false);
+    if (shouldVirtualize && turns.length > 0) {
+      virtualizer.scrollToIndex(turns.length - 1, { align: "end" });
+    } else {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }
+  };
+
+  // Keyboard shortcuts Y / A / N for inline approval when not typing
+  useEffect(() => {
+    if (!task) return;
+    const lastTurn = task.turns[task.turns.length - 1];
+    if (!lastTurn) return;
+    const pendingApproval = Boolean(lastTurn.approval) || task.state === "ask";
+    if (!pendingApproval) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      const requestId = lastTurn.approval?.id ?? lastTurn.id;
+      if (key === "y") {
+        e.preventDefault();
+        void invokeApprove(props, task.id, lastTurn.id, requestId, "allow_once").catch(
+          props.reportError,
+        );
+      } else if (key === "a" && task.mode !== "ReadOnly") {
+        e.preventDefault();
+        void invokeApprove(props, task.id, lastTurn.id, requestId, "allow_session").catch(
+          props.reportError,
+        );
+      } else if (key === "n") {
+        e.preventDefault();
+        void invokeApprove(props, task.id, lastTurn.id, requestId, "deny").catch(
+          props.reportError,
+        );
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [props, task]);
+
+  const handleStopActive = useCallback(() => {
+    if (!task) return;
+    const lastTurn = task.turns[task.turns.length - 1];
+    if (!lastTurn) return;
+    void invokeStopTurn(props, task.id, lastTurn.id).catch(props.reportError);
+  }, [props, task]);
+
+  const handleRetryPrompt = useCallback(
+    async (promptText: string) => {
+      if (!task) return;
+      const profile = findProfile(snapshot, task.profile_id);
+      if (!profile) {
+        props.notify("请先在设置中配置账号");
+        return;
+      }
+      try {
+        await props.send({
+          task_id: task.id,
+          prompt: promptText,
+          refs: [],
+          profile_id: profile.id,
+          model: resolveActiveModel(task, profile),
+          mode: task.mode,
+          dir: task.dir,
+          conflict: null,
+        });
+      } catch (err) {
+        props.reportError(err);
+      }
+    },
+    [props, snapshot, task],
+  );
+
+  const handleRestorePrompt = useCallback(
+    (promptText: string) => {
+      handleDraftChange(promptText);
+      taRef.current?.focus();
+    },
+    [handleDraftChange],
+  );
+
+  // ---------- New Session Page ----------
+  if (isNewTask(task)) {
+    const profile = findProfile(snapshot, task?.profile_id ?? null);
+    const activeModel = resolveActiveModel(task, profile);
+    const mode: ApprovalMode = task?.mode ?? snapshot.preferences.default_mode;
+    const dir = task?.dir ?? (snapshot.preferences.worktree ? "tree" : "current");
+
+    const openWorkspaceMenu = (anchor: HTMLElement) => {
+      const entries: MenuEntry[] = [
+        { heading: true, label: "工作区" },
+        ...snapshot.workspaces.map((ws) => ({
+          label: ws.name,
+          hint: `${ws.tasks.length} 个会话 · ${ws.path}`,
+          checked: ws.id === workspace?.id,
+          run: () => props.switchWorkspace(ws.id),
+        })),
+        {
+          label: "打开文件夹…",
+          icon: <Icon name="plus" />,
+          run: async () => {
+            await props.pickWorkspace();
+          },
+        },
+      ];
+      props.menu(anchor, entries);
+    };
+
+    const openDirMenu = (anchor: HTMLElement) => {
+      const entries: MenuEntry[] = [
+        { heading: true, label: "工作目录" },
+        {
+          label: "独立工作树",
+          hint: "隔离分支，适合并行任务",
+          checked: dir === "tree",
+          run: async () => {
+            if (task) {
+              await props.editTask(task.id, {
+                kind: "options",
+                profile_id: task.profile_id,
+                model: task.model,
+                mode,
+                dir: "tree",
+              });
+            } else {
+              await props.updatePreferences({ worktree: true });
+            }
+          },
+        },
+        {
+          label: "当前目录",
+          hint: workspace?.path ?? "",
+          checked: dir === "current",
+          run: async () => {
+            if (task) {
+              await props.editTask(task.id, {
+                kind: "options",
+                profile_id: task.profile_id,
+                model: task.model,
+                mode,
+                dir: "current",
+              });
+            } else {
+              await props.updatePreferences({ worktree: false });
+            }
+          },
+        },
+      ];
+      props.menu(anchor, entries);
+    };
+
+    const openPermMenu = (anchor: HTMLElement) => {
+      const entries: MenuEntry[] = APPROVAL_MODES.map((m) => ({
+        label: APPROVAL_MODE_META[m].label,
+        hint: APPROVAL_MODE_META[m].desc,
+        checked: mode === m,
+        run: async () => {
+          if (task) {
+            await props.editTask(task.id, {
+              kind: "options",
+              profile_id: task.profile_id,
+              model: task.model,
+              mode: m,
+              dir,
+            });
+          } else {
+            await props.updatePreferences({ default_mode: m });
+          }
+        },
+      }));
+      props.menu(anchor, entries);
+    };
+
+    return (
+      <section className="view show" id="v-new">
+        <div className="newpage">
+          <div className="nmark">
+            <SonnetMark size={34} />
+          </div>
+          <h1>写下第一行。</h1>
+          <div className="nopts">
+            <button
+              type="button"
+              className="btn"
+              onClick={(e) => openWorkspaceMenu(e.currentTarget)}
+            >
+              <Icon name="folder" />
+              <span>{workspace?.name ?? "选择项目"}</span>
+              <Icon name="down" className="wb-nopts-dd" />
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={(e) => openDirMenu(e.currentTarget)}
+            >
+              <Icon name="layers" />
+              <span>{dir === "tree" ? "新建工作树" : "当前目录"}</span>
+              <Icon name="down" className="wb-nopts-dd" />
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={(e) => openModelPickerMenu(props, task, e.currentTarget)}
+            >
+              {profile && <ProviderLogo provider={profile.provider} size={13} />}
+              <span>{activeModel || "选择模型"}</span>
+              <Icon name="down" className="wb-nopts-dd" />
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={(e) => openPermMenu(e.currentTarget)}
+            >
+              <span>{mode}</span>
+              <Icon name="down" className="wb-nopts-dd" />
+            </button>
+          </div>
+          <Composer
+            wb={props}
+            task={task}
+            big
+            draft={draft}
+            refs={refs}
+            onDraftChange={handleDraftChange}
+            onRefsChange={handleRefsChange}
+            textareaRef={taRef}
+          />
+          <div className="starts">
+            {STARTER_PROMPTS.map((text) => (
+              <button
+                key={text}
+                type="button"
+                onClick={() => {
+                  handleDraftChange(text);
+                  taRef.current?.focus();
+                }}
+              >
+                {text}
+              </button>
+            ))}
+            {workspace && workspace.notes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const firstNote = workspace.notes[0];
+                  handleRefsChange([{ kind: "note", id: firstNote.id }]);
+                  handleDraftChange(`参考笔记「${firstNote.title}」：`);
+                  taRef.current?.focus();
+                }}
+              >
+                从笔记「{workspace.notes[0].title}」开始
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // ---------- Active WorkView ----------
+  const activeTask: Task = task!;
+  const activeProfile = findProfile(snapshot, activeTask.profile_id);
+  const quotaExhausted = isProfileExhausted(snapshot, activeTask.profile_id);
+  const alternativeProfile = snapshot.profiles.find((p) => {
+    if (p.id === activeTask.profile_id) return false;
+    const rem = profileRemainingPct(snapshot, p.id);
+    return rem === null || rem > 0;
+  });
+  const lastTurn = activeTask.turns[activeTask.turns.length - 1];
+  const elapsedSeconds = getElapsedSeconds(activeTask, nowMs);
+
+  // Determine banner (never silently switch accounts)
+  let banner: {
+    key: string;
+    tone: "warn" | "bad" | "mut";
+    icon: "shield" | "clock" | "info";
+    text: string;
+    action?: { label: string; run: () => void };
+  } | null = null;
+
+  if (quotaExhausted && activeProfile) {
+    banner = {
+      key: `quota:${activeProfile.id}`,
+      tone: "warn",
+      icon: "info",
+      text: `${providerNames[activeProfile.provider]} · ${activeProfile.label} 额度已用尽，Sonnet 不会自动切换账号。`,
+      action: alternativeProfile
+        ? {
+            label: `换到 ${providerNames[alternativeProfile.provider]} · ${alternativeProfile.label}`,
+            run: () => {
+              void props
+                .editTask(activeTask.id, {
+                  kind: "options",
+                  profile_id: alternativeProfile.id,
+                  model: alternativeProfile.models[0] ?? activeTask.model,
+                  mode: activeTask.mode,
+                  dir: activeTask.dir,
+                })
+                .then(() =>
+                  props.notify(
+                    `已切换到 ${providerNames[alternativeProfile.provider]} · ${alternativeProfile.label}`,
+                  ),
+                )
+                .catch(props.reportError);
+            },
+          }
+        : {
+            label: "账号与额度",
+            run: () => props.navigate("settings", "accounts"),
+          },
+    };
+  } else if (activeTask.state === "failed") {
+    banner = {
+      key: `failed:${lastTurn?.id ?? activeTask.id}`,
+      tone: "bad",
+      icon: "shield",
+      text: lastTurn?.error
+        ? `最近一轮执行失败：${lastTurn.error.split("\n")[0]}`
+        : "最近一轮执行失败，请检查错误详情后重试。",
+      action: lastTurn
+        ? {
+            label: "重试",
+            run: () => void handleRetryPrompt(lastTurn.prompt),
+          }
+        : undefined,
+    };
+  } else if (activeTask.state === "paused") {
+    banner = {
+      key: `paused:${activeTask.id}`,
+      tone: "mut",
+      icon: "clock",
+      text: "会话已暂停，你可以继续发送指令或重新执行上一轮。",
+      action: lastTurn
+        ? {
+            label: "继续重试",
+            run: () => void handleRetryPrompt(lastTurn.prompt),
+          }
+        : undefined,
+    };
+  }
+
+  const showBanner = banner && dismissedBannerKey !== banner.key;
+  const codeOpen = Boolean(codePath);
+
+  const handleToggleCode = () => {
+    if (codeOpen) {
+      props.showCode(null);
+      return;
+    }
+    const candidate =
+      activeTask.files[0]?.path ??
+      lastTurn?.changed_files[0]?.path ??
+      lastTurn?.planned_file ??
+      null;
+    if (candidate) {
+      props.showCode(candidate);
+    } else {
+      props.notify("当前会话还没有可查看的文件");
+    }
+  };
+
+  return (
+    <section
+      className={`view show ${codeOpen ? "code" : ""} ${!detailsEffectiveOpen ? "nodet" : ""}`.trim()}
+      id="v-work"
+      style={{ ["--codew" as string]: `${codeWidth}px` }}
+    >
+      <div className="chat">
+        <div id="w-head">
+          <div className="chead">
+            <div className="wb-chead-title">
+              <h1>{activeTask.title || "新会话"}</h1>
+              <p>
+                {activeTask.branch} ·{" "}
+                {activeTask.dir === "tree" ? "worktree" : "主目录"}
+              </p>
+            </div>
+            <button
+              type="button"
+              className={`ib ${detailsMode === "on" && !codeOpen ? "on" : ""}`.trim()}
+              aria-label="会话详情"
+              data-tip="会话详情"
+              onClick={toggleDetails}
+            >
+              <Icon name="info" />
+            </button>
+            <button
+              type="button"
+              className={`ib ${codeOpen ? "on" : ""}`.trim()}
+              aria-label="代码分栏"
+              data-tip="代码分栏"
+              onClick={handleToggleCode}
+            >
+              <Icon name="insp" />
+            </button>
+            <button
+              type="button"
+              className="ib"
+              aria-label="会话选项"
+              data-tip="会话选项"
+              onClick={(e) => props.taskMenu(e.currentTarget, activeTask)}
+            >
+              <Icon name="more" />
+            </button>
+          </div>
+        </div>
+
+        {showBanner && banner && (
+          <div className={`banner show ${banner.tone}`} id="banner">
+            <Icon name={banner.icon} className="bi" />
+            <span className="bt">{banner.text}</span>
+            {banner.action && (
+              <button
+                type="button"
+                className="btn sec"
+                onClick={banner.action.run}
+              >
+                {banner.action.label}
+              </button>
+            )}
+            <button
+              type="button"
+              className="ib"
+              aria-label="关闭提示"
+              onClick={() => setDismissedBannerKey(banner.key)}
+            >
+              <Icon name="x" />
+            </button>
+          </div>
+        )}
+
+        <div className="wb-thread-wrap">
+          <div
+            className="thread"
+            id="w-thread"
+            ref={threadRef}
+            onScroll={handleThreadScroll}
+          >
+            {shouldVirtualize ? (
+              <div
+                className="wb-vlist"
+                style={{ height: `${virtualizer.getTotalSize()}px` }}
+              >
+                {virtualizer.getVirtualItems().map((row) => {
+                  const turn = turns[row.index];
+                  return (
+                    <div
+                      key={turn.id}
+                      data-index={row.index}
+                      ref={virtualizer.measureElement}
+                      className="wb-vitem"
+                      style={{ transform: `translateY(${row.start}px)` }}
+                    >
+                      <TurnItem
+                        wb={props}
+                        task={activeTask}
+                        turn={turn}
+                        index={row.index}
+                        isLast={row.index === turns.length - 1}
+                        elapsedSeconds={elapsedSeconds}
+                        onRetry={(p) => void handleRetryPrompt(p)}
+                        onRestorePrompt={handleRestorePrompt}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <>
+                {turns.map((turn, idx) => (
+                  <TurnItem
+                    key={turn.id}
+                    wb={props}
+                    task={activeTask}
+                    turn={turn}
+                    index={idx}
+                    isLast={idx === turns.length - 1}
+                    elapsedSeconds={elapsedSeconds}
+                    onRetry={(p) => void handleRetryPrompt(p)}
+                    onRestorePrompt={handleRestorePrompt}
+                  />
+                ))}
+                <div className="wb-turn-spacer" />
+              </>
+            )}
+          </div>
+
+          {showJump && (
+            <div className="wb-jump-wrap">
+              <button
+                type="button"
+                className="jump"
+                onClick={scrollToBottom}
+              >
+                <Icon name="arrowdown" />
+                <span>回到底部</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div id="w-comp">
+          <Composer
+            wb={props}
+            task={activeTask}
+            draft={draft}
+            refs={refs}
+            onDraftChange={handleDraftChange}
+            onRefsChange={handleRefsChange}
+            textareaRef={taRef}
+            onStop={live(activeTask) ? handleStopActive : undefined}
+          />
+        </div>
+      </div>
+
+      <div className="rightcol" id="rc-code">
+        {codePath && (
+          <CodeSplit
+            wb={props}
+            task={activeTask}
+            path={codePath}
+            onWidthChange={setCodeWidth}
+          />
+        )}
+      </div>
+
+      {!codeOpen && workspace && (
+        <div id="w-det">
+          <DetailsCard
+            wb={props}
+            task={activeTask}
+            workspace={workspace}
+            visible={detailsMode}
+            nowMs={nowMs}
+          />
+        </div>
+      )}
+    </section>
+  );
+}

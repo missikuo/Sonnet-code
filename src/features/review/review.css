@@ -1,0 +1,162 @@
+.rv-list {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill2) transparent;
+  padding-right: 4px;
+}
+
+.rv-list .frow {
+  gap: 7px;
+}
+
+.rv-list .frow .cb {
+  display: inline-block;
+  border: 0;
+  background-color: transparent;
+  cursor: pointer;
+}
+
+.rv-list .frow .cb.on {
+  background-color: var(--accent);
+}
+
+.rv-list .frow em.D {
+  color: var(--bad);
+}
+
+.rv-list .frow .rv-stats {
+  font: 11px var(--mono);
+  color: var(--faint);
+  flex: none;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.rv-ok {
+  color: var(--ok);
+}
+
+.rv-bad {
+  color: var(--bad);
+}
+
+.rv-dpane {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill2) transparent;
+  padding-right: 6px;
+}
+
+.rv-dpane .dtitle {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  padding: 2px 0 10px;
+  margin-bottom: 4px;
+}
+
+.rv-dpane .dtitle .rv-title-stats {
+  font: 12px var(--mono);
+  color: var(--muted);
+  display: inline-flex;
+  gap: 6px;
+}
+
+.rv-dpane .dline,
+.rv-dpane .sc {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.rv-dpane .dline::-webkit-scrollbar,
+.rv-dpane .sc::-webkit-scrollbar {
+  display: none;
+}
+
+.rv-dpane .dline i,
+.rv-dpane .sc i {
+  cursor: pointer;
+  user-select: none;
+}
+
+.rv-dpane .dline i:hover,
+.rv-dpane .sc i:hover {
+  color: var(--accent);
+}
+
+.rv-dpane .sc i.rv-ln-btn {
+  display: inline-block;
+}
+
+.rv-dpane .dline .rv-code,
+.rv-dpane .sc .rv-code {
+  min-width: 0;
+  flex: 1;
+}
+
+.rv-dpane .hunk {
+  padding: 8px 0 4px 52px;
+}
+
+.rv-dpane.sbsmode .hunk {
+  padding-left: 34px;
+}
+
+.rv-dpane.sbsmode .cmt {
+  margin: 6px 0 8px 34px;
+  max-width: 640px;
+}
+
+.rv-dpane .cmt .ch .rv-del-btn {
+  opacity: 0;
+}
+
+.rv-dpane .cmt:hover .ch .rv-del-btn,
+.rv-dpane .cmt:focus-within .ch .rv-del-btn {
+  opacity: 1;
+}
+
+.rv-empty-diff {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 32px 0;
+  text-align: center;
+}
+
+.rv-unmatched {
+  margin-top: 18px;
+  padding-top: 8px;
+}
+
+.rv-unmatched-head {
+  font-size: 12px;
+  color: var(--faint);
+  margin-bottom: 6px;
+}
+
+.rv-unmatched .cmt {
+  margin-left: 0;
+}
+
+.tk-k {
+  color: var(--ck);
+}
+
+.tk-s {
+  color: var(--cs);
+}
+
+.tk-t {
+  color: var(--ct);
+}
+
+.tk-c {
+  color: var(--faint);
+}
+
+.tk-n {
+  color: var(--cf);
+}

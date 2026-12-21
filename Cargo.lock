@@ -24,8 +24,13 @@ name = "ade-ipc"
 version = "0.1.0"
 dependencies = [
  "ade-core",
+ "anyhow",
+ "chrono",
  "serde",
+ "serde_json",
  "tauri",
+ "tempfile",
+ "tokio",
  "ts-rs",
  "uuid",
 ]

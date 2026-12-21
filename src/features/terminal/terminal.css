@@ -1,0 +1,30 @@
+.sn-term {
+  display: flex;
+  z-index: 8;
+}
+
+.sn-term-host {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.sn-term-host .xterm {
+  height: 100%;
+}
+
+.sn-term-host .xterm-viewport {
+  background-color: transparent !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill2) transparent;
+}
+
+.sn-term-host .xterm-viewport::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sn-term-host .xterm-viewport::-webkit-scrollbar-thumb {
+  background: var(--fill2);
+  border-radius: 3px;
+}

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { EVENT_NAME, type CoreEvent, type RuntimeInfo } from "./generated";
 
 export type * from "./generated";
+export { desktop, onTerminalOutput } from "./desktop";
 
 export const runtimeInfo = () => invoke<RuntimeInfo>("runtime_info");
 

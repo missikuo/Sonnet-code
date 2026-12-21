@@ -1,0 +1,43 @@
+import type { ApprovalDecision } from "../../ipc";
+import type { ViewProps } from "../context";
+
+export interface WorkbenchCallbacks {
+  onApprove?: (
+    taskId: string,
+    turnId: string,
+    requestId: string,
+    decision: ApprovalDecision,
+  ) => Promise<void> | void;
+  onStop?: (taskId: string, turnId: string) => Promise<void> | void;
+  onRollback?: (taskId: string, turnId: string) => Promise<void> | void;
+  onCommit?: (
+    taskId: string,
+    message: string,
+    paths: string[],
+  ) => Promise<void> | void;
+  onMerge?: (taskId: string) => Promise<void> | void;
+  onDiscard?: (taskId: string) => Promise<void> | void;
+  onUndoDiscard?: (taskId: string) => Promise<void> | void;
+  onListFiles?: (taskId: string, query: string) => Promise<string[]>;
+  onReadFile?: (taskId: string, path: string) => Promise<string>;
+  onDiff?: (taskId: string, path: string) => Promise<string[]>;
+  onOpenExternal?: (
+    taskId: string,
+    target: "editor" | "folder",
+  ) => Promise<void> | void;
+}
+
+export type WorkbenchProps = ViewProps & WorkbenchCallbacks;
+
+export interface DetailItemDef {
+  key: string;
+  label: string;
+  defaultOn: boolean;
+}
+
+export interface ParsedDiffLine {
+  kind: "+" | "-" | " " | "@";
+  oldLine: string;
+  newLine: string;
+  text: string;
+}

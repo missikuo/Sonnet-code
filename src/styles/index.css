@@ -1,64 +1,101 @@
+@import './prototype.css';
 @import './tokens.css';
-@import './base.css';
 @import './background.css';
 @import './shoelace.css';
 
 :root {
-  --brand-font: 'Source Serif 4', serif;
+  --brand-font: 'Source Serif 4', 'Georgia', serif;
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  border-radius: 5px;
+#root,
+#root > div {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
-:where(pre, code, .mono) {
-  font-family: var(--mono);
+/* Keep drag region clean without blocking interactive header buttons */
+header[data-tauri-drag-region] {
+  -webkit-app-region: drag;
+  user-select: none;
 }
-.sp {
-  flex: 1;
+header[data-tauri-drag-region] button,
+header[data-tauri-drag-region] .win button {
+  -webkit-app-region: no-drag;
 }
-.volt {
-  color: var(--accent);
+
+.win button {
+  width: 40px;
+  height: 40px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  border-radius: 0;
 }
-.ag {
-  flex: none;
-  color: var(--fg2);
-  line-height: 1;
+.win button:hover {
+  background: var(--hover);
+  color: var(--fg);
 }
-.obbrand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+.win button.close:hover {
+  background: var(--bad);
+  color: #fff;
 }
-.obbrand span {
-  font: italic 400 40px/1 var(--brand-font);
+
+.chg .add {
+  color: var(--ok);
 }
-.sti .meter {
-  height: 8px;
-  gap: 1px;
+.chg .del {
+  color: var(--bad);
 }
-.sti .meter i {
-  width: 1.2px;
-}
-.sti .meter i:nth-child(even) {
-  height: 8px;
-}
-.sti .meter i:nth-child(odd) {
-  height: 3.5px;
-}
-.t3v .meter {
-  height: 9px;
-}
+
 button.mi {
   width: 100%;
   text-align: left;
+  font: inherit;
 }
+button.mi:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.pop {
+  max-height: min(72vh, 520px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.dcard {
+  max-height: calc(100% - 28px);
+  overflow: auto;
+  scrollbar-width: none;
+}
+.dcard::-webkit-scrollbar {
+  display: none;
+}
+
 .tip.show {
   display: block;
 }
 
+.toast.show {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pal {
+  max-width: calc(100vw - 32px);
+}
+
+.dlg {
+  max-width: calc(100vw - 32px);
+}
+
+.view.show {
+  display: grid;
+}
+
+/* Reduced motion preference (explicit toggle + OS preference) */
 :root:has(.background[data-reduced-motion='true']),
 .nomotion {
   --sl-transition-x-fast: 0ms;
@@ -66,25 +103,16 @@ button.mi {
   --sl-transition-medium: 0ms;
   --sl-transition-slow: 0ms;
   --sl-transition-x-slow: 0ms;
-  & *,
-  & *::before,
-  & *::after {
-    animation: none !important;
-    transition: none !important;
-  }
 }
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --sl-transition-x-fast: 0ms;
-    --sl-transition-fast: 0ms;
-    --sl-transition-medium: 0ms;
-    --sl-transition-slow: 0ms;
-    --sl-transition-x-slow: 0ms;
-  }
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
-  }
+:root:has(.background[data-reduced-motion='true']) *,
+:root:has(.background[data-reduced-motion='true']) *::before,
+:root:has(.background[data-reduced-motion='true']) *::after,
+.nomotion *,
+.nomotion *::before,
+.nomotion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.nomotion #bgv {
+  display: none;
 }

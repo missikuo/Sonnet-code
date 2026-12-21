@@ -115,3 +115,40 @@ pub enum WorkspaceEdit {
     SaveAutomation { automation: Automation },
     DeleteAutomation { id: Uuid },
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct GitChange {
+    pub path: String,
+    pub index: String,
+    pub worktree: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct GitCommit {
+    pub id: String,
+    pub timestamp: i64,
+    pub subject: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct MergePreview {
+    pub plan_id: Uuid,
+    pub task_id: Uuid,
+    pub branch: String,
+    pub source: String,
+    pub main: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct DiscardStatus {
+    pub task_id: Uuid,
+    pub remaining_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct TerminalOutputEvent {
+    pub terminal_id: Uuid,
+    pub task_id: Uuid,
+    pub data: String,
+    pub closed: bool,
+}

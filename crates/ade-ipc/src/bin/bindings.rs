@@ -1,14 +1,17 @@
 use ade_core::*;
 use ade_ipc::{
-    DesktopSnapshot, Preferences, RuntimeInfo, SendResult, TaskEdit, Theme, WorkspaceEdit,
-    EVENT_NAME,
+    DesktopSnapshot, DiscardStatus, GitChange, GitCommit, MergePreview, Preferences, RuntimeInfo,
+    SendResult, TaskEdit, TerminalOutputEvent, Theme, WorkspaceEdit, EVENT_NAME,
+    TERMINAL_EVENT_NAME,
 };
 use std::{env, fs, path::Path};
 use ts_rs::TS;
 
 fn main() -> std::io::Result<()> {
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ipc/generated.ts");
-    let mut output = format!("export const EVENT_NAME = {EVENT_NAME:?} as const;\n");
+    let mut output = format!(
+        "export const EVENT_NAME = {EVENT_NAME:?} as const;\nexport const TERMINAL_EVENT_NAME = {TERMINAL_EVENT_NAME:?} as const;\n"
+    );
     macro_rules! export {
         ($($ty:ty),* $(,)?) => {$(
             output.push_str(&format!("export {}\n", <$ty>::decl()));
@@ -50,6 +53,11 @@ fn main() -> std::io::Result<()> {
         SendResult,
         TaskEdit,
         WorkspaceEdit,
+        GitChange,
+        GitCommit,
+        MergePreview,
+        DiscardStatus,
+        TerminalOutputEvent,
         CoreEvent,
     );
     if env::args().nth(1).as_deref() == Some("--check") {
