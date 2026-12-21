@@ -1,0 +1,111 @@
+import type { ReactNode } from "react";
+import type {
+  DesktopSnapshot,
+  Preferences,
+  SendInput,
+  Task,
+  TaskEdit,
+  Workspace,
+  WorkspaceEdit,
+} from "../ipc";
+
+export type View =
+  | "work"
+  | "review"
+  | "board"
+  | "inbox"
+  | "notes"
+  | "auto"
+  | "usage"
+  | "settings"
+  | "onboarding";
+export type InspectorTab = "changes" | "checkpoints" | "history";
+export type SettingsTab =
+  | "general"
+  | "appearance"
+  | "accounts"
+  | "mcp"
+  | "permissions"
+  | "notifications"
+  | "keys";
+export type ProjectScript = "dev" | "test" | "build";
+
+export interface MenuEntry {
+  label: string;
+  icon?: ReactNode;
+  hint?: string;
+  checked?: boolean;
+  disabled?: boolean;
+  danger?: boolean;
+  heading?: boolean;
+  run?: () => void | Promise<unknown>;
+}
+
+export interface ViewProps {
+  snapshot: DesktopSnapshot;
+  workspace: Workspace | null;
+  task: Task | null;
+  view: View;
+  inspector: InspectorTab | null;
+  settingsTab: SettingsTab;
+  codePath: string | null;
+  reviewPath: string | null;
+  terminalOpen: boolean;
+  script: { name: ProjectScript; id: string; taskId: string } | null;
+  navigate: (view: View, tab?: SettingsTab) => void;
+  openTask: (id: string, view?: View) => void;
+  newTask: () => Promise<void>;
+  pickWorkspace: () => Promise<Workspace | null>;
+  switchWorkspace: (id: string) => void;
+  editTask: (id: string, edit: TaskEdit) => Promise<void>;
+  refreshTask: (id: string) => Promise<void>;
+  editWorkspace: (edit: WorkspaceEdit) => Promise<void>;
+  updatePreferences: (patch: Partial<Preferences>) => Promise<void>;
+  addProfile: (profile: DesktopSnapshot["profiles"][number]) => void;
+  send: (input: SendInput) => Promise<void>;
+  showInspector: (tab: InspectorTab | null) => void;
+  showReview: (path?: string) => void;
+  showCode: (path: string | null) => void;
+  showTerminal: (open: boolean, script?: ProjectScript) => void;
+  scriptConsumed: (id: string) => void;
+  taskMenu: (anchor: HTMLElement, task: Task) => void;
+  menu: (anchor: HTMLElement, entries: MenuEntry[]) => void;
+  confirm: (
+    title: string,
+    body: string,
+    action: string,
+    danger?: boolean,
+  ) => Promise<boolean>;
+  prompt: (
+    title: string,
+    initial: string,
+    action: string,
+  ) => Promise<string | null>;
+  notify: (message: string, undo?: () => Promise<unknown> | void) => void;
+  reportError: (error: unknown) => void;
+}
+
+export interface TaskProps extends ViewProps {
+  task: Task;
+  workspace: Workspace;
+}
+
+export const live = (task: Task) => ["run", "ask", "wait"].includes(task.state);
+
+export const providerNames = {
+  claude_code: "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+};
+
+export const stateNames = {
+  draft: "草稿",
+  run: "运行中",
+  ask: "待审批",
+  wait: "排队中",
+  done: "已完成",
+  stop: "已停止",
+  failed: "失败",
+  paused: "已暂停",
+  closed: "已归档",
+};
