@@ -423,7 +423,7 @@ export function SettingsView(props: SettingsViewProps) {
           <div className="scrow">
             <div className="scrow-l">
               <b>界面主题</b>
-              <small>孔雀石浅色纸面、深色煤黑或跟随系统外观</small>
+              <small>青瓷浅色、墨绿深色，或跟随系统外观</small>
             </div>
             <div className="scrow-r">
               <div className="sseg" role="radiogroup" aria-label="主题">
@@ -442,6 +442,13 @@ export function SettingsView(props: SettingsViewProps) {
               </div>
             </div>
           </div>
+
+          <SwitchRow
+            title="ASCII 草地背景"
+            description="画布区域显示缓慢摆动的 ASCII 草地；切到别的窗口时自动暂停，减少动效时显示静态画面"
+            checked={asciiBackground}
+            onToggle={() => setAsciiBackground(!asciiBackground)}
+          />
 
           <div className="scrow">
             <div className="scrow-l">
@@ -717,13 +724,6 @@ export function SettingsView(props: SettingsViewProps) {
           onToggle={() =>
             void patchPrefs({ reduce_motion: !prefs.reduce_motion })
           }
-        />
-
-        <SwitchRow
-          title="ASCII 草地背景"
-          description="画布区域显示缓慢摆动的 ASCII 草地；窗口不在前台时自动暂停，减少动效时显示静态画面"
-          checked={asciiBackground}
-          onToggle={() => setAsciiBackground(!asciiBackground)}
         />
       </div>
 
@@ -1162,7 +1162,7 @@ export function SettingsView(props: SettingsViewProps) {
         <div className="scrow">
           <div className="scrow-l">
             <b>表面系统</b>
-            <small>孔雀石明暗双主题 · 浅纸 / 深煤</small>
+            <small>青瓷明暗双主题</small>
           </div>
           <div className="scrow-r">
             <span className="skey">Malachite</span>
