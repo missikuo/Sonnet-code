@@ -127,7 +127,7 @@
   --sb-glow: rgba(13,122,108,0.13);
   --lf: rgba(13,122,108,0.18);
   --dither: rgba(18, 32, 26, 0.07);
-  --scrim: rgba(20, 24, 32, 0.16);
+  --scrim: rgba(12, 20, 17, 0.32);
   --qa-bg: #fff;
   --shadow-side: 0 1px 2px rgba(30, 50, 56, 0.05), 0 8px 28px rgba(30, 50, 56, 0.07);
   --shadow-ghost: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--sb-line);
@@ -194,7 +194,7 @@
   --sb-glow: rgba(76,194,170,0.16);
   --lf: rgba(76,194,170,0.28);
   --dither: rgba(228, 236, 232, 0.045);
-  --scrim: rgba(0, 0, 0, 0.28);
+  --scrim: rgba(0, 0, 0, 0.55);
   --qa-bg: var(--card-bg2);
   --shadow-side: 0 10px 30px rgba(0, 0, 0, 0.35);
   --shadow-ghost: 0 1px 2px rgba(0, 0, 0, 0.2), 0 0 0 1px var(--sb-line);

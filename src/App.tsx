@@ -2841,11 +2841,13 @@ export default function App() {
                   onClick={() => navigate("usage")}
                 >
                   <span className="av">
-                    {activeProfile && (
+                    {activeProfile ? (
                       <ProviderLogo
                         provider={activeProfile.provider}
                         size={14}
                       />
+                    ) : (
+                      <Icon name="plus" size={12} />
                     )}
                   </span>
                   <span>

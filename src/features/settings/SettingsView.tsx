@@ -20,6 +20,7 @@ import {
 } from "./P3Sections";
 import { useAutoCollapse } from "../../state/autoCollapse";
 import { useAsciiBackground } from "../../state/asciiBackground";
+import { TimeField } from "./TimeField";
 import { defaultPreferences } from "../../state/helpers";
 import { providerNames, type ViewProps } from "../context";
 import {
@@ -536,26 +537,18 @@ export function SettingsView(props: SettingsViewProps) {
               <small>该时段内完成通知只记入收件箱（支持跨夜，例如 22:00 – 08:00）</small>
             </div>
             <div className="scrow-r" style={{ flexWrap: "wrap" }}>
-              <input
-                type="time"
-                className="tinput sm"
-                aria-label="勿扰开始时间"
-                style={{ width: 104, fontFamily: "var(--mono)" }}
+              <TimeField
+                label="勿扰开始时间"
+                placeholder="22:00"
                 value={quietStart}
-                onChange={(event) =>
-                  void patchPrefs({ quiet_start: event.target.value || null })
-                }
+                onCommit={(next) => void patchPrefs({ quiet_start: next })}
               />
               <span style={{ color: "var(--faint)" }}>–</span>
-              <input
-                type="time"
-                className="tinput sm"
-                aria-label="勿扰结束时间"
-                style={{ width: 104, fontFamily: "var(--mono)" }}
+              <TimeField
+                label="勿扰结束时间"
+                placeholder="08:00"
                 value={quietEnd}
-                onChange={(event) =>
-                  void patchPrefs({ quiet_end: event.target.value || null })
-                }
+                onCommit={(next) => void patchPrefs({ quiet_end: next })}
               />
               {(quietStart || quietEnd) && (
                 <button
@@ -1165,7 +1158,7 @@ export function SettingsView(props: SettingsViewProps) {
             <small>青瓷明暗双主题</small>
           </div>
           <div className="scrow-r">
-            <span className="skey">Malachite</span>
+            <span className="skey">Celadon 青瓷</span>
           </div>
         </div>
         <div className="scrow">

@@ -1,4 +1,4 @@
-// 「ASCII 草地」动态背景开关，仅保存在本机（localStorage），默认关闭。
+// 「ASCII 草地」动态背景开关，仅保存在本机（localStorage），默认开启。
 import { useEffect, useState } from "react";
 
 const STORAGE_KEY = "sonnet:ascii-background";
@@ -7,10 +7,10 @@ const CHANGE_EVENT = "sonnet:ascii-background-change";
 export function readAsciiBackground(): boolean {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return false;
+    if (raw === null) return true;
     return raw !== "0" && raw !== "false";
   } catch {
-    return false;
+    return true;
   }
 }
 
