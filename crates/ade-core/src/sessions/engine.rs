@@ -113,6 +113,7 @@ impl SessionStore {
         }
         task.profile_id = Some(input.profile_id);
         task.model = Some(input.model);
+        task.effort = input.effort;
         task.mode = input.mode;
         task.draft.clear();
         task.refs.clear();
@@ -124,6 +125,30 @@ impl SessionStore {
         } else {
             SendOutcome::Start { task }
         })
+    }
+
+    pub async fn enqueue_front_for_steer(&self, input: SendInput) -> Result<Task> {
+        validate_prompt(&input.prompt, &input.refs)?;
+        let mut tx = self.write().await?;
+        let (_, mut task) = load(&mut tx, input.task_id).await?;
+        let profile = load_profile(&mut tx, input.profile_id).await?;
+        ensure!(
+            !input.model.trim().is_empty()
+                && (profile.models.is_empty() || profile.models.contains(&input.model)),
+            "账号不支持所选模型"
+        );
+        ensure!(task.state == TaskState::Run, "仅运行中的会话可立即插话");
+        let message = QueuedPrompt {
+            id: Uuid::new_v4(),
+            prompt: input.prompt,
+            refs: input.refs,
+        };
+        task.queue.insert(0, message);
+        task.draft.clear();
+        task.refs.clear();
+        save(&mut tx, &mut task).await?;
+        tx.commit().await?;
+        Ok(task)
     }
 
     pub async fn edit_queue(&self, id: Uuid, message: QueuedPrompt) -> Result<Task> {
@@ -297,6 +322,18 @@ impl SessionStore {
         result: Finish,
         unread: bool,
     ) -> Result<Transition> {
+        self.finish_with_steer(id, turn, result, unread, false)
+            .await
+    }
+
+    pub async fn finish_with_steer(
+        &self,
+        id: Uuid,
+        turn: Uuid,
+        result: Finish,
+        unread: bool,
+        advance_on_stop: bool,
+    ) -> Result<Transition> {
         let mut tx = self.write().await?;
         let (ws, mut task) = load(&mut tx, id).await?;
         if task.state == TaskState::Wait {
@@ -321,7 +358,10 @@ impl SessionStore {
             Finish::Failed(error) => end(&mut task, TaskState::Failed, Some(error))?,
         }
         task.unread = unread;
-        let start = if task.state == TaskState::Done && !task.queue.is_empty() {
+        let start = if (task.state == TaskState::Done
+            || (advance_on_stop && task.state == TaskState::Stop))
+            && !task.queue.is_empty()
+        {
             let next = task.queue.remove(0);
             add_turn(&mut task, next, false)?;
             save(&mut tx, &mut task).await?;
@@ -429,6 +469,7 @@ fn add_turn(task: &mut Task, message: QueuedPrompt, wait: bool) -> Result<()> {
         refs: message.refs,
         profile_id: task.profile_id.context("未选择账号")?,
         model: task.model.clone().context("未选择模型")?,
+        effort: task.effort.clone(),
         time: now,
         state: task.state,
         steps: vec![],

@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon, Loader, useDocumentVisible } from "../../components/visual";
+import { Icon, Loader, stepAnimKind, useDocumentVisible } from "../../components/visual";
 import type { ApprovalMode, Reference, Task, TaskDir } from "../../ipc";
 import { live, providerNames, type MenuEntry } from "../context";
 import { CodeSplit } from "./CodeSplit";
@@ -32,6 +32,7 @@ interface PendingSend {
   refs: Reference[];
   profile_id: string;
   model: string;
+  effort: string | null;
   mode: ApprovalMode;
   dir: TaskDir;
 }
@@ -50,11 +51,13 @@ export function WorkView(props: WorkbenchProps) {
   const [newTaskOpts, setNewTaskOpts] = useState<{
     profile_id: string | null;
     model: string | null;
+    effort: string | null;
     mode: ApprovalMode;
     dir: TaskDir;
   }>(() => ({
     profile_id: snapshot.profiles[0]?.id ?? null,
     model: snapshot.profiles[0]?.models[0] ?? null,
+    effort: null,
     mode: snapshot.preferences.default_mode,
     dir: snapshot.preferences.worktree ? "tree" : "current",
   }));
@@ -452,6 +455,7 @@ export function WorkView(props: WorkbenchProps) {
           refs: [],
           profile_id: profile.id,
           model: resolveActiveModel(task, profile),
+          effort: task.effort,
           mode: task.mode,
           dir: task.dir,
         });
@@ -515,6 +519,7 @@ export function WorkView(props: WorkbenchProps) {
                 kind: "options",
                 profile_id: task.profile_id,
                 model: task.model,
+                effort: task.effort,
                 mode,
                 dir: "tree",
               });
@@ -534,6 +539,7 @@ export function WorkView(props: WorkbenchProps) {
                 kind: "options",
                 profile_id: task.profile_id,
                 model: task.model,
+                effort: task.effort,
                 mode,
                 dir: "current",
               });
@@ -587,6 +593,7 @@ export function WorkView(props: WorkbenchProps) {
             onSendPrompt={handleSendPrompt}
             selectedProfileId={profile?.id ?? null}
             selectedModel={activeModel}
+            selectedEffort={task ? task.effort : newTaskOpts.effort}
             selectedMode={mode}
             selectedDir={dir}
             onOptionsChange={(opts) => {
@@ -595,6 +602,7 @@ export function WorkView(props: WorkbenchProps) {
                   ...prev,
                   profile_id: opts.profile_id,
                   model: opts.model,
+                  effort: opts.effort,
                   mode: opts.mode,
                 }));
               }
@@ -680,6 +688,7 @@ export function WorkView(props: WorkbenchProps) {
                   kind: "options",
                   profile_id: alternativeProfile.id,
                   model: alternativeProfile.models[0] ?? activeTask.model,
+                  effort: null,
                   mode: activeTask.mode,
                   dir: activeTask.dir,
                 })
@@ -855,6 +864,48 @@ export function WorkView(props: WorkbenchProps) {
                     onRestorePrompt={handleRestorePrompt}
                   />
                 ))}
+                {workspace && (() => {
+                  const kids = workspace.tasks.filter(
+                    (item) => item.parent_id === activeTask.id,
+                  );
+                  if (kids.length === 0) return null;
+                  return (
+                    <div className="rel-strip">
+                      <div className="rel-head">
+                        <Icon name="rel" />
+                        <span>关联会话 · {kids.length} 个（点击切换上下文）</span>
+                      </div>
+                      <div className="rel-list">
+                        {kids.map((child) => (
+                          <button
+                            key={child.id}
+                            type="button"
+                            className="rel-item"
+                            onClick={() => props.openTask(child.id, "work")}
+                          >
+                            <Loader
+                              kind={stepAnimKind(
+                                child.state,
+                                child.title,
+                                child.turns[child.turns.length - 1],
+                              )}
+                              size={14}
+                            />
+                            <span
+                              className={`ckind ${child.kind === "side" ? "sidetag" : "subagent"}`}
+                            >
+                              {child.kind === "side" ? "旁聊" : "子代理"}
+                            </span>
+                            <b>{child.title || "新会话"}</b>
+                            <span className="rel-meta">
+                              {child.model || "默认模型"}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
                 <div className="wb-turn-spacer" />
               </>
             )}

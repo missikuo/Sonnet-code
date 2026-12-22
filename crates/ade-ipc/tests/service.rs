@@ -121,6 +121,7 @@ async fn task_options_and_git_commands_work() {
         TaskEdit::Options {
             profile_id: Some(profile.id),
             model: Some("m1".into()),
+            effort: Some("medium".into()),
             mode: ApprovalMode::Ask,
             dir: TaskDir::Current,
         },
@@ -179,6 +180,7 @@ async fn conflict_detection_uses_current_dir_lock() {
             refs: vec![],
             profile_id: profile.id,
             model: "m1".into(),
+            effort: None,
             mode: ApprovalMode::Auto,
             dir: TaskDir::Current,
             conflict: None,
@@ -194,6 +196,7 @@ async fn conflict_detection_uses_current_dir_lock() {
             refs: vec![],
             profile_id: profile.id,
             model: "m1".into(),
+            effort: None,
             mode: ApprovalMode::Auto,
             dir: TaskDir::Current,
             conflict: None,
@@ -253,4 +256,18 @@ async fn settle_task_edit_persists_and_undoes_across_restart() {
     let undone = svc.get_task(task.id).await.unwrap();
     assert!(!undone.settled);
     assert!(undone.unread);
+
+    let child = svc
+        .create_child_task(task.id, ade_core::TaskKind::Side, Some("旁聊验证".into()))
+        .await
+        .unwrap();
+    assert_eq!(child.parent_id, Some(task.id));
+    assert_eq!(child.kind, ade_core::TaskKind::Side);
+    drop(svc);
+    let svc = DesktopService::open(data.path().to_path_buf(), None)
+        .await
+        .unwrap();
+    let loaded_child = svc.get_task(child.id).await.unwrap();
+    assert_eq!(loaded_child.parent_id, Some(task.id));
+    assert_eq!(loaded_child.kind, ade_core::TaskKind::Side);
 }

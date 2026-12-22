@@ -295,6 +295,49 @@ impl SessionStore {
         Ok(task)
     }
 
+    pub async fn create_child_task(
+        &self,
+        parent_id: Uuid,
+        kind: TaskKind,
+        title: Option<String>,
+    ) -> Result<Task> {
+        ensure!(
+            matches!(kind, TaskKind::Side | TaskKind::Subagent),
+            "子会话类型无效"
+        );
+        let mut tx = self.write().await?;
+        let (ws, parent) = load(&mut tx, parent_id).await?;
+        ensure!(
+            parent.parent_id.is_none() && parent.kind == TaskKind::Root,
+            "暂不支持嵌套创建子会话"
+        );
+        let mut task = draft();
+        task.parent_id = Some(parent.id);
+        task.kind = kind;
+        task.profile_id = parent.profile_id;
+        task.model = parent.model.clone();
+        task.effort = parent.effort.clone();
+        task.mode = parent.mode;
+        // 旁聊默认在当前目录避免争用父会话工作树；子代理使用独立工作树隔离改动。
+        task.dir = if kind == TaskKind::Subagent {
+            TaskDir::Tree
+        } else {
+            TaskDir::Current
+        };
+        if let Some(t) = title.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()) {
+            task.title = t;
+        } else {
+            task.title = if kind == TaskKind::Side {
+                "新旁聊".into()
+            } else {
+                "新子代理任务".into()
+            };
+        }
+        insert(&mut tx, ws, &task).await?;
+        tx.commit().await?;
+        Ok(task)
+    }
+
     async fn edit(&self, id: Uuid, edit: impl FnOnce(&mut Task) -> Result<()>) -> Result<Task> {
         let mut tx = self.write().await?;
         let (_, mut task) = load(&mut tx, id).await?;
@@ -378,8 +421,16 @@ impl SessionStore {
 
     pub async fn delete_task(&self, id: Uuid) -> Result<()> {
         let mut tx = self.write().await?;
-        let (_, task) = load(&mut tx, id).await?;
+        let (ws, task) = load(&mut tx, id).await?;
         ensure!(!task.state.is_live(), "请先停止会话");
+        let child_live: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM session_tasks WHERE workspace=? AND deleted=0 AND json_extract(data,'$.parent_id')=? AND json_extract(data,'$.state') IN ('run','ask','wait'))",
+        )
+        .bind(ws)
+        .bind(id.to_string())
+        .fetch_one(&mut *tx)
+        .await?;
+        ensure!(!child_live, "请先停止运行中的子会话");
         sqlx::query("UPDATE session_tasks SET deleted=1 WHERE id=?")
             .bind(id)
             .execute(&mut *tx)
@@ -596,10 +647,13 @@ fn draft() -> Task {
         state: TaskState::Draft,
         profile_id: None,
         model: None,
+        effort: None,
         mode: ApprovalMode::Auto,
         group: TaskGroup::Today,
         unread: false,
         settled: false,
+        parent_id: None,
+        kind: TaskKind::Root,
         elapsed: 0,
         started_at: None,
         turns: vec![],

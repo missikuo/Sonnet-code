@@ -652,6 +652,34 @@ export function SettingsView(props: SettingsViewProps) {
     <>
       <div className="scard-label">发送策略</div>
       <div className="scard">
+        <div className="scrow">
+          <div className="scrow-l">
+            <b>执行中发送消息</b>
+            <small>默认立即发送；排队等待会将新指令加入本轮之后</small>
+          </div>
+          <div className="scrow-r">
+            <div className="sseg" role="radiogroup" aria-label="执行中发送消息">
+              {(
+                [
+                  { value: "steer", label: "立即插话" },
+                  { value: "queue", label: "排队等待" },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={prefs.send_mode === option.value}
+                  className={prefs.send_mode === option.value ? "on" : ""}
+                  onClick={() => void patchPrefs({ send_mode: option.value })}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
         <SwitchRow
           title="按 Enter 发送"
           description="关闭后使用 Ctrl + Enter 发送任务，Enter 用于换行"
@@ -705,7 +733,7 @@ export function SettingsView(props: SettingsViewProps) {
       </div>
 
       <p className="hint">
-        运行中再次发送当前固定排队（可见、可编辑、可撤回）。立即插话与推理力度待提供方能力核实后接入。
+        Codex 支持原生轮次插话（turn/steer）；Claude Code 与 Antigravity 在立即插话模式下会中断当前轮次并优先执行新指令。推理力度按各模型实际支持的参数显示。
       </p>
     </>
   );

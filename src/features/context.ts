@@ -5,6 +5,7 @@ import type {
   SendInput,
   Task,
   TaskEdit,
+  TaskKind,
   Workspace,
   WorkspaceEdit,
 } from "../ipc";
@@ -58,6 +59,7 @@ export interface ViewProps {
   navigate: (view: View, tab?: SettingsTab) => void;
   openTask: (id: string, view?: View) => void;
   newTask: () => Promise<void>;
+  createChildTask?: (parentId: string, kind: Exclude<TaskKind, "root">, title?: string) => Promise<void>;
   pickWorkspace: () => Promise<Workspace | null>;
   switchWorkspace: (id: string) => void;
   editTask: (id: string, edit: TaskEdit) => Promise<void>;

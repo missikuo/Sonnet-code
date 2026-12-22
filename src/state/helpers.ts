@@ -27,17 +27,58 @@ export function partitionSidebarTasks(
   tasks: Task[],
   filter: SideFilter,
   settledOpen = false,
+  collapsedParents?: ReadonlySet<string>,
 ) {
-  const filtered =
-    filter === 'live'
-      ? tasks.filter((t) => ['run', 'ask', 'wait'].includes(t.state) || t.unread)
-      : tasks
-  const active = sortPinnedFirst(filtered.filter(isActiveSidebarTask))
-  const settled = sortPinnedFirst(filtered.filter((t) => !isActiveSidebarTask(t)))
+  const childrenByParent = new Map<string, Task[]>()
+  for (const t of tasks) {
+    if (!t.parent_id) continue
+    const list = childrenByParent.get(t.parent_id)
+    if (list) list.push(t)
+    else childrenByParent.set(t.parent_id, [t])
+  }
+
+  const isLiveOrUnread = (t: Task) =>
+    ['run', 'ask', 'wait'].includes(t.state) || t.unread
+
+  const matchesFilter = (t: Task) => {
+    if (filter !== 'live') return true
+    if (isLiveOrUnread(t)) return true
+    const kids = childrenByParent.get(t.id)
+    return Boolean(kids?.some(isLiveOrUnread))
+  }
+
+  const roots = tasks.filter((t) => !t.parent_id && matchesFilter(t))
+  const isRootActive = (t: Task) => {
+    if (isActiveSidebarTask(t)) return true
+    if (t.settled || t.state === 'closed') return false
+    const kids = childrenByParent.get(t.id)
+    return Boolean(kids?.some(isLiveOrUnread))
+  }
+
+  const active = sortPinnedFirst(roots.filter(isRootActive))
+  const settled = sortPinnedFirst(roots.filter((t) => !isRootActive(t)))
+
+  const expandOrder = (list: Task[]): Task[] => {
+    const out: Task[] = []
+    for (const root of list) {
+      out.push(root)
+      if (!collapsedParents?.has(root.id)) {
+        const kids = childrenByParent.get(root.id)
+        if (kids && kids.length > 0) {
+          out.push(...kids)
+        }
+      }
+    }
+    return out
+  }
+
   return {
     active,
     settled,
-    visibleOrder: settledOpen ? [...active, ...settled] : active,
+    childrenByParent,
+    visibleOrder: settledOpen
+      ? [...expandOrder(active), ...expandOrder(settled)]
+      : expandOrder(active),
   }
 }
 
@@ -112,6 +153,7 @@ export function defaultPreferences() {
     default_mode: 'Auto' as const,
     worktree: true,
     enter_to_send: true,
+    send_mode: 'steer' as const,
     hidden_details: ['git', 'load'],
     notify_done: true,
     notify_approval: true,

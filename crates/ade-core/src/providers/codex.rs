@@ -25,6 +25,9 @@ impl Protocol {
                     out.push(Effect::Notice("官方额度不可用，使用本地统计"))
                 }
                 "turn/interrupt" if self.phase != Phase::Stopping => (),
+                "turn/steer" => {
+                    out.push(Effect::Notice("当前轮次暂不接受原生插话"));
+                }
                 _ => self.fail("Codex 请求失败，请检查登录状态、模型与沙箱配置", out),
             }
             return Ok(());

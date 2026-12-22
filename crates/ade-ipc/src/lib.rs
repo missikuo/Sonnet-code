@@ -28,7 +28,8 @@ pub mod commands {
         Preferences, RuntimeInfo, SendResult, TaskEdit, WorkspaceEdit,
     };
     use ade_core::{
-        ApprovalDecision, Provider, ProviderProfile, SendInput, Task, UsageSample, Workspace,
+        ApprovalDecision, Provider, ProviderProfile, SendInput, Task, TaskKind, UsageSample,
+        Workspace,
     };
     use tauri::{AppHandle, State};
     use uuid::Uuid;
@@ -142,6 +143,19 @@ pub mod commands {
         workspace_id: Uuid,
     ) -> Result<Task, String> {
         service.create_task(workspace_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn create_child_task(
+        service: State<'_, DesktopService>,
+        parent_id: Uuid,
+        kind: TaskKind,
+        title: Option<String>,
+    ) -> Result<Task, String> {
+        service
+            .create_child_task(parent_id, kind, title)
+            .await
+            .map_err(err)
     }
 
     #[tauri::command]

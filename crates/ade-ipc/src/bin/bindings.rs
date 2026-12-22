@@ -1,7 +1,7 @@
 use ade_core::*;
 use ade_ipc::{
     DesktopSnapshot, DiscardStatus, GitChange, GitCommit, MergePreview, Preferences, RuntimeInfo,
-    SendResult, TaskEdit, TerminalOutputEvent, Theme, WorkspaceEdit, EVENT_NAME,
+    SendMode, SendResult, TaskEdit, TerminalOutputEvent, Theme, WorkspaceEdit, EVENT_NAME,
     TERMINAL_EVENT_NAME,
 };
 use std::{env, fs, path::Path};
@@ -27,6 +27,7 @@ fn main() -> std::io::Result<()> {
         Speed,
         UsageSample,
         TaskState,
+        TaskKind,
         TaskDir,
         ApprovalMode,
         ApprovalDecision,
@@ -48,6 +49,7 @@ fn main() -> std::io::Result<()> {
         Automation,
         Workspace,
         Theme,
+        SendMode,
         Preferences,
         DesktopSnapshot,
         SendResult,

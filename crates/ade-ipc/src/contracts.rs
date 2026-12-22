@@ -14,6 +14,14 @@ pub enum Theme {
     System,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SendMode {
+    #[default]
+    Steer,
+    Queue,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(default)]
 pub struct Preferences {
@@ -23,6 +31,7 @@ pub struct Preferences {
     pub default_mode: ApprovalMode,
     pub worktree: bool,
     pub enter_to_send: bool,
+    pub send_mode: SendMode,
     pub hidden_details: Vec<String>,
     pub notify_done: bool,
     pub notify_approval: bool,
@@ -40,6 +49,7 @@ impl Default for Preferences {
             default_mode: ApprovalMode::Auto,
             worktree: true,
             enter_to_send: true,
+            send_mode: SendMode::Steer,
             hidden_details: vec!["git".into(), "load".into()],
             notify_done: true,
             notify_approval: true,
@@ -66,6 +76,7 @@ pub struct DesktopSnapshot {
 pub enum SendResult {
     Started { task_id: Uuid },
     Queued { task_id: Uuid },
+    Steered { task_id: Uuid },
     Conflict { task_id: Uuid, title: String },
 }
 
@@ -79,6 +90,8 @@ pub enum TaskEdit {
     Options {
         profile_id: Option<Uuid>,
         model: Option<String>,
+        #[serde(default)]
+        effort: Option<String>,
         mode: ApprovalMode,
         dir: TaskDir,
     },

@@ -34,6 +34,7 @@ pub enum Mode {
 pub struct SessionConfig {
     pub provider: ProviderKind,
     pub model: String,
+    pub effort: Option<String>,
     pub cwd: PathBuf,
     pub isolated_home: PathBuf,
     pub mode: Mode,
@@ -78,7 +79,7 @@ pub enum Effect {
     },
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 enum Phase {
     New,
     Connecting,
@@ -171,10 +172,17 @@ impl Protocol {
         self.rejected = false;
         self.streamed = false;
         Ok(vec![match self.cfg.provider {
-            ProviderKind::Codex => self.call(
-                "turn/start",
-                json!({"threadId":self.native,"input":[{"type":"text","text":input}]}),
-            ),
+            ProviderKind::Codex => {
+                let mut params = json!({
+                    "threadId": self.native,
+                    "model": self.cfg.model,
+                    "input": [{"type":"text","text":input}],
+                });
+                if let Some(effort) = &self.cfg.effort {
+                    params["effort"] = json!(effort);
+                }
+                self.call("turn/start", params)
+            }
             ProviderKind::ClaudeCode => Effect::Send(
                 json!({"type":"user","message":{"role":"user","content":input},"parent_tool_use_id":null,"session_id":self.native.as_ref().or(self.cfg.native_session_id.as_ref()).map_or("",String::as_str)}),
             ),
@@ -183,6 +191,24 @@ impl Protocol {
                 json!({"sessionId":self.native,"prompt":[{"type":"text","text":input}]}),
             ),
         }])
+    }
+
+    pub fn steer(&mut self, input: &str) -> Result<Vec<Effect>> {
+        ensure!(
+            self.phase == Phase::Running && !input.trim().is_empty(),
+            "当前状态不支持插话"
+        );
+        match self.cfg.provider {
+            ProviderKind::Codex if self.turn.is_some() => Ok(vec![self.call(
+                "turn/steer",
+                json!({
+                    "threadId": self.native,
+                    "expectedTurnId": self.turn,
+                    "input": [{"type": "text", "text": input}],
+                }),
+            )]),
+            _ => anyhow::bail!("当前通道不支持原生插话"),
+        }
     }
 
     pub fn receive_line(&mut self, line: &str) -> Result<Vec<Effect>> {

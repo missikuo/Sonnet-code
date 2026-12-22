@@ -68,6 +68,7 @@ import {
   type SendInput,
   type Task,
   type TaskEdit,
+  type TaskKind,
   type UsageSample,
   type Workspace,
   type WorkspaceEdit,
@@ -160,10 +161,13 @@ function createDraftTask(
     state: "draft",
     profile_id: snapshot.profiles[0]?.id ?? null,
     model: snapshot.profiles[0]?.models[0] ?? null,
+    effort: null,
     mode: snapshot.preferences.default_mode,
     group: "今天",
     unread: false,
     settled: false,
+    parent_id: null,
+    kind: "root",
     elapsed: 0,
     started_at: null,
     turns: [],
@@ -199,6 +203,9 @@ export default function App() {
   const [detailsMode, setDetailsMode] = useState<"auto" | "on" | "off">("auto");
   const [sideFilter, setSideFilter] = useState<SideFilter>("all");
   const [settledOpen, setSettledOpen] = useState(false);
+  const [collapsedParents, setCollapsedParents] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [sidebarNowMs, setSidebarNowMs] = useState(() => Date.now());
   const szoneRef = useRef<HTMLDivElement | null>(null);
   const slistRef = useRef<HTMLDivElement | null>(null);
@@ -320,8 +327,13 @@ export default function App() {
   }, [hasRunningTask, pageVisible]);
   const sidebarPartition = useMemo(
     () =>
-      partitionSidebarTasks(workspace?.tasks ?? [], sideFilter, settledOpen),
-    [workspace?.tasks, sideFilter, settledOpen],
+      partitionSidebarTasks(
+        workspace?.tasks ?? [],
+        sideFilter,
+        settledOpen,
+        collapsedParents,
+      ),
+    [workspace?.tasks, sideFilter, settledOpen, collapsedParents],
   );
   const sidebarOrderRef = useRef<Task[]>([]);
   sidebarOrderRef.current = sidebarPartition.visibleOrder;
@@ -748,6 +760,66 @@ export default function App() {
     pushHistory("work", ws.id, created.id);
   }, [notify, pushHistory]);
 
+  const createChildTask = useCallback(
+    async (
+      parentId: string,
+      kind: Exclude<TaskKind, "root">,
+      title?: string,
+    ) => {
+      const ownerWs = snapshotRef.current.workspaces.find((ws) =>
+        ws.tasks.some((t) => t.id === parentId),
+      );
+      const parent = ownerWs?.tasks.find((t) => t.id === parentId);
+      if (!ownerWs || !parent) return;
+      if (parent.parent_id) {
+        notify("暂不支持嵌套创建子会话");
+        return;
+      }
+      let created: Task;
+      if (isTauri()) {
+        try {
+          created = await desktop.createChildTask(parentId, kind, title);
+        } catch (err) {
+          reportError(err);
+          return;
+        }
+      } else {
+        created = createDraftTask(snapshotRef.current, {
+          parent_id: parent.id,
+          kind,
+          title: title?.trim() || (kind === "side" ? "新旁聊" : "新子代理任务"),
+          profile_id: parent.profile_id,
+          model: parent.model,
+          effort: parent.effort,
+          mode: parent.mode,
+          dir: kind === "subagent" ? "tree" : "current",
+        });
+      }
+      setCollapsedParents((prev) => {
+        if (!prev.has(parentId)) return prev;
+        const next = new Set(prev);
+        next.delete(parentId);
+        return next;
+      });
+      setSnapshot((prev) => ({
+        ...prev,
+        active_workspace: ownerWs.id,
+        active_task: created.id,
+        workspaces: prev.workspaces.map((item) =>
+          item.id === ownerWs.id
+            ? { ...item, tasks: [created, ...item.tasks] }
+            : item,
+        ),
+      }));
+      setCodePath(null);
+      setReviewPath(null);
+      setView("work");
+      pushHistory("work", ownerWs.id, created.id);
+      notify(kind === "side" ? "已新建旁聊" : "已新建子代理会话");
+    },
+    [notify, pushHistory, reportError],
+  );
+
   const pickWorkspace = useCallback(async (): Promise<Workspace | null> => {
     if (!isTauri()) {
       notify("浏览器预览不支持选择本地文件夹");
@@ -815,8 +887,9 @@ export default function App() {
                   ...t,
                   profile_id: edit.profile_id,
                   model: edit.model,
+                  effort: edit.effort,
                   mode: edit.mode,
-                  dir: edit.dir,
+                  dir: t.turns.length === 0 ? edit.dir : t.dir,
                 };
               case "rename":
                 return { ...t, title: edit.title };
@@ -1007,6 +1080,8 @@ export default function App() {
           return false;
         }
         if (live(existing)) {
+          const isSteer =
+            snap.preferences.send_mode === "steer" && existing.state === "run";
           const entry = {
             id: crypto.randomUUID(),
             prompt: trimmed || "分析引用的内容",
@@ -1026,13 +1101,17 @@ export default function App() {
                             ...t,
                             draft: "",
                             refs: [],
-                            queue: [...t.queue, entry],
+                            queue: isSteer
+                              ? [entry, ...t.queue]
+                              : [...t.queue, entry],
                           },
                     ),
                   },
             ),
           }));
-          notify("预览模式：已加入排队");
+          notify(
+            isSteer ? "预览模式：已按立即插话加入队首" : "预览模式：已加入排队",
+          );
           return true;
         }
         const newTurn = {
@@ -1041,6 +1120,7 @@ export default function App() {
           refs: input.refs,
           profile_id: input.profile_id,
           model: input.model,
+          effort: input.effort,
           time: new Date().toISOString(),
           state: "done" as const,
           steps: [],
@@ -1060,6 +1140,7 @@ export default function App() {
             title: (trimmed || "新会话").slice(0, 24),
             profile_id: input.profile_id,
             model: input.model,
+            effort: input.effort,
             mode: input.mode,
             dir: input.dir,
             state: "done",
@@ -1136,6 +1217,7 @@ export default function App() {
         await refreshTask(result.task_id, workspaceRef.current?.id);
         openTask(result.task_id, "work");
         if (result.kind === "queued") notify("已加入排队");
+        else if (result.kind === "steered") notify("已立即插话");
         return true;
       } catch (err) {
         reportError(err);
@@ -1224,6 +1306,20 @@ export default function App() {
           ws.tasks.some((t) => t.id === target.id),
         )?.id ?? workspaceRef.current?.id;
       const entries: MenuEntry[] = [
+        ...(!target.parent_id
+          ? [
+              {
+                label: "新建旁聊",
+                icon: <Icon name="comment" size={14} />,
+                run: () => void createChildTask(target.id, "side"),
+              },
+              {
+                label: "分派子代理",
+                icon: <Icon name="rel" size={14} />,
+                run: () => void createChildTask(target.id, "subagent"),
+              },
+            ]
+          : []),
         {
           label: target.group === "已置顶" ? "取消置顶" : "置顶",
           icon: <Icon name="pin" size={14} />,
@@ -1566,6 +1662,7 @@ export default function App() {
     navigate,
     openTask,
     newTask,
+    createChildTask,
     pickWorkspace,
     switchWorkspace,
     editTask,
@@ -1937,10 +2034,19 @@ export default function App() {
     ]);
   };
 
-  const renderSidebarRow = (item: Task, dragMode?: "settle" | "restore") => {
+  const renderSidebarRow = (
+    item: Task,
+    dragMode?: "settle" | "restore",
+    isChild = false,
+  ) => {
     const isActive = view === "work" && task?.id === item.id;
     const prof = snapshot.profiles.find((p) => p.id === item.profile_id);
     const lastTurn = item.turns[item.turns.length - 1];
+    const children = isChild
+      ? []
+      : (sidebarPartition.childrenByParent.get(item.id) ?? []);
+    const hasChildren = children.length > 0;
+    const isCollapsed = collapsedParents.has(item.id);
     const lead =
       item.state === "run" ||
       item.state === "ask" ||
@@ -1949,14 +2055,14 @@ export default function App() {
       item.state === "paused" ? (
         <Loader
           kind={stepAnimKind(item.state, item.title, lastTurn)}
-          size={14}
+          size={isChild ? 13 : 14}
         />
       ) : item.state === "wait" ? (
         <span className="st-wait-ic" title="排队中" />
       ) : item.state === "draft" ? (
         <span className="st-draft-ic" title="草稿" />
       ) : prof ? (
-        <ProviderLogo provider={prof.provider} size={15} />
+        <ProviderLogo provider={prof.provider} size={isChild ? 13 : 15} />
       ) : (
         <span className="st-done" title="已完成">
           <svg viewBox="0 0 10 10" aria-hidden="true">
@@ -1982,16 +2088,20 @@ export default function App() {
       ) : (
         <span className="mt">{relativeTime(item.updated_at)}</span>
       );
-    return (
+    const row = (
       <div
         key={item.id}
         role="button"
         tabIndex={0}
         draggable={false}
         data-task-id={item.id}
-        data-settle-drag={dragMode === "settle" ? "true" : undefined}
-        data-settle-drag-back={dragMode === "restore" ? "true" : undefined}
-        className={`sess ${isActive ? "act" : ""} ${item.unread ? "unread" : ""}`.trim()}
+        data-settle-drag={
+          !isChild && dragMode === "settle" ? "true" : undefined
+        }
+        data-settle-drag-back={
+          !isChild && dragMode === "restore" ? "true" : undefined
+        }
+        className={`sess${isChild ? " child" : ""}${isActive ? " act" : ""}${item.unread ? " unread" : ""}`}
         data-tip={item.branch || stateNames[item.state]}
         onClick={() => openTask(item.id, "work")}
         onKeyDown={(event) => {
@@ -2005,11 +2115,46 @@ export default function App() {
           taskMenu(event.currentTarget, item);
         }}
       >
+        {hasChildren && (
+          <button
+            type="button"
+            className={`s-chev${isCollapsed ? " collapsed" : ""}`}
+            aria-label={isCollapsed ? "展开子会话" : "收起子会话"}
+            aria-expanded={!isCollapsed}
+            onClick={(event) => {
+              event.stopPropagation();
+              setCollapsedParents((prev) => {
+                const next = new Set(prev);
+                if (next.has(item.id)) next.delete(item.id);
+                else next.add(item.id);
+                return next;
+              });
+            }}
+          >
+            <Icon name="chev" />
+          </button>
+        )}
         <span className="lead">{lead}</span>
+        {isChild && (
+          <span
+            className={`ckind ${item.kind === "side" ? "sidetag" : "subagent"}`}
+          >
+            {item.kind === "side" ? "旁聊" : "子代理"}
+          </span>
+        )}
         <span className="tt">{item.title || "新会话"}</span>
         {isPinnedTask(item) && <Icon name="pin" className="pin-ic" />}
         {item.unread && <span className="udot" />}
         {meta}
+      </div>
+    );
+    if (!hasChildren || isCollapsed) return row;
+    return (
+      <div key={`tree-${item.id}`} className="tree-group">
+        {row}
+        <div className="tree-children">
+          {children.map((child) => renderSidebarRow(child, undefined, true))}
+        </div>
       </div>
     );
   };
@@ -2232,6 +2377,7 @@ export default function App() {
           kind: "options",
           profile_id: nextProf.id,
           model: nextProf.models[0] ?? null,
+          effort: null,
           mode: currentTask.mode,
           dir: currentTask.dir,
         });
@@ -2434,11 +2580,34 @@ export default function App() {
             <div className="crumb" data-tauri-drag-region>
               <span>{workspace?.name ?? "未打开项目"}</span>
               <i>/</i>
+              {view === "work" &&
+                task?.parent_id &&
+                (() => {
+                  const parent = workspace?.tasks.find(
+                    (item) => item.id === task.parent_id,
+                  );
+                  if (!parent) return null;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        className="crumb-link"
+                        onClick={() => openTask(parent.id, "work")}
+                      >
+                        {parent.title || "新会话"}
+                      </button>
+                      <i>/</i>
+                    </>
+                  );
+                })()}
               <b>
                 {view === "work"
-                  ? isNewTask(task)
-                    ? "新会话"
-                    : (task?.title ?? "新会话")
+                  ? task?.parent_id
+                    ? task.title ||
+                      (task.kind === "side" ? "新旁聊" : "新子代理任务")
+                    : isNewTask(task)
+                      ? "新会话"
+                      : (task?.title ?? "新会话")
                   : VIEW_LABELS[view]}
               </b>
             </div>

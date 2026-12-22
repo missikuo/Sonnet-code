@@ -70,6 +70,7 @@ fn main() {
             commands::login_profile,
             commands::list_usage,
             commands::create_task,
+            commands::create_child_task,
             commands::get_task,
             commands::edit_task,
             commands::delete_task,

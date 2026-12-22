@@ -351,6 +351,7 @@ export function AutomationsView(props: ViewProps) {
         refs: [],
         profile_id: profile.id,
         model,
+        effort: null,
         mode: item.mode,
         dir: "tree",
         conflict: null,

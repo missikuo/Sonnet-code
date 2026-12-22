@@ -27,7 +27,7 @@ interface DetailsCardProps {
 }
 
 const SCRIPTS: ProjectScript[] = ["dev", "test", "build"];
-const UNBACKED_DETAIL_KEYS = new Set(["server", "rel", "side", "load"]);
+const UNBACKED_DETAIL_KEYS = new Set(["server", "load"]);
 
 function handleRowKey(e: KeyboardEvent<HTMLDivElement>, run: () => void) {
   if (e.key === "Enter" || e.key === " ") {
@@ -106,6 +106,7 @@ export function DetailsCard({
             kind: "options",
             profile_id: task.profile_id,
             model: task.model,
+            effort: task.effort,
             mode: task.mode,
             dir: "current",
           }),
@@ -123,6 +124,7 @@ export function DetailsCard({
             kind: "options",
             profile_id: task.profile_id,
             model: task.model,
+            effort: task.effort,
             mode: task.mode,
             dir: "tree",
           }),
@@ -360,6 +362,58 @@ export function DetailsCard({
         <Icon name="clock" />
         <span className="t3l">自动化</span>
         <span className="t3v">{enabledAutos} 个启用</span>
+      </div>,
+    );
+  }
+
+  const parentTask = task.parent_id
+    ? workspace.tasks.find((t) => t.id === task.parent_id) ?? null
+    : null;
+  const childTasks = workspace.tasks.filter((t) => t.parent_id === task.id);
+
+  if (show("rel") && (parentTask || childTasks.length > 0)) {
+    if (parentTask) {
+      const run = () => wb.openTask(parentTask.id, "work");
+      card3.push(
+        <div
+          key="parent"
+          className="t3r wb-clickable"
+          role="button"
+          tabIndex={0}
+          onClick={run}
+          onKeyDown={(e) => handleRowKey(e, run)}
+        >
+          <Icon name="rel" />
+          <span className="t3l">父会话</span>
+          <span className="t3v wb-t3-trunc">{parentTask.title || "新会话"}</span>
+        </div>,
+      );
+    } else {
+      card3.push(
+        <div key="rel" className="t3r">
+          <Icon name="rel" />
+          <span className="t3l">关联会话</span>
+          <span className="t3v">{childTasks.length} 个</span>
+        </div>,
+      );
+    }
+  }
+
+  if (show("side") && !task.parent_id && wb.createChildTask) {
+    const sideCount = childTasks.filter((c) => c.kind === "side").length;
+    const run = () => void wb.createChildTask?.(task.id, "side");
+    card3.push(
+      <div
+        key="side"
+        className="t3r wb-clickable"
+        role="button"
+        tabIndex={0}
+        onClick={run}
+        onKeyDown={(e) => handleRowKey(e, run)}
+      >
+        <Icon name="comment" />
+        <span className="t3l">旁聊</span>
+        <span className="t3v">{sideCount > 0 ? `${sideCount} 个 · 新建` : "新建"}</span>
       </div>,
     );
   }

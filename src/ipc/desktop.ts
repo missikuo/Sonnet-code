@@ -15,6 +15,7 @@ import {
   type SendResult,
   type Task,
   type TaskEdit,
+  type TaskKind,
   type TerminalOutputEvent,
   type Workspace,
   type WorkspaceEdit,
@@ -35,6 +36,12 @@ export const desktop = {
   login: (profileId: string) => invoke<void>("login_profile", { profileId }),
   createTask: (workspaceId: string) =>
     invoke<Task>("create_task", { workspaceId }),
+  createChildTask: (parentId: string, kind: TaskKind, title?: string | null) =>
+    invoke<Task>("create_child_task", {
+      parentId,
+      kind,
+      title: title ?? null,
+    }),
   getTask: (taskId: string) => invoke<Task>("get_task", { taskId }),
   editTask: (taskId: string, edit: TaskEdit) =>
     invoke<void>("edit_task", { taskId, edit }),

@@ -9,7 +9,7 @@ use ade_core::{
     sessions::{Finish, SendOutcome, SessionStore},
     strip_verbatim, ApprovalDecision, ApprovalMode, ApprovalRequest, AuthStrategy, ChangeKind,
     Commit, CoreEvent, FileChange, Provider, ProviderProfile, SendInput, Speed, Task, TaskDir,
-    TaskState, ToolCall, UsageSample, Workspace,
+    TaskKind, TaskState, ToolCall, UsageSample, Workspace,
 };
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use chrono::{DateTime, Utc};
@@ -45,6 +45,8 @@ const MAX_STDERR_BYTES: usize = 4096;
 struct PendingTaskOptions {
     profile_id: Option<Uuid>,
     model: Option<String>,
+    #[serde(default)]
+    effort: Option<String>,
     mode: ApprovalMode,
     dir: TaskDir,
 }
@@ -58,6 +60,11 @@ struct ActiveView {
 
 enum TurnControl {
     Stop,
+    StopAndAdvance,
+    Steer {
+        prompt: String,
+        reply: oneshot::Sender<Result<()>>,
+    },
     Approve {
         request_id: String,
         decision: ApprovalDecision,
@@ -483,6 +490,65 @@ fn native_session_id_for_turn(task: &Task, turn: &ade_core::Turn) -> Option<Stri
         .and_then(|t| t.native_session_id.clone())
 }
 
+const MAX_HANDOFF_BYTES: usize = 24_000;
+
+fn build_handoff_prompt(task: &Task, turn: &ade_core::Turn) -> (String, usize) {
+    if task.turns.len() <= 1 {
+        return (turn.prompt.clone(), 0);
+    }
+    let prior = &task.turns[..task.turns.len() - 1];
+    let start_idx = prior
+        .iter()
+        .rposition(|t| t.profile_id == turn.profile_id && t.native_session_id.is_some())
+        .map_or(0, |idx| idx + 1);
+    let unseen = &prior[start_idx..];
+    if unseen.is_empty() {
+        return (turn.prompt.clone(), 0);
+    }
+    let mut chunks: Vec<String> = Vec::new();
+    let mut used_bytes = 0usize;
+    let mut count = 0usize;
+    for prev in unseen.iter().rev() {
+        let mut entry = format!("### 轮次 · {}\n用户：{}\n", prev.model, prev.prompt.trim());
+        if !prev.reply.trim().is_empty() {
+            entry.push_str(&format!("助手：{}\n", prev.reply.trim()));
+        }
+        if !prev.changed_files.is_empty() {
+            let paths: Vec<String> = prev
+                .changed_files
+                .iter()
+                .take(8)
+                .map(|f| normalize_rel_str(&f.path))
+                .collect();
+            entry.push_str(&format!("变更文件：{}\n", paths.join(", ")));
+        }
+        if used_bytes + entry.len() > MAX_HANDOFF_BYTES && count > 0 {
+            break;
+        }
+        used_bytes += entry.len();
+        count += 1;
+        chunks.push(entry);
+    }
+    chunks.reverse();
+    let header = if start_idx == 0 {
+        format!(
+            "以下是当前对话前 {} 轮的上下文交接（由先前模型产生，请无缝继续）：\n\n",
+            count
+        )
+    } else {
+        format!(
+            "以下是你上次发言之后新增的 {} 轮对话上下文（由其他模型产生，请无缝继续）：\n\n",
+            count
+        )
+    };
+    let wire = format!(
+        "{header}{}\n---\n\n以下是用户的最新指令：\n{}",
+        chunks.join("\n"),
+        turn.prompt
+    );
+    (wire, count)
+}
+
 fn is_repo_without_worktree_support(path: &Path) -> bool {
     match git::discover(path) {
         Ok(repo) => repo.branch.is_none() || repo.head.is_none(),
@@ -543,12 +609,15 @@ impl DesktopService {
     }
 
     async fn apply_pending_options(&self, task: &mut Task) {
-        if !task.state.is_live() && task.turns.is_empty() {
+        if !task.state.is_live() {
             if let Some(opts) = self.inner.task_options.lock().await.get(&task.id) {
                 task.profile_id = opts.profile_id;
                 task.model = opts.model.clone();
+                task.effort = opts.effort.clone();
                 task.mode = opts.mode;
-                task.dir = opts.dir;
+                if task.turns.is_empty() {
+                    task.dir = opts.dir;
+                }
             }
         }
     }
@@ -796,6 +865,25 @@ impl DesktopService {
         Ok(task)
     }
 
+    pub async fn create_child_task(
+        &self,
+        parent_id: Uuid,
+        kind: TaskKind,
+        title: Option<String>,
+    ) -> Result<Task> {
+        let task = self
+            .inner
+            .store
+            .create_child_task(parent_id, kind, title)
+            .await?;
+        let ws_id = self.inner.store.workspace_id(task.id).await?;
+        self.emit_delta(CoreEvent::TaskChanged {
+            workspace_id: ws_id,
+            task_id: task.id,
+        });
+        Ok(task)
+    }
+
     pub async fn get_task(&self, task_id: Uuid) -> Result<Task> {
         let mut task = self.inner.store.task(task_id).await?;
         self.apply_pending_options(&mut task).await;
@@ -811,18 +899,21 @@ impl DesktopService {
             TaskEdit::Options {
                 profile_id,
                 model,
+                effort,
                 mode,
                 dir,
             } => {
                 let task = self.inner.store.task(task_id).await?;
                 ensure!(!task.state.is_live(), "运行或排队期间无法更改会话选项");
+                let effective_dir = if task.turns.is_empty() { dir } else { task.dir };
                 self.inner.task_options.lock().await.insert(
                     task_id,
                     PendingTaskOptions {
                         profile_id,
                         model,
+                        effort,
                         mode,
-                        dir,
+                        dir: effective_dir,
                     },
                 );
                 self.persist_task_options().await?;
@@ -978,6 +1069,65 @@ impl DesktopService {
             let wt = entry.discard.undo();
             self.inner.worktrees.lock().await.insert(task_id, wt);
             let _ = self.persist_worktrees().await;
+        }
+        let send_mode = self
+            .inner
+            .store
+            .setting(PREFERENCES_KEY)
+            .await?
+            .and_then(|v| serde_json::from_value::<Preferences>(v).ok())
+            .map_or(crate::SendMode::Steer, |p| p.send_mode);
+        if send_mode == crate::SendMode::Steer {
+            if let Ok(live_task) = self.inner.store.task(task_id).await {
+                if live_task.state == TaskState::Run {
+                    let ctrl = self
+                        .inner
+                        .turns
+                        .lock()
+                        .await
+                        .get(&task_id)
+                        .map(|t| t.control.clone());
+                    if let Some(tx) = ctrl {
+                        if live_task.profile_id == Some(input.profile_id)
+                            && live_task.model.as_deref() == Some(input.model.as_str())
+                        {
+                            let (reply_tx, reply_rx) = oneshot::channel();
+                            if tx
+                                .send(TurnControl::Steer {
+                                    prompt: input.prompt.clone(),
+                                    reply: reply_tx,
+                                })
+                                .is_ok()
+                            {
+                                if let Ok(Ok(())) = reply_rx.await {
+                                    let _ = self
+                                        .inner
+                                        .store
+                                        .save_draft(task_id, String::new(), Vec::new())
+                                        .await;
+                                    if let Ok(ws_id) = self.inner.store.workspace_id(task_id).await
+                                    {
+                                        self.emit_delta(CoreEvent::TaskChanged {
+                                            workspace_id: ws_id,
+                                            task_id,
+                                        });
+                                    }
+                                    return Ok(SendResult::Steered { task_id });
+                                }
+                            }
+                            let queued = self.inner.store.enqueue_front_for_steer(input).await?;
+                            let _ = tx.send(TurnControl::StopAndAdvance);
+                            if let Ok(ws_id) = self.inner.store.workspace_id(queued.id).await {
+                                self.emit_delta(CoreEvent::TaskChanged {
+                                    workspace_id: ws_id,
+                                    task_id: queued.id,
+                                });
+                            }
+                            return Ok(SendResult::Steered { task_id: queued.id });
+                        }
+                    }
+                }
+            }
         }
         let outcome = self.inner.store.send(input).await?;
         match outcome {
@@ -1137,9 +1287,19 @@ impl DesktopService {
 
         let profile = self.inner.store.profile(turn.profile_id).await?;
         let native_session_id = native_session_id_for_turn(&task, &turn);
+        let (wire_prompt, handoff_count) = build_handoff_prompt(&task, &turn);
+        if handoff_count > 0 {
+            self.record_notice(
+                task_id,
+                turn_id,
+                &format!("已交接前 {handoff_count} 轮上下文至 {}", turn.model),
+            )
+            .await;
+        }
         let cfg = SessionConfig {
             provider: provider_kind(profile.provider),
             model: turn.model.clone(),
+            effort: turn.effort.clone(),
             cwd: cwd.clone(),
             isolated_home: profile.isolated_home.clone(),
             mode: protocol_mode(task.mode),
@@ -1174,6 +1334,7 @@ impl DesktopService {
         let mut stderr_buf = String::new();
         let mut pending_approvals: HashMap<String, Value> = HashMap::new();
         let mut stop_requested = false;
+        let mut steer_requested = false;
         let mut kill_scheduled = false;
         let mut deny_transition: Option<ade_core::sessions::Transition> = None;
         let mut last_thread_usage: (u64, u64, u64) = (0, 0, 0);
@@ -1200,7 +1361,7 @@ impl DesktopService {
                                         stdin.send(&val).await?;
                                     }
                                     ade_core::providers::Effect::Ready => {
-                                        for e in protocol.prompt(&turn.prompt)? {
+                                        for e in protocol.prompt(&wire_prompt)? {
                                             if let ade_core::providers::Effect::Send(v) = e {
                                                 stdin.send(&v).await?;
                                             }
@@ -1347,6 +1508,54 @@ impl DesktopService {
                                 });
                             }
                         }
+                        Some(TurnControl::StopAndAdvance) => {
+                            stop_requested = true;
+                            steer_requested = true;
+                            if let Ok(effects) = protocol.interrupt() {
+                                for e in effects {
+                                    if let ade_core::providers::Effect::Send(v) = e {
+                                        let _ = stdin.send(&v).await;
+                                    }
+                                }
+                            }
+                            if !kill_scheduled {
+                                kill_scheduled = true;
+                                let cancel_clone = cancellation.clone();
+                                tokio::spawn(async move {
+                                    sleep(Duration::from_secs(3)).await;
+                                    cancel_clone.cancel();
+                                });
+                            }
+                        }
+                        Some(TurnControl::Steer { prompt, reply }) => {
+                            match protocol.steer(&prompt) {
+                                Ok(effects) => {
+                                    let mut send_err = None;
+                                    for e in effects {
+                                        if let ade_core::providers::Effect::Send(v) = e {
+                                            if let Err(err) = stdin.send(&v).await {
+                                                send_err = Some(err);
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    if let Some(err) = send_err {
+                                        let _ = reply.send(Err(err));
+                                    } else {
+                                        self.record_notice(
+                                            task_id,
+                                            turn_id,
+                                            &format!("已插话：{prompt}"),
+                                        )
+                                        .await;
+                                        let _ = reply.send(Ok(()));
+                                    }
+                                }
+                                Err(err) => {
+                                    let _ = reply.send(Err(err));
+                                }
+                            }
+                        }
                         Some(TurnControl::Approve { request_id, decision, reply }) => {
                             let Some(raw_id) = pending_approvals.remove(&request_id) else {
                                 let _ = reply.send(Err(anyhow!("审批请求已失效或已处理")));
@@ -1487,7 +1696,7 @@ impl DesktopService {
         let transition = self
             .inner
             .store
-            .finish(task_id, turn_id, result, unread)
+            .finish_with_steer(task_id, turn_id, result, unread, steer_requested)
             .await?;
 
         for f in files_for_events {
@@ -2243,6 +2452,7 @@ diff --git a/x.txt b/x.txt
             refs: vec![],
             profile_id,
             model: "m".into(),
+            effort: None,
             time: Utc::now(),
             state: TaskState::Done,
             steps: vec![],
@@ -2266,10 +2476,13 @@ diff --git a/x.txt b/x.txt
             state: TaskState::Run,
             profile_id: Some(p2),
             model: Some("m".into()),
+            effort: None,
             mode: ApprovalMode::Auto,
             group: ade_core::TaskGroup::Today,
             unread: false,
             settled: false,
+            parent_id: None,
+            kind: TaskKind::Root,
             elapsed: 0,
             started_at: None,
             turns: vec![mk_turn(p1, Some("claude-sid")), mk_turn(p2, None)],
@@ -2282,6 +2495,21 @@ diff --git a/x.txt b/x.txt
             terminal: vec![],
         };
         assert_eq!(native_session_id_for_turn(&task, &task.turns[1]), None);
+        let (wire, count) = build_handoff_prompt(&task, &task.turns[1]);
+        assert_eq!(count, 1);
+        assert!(wire.contains("上下文交接"));
+        assert!(wire.contains("hi"));
+
+        // Returning to p1 after p2's turn hands off only p2's unseen delta turn.
+        let mut back = task.clone();
+        back.turns.push(mk_turn(p1, None));
+        let (delta_wire, delta_count) = build_handoff_prompt(&back, back.turns.last().unwrap());
+        assert_eq!(delta_count, 1);
+        assert!(delta_wire.contains("上次发言之后新增"));
+
+        // Default send_mode is Steer even on legacy JSON without send_mode.
+        let legacy: Preferences = serde_json::from_str("{}").unwrap();
+        assert_eq!(legacy.send_mode, crate::SendMode::Steer);
     }
 
     #[tokio::test]
@@ -2321,6 +2549,7 @@ diff --git a/x.txt b/x.txt
             TaskEdit::Options {
                 profile_id: Some(profile.id),
                 model: Some("m".into()),
+                effort: None,
                 mode: ApprovalMode::Auto,
                 dir: TaskDir::Current,
             },
@@ -2388,6 +2617,7 @@ diff --git a/x.txt b/x.txt
                 refs: vec![],
                 profile_id: profile.id,
                 model: "m".into(),
+                effort: None,
                 mode: ApprovalMode::Ask,
                 dir: TaskDir::Current,
                 conflict: None,

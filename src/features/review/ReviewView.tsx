@@ -687,6 +687,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         refs: [],
         profile_id: profile.id,
         model,
+        effort: task.effort,
         mode: task.mode,
         dir: task.dir,
         conflict: null,

@@ -26,6 +26,7 @@ fn send(task_id: Uuid, profile_id: Uuid, prompt: &str) -> SendInput {
         refs: vec![],
         profile_id,
         model: "m".into(),
+        effort: None,
         mode: ApprovalMode::Ask,
         dir: TaskDir::Current,
         conflict: None,
@@ -458,5 +459,81 @@ async fn settle_persists_across_restart_preserves_state_and_restores_position() 
         .map(|t| t.id)
         .collect();
     assert_eq!(restored_order, vec![c, b, a]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn steer_front_advances_on_stop_and_child_tasks_persist() -> Result<()> {
+    let (dir, db, ws, p) = setup().await?;
+    let root = db.create_task(ws).await?;
+    // Legacy JSON without effort/parent_id/kind must deserialize cleanly.
+    let mut legacy = serde_json::to_value(&root)?;
+    let obj = legacy.as_object_mut().unwrap();
+    obj.remove("effort");
+    obj.remove("parent_id");
+    obj.remove("kind");
+    let decoded: Task = serde_json::from_value(legacy)?;
+    assert_eq!(decoded.effort, None);
+    assert_eq!(decoded.parent_id, None);
+    assert_eq!(decoded.kind, TaskKind::Root);
+
+    let started = start(
+        db.send(SendInput {
+            effort: Some("high".into()),
+            ..send(root.id, p, "first")
+        })
+        .await?,
+    );
+    let t1 = started.turns[0].id;
+    assert_eq!(started.effort.as_deref(), Some("high"));
+    assert_eq!(started.turns[0].effort.as_deref(), Some("high"));
+
+    db.send(send(root.id, p, "later")).await?;
+    db.enqueue_front_for_steer(send(root.id, p, "urgent"))
+        .await?;
+    let next = db
+        .finish_with_steer(root.id, t1, Finish::Stopped, false, true)
+        .await?
+        .start
+        .expect("steer should start queued front prompt");
+    assert_eq!(next.turns.last().unwrap().prompt, "urgent");
+    assert_eq!(next.queue.len(), 1);
+    assert_eq!(next.queue[0].prompt, "later");
+
+    let side = db
+        .create_child_task(root.id, TaskKind::Side, Some("旁聊".into()))
+        .await?;
+    let sub = db
+        .create_child_task(root.id, TaskKind::Subagent, None)
+        .await?;
+    assert_eq!(side.parent_id, Some(root.id));
+    assert_eq!(side.kind, TaskKind::Side);
+    assert_eq!(side.dir, TaskDir::Current);
+    assert_eq!(side.effort.as_deref(), Some("high"));
+    assert_eq!(sub.parent_id, Some(root.id));
+    assert_eq!(sub.kind, TaskKind::Subagent);
+    assert_eq!(sub.dir, TaskDir::Tree);
+    assert!(db
+        .create_child_task(side.id, TaskKind::Side, None)
+        .await
+        .is_err());
+
+    db.finish(root.id, next.turns.last().unwrap().id, done(), false)
+        .await?;
+    start(
+        db.send(SendInput {
+            dir: TaskDir::Tree,
+            ..send(sub.id, p, "sub work")
+        })
+        .await?,
+    );
+    assert!(db.delete_task(root.id).await.is_err());
+
+    drop(db);
+    let db = SessionStore::open(dir.path().join("test.db")).await?;
+    let loaded_side = db.task(side.id).await?;
+    assert_eq!(loaded_side.parent_id, Some(root.id));
+    assert_eq!(loaded_side.kind, TaskKind::Side);
+    assert_eq!(loaded_side.effort.as_deref(), Some("high"));
     Ok(())
 }

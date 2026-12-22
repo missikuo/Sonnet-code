@@ -86,6 +86,15 @@ impl SessionConfig {
                 && !self.model.contains(char::is_control),
             "模型标识无效"
         );
+        if let Some(effort) = &self.effort {
+            ensure!(
+                matches!(
+                    effort.as_str(),
+                    "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+                ),
+                "推理力度参数无效"
+            );
+        }
         if let Some(id) = &self.native_session_id {
             ensure!(
                 !id.is_empty()
@@ -151,6 +160,9 @@ impl SessionConfig {
                     "--model",
                     &self.model,
                 ];
+                if let Some(effort) = &self.effort {
+                    args.extend(["--effort", effort]);
+                }
                 if let Some(id) = &self.native_session_id {
                     args.extend(["--resume", id]);
                 }

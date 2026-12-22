@@ -404,6 +404,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
           refs: turn.refs,
           profile_id: profile.id,
           model,
+          effort: turn.effort ?? task.effort,
           mode: task.mode,
           dir: task.dir,
           conflict: null,

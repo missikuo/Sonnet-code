@@ -14,6 +14,7 @@ fn config(provider: ProviderKind, mode: Mode) -> (TempDir, SessionConfig) {
             provider,
             mode,
             model: "model".into(),
+            effort: None,
             cwd,
             isolated_home,
             native_session_id: None,
@@ -71,6 +72,57 @@ fn codex_running(mode: Mode) -> Protocol {
     assert_eq!(sent(&p.prompt("hello").unwrap())["id"], 4);
     receive(&mut p, json!({"id":4,"result":{"turn":{"id":"t"}}}));
     p
+}
+
+#[test]
+fn effort_flags_and_codex_turn_steer() {
+    let (_t1, mut claude_cfg) = config(ClaudeCode, Mode::Auto);
+    claude_cfg.effort = Some("high".into());
+    let claude_spec = claude_cfg.spec_for(PathBuf::from("claude.exe"));
+    let claude_args: Vec<_> = claude_spec
+        .args
+        .iter()
+        .map(|s| s.to_string_lossy().into_owned())
+        .collect();
+    let idx = claude_args.iter().position(|a| a == "--effort").unwrap();
+    assert_eq!(claude_args[idx + 1], "high");
+
+    claude_cfg.effort = Some("bogus".into());
+    assert!(Protocol::new(claude_cfg).is_err());
+
+    let (_t2, mut agy_cfg) = config(Antigravity, Mode::Auto);
+    agy_cfg.effort = Some("high".into());
+    let agy_spec = agy_cfg.spec_for(PathBuf::from("agy.exe"));
+    assert!(!agy_spec.args.iter().any(|a| a == "--effort"));
+
+    let (_t3, mut codex_cfg) = config(Codex, Mode::Auto);
+    codex_cfg.effort = Some("xhigh".into());
+    let mut p = Protocol::new(codex_cfg).unwrap();
+    p.begin().unwrap();
+    receive(
+        &mut p,
+        json!({"id":1,"result":{"userAgent":"codex/0.179.0"}}),
+    );
+    receive(
+        &mut p,
+        json!({"id":2,"result":{"thread":{"id":"th"},"approvalPolicy":"never","approvalsReviewer":"user","model":"model","sandbox":{"type":"workspaceWrite"}}}),
+    );
+    let started = p.prompt("hello").unwrap();
+    assert_eq!(sent(&started)["method"], "turn/start");
+    assert_eq!(sent(&started)["params"]["model"], "model");
+    assert_eq!(sent(&started)["params"]["effort"], "xhigh");
+    receive(&mut p, json!({"id":4,"result":{"turn":{"id":"t1"}}}));
+    let steered = p.steer("focus tests").unwrap();
+    assert_eq!(sent(&steered)["method"], "turn/steer");
+    assert_eq!(sent(&steered)["params"]["expectedTurnId"], "t1");
+    let steer_err = receive(
+        &mut p,
+        json!({"id":5,"error":{"code":-32000,"message":"cannot steer"}}),
+    );
+    assert!(steer_err
+        .iter()
+        .any(|e| matches!(e, Effect::Notice(m) if m.contains("插话"))));
+    assert_eq!(p.phase, Phase::Running);
 }
 fn command(id: Value) -> Value {
     json!({"method":"item/commandExecution/requestApproval","id":id,"params":{"threadId":"th","turnId":"t","itemId":"one","command":"pnpm test","cwd":"C:/repo"}})

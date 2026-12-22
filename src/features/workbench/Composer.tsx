@@ -14,6 +14,11 @@ import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import type { ApprovalMode, Reference, Task, TaskDir } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { live, providerNames, type MenuEntry } from "../context";
+import {
+  effortLabel,
+  normalizeEffortForModel,
+  supportedEfforts,
+} from "../../state/reasoningEffort";
 import type { WorkbenchProps } from "./types";
 import {
   APPROVAL_MODES,
@@ -44,16 +49,19 @@ interface ComposerProps {
     refs: Reference[];
     profile_id: string;
     model: string;
+    effort: string | null;
     mode: ApprovalMode;
     dir: TaskDir;
   }) => Promise<boolean | void> | boolean | void;
   selectedProfileId?: string | null;
   selectedModel?: string | null;
+  selectedEffort?: string | null;
   selectedMode?: ApprovalMode;
   selectedDir?: TaskDir;
   onOptionsChange?: (opts: {
     profile_id: string | null;
     model: string | null;
+    effort: string | null;
     mode: ApprovalMode;
   }) => void;
 }
@@ -98,13 +106,22 @@ export function openModelPickerMenu(
             return;
           }
           try {
+            const nextEffort = normalizeEffortForModel(
+              profile.provider,
+              model,
+              task.effort,
+            );
             await wb.editTask(task.id, {
               kind: "options",
               profile_id: profile.id,
               model,
+              effort: nextEffort,
               mode: task.mode,
               dir: task.dir,
             });
+            if (task.turns.length > 0 && (task.profile_id !== profile.id || task.model !== model)) {
+              wb.notify(`已切换至 ${model}，下次发送将自动交接上下文`);
+            }
           } catch (err) {
             wb.reportError(err);
           }
@@ -165,6 +182,7 @@ export function Composer({
   onSendPrompt,
   selectedProfileId,
   selectedModel,
+  selectedEffort,
   selectedMode,
   selectedDir,
   onOptionsChange,
@@ -191,11 +209,17 @@ export function Composer({
   const profile = findProfile(wb.snapshot, effectiveProfileId);
   const model =
     selectedModel ?? resolveActiveModel(task, profile);
+  const effortOptions = supportedEfforts(profile?.provider, model);
+  const rawEffort =
+    selectedEffort !== undefined ? selectedEffort : (task?.effort ?? null);
+  const effort = normalizeEffortForModel(profile?.provider, model, rawEffort);
   const mode: ApprovalMode =
     selectedMode ?? task?.mode ?? wb.snapshot.preferences.default_mode;
   const dir: TaskDir =
     selectedDir ?? task?.dir ?? (wb.snapshot.preferences.worktree ? "tree" : "current");
   const enterToSend = wb.snapshot.preferences.enter_to_send;
+  const sendMode = wb.snapshot.preferences.send_mode;
+  const canSteerNow = Boolean(task && task.state === "run" && sendMode === "steer");
 
   useEffect(() => {
     const el = taRef.current;
@@ -410,8 +434,19 @@ export function Composer({
 
   const applyModelChoice = useCallback(
     async (profileId: string, nextModel: string) => {
+      const nextProf = findProfile(wb.snapshot, profileId);
+      const nextEffort = normalizeEffortForModel(
+        nextProf?.provider,
+        nextModel,
+        rawEffort,
+      );
       if (onOptionsChange) {
-        onOptionsChange({ profile_id: profileId, model: nextModel, mode });
+        onOptionsChange({
+          profile_id: profileId,
+          model: nextModel,
+          effort: nextEffort,
+          mode,
+        });
       }
       if (!task) {
         if (!onOptionsChange) {
@@ -424,6 +459,37 @@ export function Composer({
           kind: "options",
           profile_id: profileId,
           model: nextModel,
+          effort: nextEffort,
+          mode: task.mode,
+          dir: task.dir,
+        });
+        if (task.turns.length > 0 && (task.profile_id !== profileId || task.model !== nextModel)) {
+          wb.notify(`已切换至 ${nextModel}，下次发送将自动交接上下文`);
+        }
+      } catch (err) {
+        wb.reportError(err);
+      }
+    },
+    [mode, onOptionsChange, rawEffort, task, wb],
+  );
+
+  const applyEffortChoice = useCallback(
+    async (nextEffort: string | null) => {
+      if (onOptionsChange) {
+        onOptionsChange({
+          profile_id: profile?.id ?? null,
+          model: model || null,
+          effort: nextEffort,
+          mode,
+        });
+      }
+      if (!task) return;
+      try {
+        await wb.editTask(task.id, {
+          kind: "options",
+          profile_id: task.profile_id,
+          model: task.model,
+          effort: nextEffort,
           mode: task.mode,
           dir: task.dir,
         });
@@ -431,8 +497,27 @@ export function Composer({
         wb.reportError(err);
       }
     },
-    [mode, onOptionsChange, task, wb],
+    [mode, model, onOptionsChange, profile?.id, task, wb],
   );
+
+  const handleEffortMenu = (anchor: HTMLElement) => {
+    const entries: MenuEntry[] = [
+      { heading: true, label: `${model || "模型"} 支持的推理力度` },
+      {
+        label: "默认",
+        hint: "使用 CLI/模型默认力度",
+        checked: effort === null,
+        run: () => void applyEffortChoice(null),
+      },
+      ...effortOptions.map((opt) => ({
+        label: opt.label,
+        hint: opt.value,
+        checked: effort === opt.value,
+        run: () => void applyEffortChoice(opt.value),
+      })),
+    ];
+    wb.menu(anchor, entries);
+  };
 
   const applyModeChoice = useCallback(
     async (nextMode: ApprovalMode) => {
@@ -440,6 +525,7 @@ export function Composer({
         onOptionsChange({
           profile_id: profile?.id ?? null,
           model: model || null,
+          effort,
           mode: nextMode,
         });
       }
@@ -455,6 +541,7 @@ export function Composer({
           kind: "options",
           profile_id: task.profile_id,
           model: task.model,
+          effort: task.effort,
           mode: nextMode,
           dir: task.dir,
         });
@@ -462,7 +549,7 @@ export function Composer({
         wb.reportError(err);
       }
     },
-    [model, onOptionsChange, profile?.id, task, wb],
+    [effort, model, onOptionsChange, profile?.id, task, wb],
   );
 
   const cycleMode = useCallback(() => {
@@ -488,6 +575,7 @@ export function Composer({
       refs,
       profile_id: profile.id,
       model: model || profile.models[0] || "",
+      effort,
       mode,
       dir,
     };
@@ -531,6 +619,7 @@ export function Composer({
   }, [
     dir,
     draft,
+    effort,
     mode,
     model,
     onDraftChange,
@@ -748,7 +837,9 @@ export function Composer({
     : isRunning
       ? task?.state === "ask"
         ? "先处理上面的审批，或者告诉它怎么改"
-        : "运行中也可以继续输入，会排在本轮之后"
+        : sendMode === "steer"
+          ? "运行中可直接插话，会立即注入或打断并发送"
+          : "运行中也可以继续输入，会排在本轮之后"
       : "写下第一行…  @ 引用文件，/ 输入命令";
 
   return (
@@ -884,6 +975,20 @@ export function Composer({
           <span>{model || "选择模型"}</span>
           <Icon name="down" className="wb-nopts-dd" />
         </button>
+        {effortOptions.length > 0 && (
+          <button
+            type="button"
+            className="btn"
+            disabled={isRunning}
+            aria-label="推理力度"
+            data-tip="按当前模型实际支持的参数调节推理力度"
+            onClick={(e) => handleEffortMenu(e.currentTarget)}
+          >
+            <Icon name="gauge" size={13} />
+            <span>{effortLabel(effort)}</span>
+            <Icon name="down" className="wb-nopts-dd" />
+          </button>
+        )}
         <button
           type="button"
           className="btn"
@@ -908,7 +1013,7 @@ export function Composer({
           onClick={() => void handleSend()}
         >
           {sending && <Loader kind="sonnet" size={13} />}
-          <span>{big ? "开始" : "发送"}</span>
+          <span>{big ? "开始" : canSteerNow ? "插话" : "发送"}</span>
           <kbd>{enterToSend ? "Enter" : "Ctrl Enter"}</kbd>
         </button>
       </div>

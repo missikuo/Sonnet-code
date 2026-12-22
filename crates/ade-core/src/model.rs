@@ -88,6 +88,15 @@ impl TaskState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskKind {
+    #[default]
+    Root,
+    Side,
+    Subagent,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskDir {
@@ -132,6 +141,8 @@ pub struct SendInput {
     pub refs: Vec<Reference>,
     pub profile_id: Uuid,
     pub model: String,
+    #[serde(default)]
+    pub effort: Option<String>,
     pub mode: ApprovalMode,
     pub dir: TaskDir,
     pub conflict: Option<ConflictChoice>,
@@ -173,11 +184,17 @@ pub struct Task {
     pub state: TaskState,
     pub profile_id: Option<Uuid>,
     pub model: Option<String>,
+    #[serde(default)]
+    pub effort: Option<String>,
     pub mode: ApprovalMode,
     pub group: TaskGroup,
     pub unread: bool,
     #[serde(default)]
     pub settled: bool,
+    #[serde(default)]
+    pub parent_id: Option<Uuid>,
+    #[serde(default)]
+    pub kind: TaskKind,
     pub elapsed: u32,
     pub started_at: Option<DateTime<Utc>>,
     pub turns: Vec<Turn>,
@@ -205,6 +222,8 @@ pub struct Turn {
     pub refs: Vec<Reference>,
     pub profile_id: Uuid,
     pub model: String,
+    #[serde(default)]
+    pub effort: Option<String>,
     pub time: DateTime<Utc>,
     pub state: TaskState,
     pub steps: Vec<ToolCall>,
