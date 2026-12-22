@@ -623,7 +623,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                     </div>
                     <div className="t2">
                       <span className="t2-main">
-                        {item.branch}
+                        <span className="mono">{item.branch}</span>
                         {profile ? ` · ${profile.label}` : ""}
                       </span>
                       <span className="t2-time">

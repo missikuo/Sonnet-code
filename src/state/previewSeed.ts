@@ -298,7 +298,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
       send_mode: 'steer',
       compact_percent: 85,
       compact_idle: false,
-      hidden_details: ['git', 'load'],
+      hidden_details: ['env', 'editor', 'repo', 'git', 'server', 'auto', 'side', 'tasks', 'load'],
       notify_done: true,
       notify_approval: true,
       quiet_start: null,

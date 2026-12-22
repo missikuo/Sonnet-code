@@ -954,7 +954,9 @@ export function Composer({
           ? "运行中可直接插话，等待模型确认接收"
           : delivery==="interrupt"?"发送后将中断当前轮次"
           : "运行中也可以继续输入，会排在本轮之后"
-      : "写下第一行…  @ 引用文件，/ 输入命令";
+      : task && task.turns.length > 0
+        ? "继续对话…  @ 引用文件，/ 输入命令"
+        : "写下第一行…  @ 引用文件，/ 输入命令";
 
   return (
     <div

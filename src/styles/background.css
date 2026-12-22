@@ -7,17 +7,6 @@
   background: var(--canvas);
 }
 
-.app::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image: radial-gradient(var(--dither) 1px, var(--clear) 1.4px);
-  background-size: 10px 10px;
-  mask-image: linear-gradient(90deg, var(--mask-ink) 280px, var(--clear) 520px);
-}
-
 .side {
   background: var(--sb-bg);
 }

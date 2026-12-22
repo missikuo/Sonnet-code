@@ -54,7 +54,11 @@ impl Default for Preferences {
             send_mode: SendMode::Steer,
             compact_percent: 85,
             compact_idle: false,
-            hidden_details: vec!["git".into(), "load".into()],
+            hidden_details: [
+                "env", "editor", "repo", "git", "server", "auto", "side", "tasks", "load",
+            ]
+            .map(String::from)
+            .to_vec(),
             notify_done: true,
             notify_approval: true,
             quiet_start: None,

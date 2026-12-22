@@ -226,3 +226,9 @@
 .board-modal-actions .btn.pri {
   color: var(--onaccent);
 }
+
+@media (min-width: 1100px) {
+  #v-board .lanes:not(.board-lanes-single) {
+    grid-template-columns: var(--lane-cols, repeat(3, minmax(0, 1fr)));
+  }
+}
