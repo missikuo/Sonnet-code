@@ -7,6 +7,7 @@ import {
   type JSX,
   type MouseEvent,
 } from "react";
+import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
   Icon,
@@ -753,6 +754,16 @@ export function BoardView(props: BoardViewProps): JSX.Element {
 
       <div
         className={`lanes${filter === "ask" && lanes.length === 1 ? " board-lanes-single" : ""}`}
+        style={
+          {
+            // 空列收窄，把宽度留给有会话的列
+            "--lane-cols": lanes
+              .map((lane) =>
+                lane.tasks.length > 0 ? "minmax(0, 1fr)" : "minmax(140px, 200px)",
+              )
+              .join(" "),
+          } as CSSProperties
+        }
       >
         {lanes.map((lane) => (
           <div key={lane.id} className="lane">

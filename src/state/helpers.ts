@@ -156,7 +156,7 @@ export function defaultPreferences() {
     send_mode: 'steer' as const,
     compact_percent: 85,
     compact_idle: false,
-    hidden_details: ['git', 'load'],
+    hidden_details: ['env', 'editor', 'repo', 'git', 'server', 'auto', 'side', 'tasks', 'load'],
     notify_done: true,
     notify_approval: true,
     quiet_start: null,

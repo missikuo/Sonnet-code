@@ -646,11 +646,10 @@ export function DetailsCard({
     );
   }
 
+  // 两张卡：「代码在哪、改了什么」和「运行情况与额度」，减少卡片堆叠。
   const groups = [
-    { id: "workspace", rows: card1 },
-    { id: "git", rows: card2 },
-    { id: "activity", rows: card3 },
-    { id: "quota", rows: card4 },
+    { id: "workspace", rows: [...card1, ...card2] },
+    { id: "activity", rows: [...card3, ...card4] },
   ].filter((group) => group.rows.length > 0);
 
   const headerBar = (

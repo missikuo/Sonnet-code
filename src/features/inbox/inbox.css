@@ -205,6 +205,9 @@
 }
 
 #v-inbox .inbox-row-body .t2 {
+  /* 说明文字用正文字体；只有分支名保留等宽 */
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
   display: flex;
   min-width: 0;
   white-space: nowrap;
