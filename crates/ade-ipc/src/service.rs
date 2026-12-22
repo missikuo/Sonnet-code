@@ -51,8 +51,11 @@ mod maintenance;
 mod terminal;
 mod turn_control;
 mod turn_finish;
+mod turn_loop;
 mod turn_setup;
 mod workspace_config;
+
+use turn_loop::TurnRun;
 const PREFERENCES_KEY: &str = "preferences";
 const WORKTREES_KEY: &str = "worktrees";
 const TASK_OPTIONS_KEY: &str = "task_options";
@@ -1905,10 +1908,10 @@ impl DesktopService {
         let percent = compact_settings.compact_percent;
         let auto_compaction = !manual_compaction
             && needs_compaction(&task, &turn, native_session_id.as_deref(), percent);
-        let mut compacting = false;
-        let mut compaction_context = None;
+        let compacting = false;
+        let compaction_context = None;
         let resumed_usage = native_session_id.is_some();
-        let mut usage_thread_id = native_session_id.clone();
+        let usage_thread_id = native_session_id.clone();
         let (wire_prompt, images, handoff_count) = if manual_compaction {
             (turn.prompt.clone(), Vec::new(), 0)
         } else {
@@ -1987,7 +1990,7 @@ impl DesktopService {
         if task.kind == TaskKind::Root {
             protocol.enable_child_commands();
         }
-        let mut child_commands = tokio::task::JoinSet::new();
+        let child_commands = tokio::task::JoinSet::new();
         let mut running = self.inner.turns.lock().await;
         let current = self.inner.store.task_window(task_id, 1).await?;
         ensure!(
@@ -1997,7 +2000,7 @@ impl DesktopService {
         );
         let Cli {
             mut session,
-            mut stdin,
+            stdin,
             stdout,
             stderr,
         } = Cli::spawn(&cmd)?;
@@ -2013,456 +2016,85 @@ impl DesktopService {
         );
 
         drop(running);
-        let mut timeline = std::collections::HashMap::<String, ToolCall>::new();
-        let mut steering: Option<context::PendingSteer> = None;
-        let mut steer_expired = false;
-        let mut buffer = String::new();
         let mut clock = tokio::time::interval(Duration::from_millis(50));
         clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        let mut ready = false;
-        let mut send_deadline = None;
-        let mut last_activity = tokio::time::Instant::now();
-        let mut delivered = false;
         let mut stdout_lines = BufReader::new(stdout).lines();
         let mut stderr_lines = BufReader::new(stderr).lines();
-        let mut stderr_buf = String::new();
-        let mut pending_approvals: HashMap<String, PendingRequest> = HashMap::new();
-        let mut stop_requested = false;
-        let mut steer_requested = false;
-        let mut kill_scheduled = false;
-        let mut first_usage_notification = true;
-        let mut pending_usage: Option<ade_core::providers::TokenCounts> = None;
-        let mut finished: Option<Finish> = None;
+        let mut run = TurnRun {
+            task_id,
+            turn_id,
+            ws_id,
+            task: &task,
+            turn: &turn,
+            profile: &profile,
+            cwd: &cwd,
+            wire_prompt,
+            images,
+            manual_compaction,
+            auto_compaction,
+            percent,
+            resumed_usage,
+            provider_kind,
+            protocol,
+            stdin,
+            cancellation: cancellation.clone(),
+            child_commands,
+            compacting,
+            compaction_context,
+            usage_thread_id,
+            timeline: HashMap::new(),
+            steering: None,
+            steer_expired: false,
+            buffer: String::new(),
+            ready: false,
+            send_deadline: None,
+            last_activity: tokio::time::Instant::now(),
+            delivered: false,
+            stderr_buf: String::new(),
+            pending_approvals: HashMap::new(),
+            stop_requested: false,
+            steer_requested: false,
+            kill_scheduled: false,
+            first_usage_notification: true,
+            pending_usage: None,
+            finished: None,
+            process_exit: None,
+            stdout_open: true,
+            stderr_open: true,
+        };
 
-        for effect in protocol.begin()? {
+        for effect in run.protocol.begin()? {
             if let ade_core::providers::Effect::Send(value) = effect {
-                stdin.send(&value).await?;
+                run.stdin.send(&value).await?;
             }
         }
 
-        let mut process_exit: Option<Result<u32>> = None;
-        let mut stdout_open = true;
-        let mut stderr_open = true;
-        while finished.is_none() {
+        while run.finished.is_none() {
             tokio::select! {
-                _=clock.tick()=>{
-                    self.flush_text(task_id,turn_id,&mut buffer).await?;
-                    if !stop_requested && send_deadline.is_some_and(|deadline| {
-                        protocol.compact_available() || tokio::time::Instant::now() >= deadline
-                    }) {
-                        send_deadline = None;
-                        compacting = (manual_compaction || auto_compaction) && protocol.compact_available();
-                        if manual_compaction && !compacting {
-                            finished = Some(Finish::Failed("当前原生会话不支持压缩".into()));
-                            continue;
-                        }
-                        if !compacting || manual_compaction {
-                            self.inner.store.mark_delivery(turn_id,"sending").await?;
-                        }
-                        let effects = if compacting {
-                            let automatic_notice=format!("上下文用量达到 {percent}%，正在自动压缩");
-                            self.record_notice(task_id, turn_id, if manual_compaction {
-                                "正在压缩上下文"
-                            } else {
-                                &automatic_notice
-                            }).await;
-                            protocol.compact()?
-                        } else {
-                            protocol.prompt_with_images(&wire_prompt,&images,None)?
-                        };
-                        for effect in effects {
-                            if let ade_core::providers::Effect::Send(value) = effect {
-                                stdin.send(&value).await?;
-                            }
-                        }
-                    }
-                    if steering.as_ref().is_some_and(|p|p.deadline<=tokio::time::Instant::now()){
-                        steer_expired=true;
-                        self.complete_steer(task_id,turn_id,ws_id,&mut steering,"uncertain").await?;
-                    }
-                    if !pending_approvals.is_empty(){last_activity=tokio::time::Instant::now();}
-                    if (!ready && last_activity.elapsed()>Duration::from_secs(90)) || last_activity.elapsed()>Duration::from_secs(900){
-                        finished=Some(Finish::Failed(if ready {"模型长时间无响应，已停止。请核对已执行的操作后继续。"}else{"CLI 握手超时，请检查账号和网络连接。"}.into()));
-                    }
+                _ = clock.tick() => self.turn_tick(&mut run).await?,
+                Some(result) = run.child_commands.join_next(), if !run.child_commands.is_empty() => {
+                    let reply: Value = result?;
+                    run.stdin.send(&reply).await?;
                 }
-                Some(result)=child_commands.join_next(), if !child_commands.is_empty()=>{
-                    let reply:Value=result?;
-                    stdin.send(&reply).await?;
+                line = stdout_lines.next_line(), if run.stdout_open => {
+                    self.turn_stdout(&mut run, line).await?
                 }
-                line = stdout_lines.next_line(), if stdout_open => {
-                    last_activity=tokio::time::Instant::now();
-                    match line {
-                        Ok(Some(line)) if !line.trim().is_empty() => {
-                            let effects = protocol.receive_line(&line)?;
-                            for effect in effects {
-                                if !matches!(&effect,ade_core::providers::Effect::TextDelta(_)){
-                                    self.flush_text(task_id,turn_id,&mut buffer).await?;
-                                }
-                                if !delivered && (!compacting || manual_compaction)
-                                    && matches!(&effect,ade_core::providers::Effect::TextDelta(_)|ade_core::providers::Effect::Step{..}|ade_core::providers::Effect::Approval{..}|ade_core::providers::Effect::UserInput{..}|ade_core::providers::Effect::ProposedPlan(_)){
-                                    self.inner.store.mark_delivery(turn_id,"accepted").await?;
-                                    delivered=true;
-                                }
-                                match effect {
-                                    ade_core::providers::Effect::ChildCommand{id,arguments}=>{
-                                        let service=self.clone();
-                                        child_commands.spawn(async move {
-                                            let result=service.child_command(task_id,turn_id,arguments).await;
-                                            let success=result.is_ok();
-                                            let text=result.unwrap_or_else(|e|e.to_string());
-                                            serde_json::json!({"jsonrpc":"2.0","id":id,"result":{"success":success,"contentItems":[{"type":"inputText","text":text}]}})
-                                        });
-                                    }
-                                    ade_core::providers::Effect::SteerResult(ok)=>{
-                                        self.complete_steer(task_id,turn_id,ws_id,&mut steering,if ok {"accepted"}else{"rejected"}).await?;
-                                    }
-                                    ade_core::providers::Effect::Send(val) => {
-                                        stdin.send(&val).await?;
-                                    }
-                                    ade_core::providers::Effect::Ready => {
-                                        if stop_requested {finished=Some(Finish::Stopped);break}
-                                        ready=true;
-                                        let wait_for_commands = (manual_compaction || auto_compaction)
-                                            && profile.provider == Provider::Antigravity;
-                                        send_deadline = Some(tokio::time::Instant::now()
-                                            + Duration::from_secs(if wait_for_commands { 2 } else { 0 }));
-                                    }
-                                    ade_core::providers::Effect::NativeSessionId(id) => {
-                                        usage_thread_id = Some(id.clone());
-                                        self.inner.store.native_session(task_id, turn_id, id).await?;
-                                    }
-                                    ade_core::providers::Effect::TextDelta(text) => {
-                                        if compacting {
-                                            continue;
-                                        }
-                                        buffer.push_str(&text);
-                                        if buffer.len()>=16384{self.flush_text(task_id,turn_id,&mut buffer).await?;}
-                                    }
-                                    ade_core::providers::Effect::Step { kind, detail } => {
-                                        if matches!(detail["type"].as_str(),Some("agentMessage"|"userMessage"|"reasoning")){continue;}
-                                        let previous=["id","itemId","toolCallId","tool_use_id"].iter().find_map(|k|detail[*k].as_str()).and_then(|id|timeline.get(id));
-                                        let call = build_tool_call(&kind, &detail,previous);
-                                        timeline.insert(call.id.clone(),call.clone());
-                                        self.inner.store.tool_call(task_id, turn_id, call.clone()).await?;
-                                        self.emit_delta(CoreEvent::ToolCall { task_id, turn_id, call });
-                                    }
-                                    ade_core::providers::Effect::Approval { id, kind, detail } => {
-                                        let mut request = format_approval(&id, &kind, &detail);
-                                        let rule = approval_fingerprint(provider_kind, &kind, &detail, &cwd).map(|fingerprint| {
-                                            (ApprovalRule {
-                                                id: Uuid::new_v4(), workspace_id: Some(ws_id),
-                                                profile_id: turn.profile_id, cwd: cwd.clone(), title: request.title.clone(),
-                                            }, fingerprint)
-                                        });
-                                        if let Some((scope, fingerprint)) = &rule {
-                                            let key = (scope.profile_id, scope.cwd.clone(), fingerprint.clone());
-                                            let allowed = self.inner.session_approvals.lock().await.get(&task_id)
-                                                .is_some_and(|rules| rules.contains(&key));
-                                            if allowed || self.inner.store.matches_approval(scope, fingerprint).await? {
-                                                for effect in protocol.decide(&id, true)? {
-                                                    if let ade_core::providers::Effect::Send(value) = effect {
-                                                        stdin.send(&value).await?;
-                                                    }
-                                                }
-                                                continue;
-                                            }
-                                            request.can_remember = true;
-                                        }
-                                        if self.inner.store.request_approval(task_id, turn_id, request.clone()).await? {
-                                            pending_approvals.insert(request.id.clone(), PendingRequest { raw_id: id, rule });
-                                            self.emit_delta(CoreEvent::ApprovalRequested { task_id, turn_id, request });
-                                            self.emit_request_state(ws_id, task_id, TaskState::Ask);
-                                        }
-                                    }
-                                    ade_core::providers::Effect::UserInput { id, questions, message } => {
-                                        let request = ApprovalRequest {
-                                            id: id.to_string(), title: if message.is_empty() { "模型需要补充信息" } else { "MCP 需要补充信息" }.into(),
-                                            details: message,
-                                            questions: Some(questions), can_remember: false,
-                                        };
-                                        if self.inner.store.request_approval(task_id, turn_id, request.clone()).await? {
-                                            pending_approvals.insert(request.id, PendingRequest { raw_id: id, rule: None });
-                                            self.emit_request_state(ws_id, task_id, TaskState::Ask);
-                                        }
-                                    }
-                                    ade_core::providers::Effect::ProposedPlan(markdown) => {
-                                        self.inner.store.proposed_plan(task_id, turn_id, markdown).await?;
-                                        self.emit_delta(CoreEvent::TaskChanged { workspace_id: ws_id, task_id });
-                                    }
-                                    ade_core::providers::Effect::ApprovalCancelled(id) => {
-                                        let key = id.to_string();
-                                        if pending_approvals.remove(&key).is_some() {
-                                            let state = self.inner.store.resolve_request(task_id, turn_id, &key, "cancelled", false).await?;
-                                            self.emit_request_state(ws_id, task_id, state);
-                                        }
-                                    }
-                                    ade_core::providers::Effect::Usage { input, cached, output, written, reasoning, .. } => {
-                                        let first = pending_usage.is_none();
-                                        let counts = pending_usage.get_or_insert_with(Default::default);
-                                        counts.input = counts.input.saturating_add(input);
-                                        counts.cached = counts.cached.saturating_add(cached);
-                                        counts.output = counts.output.saturating_add(output);
-                                        let sum = |a:Option<u64>,b:Option<u64>| if first { b } else { a.zip(b).map(|(x,y)|x.saturating_add(y)) };
-                                        counts.written = sum(counts.written,written);
-                                        counts.reasoning = sum(counts.reasoning,reasoning);
-                                    }
-                                    ade_core::providers::Effect::CodexUsage { total, last } => {
-                                        if let Some(thread) = &usage_thread_id {
-                                            let sample = usage::usage_sample(task_id, &turn, Default::default());
-                                            let stored = self.inner.store.record_codex_usage(sample, thread, total, last, resumed_usage, first_usage_notification).await;
-                                            if stored.is_ok() {
-                                                first_usage_notification = false;
-                                            }
-                                            self.publish_usage(task_id, turn_id, stored).await;
-                                        }
-                                    }
-                                    ade_core::providers::Effect::ContextUsage { used, window } => {
-                                        if compacting {
-                                            compaction_context = Some((used, window));
-                                        } else {
-                                            self.note_context_usage(ws_id, task_id, turn_id, used, window).await;
-                                        }
-                                    }
-                                    ade_core::providers::Effect::Compaction { completed, used } => {
-                                        compacting = false;
-                                        if completed {
-                                            let prior = task.context_usage.as_ref().filter(|usage| task.turns.iter().any(|seen| {
-                                                seen.id == usage.turn_id
-                                                    && seen.profile_id == turn.profile_id
-                                                    && seen.model == turn.model
-                                            }));
-                                            if let Some((used, prior)) = used.zip(prior) {
-                                                self.note_context_usage(ws_id, task_id, turn_id, used, prior.window_tokens.into()).await;
-                                            } else if let Some((used, window)) = compaction_context.take() {
-                                                self.note_context_usage(ws_id, task_id, turn_id, used, window).await;
-                                            } else {
-                                                self.inner.store.clear_context_usage(task_id, turn_id).await?;
-                                                self.emit_delta(CoreEvent::TaskChanged { workspace_id: ws_id, task_id });
-                                            }
-                                            self.record_notice(task_id, turn_id, "上下文已压缩").await;
-                                        }
-                                        if manual_compaction {
-                                            finished = Some(if completed {
-                                                Finish::Done { changed_files: Vec::new(), files: Vec::new() }
-                                            } else {
-                                                Finish::Failed("提供方未确认上下文压缩，请检查会话状态".into())
-                                            });
-                                            cancellation.cancel();
-                                        } else if stop_requested {
-                                            finished = Some(Finish::Stopped);
-                                        } else {
-                                            if !completed {
-                                                self.record_notice(task_id, turn_id, "自动压缩未完成，继续发送当前消息").await;
-                                            }
-                                            self.inner.store.mark_delivery(turn_id,"sending").await?;
-                                            for e in protocol.prompt_with_images(&wire_prompt,&images,None)? {
-                                                if let ade_core::providers::Effect::Send(value) = e {
-                                                    stdin.send(&value).await?;
-                                                }
-                                            }
-                                        }
-                                    }
-                                    ade_core::providers::Effect::Notice(msg) => {
-                                        self.record_notice(task_id, turn_id, msg).await;
-                                    }
-                                    ade_core::providers::Effect::Quota(value) => {
-                                        self.note_provider_quota(&profile, &value).await;
-                                    }
-                                    ade_core::providers::Effect::Failed(reason) => {
-                                        finished = Some(Finish::Failed(reason.into()));
-                                        cancellation.cancel();
-                                    }
-                                    ade_core::providers::Effect::Completed => {
-                                        finished = Some(Finish::Done {
-                                            changed_files: Vec::new(),
-                                            files: Vec::new(),
-                                        });
-                                        cancellation.cancel();
-                                    }
-                                    ade_core::providers::Effect::Stopped { .. } => {
-                                        finished = Some(Finish::Stopped);
-                                        cancellation.cancel();
-                                    }
-                                }
-                            }
-                        }
-                        Ok(Some(_)) => {}
-                        Ok(None) => {
-                            stdout_open = false;
-                            if process_exit.is_some() {
-                                finished = Some(if stop_requested {
-                                    Finish::Stopped
-                                } else {exit_failure(&stderr_buf,process_exit.as_ref())
-                                });
-                            }
-                        }
-                        Err(err) => {
-                            finished = Some(Finish::Failed(format!("读取 CLI 输出失败: {err}")));
-                            cancellation.cancel();
-                        }
-                    }
-                }
-                err_line = stderr_lines.next_line(), if stderr_open => {
-                    match err_line {
-                        Ok(Some(line)) => {
-                            if stderr_buf.len() < MAX_STDERR_BYTES {
-                                if !stderr_buf.is_empty() {
-                                    stderr_buf.push('\n');
-                                }
-                                let remain = MAX_STDERR_BYTES - stderr_buf.len();
-                                let slice: String = line.chars().take(remain).collect();
-                                stderr_buf.push_str(&slice);
-                            }
-                        }
-                        _ => stderr_open = false,
-                    }
-                }
-                ctrl = control_rx.recv() => {
-                    match ctrl {
-                        Some(control @ (TurnControl::Stop | TurnControl::StopAndAdvance)) => {
-                            stop_requested = true;
-                            steer_requested |= matches!(control, TurnControl::StopAndAdvance);
-                            if let Ok(effects) = protocol.interrupt() {
-                                for effect in effects {
-                                    match effect {
-                                        ade_core::providers::Effect::Send(value) => {
-                                            let _ = stdin.send(&value).await;
-                                        }
-                                        ade_core::providers::Effect::ApprovalCancelled(id) => {
-                                            let key = id.to_string();
-                                            if pending_approvals.remove(&key).is_some() {
-                                                let state = self.inner.store.resolve_request(task_id, turn_id, &key, "cancelled", false).await?;
-                                                self.emit_request_state(ws_id, task_id, state);
-                                            }
-                                        }
-                                        _ => (),
-                                    }
-                                }
-                            }
-                            if !kill_scheduled {
-                                kill_scheduled = true;
-                                let cancel_clone = cancellation.clone();
-                                tokio::spawn(async move {
-                                    sleep(Duration::from_secs(3)).await;
-                                    cancel_clone.cancel();
-                                });
-                            }
-                        }
-                        Some(TurnControl::Steer { promote, message, reply }) => {
-                            let result:Result<()>=async {
-                                ensure!(!steer_expired,"上次插话未获确认，本轮请使用排队");
-                                ensure!(steering.is_none()&&!stop_requested&&ready,"上一条插话尚未确认或当前轮次无法插话");
-                                let (prompt,images)=self.resolve_input(task_id,&message.prompt,&message.refs).await?;
-                                let effects=protocol.prompt_with_images(&prompt,&images,Some(message.id))?;
-                                self.inner.store.begin_steer(task_id,turn_id,&message,promote).await?;
-                                for effect in effects{
-                                    if let ade_core::providers::Effect::Send(value)=effect{
-                                        if let Err(err)=stdin.send(&value).await{
-                                            self.inner.store.finish_steer(task_id,turn_id,&message,"uncertain").await?;
-                                            return Err(err)
-                                        }
-                                    }
-                                }
-                                Ok(())
-                            }.await;
-                            match result {
-                                Ok(())=>steering=Some(context::PendingSteer{message,reply,deadline:tokio::time::Instant::now()+Duration::from_secs(30)}),
-                                Err(err)=>{let _=reply.send(Err(err));}
-                            }
-                        }
-                        Some(TurnControl::Approve { request_id, answer, reply }) => {
-                            let deny = matches!(answer, RequestAnswer::Approval(ApprovalDecision::Deny));
-                            let preparation = (|| -> Result<_> {
-                                let request = pending_approvals.get(&request_id).context("审批或追问已失效")?;
-                                let remember = match &answer {
-                                    RequestAnswer::Approval(ApprovalDecision::AllowSession | ApprovalDecision::AllowAlways | ApprovalDecision::AllowGlobal) =>
-                                        Some(request.rule.clone().context("当前请求仅支持允许本次")?),
-                                    _ => None,
-                                };
-                                let effects = match &answer {
-                                    RequestAnswer::Approval(_) => protocol.decide(&request.raw_id, !deny)?,
-                                    RequestAnswer::Input(Some(answers)) => protocol.answer_input(&request.raw_id, answers.clone())?,
-                                    RequestAnswer::Input(None) => protocol.decline_input(&request.raw_id)?,
-                                };
-                                Ok((effects, remember))
-                            })();
-                            let (effects, remember) = match preparation {
-                                Ok(value) => value,
-                                Err(err) => {
-                                    let _ = reply.send(Err(err));
-                                    continue;
-                                }
-                            };
-                            pending_approvals.remove(&request_id);
-                            let result: Result<()> = async {
-                                for effect in effects {
-                                    match effect {
-                                        ade_core::providers::Effect::Send(value) => stdin.send(&value).await?,
-                                        ade_core::providers::Effect::ApprovalCancelled(id) => {
-                                            let key = id.to_string();
-                                            if pending_approvals.remove(&key).is_some() {
-                                                self.inner.store.resolve_request(task_id, turn_id, &key, "cancelled", false).await?;
-                                            }
-                                        }
-                                        _ => (),
-                                    }
-                                }
-                                let status = match answer {
-                                    RequestAnswer::Approval(ApprovalDecision::Deny) => "denied",
-                                    RequestAnswer::Approval(_) => "allowed",
-                                    RequestAnswer::Input(Some(_)) => "answered",
-                                    RequestAnswer::Input(None) => "declined",
-                                };
-                                let state = self.inner.store.resolve_request(task_id, turn_id, &request_id, status, deny).await?;
-                                self.emit_request_state(ws_id, task_id, state);
-                                if let Some((mut scope, fingerprint)) = remember {
-                                    match answer {
-                                        RequestAnswer::Approval(ApprovalDecision::AllowAlways) =>
-                                            self.inner.store.remember_approval(&scope, &fingerprint).await?,
-                                        RequestAnswer::Approval(ApprovalDecision::AllowGlobal) => {
-                                            scope.workspace_id = None;
-                                            self.inner.store.remember_approval(&scope, &fingerprint).await?;
-                                        }
-                                        RequestAnswer::Approval(ApprovalDecision::AllowSession) => {
-                                            self.inner.session_approvals.lock().await.entry(task_id).or_default()
-                                                .insert((scope.profile_id, scope.cwd, fingerprint));
-                                        }
-                                        _ => (),
-                                    }
-                                }
-                                Ok(())
-                            }.await;
-                            if let Err(err) = &result {
-                                finished = Some(Finish::Failed(format!("处理会话请求失败: {err}")));
-                                cancellation.cancel();
-                            } else if deny {
-                                stop_requested = true;
-                                steer_requested = true;
-                                if !kill_scheduled {
-                                    kill_scheduled = true;
-                                    let cancel_clone = cancellation.clone();
-                                    tokio::spawn(async move {
-                                        sleep(Duration::from_secs(2)).await;
-                                        cancel_clone.cancel();
-                                    });
-                                }
-                            }
-                            let _ = reply.send(result);
-                        }
-                        None => {}
-                    }
-                }
-                code = session.wait(), if process_exit.is_none() => {
-                    process_exit = Some(code);
-                    if !stdout_open {
-                        finished = Some(if stop_requested {
-                            Finish::Stopped
-                        } else {exit_failure(&stderr_buf,process_exit.as_ref())
-                        });
-                    }
-                }
+                err_line = stderr_lines.next_line(), if run.stderr_open => run.on_stderr(err_line),
+                ctrl = control_rx.recv() => self.turn_control(&mut run, ctrl).await?,
+                code = session.wait(), if run.process_exit.is_none() => run.on_exit(code),
             }
         }
+        let TurnRun {
+            mut buffer,
+            mut steering,
+            ready,
+            stop_requested,
+            steer_requested,
+            pending_usage,
+            finished,
+            process_exit,
+            ..
+        } = run;
 
         self.flush_text(task_id, turn_id, &mut buffer).await?;
         self.complete_steer(task_id, turn_id, ws_id, &mut steering, "uncertain")
