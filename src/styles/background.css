@@ -47,3 +47,9 @@
   opacity: 0.22;
   filter: saturate(0.7);
 }
+
+/* 开启背景时，侧栏轻微透出草地（只对侧栏做模糊，面积小，开销可控） */
+.app:has(> .ascii-bg) .side {
+  background: color-mix(in srgb, var(--sb-bg) 62%, transparent);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
