@@ -874,3 +874,54 @@ async fn fts5_global_search_supports_cjk_and_settled_filter() -> Result<()> {
     assert!(with_settled.iter().any(|h| h.task_id == Some(settled)));
     Ok(())
 }
+
+async fn user_version(db: &SessionStore) -> Result<i64> {
+    Ok(sqlx::query_scalar::<_, i64>("PRAGMA user_version")
+        .fetch_one(db.pool())
+        .await?)
+}
+
+#[tokio::test]
+async fn fresh_database_is_stamped_with_latest_schema_version() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let db = SessionStore::open(dir.path().join("test.db")).await?;
+    assert_eq!(user_version(&db).await?, migrations::LATEST);
+    Ok(())
+}
+
+#[tokio::test]
+async fn legacy_unversioned_database_upgrades_and_keeps_data() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("test.db");
+    let db = SessionStore::open(&path).await?;
+    let ws = db.open_workspace(dir.path()).await?;
+    // 模拟引入版本号之前的旧库：表都在，但 user_version 还是 0。
+    sqlx::raw_sql("PRAGMA user_version = 0")
+        .execute(db.pool())
+        .await?;
+    db.pool().close().await;
+    drop(db);
+
+    let db = SessionStore::open(&path).await?;
+    assert_eq!(user_version(&db).await?, migrations::LATEST);
+    assert_eq!(db.open_workspace(dir.path()).await?.id, ws.id);
+    Ok(())
+}
+
+#[tokio::test]
+async fn database_from_newer_version_is_refused() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("test.db");
+    let db = SessionStore::open(&path).await?;
+    let newer = format!("PRAGMA user_version = {}", migrations::LATEST + 1);
+    sqlx::raw_sql(&newer).execute(db.pool()).await?;
+    db.pool().close().await;
+    drop(db);
+
+    let err = SessionStore::open(&path)
+        .await
+        .err()
+        .expect("newer schema must be refused");
+    assert!(err.to_string().contains("高于当前程序支持"), "{err}");
+    Ok(())
+}

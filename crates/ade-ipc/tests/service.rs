@@ -36,10 +36,12 @@ async fn preferences_round_trip_and_profile_isolation() {
     let svc = DesktopService::open(data.path().to_path_buf(), None)
         .await
         .unwrap();
-    let mut prefs = Preferences::default();
-    prefs.theme = Theme::Light;
-    prefs.editor = "Cursor".into();
-    prefs.onboarded = true;
+    let prefs = Preferences {
+        theme: Theme::Light,
+        editor: "Cursor".into(),
+        onboarded: true,
+        ..Default::default()
+    };
     svc.save_preferences(prefs).await.unwrap();
 
     let profile = svc

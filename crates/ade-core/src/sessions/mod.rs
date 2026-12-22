@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 mod engine;
 mod ledger;
+mod migrations;
 mod search;
 pub use engine::*;
 pub use search::SearchHit;
@@ -25,6 +26,22 @@ pub struct SessionStore {
 }
 
 type Db = SqliteConnection;
+
+/// session_usage LEFT JOIN session_usage_details 的一行，列顺序见 `list_usage`。
+type UsageRow = (
+    i64,
+    Uuid,
+    Uuid,
+    Uuid,
+    String,
+    String,
+    Option<u32>,
+    Option<u32>,
+    i64,
+    i64,
+    i64,
+    String,
+);
 
 impl SessionStore {
     pub async fn open(path: impl AsRef<Path>) -> Result<Self> {
@@ -58,22 +75,7 @@ impl SessionStore {
             _owner: owner.into(),
         };
         let mut tx = store.write().await?;
-        sqlx::raw_sql("
-            CREATE TABLE IF NOT EXISTS session_workspaces(id BLOB PRIMARY KEY, path TEXT UNIQUE NOT NULL, data TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS session_tasks(id BLOB PRIMARY KEY, workspace BLOB NOT NULL REFERENCES session_workspaces(id), data TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, waiting INTEGER);
-            CREATE INDEX IF NOT EXISTS session_workspace_tasks ON session_tasks(workspace,deleted,waiting);
-            CREATE TABLE IF NOT EXISTS session_profiles(id BLOB PRIMARY KEY, data TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS session_settings(key TEXT PRIMARY KEY, data TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS session_approvals(task BLOB NOT NULL, turn BLOB NOT NULL, request TEXT NOT NULL, PRIMARY KEY(task,turn,request));
-            CREATE TABLE IF NOT EXISTS session_snapshots(task BLOB NOT NULL, turn BLOB NOT NULL, data TEXT NOT NULL, PRIMARY KEY(task,turn));
-            CREATE TABLE IF NOT EXISTS session_usage(id INTEGER PRIMARY KEY AUTOINCREMENT, task BLOB NOT NULL, turn BLOB NOT NULL, profile BLOB NOT NULL, model TEXT NOT NULL, ts TEXT NOT NULL, cost_usd REAL, tokens_in INTEGER NOT NULL, tokens_cached INTEGER NOT NULL, tokens_out INTEGER NOT NULL, speed TEXT NOT NULL);
-            CREATE INDEX IF NOT EXISTS session_usage_ts ON session_usage(ts);
-            CREATE INDEX IF NOT EXISTS session_usage_turn ON session_usage(turn);
-            CREATE TABLE IF NOT EXISTS session_usage_details(sample INTEGER PRIMARY KEY REFERENCES session_usage(id) ON DELETE CASCADE, cache_write INTEGER, reasoning INTEGER);
-            CREATE TABLE IF NOT EXISTS session_usage_watermarks(profile BLOB NOT NULL, thread TEXT NOT NULL, counts TEXT NOT NULL, PRIMARY KEY(profile,thread));
-        ").execute(&mut *tx).await?;
-        ledger::migrate(&mut tx).await?;
-        search::migrate(&mut tx).await?;
+        migrations::run(&mut tx).await?;
         Self::recover(&mut tx).await?;
         tx.commit().await?;
         Ok(store)
@@ -657,20 +659,7 @@ impl SessionStore {
         if let Some(profile) = profile_id {
             query.push(" AND profile=").push_bind(profile);
         }
-        let rows: Vec<(
-            i64,
-            Uuid,
-            Uuid,
-            Uuid,
-            String,
-            String,
-            Option<u32>,
-            Option<u32>,
-            i64,
-            i64,
-            i64,
-            String,
-        )> = query
+        let rows: Vec<UsageRow> = query
             .push(" ORDER BY ts ASC, id ASC")
             .build_query_as()
             .fetch_all(&self.pool)
