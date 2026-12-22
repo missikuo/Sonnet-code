@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   useCallback,
   useEffect,
@@ -807,8 +808,7 @@ export function Composer({
   const handlePickFiles = async () => {
     if (isTauri()) {
       try {
-        const { open } = await import("@tauri-apps/plugin-dialog");
-        const selected = await open({
+        const selected = await openDialog({
           multiple: true,
           directory: false,
           title: "选择要引用的文件",

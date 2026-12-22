@@ -7,6 +7,8 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -36,8 +38,6 @@ import {
   useDocumentVisible,
 } from "./components/visual";
 import { durationMs } from "./styles/tokens";
-import { AutomationsView } from "./features/automations";
-import { BoardView } from "./features/board";
 import {
   live,
   providerNames,
@@ -49,13 +49,6 @@ import {
   type View,
   type ViewProps,
 } from "./features/context";
-import { InboxView } from "./features/inbox";
-import { NotesView } from "./features/notes";
-import { OnboardingView } from "./features/onboarding";
-import { ReviewView } from "./features/review";
-import { SettingsView } from "./features/settings";
-import { TerminalPane } from "./features/terminal";
-import { UsageView } from "./features/usage";
 import { Inspector, WorkView } from "./features/workbench";
 import {
   estimateContextPct,
@@ -95,6 +88,37 @@ import {
   createBrowserPreviewUsage,
 } from "./state/previewSeed";
 import { useSettleDrag } from "./state/useSettleDrag";
+
+// 非首屏视图按需加载：首次打开该视图时才下载对应代码。
+const AutomationsView = lazy(() =>
+  import("./features/automations").then((m) => ({
+    default: m.AutomationsView,
+  })),
+);
+const BoardView = lazy(() =>
+  import("./features/board").then((m) => ({ default: m.BoardView })),
+);
+const InboxView = lazy(() =>
+  import("./features/inbox").then((m) => ({ default: m.InboxView })),
+);
+const NotesView = lazy(() =>
+  import("./features/notes").then((m) => ({ default: m.NotesView })),
+);
+const OnboardingView = lazy(() =>
+  import("./features/onboarding").then((m) => ({ default: m.OnboardingView })),
+);
+const ReviewView = lazy(() =>
+  import("./features/review").then((m) => ({ default: m.ReviewView })),
+);
+const SettingsView = lazy(() =>
+  import("./features/settings").then((m) => ({ default: m.SettingsView })),
+);
+const TerminalPane = lazy(() =>
+  import("./features/terminal").then((m) => ({ default: m.TerminalPane })),
+);
+const UsageView = lazy(() =>
+  import("./features/usage").then((m) => ({ default: m.UsageView })),
+);
 
 const tauriWindow = isTauri() ? getCurrentWindow() : null;
 const MAX_TERMINAL_BUFFER = 65_536;
@@ -2022,7 +2046,9 @@ export default function App() {
             ? desktop.files(currentTask.id, trimmed).catch(() => [])
             : Promise.resolve([]),
           currentTask && trimmed.length >= 2
-            ? desktop.searchFileContents(currentTask.id, trimmed, 12).catch(() => [])
+            ? desktop
+                .searchFileContents(currentTask.id, trimmed, 12)
+                .catch(() => [])
             : Promise.resolve([]),
         ]);
 
@@ -2916,7 +2942,9 @@ export default function App() {
               {windowControls}
             </div>
           )}
-          <OnboardingView {...viewProps} />
+          <Suspense fallback={null}>
+            <OnboardingView {...viewProps} />
+          </Suspense>
         </>
       ) : (
         <div
@@ -3313,66 +3341,71 @@ export default function App() {
                 onOpenExternal={handleOpenExternal}
               />
             )}
-            {view === "review" && (
-              <ReviewView
-                {...viewProps}
-                onLoadDiff={handleDiff}
-                onRefreshGit={handleRefreshGit}
-              />
-            )}
-            {view === "board" && (
-              <BoardView
-                {...viewProps}
-                onStop={
-                  handleStop as unknown as (
-                    taskId: string,
-                    turnId: string,
-                  ) => Promise<void>
-                }
-                onApprove={
-                  handleApprove as unknown as (
-                    taskId: string,
-                    turnId: string,
-                    requestId: string,
-                    decision: ApprovalDecision,
-                  ) => Promise<void>
-                }
-              />
-            )}
-            {view === "inbox" && (
-              <InboxView
-                {...viewProps}
-                onApprove={
-                  handleApprove as unknown as (
-                    taskId: string,
-                    turnId: string,
-                    requestId: string,
-                    decision: ApprovalDecision,
-                  ) => Promise<void>
-                }
-              />
-            )}
-            {view === "notes" && <NotesView {...viewProps} />}
-            {view === "auto" && <AutomationsView {...viewProps} />}
-            {view === "usage" && (
-              <UsageView
-                {...viewProps}
-                usageSamples={usageSamples}
-                usageStatus={usageStatus}
-                refreshing={usageRefreshing}
-                onRefresh={refreshUsage}
-                onSwitchProfile={handleSwitchProfile}
-              />
-            )}
-            {view === "settings" && (
-              <SettingsView
-                {...viewProps}
-                onUpdateProfile={updateProfile}
-                onDeleteProfile={deleteProfile}
-              />
-            )}
+            {/* 本地加载很快，不显示占位 */}
+            <Suspense fallback={null}>
+              {view === "review" && (
+                <ReviewView
+                  {...viewProps}
+                  onLoadDiff={handleDiff}
+                  onRefreshGit={handleRefreshGit}
+                />
+              )}
+              {view === "board" && (
+                <BoardView
+                  {...viewProps}
+                  onStop={
+                    handleStop as unknown as (
+                      taskId: string,
+                      turnId: string,
+                    ) => Promise<void>
+                  }
+                  onApprove={
+                    handleApprove as unknown as (
+                      taskId: string,
+                      turnId: string,
+                      requestId: string,
+                      decision: ApprovalDecision,
+                    ) => Promise<void>
+                  }
+                />
+              )}
+              {view === "inbox" && (
+                <InboxView
+                  {...viewProps}
+                  onApprove={
+                    handleApprove as unknown as (
+                      taskId: string,
+                      turnId: string,
+                      requestId: string,
+                      decision: ApprovalDecision,
+                    ) => Promise<void>
+                  }
+                />
+              )}
+              {view === "notes" && <NotesView {...viewProps} />}
+              {view === "auto" && <AutomationsView {...viewProps} />}
+              {view === "usage" && (
+                <UsageView
+                  {...viewProps}
+                  usageSamples={usageSamples}
+                  usageStatus={usageStatus}
+                  refreshing={usageRefreshing}
+                  onRefresh={refreshUsage}
+                  onSwitchProfile={handleSwitchProfile}
+                />
+              )}
+              {view === "settings" && (
+                <SettingsView
+                  {...viewProps}
+                  onUpdateProfile={updateProfile}
+                  onDeleteProfile={deleteProfile}
+                />
+              )}
+            </Suspense>
             {terminalOpen && (
-              <TerminalPane {...viewProps} {...terminalCallbacks} />
+              <Suspense fallback={null}>
+                <TerminalPane {...viewProps} {...terminalCallbacks} />
+              </Suspense>
             )}
           </main>
 
