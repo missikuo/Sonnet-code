@@ -1,6 +1,12 @@
 :root {
-  --font: Inter, 'Noto Sans SC', sans-serif;
-  --mono: 'JetBrains Mono', monospace;
+  /*
+   * 拉丁字符用打包的 Inter / JetBrains Mono；中文交给系统字体。
+   * 中文回退要显式写出微软雅黑 UI：否则 Windows 上等宽字体里的中文会落到宋体。
+   */
+  --font: 'Inter Variable', Inter, 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC',
+    'Noto Sans SC', system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Mono', Consolas,
+    'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', monospace;
   --serif: 'Noto Serif SC', serif;
   --brand-font: 'Source Serif 4', 'Georgia', serif;
   --r-none: 0;
