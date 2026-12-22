@@ -88,6 +88,18 @@
 
 .auto-run-table {
   max-width: 620px;
+  margin-top: 6px;
+}
+
+/* 表头与行内容左对齐（行首单元格有 8px 内边距） */
+.auto-run-table th:first-child {
+  padding-left: 8px;
+}
+
+/* 相对时间是中文，用正文字体，避免等宽导致的「12  分钟前」 */
+.auto-run-table td.m:last-child {
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
 }
 
 .auto-run-table td.auto-run-title-cell {

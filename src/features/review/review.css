@@ -133,7 +133,9 @@
   z-index: 2;
   background: var(--bg);
   background: var(--review-sticky);
-  padding: 4px 0 10px;
+  /* 标题条有底色，左右留白，避免文件名贴边 */
+  padding: 8px 12px;
+  border-radius: var(--r);
   margin-bottom: 4px;
   flex-wrap: wrap;
   row-gap: 6px;
