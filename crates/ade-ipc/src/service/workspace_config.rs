@@ -1,0 +1,171 @@
+//! 工作区配置与扩展：项目脚本、MCP/Skills/斜杠命令、dev server 探测、外部会话导入。
+
+use super::*;
+
+impl DesktopService {
+    pub async fn project_scripts(&self, task_id: Uuid) -> Result<Vec<crate::ProjectScriptInfo>> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        Ok(tokio::task::spawn_blocking(move || crate::scripts::detect_scripts(&root)).await?)
+    }
+
+    pub async fn mcp_servers(&self, task_id: Uuid) -> Result<Vec<crate::McpServerInfo>> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        Ok(tokio::task::spawn_blocking(move || crate::tools::discover_mcp_servers(&root)).await?)
+    }
+
+    pub async fn list_skills(&self, task_id: Uuid) -> Result<Vec<crate::SkillInfo>> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        Ok(tokio::task::spawn_blocking(move || crate::tools::discover_skills(&root)).await?)
+    }
+
+    pub async fn slash_commands(&self, task_id: Uuid) -> Result<Vec<crate::SlashCommandInfo>> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        Ok(
+            tokio::task::spawn_blocking(move || crate::tools::discover_slash_commands(&root))
+                .await?,
+        )
+    }
+
+    pub async fn workspace_config(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<crate::project_config::WorkspaceConfig> {
+        let _ = self.inner.store.workspace(workspace_id).await?;
+        let key = crate::project_config::settings_key(workspace_id);
+        let stored: Option<crate::project_config::StoredWorkspaceConfig> = self
+            .inner
+            .store
+            .setting(&key)
+            .await?
+            .and_then(|v| serde_json::from_value(v).ok());
+        Ok(stored.unwrap_or_default().public_summary(workspace_id))
+    }
+
+    pub async fn save_workspace_config(
+        &self,
+        workspace_id: Uuid,
+        input: crate::project_config::WorkspaceConfigInput,
+    ) -> Result<crate::project_config::WorkspaceConfig> {
+        let _ = self.inner.store.workspace(workspace_id).await?;
+        if let Some(pid) = input.default_profile_id {
+            let _ = self.inner.store.profile(pid).await?;
+        }
+        let key = crate::project_config::settings_key(workspace_id);
+        let existing: Option<crate::project_config::StoredWorkspaceConfig> = self
+            .inner
+            .store
+            .setting(&key)
+            .await?
+            .and_then(|v| serde_json::from_value(v).ok());
+        let updated = crate::project_config::apply_input(workspace_id, existing, input)?;
+        self.inner
+            .store
+            .save_setting(&key, &serde_json::to_value(&updated)?)
+            .await?;
+        Ok(updated.public_summary(workspace_id))
+    }
+
+    pub async fn resolved_workspace_defaults(
+        &self,
+        workspace_id: Uuid,
+        task_id: Option<Uuid>,
+    ) -> Result<crate::project_config::ResolvedWorkspaceDefaults> {
+        let prefs = self.load_preferences().await.unwrap_or_default();
+        let project = self.workspace_config(workspace_id).await?;
+        let (tp, tm, te, tmode, tdir) = if let Some(tid) = task_id {
+            let t = self.get_task(tid).await?;
+            (t.profile_id, t.model, t.effort, Some(t.mode), Some(t.dir))
+        } else {
+            (None, None, None, None, None)
+        };
+        Ok(crate::project_config::resolve_defaults(
+            &prefs,
+            Some(&project),
+            tp,
+            tm,
+            te,
+            tmode,
+            tdir,
+        ))
+    }
+
+    pub async fn detect_dev_servers(
+        &self,
+        task_id: Uuid,
+    ) -> Result<Vec<crate::dev_server::DevServerInfo>> {
+        let history = self.terminal_history(task_id).await?;
+        Ok(crate::dev_server::detect_local_urls(&history, "terminal"))
+    }
+
+    pub(super) async fn imported_sessions_map(&self) -> Result<HashMap<String, Uuid>> {
+        Ok(self
+            .inner
+            .store
+            .setting(crate::imports::IMPORTED_MAP_KEY)
+            .await?
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default())
+    }
+
+    pub async fn scan_external_sessions(
+        &self,
+        workspace_id: Option<Uuid>,
+        limit: usize,
+    ) -> Result<Vec<crate::imports::ExternalSessionSummary>> {
+        let profiles = self.inner.store.profiles().await?;
+        let imported = self.imported_sessions_map().await?;
+        let ws_path = if let Some(id) = workspace_id {
+            Some(self.inner.store.workspace(id).await?.path)
+        } else {
+            None
+        };
+        Ok(tokio::task::spawn_blocking(move || {
+            crate::imports::scan_external_sessions(&profiles, &imported, ws_path.as_deref(), limit)
+        })
+        .await?)
+    }
+
+    pub async fn preview_external_session(
+        &self,
+        path: String,
+    ) -> Result<crate::imports::ExternalSessionDetail> {
+        let profiles = self.inner.store.profiles().await?;
+        let imported = self.imported_sessions_map().await?;
+        tokio::task::spawn_blocking(move || {
+            crate::imports::preview_external_session(Path::new(&path), &profiles, &imported)
+        })
+        .await?
+    }
+
+    pub async fn import_external_session(
+        &self,
+        workspace_id: Uuid,
+        path: String,
+        profile_id: Uuid,
+        model: String,
+    ) -> Result<Task> {
+        let _ = self.inner.store.workspace(workspace_id).await?;
+        let _ = self.inner.store.profile(profile_id).await?;
+        let detail = self.preview_external_session(path).await?;
+        let mut imported = self.imported_sessions_map().await?;
+        ensure!(
+            !imported.contains_key(&detail.summary.source_id),
+            "该外部会话已导入过"
+        );
+        let task = crate::imports::new_imported_task(&detail, profile_id, &model);
+        let saved = self.inner.store.import_task(workspace_id, task).await?;
+        imported.insert(detail.summary.source_id, saved.id);
+        self.inner
+            .store
+            .save_setting(
+                crate::imports::IMPORTED_MAP_KEY,
+                &serde_json::to_value(&imported)?,
+            )
+            .await?;
+        self.emit_delta(CoreEvent::TaskChanged {
+            workspace_id,
+            task_id: saved.id,
+        });
+        Ok(saved)
+    }
+}
