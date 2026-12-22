@@ -1,3 +1,4 @@
+import { AsciiBackground } from "../../components/background/AsciiBackground";
 import { useEffect, useRef, useState } from "react";
 import { BrandMark, Icon, Loader, ProviderLogo } from "../../components/visual";
 import { LOADER_META, type LoaderKind } from "../../components/visual/Loader";
@@ -225,6 +226,8 @@ export function OnboardingView(props: OnboardingViewProps) {
       tabIndex={-1}
       onKeyDown={handleKeyDown}
     >
+      {/* 首次引导是第一印象：无论背景开关如何都显示 ASCII 草地 */}
+      <AsciiBackground reduceMotion={preferences.reduce_motion} />
       <div className="obl ob-inner">
         <div className="obbrand">
           <BrandMark size={34} label="Sonnet" />

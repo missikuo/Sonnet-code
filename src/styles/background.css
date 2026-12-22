@@ -31,16 +31,25 @@
   opacity: 0.34;
 }
 
-/* 上面盖一层画布色渐变：左上（阅读区）更淡，右下保留更多纹理 */
+/* 径向遮罩（SPEC §5.2）：中心对话区较实、四周较透，上下边缘略加深 */
 .ascii-bg::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    120deg,
-    color-mix(in srgb, var(--canvas) 78%, transparent) 0%,
-    color-mix(in srgb, var(--canvas) 45%, transparent) 100%
-  );
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--canvas) 35%, transparent) 0%,
+      transparent 14%,
+      transparent 86%,
+      color-mix(in srgb, var(--canvas) 35%, transparent) 100%
+    ),
+    radial-gradient(
+      ellipse 62% 70% at 52% 48%,
+      color-mix(in srgb, var(--canvas) 82%, transparent) 0%,
+      color-mix(in srgb, var(--canvas) 55%, transparent) 60%,
+      color-mix(in srgb, var(--canvas) 18%, transparent) 100%
+    );
 }
 
 [data-theme='light'] .ascii-bg video {
