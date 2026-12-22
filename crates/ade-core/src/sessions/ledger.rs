@@ -232,13 +232,11 @@ impl SessionStore {
         Ok(())
     }
     pub async fn attachment(&self, id: Uuid) -> Result<(String, Vec<u8>)> {
-        Ok(
-            sqlx::query_as("SELECT name,content FROM session_attachments WHERE id=?")
-                .bind(id)
-                .fetch_one(&self.pool)
-                .await
-                .context("附件不存在，请重新选择")?,
-        )
+        sqlx::query_as("SELECT name,content FROM session_attachments WHERE id=?")
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .context("附件不存在，请重新选择")
     }
     pub async fn task_window(&self, id: Uuid, count: usize) -> Result<Task> {
         let mut tx = self.pool.begin().await?;

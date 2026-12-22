@@ -567,6 +567,8 @@ impl SessionStore {
         self.finish_controlled(id, turn, result, unread, advance_on_stop, changes, false)
             .await
     }
+    // TODO(refactor): 参数收拢成 FinishOptions 结构体后去掉这个 allow。
+    #[allow(clippy::too_many_arguments)]
     pub async fn finish_controlled(
         &self,
         id: Uuid,

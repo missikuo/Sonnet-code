@@ -27,6 +27,22 @@ pub struct SessionStore {
 
 type Db = SqliteConnection;
 
+/// session_usage LEFT JOIN session_usage_details 的一行，列顺序见 `list_usage`。
+type UsageRow = (
+    i64,
+    Uuid,
+    Uuid,
+    Uuid,
+    String,
+    String,
+    Option<u32>,
+    Option<u32>,
+    i64,
+    i64,
+    i64,
+    String,
+);
+
 impl SessionStore {
     pub async fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
@@ -643,20 +659,7 @@ impl SessionStore {
         if let Some(profile) = profile_id {
             query.push(" AND profile=").push_bind(profile);
         }
-        let rows: Vec<(
-            i64,
-            Uuid,
-            Uuid,
-            Uuid,
-            String,
-            String,
-            Option<u32>,
-            Option<u32>,
-            i64,
-            i64,
-            i64,
-            String,
-        )> = query
+        let rows: Vec<UsageRow> = query
             .push(" ORDER BY ts ASC, id ASC")
             .build_query_as()
             .fetch_all(&self.pool)

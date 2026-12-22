@@ -42,7 +42,7 @@ fn make_snippet(text: &str, needle: &str) -> String {
     }
     let prefix = if start > 0 { "…" } else { "" };
     let suffix = if end < clean.len() { "…" } else { "" };
-    format!("{prefix}{}{suffix}", &clean[start..end].trim())
+    format!("{prefix}{}{suffix}", clean[start..end].trim())
 }
 
 fn fts_phrase(query: &str) -> String {
