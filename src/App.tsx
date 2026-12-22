@@ -27,7 +27,6 @@ import {
   type DialogRequest,
   type MenuState,
   type PaletteItem,
-  type ToastState,
 } from "./components/ui";
 import {
   BrandMark,
@@ -67,14 +66,12 @@ import {
   type Task,
   type TaskEdit,
   type TaskKind,
-  type UsageSample,
   type Workspace,
   type WorkspaceEdit,
 } from "./ipc";
-import { mergeUsageSamples, usage } from "./ipc/usage";
+import { mergeUsageSamples } from "./ipc/usage";
 import { RANGE_MS } from "./features/usage/format";
 import {
-  defaultPreferences,
   diffTotals,
   isPinnedTask,
   partitionSidebarTasks,
@@ -83,11 +80,17 @@ import {
   stripDiffHeaders,
   type SideFilter,
 } from "./state/helpers";
-import {
-  createBrowserPreviewSnapshot,
-  createBrowserPreviewUsage,
-} from "./state/previewSeed";
+import { createBrowserPreviewSnapshot } from "./state/previewSeed";
 import { useSettleDrag } from "./state/useSettleDrag";
+import {
+  createDraftTask,
+  emptySnapshot,
+  hasOpenOverlay,
+  subscribeToSystemTheme,
+  subscribeToWideViewport,
+} from "./state/appDefaults";
+import { useToast } from "./state/useToast";
+import { useUsageData } from "./state/useUsageData";
 
 // 非首屏视图按需加载：首次打开该视图时才下载对应代码。
 const AutomationsView = lazy(() =>
@@ -151,68 +154,6 @@ interface TerminalPoolEntry {
   ready: Promise<void>;
 }
 
-function emptySnapshot(): DesktopSnapshot {
-  return {
-    workspaces: [],
-    profiles: [],
-    detected: [],
-    limits: [],
-    preferences: defaultPreferences(),
-    active_workspace: null,
-    active_task: null,
-  };
-}
-
-function subscribeToSystemTheme(onChange: () => void) {
-  const query = window.matchMedia("(prefers-color-scheme: light)");
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-
-function subscribeToWideViewport(onChange: () => void) {
-  const query = window.matchMedia("(min-width: 1280px)");
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-
-function hasOpenOverlay(): boolean {
-  return Boolean(document.querySelector(".dlg.show, .pop.show, .pal.show"));
-}
-
-function createDraftTask(
-  snapshot: DesktopSnapshot,
-  overrides?: Partial<Task>,
-): Task {
-  return {
-    id: crypto.randomUUID(),
-    updated_at: new Date().toISOString(),
-    title: "新会话",
-    branch: "",
-    dir: snapshot.preferences.worktree ? "tree" : "current",
-    state: "draft",
-    profile_id: null,
-    model: null,
-    effort: null,
-    mode: snapshot.preferences.default_mode,
-    group: "今天",
-    unread: false,
-    settled: false,
-    parent_id: null,
-    kind: "root",
-    elapsed: 0,
-    started_at: null,
-    turns: [],
-    files: [],
-    log: [],
-    draft: "",
-    refs: [],
-    queue: [],
-    commit_draft: "",
-    terminal: [],
-    ...overrides,
-  };
-}
-
 export default function App() {
   const [snapshot, setSnapshot] = useState<DesktopSnapshot>(() => {
     const initial = isTauri()
@@ -222,15 +163,6 @@ export default function App() {
     if (mode === "light" || mode === "dark") initial.preferences.theme = mode;
     return initial;
   });
-  const [usageSamples, setUsageSamples] = useState<UsageSample[]>(() =>
-    isTauri() ? [] : createBrowserPreviewUsage(),
-  );
-  const [usageStatus, setUsageStatus] = useState<
-    "loading" | "ready" | "failed"
-  >(isTauri() ? "loading" : "ready");
-  const [usageRefreshing, setUsageRefreshing] = useState(false);
-  const usageHistoryRequest = useRef<Promise<void> | null>(null);
-  const usageQuotaRequest = useRef<Promise<void> | null>(null);
   const [ready, setReady] = useState(!isTauri());
   const [view, setView] = useState<View>("work");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
@@ -259,7 +191,6 @@ export default function App() {
   const [menuState, setMenuState] = useState<MenuState | null>(null);
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [toast, setToast] = useState<ToastState | null>(null);
 
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
@@ -267,14 +198,6 @@ export default function App() {
   viewRef.current = view;
   const prefsSeqRef = useRef(0);
 
-  const undoRef = useRef<(() => Promise<unknown> | void) | null>(null);
-  const toastTimerRef = useRef<number | undefined>(undefined);
-  const toastMetaRef = useRef<{
-    startedAt: number;
-    remaining: number;
-    paused: boolean;
-    queued: { message: string; undo?: () => Promise<unknown> | void } | null;
-  }>({ startedAt: 0, remaining: 0, paused: false, queued: null });
   const deletedTaskMetaRef = useRef<
     Map<string, { workspaceId: string; wasActive: boolean }>
   >(new Map());
@@ -354,64 +277,13 @@ export default function App() {
   );
   const pageVisible = useDocumentVisible();
   const profileKeys = snapshot.profiles.map((profile) => profile.id).join(",");
-  const readUsageHistory = useCallback(() => {
-    if (!isTauri()) return Promise.resolve();
-    if (usageHistoryRequest.current) return usageHistoryRequest.current;
-    const cutoff = Date.now() - RANGE_MS["90d"];
-    const request = usage
-      .list(new Date(cutoff).toISOString())
-      .then(
-        (samples) => {
-          setUsageSamples((previous) =>
-            mergeUsageSamples(previous, samples, cutoff),
-          );
-          setUsageStatus("ready");
-        },
-        () => setUsageStatus("failed"),
-      )
-      .finally(() => {
-        usageHistoryRequest.current = null;
-      });
-    usageHistoryRequest.current = request;
-    return request;
-  }, []);
-  const readUsageLimits = useCallback(() => {
-    if (!isTauri()) return Promise.resolve();
-    if (usageQuotaRequest.current) return usageQuotaRequest.current;
-    const request = usage
-      .refreshLimits()
-      .then((limits) => {
-        setSnapshot((previous) => ({ ...previous, limits }));
-      })
-      .finally(() => {
-        usageQuotaRequest.current = null;
-      });
-    usageQuotaRequest.current = request;
-    return request;
-  }, []);
-  const refreshUsage = useCallback(async () => {
-    setUsageRefreshing(true);
-    try {
-      await Promise.all([readUsageHistory(), readUsageLimits()]);
-    } catch {
-      setSnapshot((previous) => ({ ...previous, limits: [] }));
-    } finally {
-      setUsageRefreshing(false);
-    }
-  }, [readUsageHistory, readUsageLimits]);
-  useEffect(() => {
-    if (ready && view === "usage") void readUsageHistory();
-  }, [ready, view, readUsageHistory]);
-  useEffect(() => {
-    if (!ready || !pageVisible || !profileKeys || !isTauri()) return;
-    const refresh = () =>
-      void readUsageLimits().catch(() => {
-        setSnapshot((previous) => ({ ...previous, limits: [] }));
-      });
-    refresh();
-    const timer = window.setInterval(refresh, 5 * 60_000);
-    return () => window.clearInterval(timer);
-  }, [ready, pageVisible, profileKeys, readUsageLimits]);
+  const {
+    usageSamples,
+    setUsageSamples,
+    usageStatus,
+    usageRefreshing,
+    refreshUsage,
+  } = useUsageData({ ready, view, pageVisible, profileKeys, setSnapshot });
   const hasRunningTask = Boolean(
     workspace?.tasks.some((t) => t.state === "run"),
   );
@@ -452,113 +324,8 @@ export default function App() {
     }
   }, [ready, theme]);
 
-  const clearToastTimer = useCallback(() => {
-    if (toastTimerRef.current !== undefined) {
-      window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = undefined;
-    }
-  }, []);
-
-  const showToastInternal = useCallback(
-    (message: string, undo?: () => Promise<unknown> | void) => {
-      clearToastTimer();
-      const duration = undo ? durationMs.undo : durationMs.toast;
-      undoRef.current = undo ?? null;
-      toastMetaRef.current.startedAt = Date.now();
-      toastMetaRef.current.remaining = duration;
-      toastMetaRef.current.paused = false;
-      setToast({ message, hasUndo: Boolean(undo) });
-      toastTimerRef.current = window.setTimeout(() => {
-        toastTimerRef.current = undefined;
-        undoRef.current = null;
-        const next = toastMetaRef.current.queued;
-        toastMetaRef.current.queued = null;
-        if (next) {
-          showToastInternal(next.message, next.undo);
-        } else {
-          setToast(null);
-        }
-      }, duration);
-    },
-    [clearToastTimer],
-  );
-
-  const notify = useCallback(
-    (
-      message: string,
-      undo?: () => Promise<unknown> | void,
-      options?: { force?: boolean },
-    ) => {
-      // Protect an active Undo toast from being overwritten by routine status messages
-      if (!undo && !options?.force && undoRef.current) {
-        toastMetaRef.current.queued = { message, undo };
-        return;
-      }
-      toastMetaRef.current.queued = null;
-      showToastInternal(message, undo);
-    },
-    [showToastInternal],
-  );
-
-  const dismissToast = useCallback(() => {
-    clearToastTimer();
-    undoRef.current = null;
-    const next = toastMetaRef.current.queued;
-    toastMetaRef.current.queued = null;
-    if (next) {
-      showToastInternal(next.message, next.undo);
-    } else {
-      setToast(null);
-    }
-  }, [clearToastTimer, showToastInternal]);
-
-  const setToastPaused = useCallback(
-    (paused: boolean) => {
-      const meta = toastMetaRef.current;
-      if (!toast || meta.paused === paused) return;
-      meta.paused = paused;
-      if (paused) {
-        const elapsed = Date.now() - meta.startedAt;
-        meta.remaining = Math.max(
-          durationMs.toastResumeMin,
-          meta.remaining - elapsed,
-        );
-        clearToastTimer();
-      } else {
-        meta.startedAt = Date.now();
-        toastTimerRef.current = window.setTimeout(() => {
-          toastTimerRef.current = undefined;
-          undoRef.current = null;
-          const next = toastMetaRef.current.queued;
-          toastMetaRef.current.queued = null;
-          if (next) {
-            showToastInternal(next.message, next.undo);
-          } else {
-            setToast(null);
-          }
-        }, meta.remaining);
-      }
-    },
-    [clearToastTimer, showToastInternal, toast],
-  );
-
-  useEffect(() => {
-    return () => {
-      clearToastTimer();
-    };
-  }, [clearToastTimer]);
-
-  const triggerUndo = useCallback(() => {
-    const fn = undoRef.current;
-    if (!fn) return;
-    undoRef.current = null;
-    toastMetaRef.current.queued = null;
-    clearToastTimer();
-    setToast(null);
-    void Promise.resolve(fn()).catch((err: unknown) =>
-      notify(`撤销失败：${String(err)}`, undefined, { force: true }),
-    );
-  }, [clearToastTimer, notify]);
+  const { toast, notify, dismissToast, setToastPaused, triggerUndo, undoRef } =
+    useToast();
 
   const reportError = useCallback(
     (error: unknown) => {
