@@ -14,3 +14,36 @@
 .onboard {
   background: var(--bg);
 }
+
+/* ASCII 草地背景：位于 .app 的层叠上下文最底层，只在画布区域露出 */
+.ascii-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ascii-bg video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.34;
+}
+
+/* 上面盖一层画布色渐变：左上（阅读区）更淡，右下保留更多纹理 */
+.ascii-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--canvas) 78%, transparent) 0%,
+    color-mix(in srgb, var(--canvas) 45%, transparent) 100%
+  );
+}
+
+[data-theme='light'] .ascii-bg video {
+  opacity: 0.22;
+  filter: saturate(0.7);
+}

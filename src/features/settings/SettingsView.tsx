@@ -19,6 +19,7 @@ import {
   ProjectConfigCard,
 } from "./P3Sections";
 import { useAutoCollapse } from "../../state/autoCollapse";
+import { useAsciiBackground } from "../../state/asciiBackground";
 import { defaultPreferences } from "../../state/helpers";
 import { providerNames, type ViewProps } from "../context";
 import {
@@ -156,6 +157,7 @@ export function SettingsView(props: SettingsViewProps) {
   const activeTab = normalizeSettingsTab(settingsTab);
   const prefs = snapshot.preferences;
   const [autoCollapse, setAutoCollapse] = useAutoCollapse();
+  const [asciiBackground, setAsciiBackground] = useAsciiBackground();
 
   const [addingAccount, setAddingAccount] = useState(false);
   const [newProvider, setNewProvider] = useState<Provider>("codex");
@@ -715,6 +717,13 @@ export function SettingsView(props: SettingsViewProps) {
           onToggle={() =>
             void patchPrefs({ reduce_motion: !prefs.reduce_motion })
           }
+        />
+
+        <SwitchRow
+          title="ASCII 草地背景"
+          description="画布区域显示缓慢摆动的 ASCII 草地；窗口不在前台时自动暂停，减少动效时显示静态画面"
+          checked={asciiBackground}
+          onToggle={() => setAsciiBackground(!asciiBackground)}
         />
       </div>
 

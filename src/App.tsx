@@ -1,3 +1,5 @@
+import { AsciiBackground } from "./components/background/AsciiBackground";
+import { useAsciiBackground } from "./state/asciiBackground";
 import {
   accountStateLabel,
   accountStatus,
@@ -265,6 +267,7 @@ export default function App() {
   }, [ready, view, workspace?.id, task?.id, pushHistory]);
 
   const { theme, reduce_motion: reduceMotion } = snapshot.preferences;
+  const [asciiBackground] = useAsciiBackground();
   const resolvedTheme = useSyncExternalStore(subscribeToSystemTheme, () =>
     resolveTheme(theme),
   );
@@ -2494,6 +2497,7 @@ export default function App() {
         <div
           className={`app ${showInspectorHere ? "withinsp" : ""} ${focusMode ? "focus" : ""} ${terminalOpen ? "tm" : ""}`.trim()}
         >
+          {asciiBackground && <AsciiBackground reduceMotion={reduceMotion} />}
           <header data-tauri-drag-region>
             <button
               type="button"
