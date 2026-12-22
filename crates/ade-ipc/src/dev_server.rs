@@ -24,7 +24,7 @@ fn strip_ansi(input: &str) -> String {
                 }
                 Some(']') => {
                     chars.next();
-                    for c in chars.by_ref() {
+                    while let Some(c) = chars.next() {
                         if c == '\x07' {
                             break;
                         }
