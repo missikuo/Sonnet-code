@@ -125,6 +125,9 @@ type SessionApprovals = HashMap<Uuid, HashSet<(Uuid, PathBuf, String)>>;
 struct Inner {
     #[cfg(test)]
     native_cli: std::sync::atomic::AtomicBool,
+    /// 测试用：设置后 run_turn 启动这个命令，而不是真实的提供方 CLI。
+    #[cfg(test)]
+    fake_cli: StdMutex<Option<CommandSpec>>,
     shutting_down: std::sync::atomic::AtomicBool,
     store: SessionStore,
     data_dir: PathBuf,
@@ -911,6 +914,8 @@ impl DesktopService {
             inner: Arc::new(Inner {
                 #[cfg(test)]
                 native_cli: std::sync::atomic::AtomicBool::new(false),
+                #[cfg(test)]
+                fake_cli: StdMutex::new(None),
                 shutting_down: std::sync::atomic::AtomicBool::new(false),
                 store,
                 data_dir,
@@ -2024,11 +2029,22 @@ impl DesktopService {
             mode: protocol_mode(task.mode),
             native_session_id,
         };
-        let launch = cfg.launch_spec()?;
-        let mut cmd = CommandSpec::new(launch.exe, launch.cwd);
-        cmd.args = launch.args;
-        cmd.env = launch.env;
-        cmd.remove_env = launch.remove_env;
+        #[cfg(test)]
+        let fake = self.inner.fake_cli.lock().unwrap().clone();
+        #[cfg(not(test))]
+        let fake: Option<CommandSpec> = None;
+        #[cfg_attr(not(test), allow(unused_mut))]
+        let mut cmd = match fake {
+            Some(cmd) => cmd,
+            None => {
+                let launch = cfg.launch_spec()?;
+                let mut cmd = CommandSpec::new(launch.exe, launch.cwd);
+                cmd.args = launch.args;
+                cmd.env = launch.env;
+                cmd.remove_env = launch.remove_env;
+                cmd
+            }
+        };
 
         #[cfg(test)]
         if self
@@ -2720,6 +2736,9 @@ fn verify_worktree_path(project: &Path, worktree: &Worktree) -> Result<PathBuf> 
     worktree.verified_path().context("独立工作树不可用")
 }
 
+#[cfg(test)]
+#[path = "fake_cli_tests.rs"]
+mod fake_cli_tests;
 #[cfg(test)]
 #[path = "native_tests.rs"]
 mod native_tests;
