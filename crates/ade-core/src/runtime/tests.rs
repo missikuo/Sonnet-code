@@ -86,15 +86,13 @@ exit 17
     out_result?;
     err_result?;
     assert_eq!(code?, 17, "{err}");
+    let lines = out.lines().collect::<Vec<_>>();
+    assert_eq!(lines.len(), 5, "{out}");
+    // %TEMP% 可能是 8.3 短路径（如 RUNNER~1），而 PowerShell 报告长路径；按文件身份比较。
+    assert_eq!(fs::canonicalize(lines[1])?, fs::canonicalize(&cwd.0)?);
     assert_eq!(
-        out.lines().collect::<Vec<_>>(),
-        [
-            "测试",
-            cwd.0.to_str().unwrap(),
-            arg,
-            &value.to_string(),
-            "42"
-        ]
+        [lines[0], lines[2], lines[3], lines[4]],
+        ["测试", arg, value.to_string().as_str(), "42"]
     );
     assert_eq!(err.trim(), "diagnostic");
     Ok(())
