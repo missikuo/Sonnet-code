@@ -85,11 +85,15 @@ import { useSettleDrag } from "./state/useSettleDrag";
 import {
   createDraftTask,
   emptySnapshot,
-  hasOpenOverlay,
   subscribeToSystemTheme,
   subscribeToWideViewport,
 } from "./state/appDefaults";
 import { useToast } from "./state/useToast";
+import {
+  useGlobalShortcuts,
+  type HistoryEntry,
+} from "./state/useGlobalShortcuts";
+import { usePaletteItems } from "./state/usePaletteItems";
 import { useUsageData } from "./state/useUsageData";
 
 // 非首屏视图按需加载：首次打开该视图时才下载对应代码。
@@ -136,12 +140,6 @@ const VIEW_LABELS: Record<View, string> = {
   settings: "设置",
   onboarding: "开始",
 };
-
-interface HistoryEntry {
-  view: View;
-  workspaceId: string | null;
-  taskId: string | null;
-}
 
 interface TerminalPoolEntry {
   id: string | null;
@@ -1494,158 +1492,34 @@ export default function App() {
     [refreshTask, reportError],
   );
 
-  // Global keyboard shortcuts (SPEC §7)
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (view === "onboarding") return;
-
-      const target = event.target as HTMLElement | null;
-      const inEditable =
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target?.isContentEditable;
-
-      if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        if (menuState) setMenuState(null);
-        if (dialog) {
-          if (dialog.kind === "confirm") dialog.resolve(false);
-          else dialog.resolve(null);
-          setDialog(null);
-        }
-        setPaletteOpen((v) => !v);
-        return;
-      }
-      if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "n") {
-        event.preventDefault();
-        void newTask().catch(reportError);
-        return;
-      }
-      if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "b") {
-        event.preventDefault();
-        setFocusMode((v) => !v);
-        return;
-      }
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "b") {
-        if (view === "work" || view === "review") {
-          event.preventDefault();
-          setInspector((v) => (v ? null : "changes"));
-        }
-        return;
-      }
-      if (event.ctrlKey && event.key === "`") {
-        event.preventDefault();
-        setTerminalOpen((v) => !v);
-        return;
-      }
-      if (event.ctrlKey && event.key === ",") {
-        event.preventDefault();
-        navigate("settings");
-        return;
-      }
-      if (
-        event.ctrlKey &&
-        !event.shiftKey &&
-        event.key.toLowerCase() === "z" &&
-        !inEditable
-      ) {
-        if (undoRef.current) {
-          event.preventDefault();
-          triggerUndo();
-        }
-        return;
-      }
-      if (event.ctrlKey && /^[1-9]$/.test(event.key) && workspace) {
-        const idx = Number(event.key) - 1;
-        const pick = sidebarOrderRef.current[idx];
-        if (pick) {
-          event.preventDefault();
-          openTask(pick.id, "work");
-        }
-        return;
-      }
-      if (
-        event.altKey &&
-        (event.key === "ArrowLeft" || event.key === "ArrowRight")
-      ) {
-        event.preventDefault();
-        const delta = event.key === "ArrowLeft" ? -1 : 1;
-        const nextIdx = historyIdxRef.current + delta;
-        const entry = historyRef.current[nextIdx];
-        if (entry) {
-          historyIdxRef.current = nextIdx;
-          setView(entry.view);
-          if (entry.view !== "work" && entry.view !== "review") {
-            setInspector(null);
-          }
-          setSnapshot((prev) => ({
-            ...prev,
-            active_workspace: entry.workspaceId ?? prev.active_workspace,
-            active_task: entry.taskId ?? prev.active_task,
-            workspaces: entry.taskId
-              ? prev.workspaces.map((ws) => ({
-                  ...ws,
-                  tasks: ws.tasks.map((t) =>
-                    t.id === entry.taskId ? { ...t, unread: false } : t,
-                  ),
-                }))
-              : prev.workspaces,
-          }));
-          if (entry.taskId && isTauri()) {
-            void desktop
-              .editTask(entry.taskId, { kind: "read" })
-              .catch(() => {});
-          }
-        }
-        return;
-      }
-      if (event.key === "F2" && task && !inEditable && !hasOpenOverlay()) {
-        event.preventDefault();
-        void prompt("重命名会话", task.title, "保存").then((next) => {
-          if (next) return editTask(task.id, { kind: "rename", title: next });
-        });
-        return;
-      }
-      if (
-        event.key === "Escape" &&
-        !event.defaultPrevented &&
-        !menuState &&
-        !dialog &&
-        !paletteOpen &&
-        !hasOpenOverlay()
-      ) {
-        if (view === "work" && task && live(task)) {
-          const lastTurn = task.turns[task.turns.length - 1];
-          if (lastTurn) {
-            event.preventDefault();
-            void handleStop(task.id, lastTurn.id);
-          }
-          return;
-        }
-        if (view !== "work") {
-          navigate("work");
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [
-    dialog,
-    editTask,
-    handleStop,
+  useGlobalShortcuts({
+    view,
+    setView,
+    task,
+    workspace,
     menuState,
-    navigate,
-    newTask,
-    openTask,
+    setMenuState,
+    dialog,
+    setDialog,
     paletteOpen,
+    setPaletteOpen,
+    setFocusMode,
+    setInspector,
+    setTerminalOpen,
+    setSnapshot,
+    undoRef,
+    triggerUndo,
+    sidebarOrderRef,
+    historyRef,
+    historyIdxRef,
+    navigate,
+    openTask,
+    newTask,
+    editTask,
     prompt,
     reportError,
-    task,
-    triggerUndo,
-    view,
-    workspace,
-  ]);
-
+    handleStop,
+  });
   const viewProps: ViewProps = {
     snapshot,
     workspace,
@@ -1686,114 +1560,17 @@ export default function App() {
     reportError,
   };
 
-  const paletteItems: PaletteItem[] = useMemo(() => {
-    const items: PaletteItem[] = [
-      {
-        id: "cmd-new",
-        group: "命令",
-        label: "新建会话",
-        hint: "Ctrl N",
-        run: () => newTask(),
-      },
-      {
-        id: "cmd-board",
-        group: "命令",
-        label: "打开并行看板",
-        run: () => navigate("board"),
-      },
-      {
-        id: "cmd-inbox",
-        group: "命令",
-        label: "打开收件箱",
-        run: () => navigate("inbox"),
-      },
-      {
-        id: "cmd-usage",
-        group: "命令",
-        label: "查看用量与额度",
-        run: () => navigate("usage"),
-      },
-      {
-        id: "cmd-notes",
-        group: "命令",
-        label: "打开笔记",
-        run: () => navigate("notes"),
-      },
-      {
-        id: "cmd-auto",
-        group: "命令",
-        label: "打开自动化",
-        run: () => navigate("auto"),
-      },
-      {
-        id: "cmd-settings",
-        group: "命令",
-        label: "打开设置",
-        hint: "Ctrl ,",
-        run: () => navigate("settings"),
-      },
-      {
-        id: "cmd-theme",
-        group: "命令",
-        label: "切换深浅主题",
-        run: () =>
-          updatePreferences({
-            theme:
-              resolveTheme(snapshot.preferences.theme) === "dark"
-                ? "light"
-                : "dark",
-          }),
-      },
-      {
-        id: "cmd-open-ws",
-        group: "命令",
-        label: "打开项目文件夹…",
-        run: () => pickWorkspace(),
-      },
-    ];
-    if (workspace) {
-      for (const t of [
-        ...sidebarPartition.active,
-        ...sidebarPartition.settled,
-      ]) {
-        const lastTurn = t.turns[t.turns.length - 1];
-        const leading =
-          t.state === "run" ||
-          t.state === "ask" ||
-          t.state === "failed" ||
-          t.state === "stop" ? (
-            <Loader kind={stepAnimKind(t.state, t.title, lastTurn)} size={13} />
-          ) : undefined;
-        items.push({
-          id: `task-${t.id}`,
-          group: "会话",
-          label: t.title,
-          detail: t.branch || stateNames[t.state],
-          leading,
-          run: () => openTask(t.id, "work"),
-        });
-      }
-      for (const n of workspace.notes) {
-        items.push({
-          id: `note-${n.id}`,
-          group: "笔记",
-          label: n.title,
-          run: () => navigate("notes"),
-        });
-      }
-    }
-    return items;
-  }, [
+  const paletteItems = usePaletteItems({
+    workspace,
+    themePreference: snapshot.preferences.theme,
+    sidebarActive: sidebarPartition.active,
+    sidebarSettled: sidebarPartition.settled,
     navigate,
     newTask,
     openTask,
     pickWorkspace,
-    sidebarPartition.active,
-    sidebarPartition.settled,
-    snapshot.preferences.theme,
     updatePreferences,
-    workspace,
-  ]);
+  });
 
   const paletteSearch = useCallback(
     async (query: string): Promise<PaletteItem[]> => {

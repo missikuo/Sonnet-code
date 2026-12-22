@@ -1,0 +1,239 @@
+import {
+  useEffect,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import type { DialogRequest, MenuState } from "../components/ui";
+import {
+  live,
+  type InspectorTab,
+  type View,
+  type ViewProps,
+} from "../features/context";
+import {
+  desktop,
+  type DesktopSnapshot,
+  type Task,
+  type Workspace,
+} from "../ipc";
+import { hasOpenOverlay } from "./appDefaults";
+
+/** 前进 / 后退（Alt+←/→）用的导航历史条目。 */
+export interface HistoryEntry {
+  view: View;
+  workspaceId: string | null;
+  taskId: string | null;
+}
+
+export interface GlobalShortcutDeps extends Pick<
+  ViewProps,
+  "navigate" | "openTask" | "newTask" | "editTask" | "prompt" | "reportError"
+> {
+  view: View;
+  setView: Dispatch<SetStateAction<View>>;
+  task: Task | null;
+  workspace: Workspace | null;
+  menuState: MenuState | null;
+  setMenuState: Dispatch<SetStateAction<MenuState | null>>;
+  dialog: DialogRequest | null;
+  setDialog: Dispatch<SetStateAction<DialogRequest | null>>;
+  paletteOpen: boolean;
+  setPaletteOpen: Dispatch<SetStateAction<boolean>>;
+  setFocusMode: Dispatch<SetStateAction<boolean>>;
+  setInspector: Dispatch<SetStateAction<InspectorTab | null>>;
+  setTerminalOpen: Dispatch<SetStateAction<boolean>>;
+  setSnapshot: Dispatch<SetStateAction<DesktopSnapshot>>;
+  undoRef: MutableRefObject<(() => Promise<unknown> | void) | null>;
+  triggerUndo: () => void;
+  sidebarOrderRef: MutableRefObject<Task[]>;
+  historyRef: MutableRefObject<HistoryEntry[]>;
+  historyIdxRef: MutableRefObject<number>;
+  handleStop: (taskId: string, turnId: string) => Promise<unknown>;
+}
+
+/**
+ * 全局快捷键（SPEC §7）：Ctrl K 命令面板、Ctrl N 新会话、Ctrl B 专注模式、
+ * Ctrl Shift B 检查器、Ctrl ` 终端、Ctrl , 设置、Ctrl Z 撤销、Ctrl 1-9 切换会话、
+ * Alt ←/→ 前进后退、F2 重命名、Esc 停止当前轮次或返回工作区。
+ */
+export function useGlobalShortcuts({
+  view,
+  setView,
+  task,
+  workspace,
+  menuState,
+  setMenuState,
+  dialog,
+  setDialog,
+  paletteOpen,
+  setPaletteOpen,
+  setFocusMode,
+  setInspector,
+  setTerminalOpen,
+  setSnapshot,
+  undoRef,
+  triggerUndo,
+  sidebarOrderRef,
+  historyRef,
+  historyIdxRef,
+  navigate,
+  openTask,
+  newTask,
+  editTask,
+  prompt,
+  reportError,
+  handleStop,
+}: GlobalShortcutDeps) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (view === "onboarding") return;
+
+      const target = event.target as HTMLElement | null;
+      const inEditable =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable;
+
+      if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (menuState) setMenuState(null);
+        if (dialog) {
+          if (dialog.kind === "confirm") dialog.resolve(false);
+          else dialog.resolve(null);
+          setDialog(null);
+        }
+        setPaletteOpen((v) => !v);
+        return;
+      }
+      if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        void newTask().catch(reportError);
+        return;
+      }
+      if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        setFocusMode((v) => !v);
+        return;
+      }
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "b") {
+        if (view === "work" || view === "review") {
+          event.preventDefault();
+          setInspector((v) => (v ? null : "changes"));
+        }
+        return;
+      }
+      if (event.ctrlKey && event.key === "`") {
+        event.preventDefault();
+        setTerminalOpen((v) => !v);
+        return;
+      }
+      if (event.ctrlKey && event.key === ",") {
+        event.preventDefault();
+        navigate("settings");
+        return;
+      }
+      if (
+        event.ctrlKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "z" &&
+        !inEditable
+      ) {
+        if (undoRef.current) {
+          event.preventDefault();
+          triggerUndo();
+        }
+        return;
+      }
+      if (event.ctrlKey && /^[1-9]$/.test(event.key) && workspace) {
+        const idx = Number(event.key) - 1;
+        const pick = sidebarOrderRef.current[idx];
+        if (pick) {
+          event.preventDefault();
+          openTask(pick.id, "work");
+        }
+        return;
+      }
+      if (
+        event.altKey &&
+        (event.key === "ArrowLeft" || event.key === "ArrowRight")
+      ) {
+        event.preventDefault();
+        const delta = event.key === "ArrowLeft" ? -1 : 1;
+        const nextIdx = historyIdxRef.current + delta;
+        const entry = historyRef.current[nextIdx];
+        if (entry) {
+          historyIdxRef.current = nextIdx;
+          setView(entry.view);
+          if (entry.view !== "work" && entry.view !== "review") {
+            setInspector(null);
+          }
+          setSnapshot((prev) => ({
+            ...prev,
+            active_workspace: entry.workspaceId ?? prev.active_workspace,
+            active_task: entry.taskId ?? prev.active_task,
+            workspaces: entry.taskId
+              ? prev.workspaces.map((ws) => ({
+                  ...ws,
+                  tasks: ws.tasks.map((t) =>
+                    t.id === entry.taskId ? { ...t, unread: false } : t,
+                  ),
+                }))
+              : prev.workspaces,
+          }));
+          if (entry.taskId && isTauri()) {
+            void desktop
+              .editTask(entry.taskId, { kind: "read" })
+              .catch(() => {});
+          }
+        }
+        return;
+      }
+      if (event.key === "F2" && task && !inEditable && !hasOpenOverlay()) {
+        event.preventDefault();
+        void prompt("重命名会话", task.title, "保存").then((next) => {
+          if (next) return editTask(task.id, { kind: "rename", title: next });
+        });
+        return;
+      }
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !menuState &&
+        !dialog &&
+        !paletteOpen &&
+        !hasOpenOverlay()
+      ) {
+        if (view === "work" && task && live(task)) {
+          const lastTurn = task.turns[task.turns.length - 1];
+          if (lastTurn) {
+            event.preventDefault();
+            void handleStop(task.id, lastTurn.id);
+          }
+          return;
+        }
+        if (view !== "work") {
+          navigate("work");
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [
+    dialog,
+    editTask,
+    handleStop,
+    menuState,
+    navigate,
+    newTask,
+    openTask,
+    paletteOpen,
+    prompt,
+    reportError,
+    task,
+    triggerUndo,
+    view,
+    workspace,
+  ]);
+}
