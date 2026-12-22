@@ -50,6 +50,8 @@ mod github;
 mod maintenance;
 mod terminal;
 mod turn_control;
+mod turn_finish;
+mod turn_setup;
 mod workspace_config;
 const PREFERENCES_KEY: &str = "preferences";
 const WORKTREES_KEY: &str = "worktrees";
@@ -1875,89 +1877,11 @@ impl DesktopService {
         );
         let ws = self.inner.store.workspace_info(ws_id).await?;
 
-        let cwd = if task.kind == TaskKind::Side {
-            self.resolve_task_root(task_id, false).await?.2
-        } else if task.dir == TaskDir::Tree {
-            let existing = self.inner.worktrees.lock().await.get(&task_id).cloned();
-            let project = ws.path.clone();
-            if let Some(wt) = existing {
-                tokio::task::spawn_blocking(move || verify_worktree_path(&project, &wt)).await??
-            } else {
-                let created = tokio::task::spawn_blocking(move || {
-                    git::create_worktree(&project, &task_id.to_string(), false)
-                        .context("独立工作树准备失败")
-                })
-                .await??;
-                let path = created.path.clone();
-                self.inner.worktrees.lock().await.insert(task_id, created);
-                self.persist_worktrees().await?;
-                path
-            }
-        } else {
-            if task.branch.starts_with("task/queued-") {
-                ensure!(
-                    task.branch == format!("task/queued-{task_id}"),
-                    "排队分支归属不匹配"
-                );
-                let project = ws.path.clone();
-                tokio::task::spawn_blocking(move || {
-                    git::queued_branch(&project, &task_id.to_string()).context("排队分支准备失败")
-                })
-                .await??;
-            }
-            ws.path.clone()
-        };
-        let cwd = strip_verbatim(cwd);
+        let cwd = self.prepare_turn_cwd(&task, &ws).await?;
 
-        let prior_snapshot = task.turns.last().and_then(|t| t.snapshot_ref.clone());
-        let cp_cwd = cwd.clone();
-        let cp_result = if let Some(reference) = prior_snapshot.clone() {
-            tokio::task::spawn_blocking(move || git::load_checkpoint(&cp_cwd, &reference).map(Some))
-                .await?
-        } else {
-            tokio::task::spawn_blocking(move || match git::discover(&cp_cwd) {
-                Ok(repo) if repo.branch.is_some() && repo.head.is_some() => {
-                    git::checkpoint(&cp_cwd).map(Some)
-                }
-                Ok(_) => Ok(None),
-                Err(err) if is_non_git_error(&err) => Ok(None),
-                Err(err) => Err(err),
-            })
-            .await?
-        };
-        let before = match cp_result {
-            Ok(Some(cp)) => {
-                if let Some(branch) = &cp.repository.branch {
-                    if *branch != task.branch {
-                        task.branch = branch.clone();
-                        self.inner
-                            .store
-                            .update_task(task_id, |current| {
-                                current.branch = branch.clone();
-                                Ok(())
-                            })
-                            .await?;
-                        self.emit_delta(CoreEvent::TaskChanged {
-                            workspace_id: ws_id,
-                            task_id,
-                        });
-                    }
-                }
-                if prior_snapshot.is_none() {
-                    self.inner
-                        .store
-                        .snapshot(task_id, turn_id, cp.reference.clone())
-                        .await?;
-                }
-                Some(cp)
-            }
-            Ok(None) => None,
-            Err(err) => {
-                self.record_notice(task_id, turn_id, &format!("已跳过本轮转折点快照: {err}"))
-                    .await;
-                None
-            }
-        };
+        let before = self
+            .capture_turn_checkpoint(&mut task, turn_id, ws_id, &cwd)
+            .await?;
 
         let profile = self.account_profile(turn.profile_id).await?;
         if let Some(stale) = self
@@ -2621,52 +2545,8 @@ impl DesktopService {
             )
             .await?;
 
-        self.emit_delta(CoreEvent::StateChanged {
-            task_id,
-            state: final_state,
-        });
-        self.emit_delta(CoreEvent::TaskChanged {
-            workspace_id: ws_id,
-            task_id,
-        });
-        if self.inner.app.is_some() && matches!(final_state, TaskState::Done | TaskState::Failed) {
-            let viewing = !self.is_unread(task_id).await;
-            let prefs = self.compaction_settings().await.unwrap_or_default();
-            let now = chrono::Local::now();
-            use chrono::Timelike;
-            let kind = if final_state == TaskState::Done {
-                "done"
-            } else {
-                "failed"
-            };
-            if crate::notify::should_notify(
-                &prefs,
-                (now.hour() as u8, now.minute() as u8),
-                kind,
-                viewing,
-            ) {
-                let body = if final_state == TaskState::Done {
-                    "会话已完成"
-                } else {
-                    "会话执行失败，请检查详情"
-                };
-                crate::notify::send_windows_toast(&transition.task.title, body);
-            }
-        }
-        if let Some(next) = transition.start {
-            self.emit_delta(CoreEvent::StateChanged {
-                task_id: next.id,
-                state: TaskState::Run,
-            });
-            if let Ok(next_ws) = self.inner.store.workspace_id(next.id).await {
-                self.emit_delta(CoreEvent::TaskChanged {
-                    workspace_id: next_ws,
-                    task_id: next.id,
-                });
-            }
-            self.spawn_turn(next);
-        }
-        if compact_settings.compact_idle
+        // 先算好是否需要空闲压缩（只读 transition），再把 transition 交给收尾通知。
+        let idle_compaction = compact_settings.compact_idle
             && percent > 0
             && !manual_compaction
             && final_state == TaskState::Done
@@ -2676,8 +2556,10 @@ impl DesktopService {
                 .task
                 .context_usage
                 .as_ref()
-                .is_some_and(|usage| usage.turn_id == turn_id)
-        {
+                .is_some_and(|usage| usage.turn_id == turn_id);
+        self.announce_turn_finished(ws_id, task_id, final_state, transition)
+            .await;
+        if idle_compaction {
             self.schedule_idle_compaction(task_id, turn_id);
         }
         Ok(())
