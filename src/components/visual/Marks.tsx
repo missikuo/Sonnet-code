@@ -38,6 +38,30 @@ export function ProviderLogo({
   className = '',
   label,
 }: MarkProps & { provider: ProviderName }) {
+  // Pi 的标志是单色线条：用 <img> 加载时 currentColor 会固定成黑色，深色主题下看不见。
+  // 内联绘制，让它跟随文字颜色。
+  if (provider === 'pi') {
+    return (
+      <svg
+        className={`ag ${className}`.trim()}
+        viewBox="0 0 24 24"
+        width={size}
+        height={size}
+        fill="none"
+        role={label ? 'img' : undefined}
+        aria-hidden={!label}
+        aria-label={label}
+      >
+        <path
+          d="M5 7h14M9 7v11M15 7v8c0 1.657.895 3 2 3"
+          stroke="currentColor"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    )
+  }
   return (
     <img
       className={`ag ${className}`.trim()}

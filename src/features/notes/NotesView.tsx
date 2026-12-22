@@ -330,8 +330,7 @@ export function NotesView(props: ViewProps) {
         ) : (
           filteredNotes.map((note) => {
             const isSelected = edit.mode !== "new" && activeNote?.id === note.id;
-            const preview =
-              note.body_md.split("\n").find((line) => line.trim() !== "") ?? "空白笔记";
+            const preview = notePreview(note.body_md);
             return (
               <button
                 key={note.id}
@@ -533,4 +532,15 @@ export function NotesView(props: ViewProps) {
       )}
     </section>
   );
+}
+
+/** 列表摘要：取第一行非空文字，去掉 Markdown 标记（# 标题、列表符号、引用、强调）。 */
+function notePreview(body: string): string {
+  const line = body.split("\n").find((l) => l.trim() !== "");
+  if (!line) return "空白笔记";
+  const text = line
+    .replace(/^\s*(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|>\s*|\d+[.)]\s+)/, "")
+    .replace(/[*_`~]/g, "")
+    .trim();
+  return text || "空白笔记";
 }

@@ -224,3 +224,12 @@
   flex: none;
   white-space: pre;
 }
+
+/* 收件箱列表稍宽，少截断；详情限制最大宽度，避免一行字拉得过长 */
+#v-inbox.split {
+  grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+}
+
+#v-inbox .detail {
+  max-width: 820px;
+}
