@@ -461,7 +461,7 @@ pub(super) fn scan_external_sessions(
         }
     }
 
-    results.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    results.sort_by_key(|s| std::cmp::Reverse(s.updated_at));
     results.truncate(limit.clamp(1, 200));
     results
 }

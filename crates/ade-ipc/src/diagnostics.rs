@@ -184,7 +184,7 @@ fn probe_cli_version(provider: Provider, exe: &Path) -> Result<Option<String>, S
         .chain(stderr.lines())
         .map(str::trim)
         .find(|s| !s.is_empty())
-        .map(|s| redact_secrets(s));
+        .map(redact_secrets);
     Ok(line)
 }
 

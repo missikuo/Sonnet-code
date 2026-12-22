@@ -16,7 +16,7 @@ fn strip_ansi(input: &str) -> String {
             match chars.peek().copied() {
                 Some('[') => {
                     chars.next();
-                    while let Some(c) = chars.next() {
+                    for c in chars.by_ref() {
                         if ('@'..='~').contains(&c) {
                             break;
                         }
@@ -24,7 +24,7 @@ fn strip_ansi(input: &str) -> String {
                 }
                 Some(']') => {
                     chars.next();
-                    while let Some(c) = chars.next() {
+                    for c in chars.by_ref() {
                         if c == '\x07' {
                             break;
                         }
@@ -74,10 +74,8 @@ fn parse_loopback(scheme: &str, after_scheme: &str) -> Option<(String, u16, Stri
         ("localhost", rest)
     } else if let Some(rest) = after_scheme.strip_prefix("127.0.0.1:") {
         ("127.0.0.1", rest)
-    } else if let Some(rest) = after_scheme.strip_prefix("[::1]:") {
-        ("[::1]", rest)
     } else {
-        return None;
+        ("[::1]", after_scheme.strip_prefix("[::1]:")?)
     };
     let digits: String = after_host
         .chars()

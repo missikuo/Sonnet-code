@@ -110,6 +110,9 @@ struct TerminalEntry {
     terminal: Arc<StdMutex<Terminal>>,
 }
 
+/// 会话内临时放行的审批记录，按 task 分组。
+type SessionApprovals = HashMap<Uuid, HashSet<(Uuid, PathBuf, String)>>;
+
 struct Inner {
     #[cfg(test)]
     native_cli: std::sync::atomic::AtomicBool,
@@ -119,7 +122,7 @@ struct Inner {
     app: Option<AppHandle>,
     active: Mutex<ActiveView>,
     turns: Mutex<HashMap<Uuid, RunningTurn>>,
-    session_approvals: Mutex<HashMap<Uuid, HashSet<(Uuid, PathBuf, String)>>>,
+    session_approvals: Mutex<SessionApprovals>,
     terminals: Mutex<HashMap<Uuid, TerminalEntry>>,
     discards: Mutex<HashMap<Uuid, DiscardEntry>>,
     merges: Mutex<HashMap<Uuid, (Uuid, MergePlan)>>,

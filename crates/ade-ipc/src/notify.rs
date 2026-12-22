@@ -68,9 +68,11 @@ mod tests {
 
     #[test]
     fn quiet_hours_and_viewing_task_suppress_notifications() {
-        let mut prefs = Preferences::default();
-        prefs.quiet_start = Some("22:00".into());
-        prefs.quiet_end = Some("08:00".into());
+        let mut prefs = Preferences {
+            quiet_start: Some("22:00".into()),
+            quiet_end: Some("08:00".into()),
+            ..Default::default()
+        };
 
         assert!(in_quiet_hours(&prefs, (23, 30)));
         assert!(in_quiet_hours(&prefs, (7, 59)));
