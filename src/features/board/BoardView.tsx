@@ -15,6 +15,7 @@ import {
   ProviderLogo,
   stepAnimKind,
   useDocumentVisible,
+  type LoaderKind,
 } from "../../components/visual";
 import type {
   ApprovalDecision,
@@ -49,6 +50,13 @@ interface PendingApprovalModal {
   turnId: string;
   request: ApprovalRequest;
 }
+
+/** 空列的提示：用对应状态的笔画动效 + 一句引导，而不是干巴巴的「暂无会话」。 */
+const LANE_EMPTY: Record<string, { kind: LoaderKind; text: string }> = {
+  running: { kind: "thinking", text: "没有在跑的会话，Ctrl N 开一个" },
+  attention: { kind: "done", text: "没有需要你处理的事" },
+  completed: { kind: "settle", text: "完成的会话会出现在这里" },
+};
 
 const LANE_DEFS: Array<{ id: string; label: string; states: TaskState[] }> = [
   { id: "running", label: "运行与排队", states: ["run", "wait"] },
@@ -774,7 +782,10 @@ export function BoardView(props: BoardViewProps): JSX.Element {
             {lane.tasks.length > 0 ? (
               lane.tasks.map(renderTaskCard)
             ) : (
-              <div className="board-lane-empty">暂无会话</div>
+              <div className="board-lane-empty">
+                <Loader kind={LANE_EMPTY[lane.id]?.kind ?? "thinking"} size={18} />
+                <span>{LANE_EMPTY[lane.id]?.text ?? "暂无会话"}</span>
+              </div>
             )}
           </div>
         ))}
