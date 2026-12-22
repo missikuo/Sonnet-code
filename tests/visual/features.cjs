@@ -82,21 +82,22 @@ async function main() {
     await page.locator("#szone .sz-head").click();
     await page.locator("#szone.open").waitFor();
 
-    // Opus 4.6 supports low/medium/high/max
+    // Pi deepseek/deepseek-flash supports minimal/low/medium/high/xhigh/max
     const effortBtn = page.locator('.composer button[aria-label="推理力度"]');
     await effortBtn.waitFor({ state: "visible" });
     await effortBtn.click();
     await page.locator(".pop.show").waitFor({ state: "visible" });
     assert.equal(await page.locator(".pop.show").getByText("最大").count(), 1);
-    assert.equal(await page.locator(".pop.show").getByText("超高").count(), 0);
+    assert.equal(await page.locator(".pop.show").getByText("关闭").count(), 0);
     await page.keyboard.press("Escape");
 
-    // Switch model to GPT-5.4 -> toast mentions handoff, effort levels change to include 超高/关闭
-    await page.locator(".composer .crow button", { hasText: "Opus 4.6" }).click();
+    // Switch model to GPT-5.4 -> toast mentions handoff, effort levels include 关闭/超高
+    await page.locator(".composer .crow button", { hasText: "deepseek/deepseek-flash" }).click();
     await page.locator(".pop.show").getByText("GPT-5.4").click();
     await page.getByRole("button",{name:"确认切换",exact:true}).click();
     await page.locator(".toast.show", { hasText: "自动交接上下文" }).waitFor({ state: "visible" });
     await effortBtn.click();
+    await page.locator(".pop.show").getByText("关闭").waitFor({ state: "visible" });
     await page.locator(".pop.show").getByText("超高").click();
     assert.match(await effortBtn.textContent(), /超高/);
 

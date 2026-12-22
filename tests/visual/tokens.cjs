@@ -141,8 +141,8 @@ async function checkChart(page, theme) {
     dots: [...document.querySelectorAll('.up1 .ud')].map(el => getComputedStyle(el).backgroundColor),
   }))
   const palette = theme === 'light'
-    ? ['rgb(58, 55, 50)', 'rgb(170, 69, 32)', 'rgb(62, 83, 181)', 'rgb(16, 105, 79)']
-    : ['rgb(207, 202, 193)', 'rgb(244, 154, 115)', 'rgb(157, 174, 255)', 'rgb(96, 179, 148)']
+    ? ['rgb(58, 55, 50)', 'rgb(62, 83, 181)', 'rgb(16, 105, 79)', 'rgb(170, 69, 32)']
+    : ['rgb(207, 202, 193)', 'rgb(157, 174, 255)', 'rgb(96, 179, 148)', 'rgb(244, 154, 115)']
   assert.deepEqual(lines, palette, `${theme} 图表应使用已确认的合计线和三家配色`)
   assert.equal(new Set(lines).size, 4, `${theme} 合计和三个提供方应有四种颜色`)
   assert.deepEqual(dots.toSorted(), lines.slice(1).toSorted())
