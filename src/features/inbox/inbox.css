@@ -198,3 +198,26 @@
 #v-inbox .approve .btn.pri {
   color: var(--onaccent);
 }
+
+/* 列表较窄时，分支 · 账号 · 时间 一行显示，超出省略，避免「12 分 / 钟前」断行 */
+#v-inbox .inbox-row-body {
+  min-width: 0;
+}
+
+#v-inbox .inbox-row-body .t2 {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* 分支和账号可以省略，时间始终完整显示 */
+#v-inbox .inbox-row-body .t2-main {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#v-inbox .inbox-row-body .t2-time {
+  flex: none;
+  white-space: pre;
+}
