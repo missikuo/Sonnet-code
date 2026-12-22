@@ -7,7 +7,9 @@ export type ReasoningEffort =
   | "medium"
   | "high"
   | "xhigh"
-  | "max";
+  | "max"
+  | "ultra"
+  | "persistent";
 
 export interface EffortOption {
   value: ReasoningEffort;
@@ -22,22 +24,22 @@ const LABELS: Record<ReasoningEffort, string> = {
   high: "高",
   xhigh: "超高",
   max: "最大",
+  ultra: "极高",
+  persistent: "持续",
 };
 
-const toOptions = (levels: readonly ReasoningEffort[]): EffortOption[] =>
-  levels.map((value) => ({ value, label: LABELS[value] }));
+const isEffort = (value: string): value is ReasoningEffort =>
+  Object.hasOwn(LABELS, value);
 
-/**
- * Returns the reasoning effort levels supported by the given provider & model.
- * - Claude Code (`claude --effort`): low, medium, high, xhigh, max (model-scoped).
- * - Codex (`turn/start` `effort`): minimal/none, low, medium, high, xhigh (model-scoped).
- * - Antigravity (`agy acp`): ACP server does not expose a separate effort flag;
- *   effort is encoded in the selected model variant, so returns `[]`.
- */
+const toOptions = (levels: readonly string[]): EffortOption[] =>
+  levels.filter(isEffort).map((value) => ({ value, label: LABELS[value] }));
+
 export function supportedEfforts(
   provider: Provider | null | undefined,
   model: string | null | undefined,
+  discovered?: readonly string[],
 ): EffortOption[] {
+  if (discovered) return toOptions(discovered);
   if (!provider || !model) return [];
   const lower = model.trim().toLowerCase();
   if (!lower) return [];
@@ -46,17 +48,8 @@ export function supportedEfforts(
     return [];
   }
 
-  if (provider === "claude_code") {
-    if (lower.includes("haiku")) {
-      return toOptions(["low", "medium", "high"]);
-    }
-    if (lower.includes("opus") && (lower.includes("4.7") || lower.includes("4-7"))) {
-      return toOptions(["low", "medium", "high", "xhigh", "max"]);
-    }
-    if (lower.includes("opus") || lower.includes("sonnet")) {
-      return toOptions(["low", "medium", "high", "max"]);
-    }
-    return toOptions(["low", "medium", "high"]);
+  if (provider === "pi") {
+    return toOptions(["minimal", "low", "medium", "high", "xhigh", "max"]);
   }
 
   if (provider === "codex") {
@@ -76,8 +69,9 @@ export function normalizeEffortForModel(
   provider: Provider | null | undefined,
   model: string | null | undefined,
   effort: string | null | undefined,
+  discovered?: readonly string[],
 ): ReasoningEffort | null {
-  const options = supportedEfforts(provider, model);
+  const options = supportedEfforts(provider, model, discovered);
   if (options.length === 0) return null;
   if (effort && options.some((o) => o.value === effort)) {
     return effort as ReasoningEffort;

@@ -1,6 +1,8 @@
 import type { ApprovalDecision } from "../../ipc";
 import type { ViewProps } from "../context";
 
+export type RollbackMode = "conversation" | "files" | "fork";
+
 export interface WorkbenchCallbacks {
   detailsMode?: "auto" | "on" | "off";
   onCloseDetails?: () => void;
@@ -17,6 +19,8 @@ export interface WorkbenchCallbacks {
   onRollback?: (
     taskId: string,
     turnId: string,
+    mode: RollbackMode,
+    revision?: string,
   ) => Promise<boolean | void> | boolean | void;
   onCommit?: (
     taskId: string,

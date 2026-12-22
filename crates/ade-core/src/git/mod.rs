@@ -11,10 +11,13 @@ use uuid::Uuid;
 
 mod snapshot;
 mod worktree;
-pub use snapshot::{checkpoint, load_checkpoint, restore, Checkpoint};
+pub use snapshot::{
+    checkpoint, checkpoint_changes, checkpoint_diff, commits_since, inspect_workspace,
+    load_checkpoint, restore, restore_inherited, Checkpoint, WorkspaceState,
+};
 pub use worktree::{
-    create_worktree, default_branch, discard, merge, prepare_merge, queued_branch, remove_merged,
-    Discard, MergePlan, Worktree,
+    create_worktree, default_branch, discard, fork_worktree, merge, prepare_merge, queued_branch,
+    remove_merged, Discard, MergePlan, Worktree,
 };
 #[cfg(test)]
 mod tests;
@@ -32,6 +35,8 @@ pub struct Repository {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Change {
     pub path: String,
+    #[serde(default)]
+    pub old_path: Option<String>,
     pub index: char,
     pub worktree: char,
 }
@@ -176,48 +181,94 @@ pub fn changes(root: &Path) -> Result<Vec<Change>> {
             "--porcelain=v1",
             "-z",
             "-uall",
-            "--no-renames",
+            "--find-renames",
             "--",
             ".",
             SCOPE,
         ],
     )?;
-    lines0(&status)
-        .map(|s| {
-            let path = s.get(3..).context("无效的 Git 状态")?;
-            validate(path)?;
-            Ok(Change {
-                path: path.into(),
-                index: s.as_bytes()[0] as char,
-                worktree: s.as_bytes()[1] as char,
-            })
-        })
-        .collect()
+    let mut fields = lines0(&status);
+    let mut changes = Vec::new();
+    while let Some(entry) = fields.next() {
+        let path = entry.get(3..).context("无效的 Git 状态")?;
+        validate(path)?;
+        let index = entry.as_bytes()[0] as char;
+        let worktree = entry.as_bytes()[1] as char;
+        let old_path = if matches!(index, 'R' | 'C') || matches!(worktree, 'R' | 'C') {
+            let old = fields.next().context("缺少原文件路径")?;
+            validate(old)?;
+            Some(old.into())
+        } else {
+            None
+        };
+        changes.push(Change {
+            path: path.into(),
+            old_path,
+            index,
+            worktree,
+        });
+    }
+    Ok(changes)
 }
 
 pub fn diff(root: &Path, path: &str) -> Result<String> {
+    diff_with_whitespace(root, path, false)
+}
+
+pub fn diff_with_whitespace(root: &Path, path: &str, ignore_whitespace: bool) -> Result<String> {
     let r = repo(root)?;
     let change = changes(root)?
         .into_iter()
         .find(|c| c.path == path)
         .context("文件不在变更列表")?;
-    let mut c = command(root);
-    c.args([
+    patch_worktree(root, r.head.as_deref(), &change, ignore_whitespace)
+}
+
+pub fn worktree_diff(root: &Path, head: Option<&str>, change: &Change) -> Result<String> {
+    patch_worktree(root, head, change, false)
+}
+
+fn patch_command(root: &Path, ignore_whitespace: bool) -> Command {
+    let mut command = command(root);
+    command.args([
+        "-c",
+        "core.quotePath=false",
         "--literal-pathspecs",
         "diff",
         "--no-ext-diff",
         "--no-textconv",
         "--no-color",
+        "--full-index",
+        "--find-renames",
     ]);
+    if ignore_whitespace {
+        command.arg("--ignore-all-space");
+    }
+    command
+}
+
+fn patch_worktree(
+    root: &Path,
+    head: Option<&str>,
+    change: &Change,
+    ignore_whitespace: bool,
+) -> Result<String> {
+    let path = &change.path;
+    validate(path)?;
+    let mut c = patch_command(root, ignore_whitespace);
     let new = change.index == '?';
     if new {
         c.args(["--no-index", "--", "/dev/null", path]);
     } else {
-        let base = match r.head {
-            Some(id) => id,
+        let base = match head {
+            Some(id) => id.to_owned(),
             None => git(root, &["mktree"])?,
         };
         c.args([&base, "--", path]);
+        if let Some(old) = &change.old_path {
+            validate(old)?;
+            c.arg(old);
+        }
     }
     let o = c.output()?;
     let bytes = if new && o.status.code() == Some(1) {
@@ -226,6 +277,193 @@ pub fn diff(root: &Path, path: &str) -> Result<String> {
         checked(o)?
     };
     Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+pub fn range_changes(root: &Path, from: &str, to: &str) -> Result<Vec<Change>> {
+    let records = git(
+        root,
+        &[
+            "diff",
+            "--find-renames",
+            "--name-status",
+            "-z",
+            from,
+            to,
+            "--",
+            ".",
+            SCOPE,
+        ],
+    )?;
+    let mut fields = lines0(&records);
+    let mut changes = Vec::new();
+    while let Some(kind) = fields.next() {
+        let worktree = kind.chars().next().context("缺少变更类型")?;
+        let mut path = fields.next().context("缺少文件路径")?;
+        validate(path)?;
+        let old_path = if matches!(worktree, 'R' | 'C') {
+            let old = path.to_owned();
+            path = fields.next().context("缺少重命名目标路径")?;
+            validate(path)?;
+            Some(old)
+        } else {
+            None
+        };
+        changes.push(Change {
+            path: path.into(),
+            old_path,
+            index: ' ',
+            worktree,
+        });
+    }
+    Ok(changes)
+}
+
+pub fn range_diff(
+    root: &Path,
+    from: &str,
+    to: &str,
+    change: &Change,
+    ignore_whitespace: bool,
+) -> Result<String> {
+    validate(&change.path)?;
+    let mut command = patch_command(root, ignore_whitespace);
+    command.args([from, to, "--", &change.path]);
+    if let Some(old) = &change.old_path {
+        validate(old)?;
+        command.arg(old);
+    }
+    Ok(String::from_utf8_lossy(&checked(command.output()?)?).into_owned())
+}
+
+pub fn commit_range(root: &Path, commit: &str) -> Result<(String, String)> {
+    ensure!(
+        matches!(commit.len(), 40 | 64) && commit.bytes().all(|b| b.is_ascii_hexdigit()),
+        "无效的提交 ID"
+    );
+    let commit = git(
+        root,
+        &["rev-parse", "--verify", &format!("{commit}^{{commit}}")],
+    )?;
+    let parents = git(root, &["rev-list", "--parents", "-1", &commit])?;
+    let from = match parents.split_ascii_whitespace().nth(1) {
+        Some(parent) => parent.to_owned(),
+        None => git(root, &["mktree"])?,
+    };
+    Ok((from, commit))
+}
+
+fn status_paths(change: &Change) -> impl Iterator<Item = &str> {
+    std::iter::once(change.path.as_str()).chain(change.old_path.as_deref())
+}
+
+pub fn stage_file(root: &Path, change: &Change, staged: bool) -> Result<()> {
+    let repository = repo(root)?;
+    ready(root)?;
+    for path in status_paths(change) {
+        validate(path)?;
+    }
+    let mut command = command(root);
+    command.arg("--literal-pathspecs");
+    if staged {
+        command.args(["add", "-A", "--"]);
+    } else if repository.head.is_some() {
+        command.args(["restore", "--staged", "--"]);
+    } else {
+        command.args(["rm", "--force", "--cached", "--"]);
+    }
+    run(command.args(status_paths(change)))?;
+    Ok(())
+}
+
+pub fn restore_file(root: &Path, change: &Change) -> Result<()> {
+    validate(&change.path)?;
+    let current = checkpoint(root)?;
+    current.matches(root)?;
+    let mut command = command(root);
+    command.arg("--literal-pathspecs");
+    if change.index == '?' {
+        ensure!(!root.join(&change.path).is_dir(), "不能删除整个目录");
+        command.args(["clean", "-f", "--", &change.path]);
+    } else {
+        ensure!(change.worktree != ' ', "文件没有未暂存变更");
+        command.args(["restore", "--worktree", "--", &change.path]);
+    }
+    run(&mut command)
+        .with_context(|| format!("恢复文件失败，操作前转折点 {}", current.reference))?;
+    Ok(())
+}
+
+fn patch_hunk(patch: &str, header: &str) -> Result<String> {
+    let first = patch
+        .find("\n@@ ")
+        .context("此文件没有可操作的文本差异块")?
+        + 1;
+    let mut parts = patch[first..].split_inclusive('\n');
+    let selected = parts
+        .find(|line| line.trim_end_matches(['\r', '\n']) == header)
+        .context("差异块已变化，请刷新后重试")?;
+    let mut result = patch[..first].to_owned();
+    result.push_str(selected);
+    for line in parts.take_while(|line| !line.starts_with("@@ ")) {
+        result.push_str(line);
+    }
+    Ok(result)
+}
+
+pub fn apply_worktree_hunk(
+    root: &Path,
+    change: &Change,
+    preview: &str,
+    header: &str,
+    stage: bool,
+) -> Result<()> {
+    validate(&change.path)?;
+    ensure!(
+        change.worktree == 'M' && change.old_path.is_none(),
+        "按块操作适用于未暂存的文本修改"
+    );
+    let admin = ready(root)?;
+    let selected = patch_hunk(preview, header)?;
+    let unstaged = String::from_utf8_lossy(&checked(
+        patch_command(root, false)
+            .args(["--", &change.path])
+            .output()?,
+    )?)
+    .into_owned();
+    let selected_body = selected
+        .split_once("\n@@ ")
+        .and_then(|(_, hunk)| hunk.split_once('\n'))
+        .map(|(_, body)| body)
+        .context("缺少差异块正文")?;
+    let mut candidates = unstaged
+        .lines()
+        .filter(|line| line.starts_with("@@ "))
+        .map(|line| patch_hunk(&unstaged, line))
+        .filter_map(Result::ok)
+        .filter(|patch| {
+            patch
+                .split_once("\n@@ ")
+                .and_then(|(_, hunk)| hunk.split_once('\n'))
+                .is_some_and(|(_, body)| body == selected_body)
+        });
+    let patch = candidates
+        .next()
+        .context("该差异块已暂存或与其他差异块重叠")?;
+    ensure!(
+        candidates.next().is_none(),
+        "存在多个相同差异块，请按文件处理"
+    );
+    let mut command = command(root);
+    command.args(["apply", "--whitespace=nowarn"]);
+    if stage {
+        command.arg("--cached");
+    } else {
+        let current = checkpoint(root)?;
+        current.matches(root)?;
+        command.arg("--reverse");
+    }
+    snapshot::input(&admin, command.arg("-"), &patch)?;
+    Ok(())
 }
 
 struct Scratch(PathBuf);
@@ -272,16 +510,16 @@ pub fn commit_selected(root: &Path, paths: &[String], message: &str) -> Result<S
     let r = repo(root)?;
     ensure!(r.branch.is_some(), "HEAD 已分离");
     let admin = ready(root)?;
-    let changed = changes(root)?
-        .into_iter()
-        .map(|c| c.path)
-        .collect::<BTreeSet<_>>();
-    ensure!(
-        paths.iter().all(|p| changed.contains(p)),
-        "选择包含无效或未变更的文件"
-    );
+    let changed = changes(root)?;
+    let mut selected = BTreeSet::new();
     for path in paths {
         ensure!(!root.join(path).is_dir(), "不能提交整个目录");
+        let change = changed
+            .iter()
+            .find(|change| change.path == *path)
+            .context("选择包含无效或未变更的文件")?;
+        selected.insert(path.as_str());
+        selected.extend(change.old_path.as_deref());
     }
     let lock = admin.join("index.lock");
     File::create_new(&lock)?;
@@ -297,11 +535,11 @@ pub fn commit_selected(root: &Path, paths: &[String], message: &str) -> Result<S
     run(index_command(root, &temp.0).args(["read-tree", r.head.as_deref().unwrap_or("--empty")]))?;
     run(index_command(root, &temp.0)
         .args(["add", "-A", "--"])
-        .args(paths))?;
+        .args(&selected))?;
     let tree = run(index_command(root, &temp.0).arg("write-tree"))?;
     run(index_command(root, &lock.0)
         .args(["reset", "-q", &tree, "--"])
-        .args(paths))?;
+        .args(&selected))?;
     ensure!(repo(root)? == r, "分支已变化");
     let backup_index = if index.try_exists()? {
         let b = Scratch(admin.join(format!("sonnet-idx-bak-{}", Uuid::new_v4())));

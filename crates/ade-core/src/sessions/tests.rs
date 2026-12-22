@@ -51,7 +51,78 @@ fn request(id: &str) -> ApprovalRequest {
         id: id.into(),
         title: "执行".into(),
         details: "测试".into(),
+        questions: None,
+        can_remember: false,
     }
+}
+
+#[tokio::test]
+async fn cancellation_and_persisted_rules_keep_their_scope() -> Result<()> {
+    let (dir, db, workspace_id, profile_id) = setup().await?;
+    let id = db.create_task(workspace_id).await?.id;
+    let task = start(db.send(send(id, profile_id, "测试审批队列")).await?);
+    let turn = task.turns[0].id;
+    for id_in_turn in ["a", "b", "c"] {
+        assert!(db.request_approval(id, turn, request(id_in_turn)).await?);
+    }
+    assert_eq!(
+        db.resolve_request(id, turn, "b", "cancelled", false)
+            .await?,
+        TaskState::Ask
+    );
+    assert_eq!(
+        db.resolve_request(id, turn, "a", "cancelled", false)
+            .await?,
+        TaskState::Ask
+    );
+    assert_eq!(
+        db.task(id).await?.turns[0].approval.as_ref().unwrap().id,
+        "c"
+    );
+    assert_eq!(
+        db.resolve_request(id, turn, "c", "answered", false).await?,
+        TaskState::Run
+    );
+    assert!(!db.request_approval(id, turn, request("b")).await?);
+    db.finish(id, turn, done(), false).await?;
+
+    let rule = ApprovalRule {
+        id: Uuid::new_v4(),
+        workspace_id: Some(workspace_id),
+        profile_id,
+        cwd: dir.path().to_path_buf(),
+        title: "运行测试".into(),
+    };
+    db.remember_approval(&rule, "pnpm test").await?;
+    drop(db);
+    let db = SessionStore::open(dir.path().join("test.db")).await?;
+    assert!(db.matches_approval(&rule, "pnpm test").await?);
+    assert!(!db.matches_approval(&rule, "pnpm test --watch").await?);
+    assert!(
+        !db.matches_approval(
+            &ApprovalRule {
+                profile_id: Uuid::new_v4(),
+                ..rule.clone()
+            },
+            "pnpm test"
+        )
+        .await?
+    );
+    let other_project = ApprovalRule {
+        workspace_id: Some(Uuid::new_v4()),
+        ..rule.clone()
+    };
+    assert!(!db.matches_approval(&other_project, "pnpm test").await?);
+    db.remove_approval_rule(rule.id).await?;
+    assert!(!db.matches_approval(&rule, "pnpm test").await?);
+    let global = ApprovalRule {
+        id: Uuid::new_v4(),
+        workspace_id: None,
+        ..rule.clone()
+    };
+    db.remember_approval(&global, "pnpm test").await?;
+    assert!(db.matches_approval(&other_project, "pnpm test").await?);
+    Ok(())
 }
 fn file() -> Reference {
     Reference::File {
@@ -243,7 +314,7 @@ async fn approvals_are_scoped_and_stop_does_not_advance_local_queue() -> Result<
     assert!(db.request_approval(a, ta, request("1")).await?);
     assert!(!db.request_approval(a, ta, request("1")).await?);
     assert!(db.request_approval(b, tb, request("1")).await?);
-    assert!(db.request_approval(a, ta, request("2")).await.is_err());
+    assert!(db.request_approval(a, ta, request("2")).await?);
     assert!(db
         .approve(a, tb, "1", ApprovalDecision::Deny)
         .await
@@ -255,12 +326,14 @@ async fn approvals_are_scoped_and_stop_does_not_advance_local_queue() -> Result<
     assert!(db.finish(a, ta, done(), false).await.is_err());
     let once = db.approve(a, ta, "1", ApprovalDecision::AllowOnce).await?;
     assert_eq!(once.task.mode, ApprovalMode::Ask);
+    assert_eq!(once.task.state, TaskState::Ask);
+    assert_eq!(once.task.turns[0].approval.as_ref().unwrap().id, "2");
     assert!(!db.request_approval(a, ta, request("1")).await?);
-    assert!(db.request_approval(a, ta, request("2")).await?);
+    assert!(!db.request_approval(a, ta, request("2")).await?);
     let always = db
         .approve(a, ta, "2", ApprovalDecision::AllowSession)
         .await?;
-    assert_eq!(always.task.mode, ApprovalMode::Auto);
+    assert_eq!(always.task.mode, ApprovalMode::Ask);
     for id in [a, b] {
         db.send(send(id, p, "保留")).await?;
     }
@@ -297,6 +370,7 @@ async fn queue_edit_rollback_archive_and_undo() -> Result<()> {
     db.snapshot(a, t, "refs/hidden/1".into()).await?;
     assert!(db.rollback(a, t).await.is_err());
     let call = ToolCall {
+        status: None,
         id: "1".into(),
         name: "读".into(),
         input: "文件".into(),
@@ -535,5 +609,220 @@ async fn steer_front_advances_on_stop_and_child_tasks_persist() -> Result<()> {
     assert_eq!(loaded_side.parent_id, Some(root.id));
     assert_eq!(loaded_side.kind, TaskKind::Side);
     assert_eq!(loaded_side.effort.as_deref(), Some("high"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn recovery_process_boundary() -> Result<()> {
+    if let Ok(root) = std::env::var("SONNET_RECOVERY_CHILD") {
+        let dir = std::path::Path::new(&root);
+        let db = SessionStore::open(dir.join("recovery.db")).await?;
+        let ws = db.open_workspace(dir).await?;
+        let p = Uuid::new_v4();
+        db.save_profile(&ProviderProfile {
+            id: p,
+            provider: Provider::Codex,
+            label: "验收".into(),
+            models: vec!["m".into()],
+            auth_strategy: AuthStrategy::IsolatedHome,
+            isolated_home: dir.join("account"),
+            plan: String::new(),
+        })
+        .await?;
+        for phase in [
+            "pending", "sending", "accepted", "tool", "ask", "changed", "answer", "steering",
+        ] {
+            let id = db.create_task(ws.id).await?.id;
+            let mut input = send(id, p, phase);
+            input.dir = TaskDir::Tree;
+            let t = start(db.send(input).await?).turns[0].id;
+            if phase != "pending" {
+                db.mark_delivery(t, "sending").await?;
+            }
+            if !matches!(phase, "pending" | "sending") {
+                db.mark_delivery(t, "accepted").await?;
+            }
+            match phase {
+                "tool" => {
+                    db.tool_call(
+                        id,
+                        t,
+                        ToolCall {
+                            id: "a".into(),
+                            name: "run".into(),
+                            input: "work".into(),
+                            output: None,
+                            status: Some("running".into()),
+                        },
+                    )
+                    .await?
+                }
+                "ask" => {
+                    db.request_approval(id, t, request("q")).await?;
+                }
+                "changed" => std::fs::write(dir.join("local-change.txt"), "written once")?,
+                "answer" => {
+                    db.append_text(id, t, "partial🧭").await?;
+                }
+                "steering" => {
+                    db.begin_steer(
+                        id,
+                        t,
+                        &QueuedPrompt {
+                            id: Uuid::new_v4(),
+                            prompt: "follow-up".into(),
+                            refs: vec![],
+                        },
+                        false,
+                    )
+                    .await?
+                }
+                _ => (),
+            }
+        }
+        std::process::exit(78);
+    }
+    let dir = tempfile::tempdir()?;
+    let status = std::process::Command::new(std::env::current_exe()?)
+        .args(["--exact", "sessions::tests::recovery_process_boundary"])
+        .env("SONNET_RECOVERY_CHILD", dir.path())
+        .status()?;
+    assert_eq!(status.code(), Some(78));
+    let db = SessionStore::open(dir.path().join("recovery.db")).await?;
+    let tasks = &db.workspace_summaries().await?[0].tasks;
+    assert_eq!(tasks.len(), 8);
+    for task in tasks {
+        assert_eq!(task.state, TaskState::Paused);
+        assert_eq!(task.turns.len(), 1);
+        let last = &task.turns[0];
+        assert!(last.approval.is_none());
+        let reason = last.error.as_deref().unwrap();
+        match last.prompt.as_str() {
+            "pending" => assert!(reason.contains("尚未")),
+            "sending" => assert!(reason.contains("不确定")),
+            "ask" => assert!(reason.contains("审批")),
+            "answer" => assert_eq!(last.reply, "partial🧭"),
+            "changed" => assert_eq!(
+                std::fs::read_to_string(dir.path().join("local-change.txt"))?,
+                "written once"
+            ),
+            "steering" => assert_eq!(task.draft, "follow-up"),
+            "tool" => assert_eq!(last.steps[0].name, "run"),
+            "accepted" => assert!(reason.contains("已接收")),
+            _ => unreachable!(),
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn delivery_receipts_promote_queue_and_replay() -> Result<()> {
+    let (_dir, db, ws, p) = setup().await?;
+    let id = db.create_task(ws).await?.id;
+    let message = Uuid::new_v4();
+    let t = start(db.send_once(send(id, p, "first"), message).await?);
+    assert_eq!(t.turns[0].id, message);
+    assert!(db.send_once(send(id, p, "first"), message).await.is_err());
+    assert_eq!(db.append_text(id, message, "🧭").await?, 0);
+    assert_eq!(db.append_text(id, message, "中").await?, 2);
+    db.send(send(id, p, "second")).await?;
+    db.send(send(id, p, "third")).await?;
+    let q = db.task(id).await?.queue;
+    db.move_queued(id, q[1].id, 0).await?;
+    let mut stale = q[1].clone();
+    stale.prompt = "changed".into();
+    assert!(db.begin_steer(id, message, &stale, true).await.is_err());
+    db.begin_steer(id, message, &q[1], true).await?;
+    assert!(db.begin_steer(id, message, &q[1], true).await.is_err());
+    db.finish_steer(id, message, &q[1], "accepted").await?;
+    let next = db.finish(id, message, done(), false).await?.start.unwrap();
+    assert_eq!(next.turns[1].prompt, "second");
+    assert!(next.queue.is_empty());
+    assert_eq!(next.turns[0].steps.len(), 1);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM session_events WHERE task=?")
+        .bind(id)
+        .fetch_one(&db.pool)
+        .await?;
+    assert!(count >= 6);
+    Ok(())
+}
+
+#[tokio::test]
+async fn history_window_load() -> Result<()> {
+    let (_dir, db, ws, p) = setup().await?;
+    let id = db.create_task(ws).await?.id;
+    let mut task = start(db.send(send(id, p, "0")).await?);
+    let mut tx = db.write().await?;
+    for _ in 1..1000 {
+        insert(&mut tx, ws, &draft()).await?;
+    }
+    let mut template = task.turns[0].clone();
+    template.reply = "结果".repeat(500);
+    template.state = TaskState::Done;
+    task.turns = (0..500)
+        .map(|index| {
+            let mut t = template.clone();
+            t.id = Uuid::new_v4();
+            t.prompt = index.to_string();
+            t
+        })
+        .collect();
+    task.state = TaskState::Done;
+    save(&mut tx, &mut task).await?;
+    tx.commit().await?;
+    let start = std::time::Instant::now();
+    let full = db.workspaces().await?;
+    let full_bytes = to_string(&full)?.len();
+    let full_time = start.elapsed();
+    let start = std::time::Instant::now();
+    let summary = db.workspace_summaries().await?;
+    let summary_bytes = to_string(&summary)?.len();
+    println!(
+        "1000 tasks, 500 turns. full: {:?} {} bytes, summaries: {:?} {} bytes",
+        full_time,
+        full_bytes,
+        start.elapsed(),
+        summary_bytes
+    );
+    assert_eq!(full[0].tasks.len(), 1000);
+    assert_eq!(
+        full[0]
+            .tasks
+            .iter()
+            .find(|t| t.id == id)
+            .unwrap()
+            .turns
+            .len(),
+        500
+    );
+    assert_eq!(summary[0].tasks.len(), 1000);
+    assert!(summary_bytes < full_bytes);
+    let page = db.task_window(id, 40).await?;
+    assert_eq!(page.turns.len(), 40);
+    assert_eq!(page.turns[0].prompt, "460");
+    assert_eq!(page.has_earlier, Some(true));
+    assert_eq!(db.task_window(id, 500).await?.turns.len(), 500);
+    assert!(db.task_window(id, 500).await?.has_earlier.is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn idle_compaction_requires_unchanged_empty_session() -> Result<()> {
+    let (_dir, db, ws, profile) = setup().await?;
+    let id = db.create_task(ws).await?.id;
+    let task = start(db.send(send(id, profile, "hello")).await?);
+    let turn = task.turns[0].id;
+    db.native_session(id, turn, "native".into()).await?;
+    db.finish(id, turn, done(), false).await?;
+    let compact = || send(id, profile, "/compact");
+    db.save_draft(id, "草稿".into(), vec![]).await?;
+    assert!(db.compact_idle(compact(), turn).await.is_err());
+    assert_eq!(db.task(id).await?.draft, "草稿");
+    db.save_draft(id, String::new(), vec![]).await?;
+    assert!(db.compact_idle(compact(), Uuid::new_v4()).await.is_err());
+    let running = start(db.compact_idle(compact(), turn).await?);
+    assert_eq!(running.turns.last().unwrap().prompt, "/compact");
+    assert!(db.compact_idle(compact(), turn).await.is_err());
+    assert!(db.task(id).await?.queue.is_empty());
     Ok(())
 }

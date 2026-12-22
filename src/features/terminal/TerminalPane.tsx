@@ -1,3 +1,4 @@
+import {quote} from "../../ipc/excerpts";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -676,6 +677,10 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
           <span className="sn-term-branch">{task.branch}</span>
         ) : null}
         <span className="sp" />
+        {task&&<button type="button" className="ib" aria-label="引用终端选区" data-tip="引用终端选区" onMouseDown={e=>e.preventDefault()} onClick={()=>{
+          const text=termRef.current?.getSelection()||window.getSelection()?.toString()||"";
+          void quote(props,task,"终端 · "+shellName,text).catch(props.reportError);
+        }}><Icon name="clip"/></button>}
         <button
           type="button"
           className="ib"

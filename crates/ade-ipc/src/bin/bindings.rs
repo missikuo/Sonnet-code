@@ -1,8 +1,8 @@
 use ade_core::*;
 use ade_ipc::{
-    DesktopSnapshot, DiscardStatus, GitChange, GitCommit, MergePreview, Preferences, RuntimeInfo,
-    SendMode, SendResult, TaskEdit, TerminalOutputEvent, Theme, WorkspaceEdit, EVENT_NAME,
-    TERMINAL_EVENT_NAME,
+    DesktopSnapshot, DiscardStatus, GitChange, GitCommit, GitFileAction, GitReviewScope,
+    MergePreview, Preferences, ReviewReceipt, RollbackPreview, RuntimeInfo, SendMode, SendResult,
+    TaskEdit, TerminalOutputEvent, Theme, WorkspaceEdit, EVENT_NAME, TERMINAL_EVENT_NAME,
 };
 use std::{env, fs, path::Path};
 use ts_rs::TS;
@@ -26,12 +26,16 @@ fn main() -> std::io::Result<()> {
         LimitWindow,
         Speed,
         UsageSample,
+        ContextUsage,
         TaskState,
         TaskKind,
         TaskDir,
         ApprovalMode,
         ApprovalDecision,
         ApprovalRequest,
+        ApprovalRule,
+        InputOption,
+        InputQuestion,
         ConflictChoice,
         SendInput,
         TaskGroup,
@@ -54,9 +58,13 @@ fn main() -> std::io::Result<()> {
         DesktopSnapshot,
         SendResult,
         TaskEdit,
+        ReviewReceipt,
         WorkspaceEdit,
         GitChange,
         GitCommit,
+        GitReviewScope,
+        GitFileAction,
+        RollbackPreview,
         MergePreview,
         DiscardStatus,
         TerminalOutputEvent,

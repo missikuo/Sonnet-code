@@ -4,14 +4,16 @@ import { LOADER_META, type LoaderKind } from "../../components/visual/Loader";
 import type { ApprovalMode, Provider, ProviderProfile, Workspace } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { providerNames, type ViewProps } from "../context";
-import { DEFAULT_PROVIDER_MODELS, buildLoginGuide } from "../settings/constants";
+import { DEFAULT_PROVIDER_MODELS } from "../settings/constants";
+import { AccountConnection } from "../settings/AccountConnection";
+import { useProfileStatuses } from "../../ipc/accounts";
 import "./onboarding.css";
 
 export interface OnboardingViewProps extends ViewProps {
   onOpenWorkspacePath?: (path: string) => Promise<Workspace | null>;
 }
 
-const PROVIDERS: Provider[] = ["claude_code", "codex", "antigravity"];
+const PROVIDERS: Provider[] = ["codex", "antigravity", "pi"];
 
 const SHOWCASE_KINDS: LoaderKind[] = [
   "sonnet",
@@ -44,6 +46,7 @@ const hasOpenOverlay = () =>
 export function OnboardingView(props: OnboardingViewProps) {
   const { snapshot, workspace, onOpenWorkspacePath } = props;
   const preferences = snapshot.preferences;
+  const accountStatuses = useProfileStatuses(snapshot.profiles);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const [busyProvider, setBusyProvider] = useState<Provider | null>(null);
@@ -112,17 +115,6 @@ export function OnboardingView(props: OnboardingViewProps) {
     void completeOnboarding(true);
   };
 
-  const copyCommand = (text: string, label: string) => {
-    if (!navigator.clipboard?.writeText) {
-      props.notify("当前环境不支持自动复制，请手动选择命令");
-      return;
-    }
-    void navigator.clipboard
-      .writeText(text)
-      .then(() => props.notify(`已复制${label}`))
-      .catch(() => props.notify("复制失败，请手动选择命令"));
-  };
-
   const handleQuickAdd = async (provider: Provider) => {
     setAddError(null);
     const label = await props.prompt(
@@ -145,7 +137,7 @@ export function OnboardingView(props: OnboardingViewProps) {
         profile = await desktop.addProfile(
           provider,
           cleanLabel,
-          [...defaults.models],
+          [],
         );
       } else {
         profile = {
@@ -224,7 +216,6 @@ export function OnboardingView(props: OnboardingViewProps) {
     }
   };
 
-  const guide = lastAddedProfile ? buildLoginGuide(lastAddedProfile) : null;
 
   return (
     <div
@@ -279,34 +270,13 @@ export function OnboardingView(props: OnboardingViewProps) {
               );
             })}
             {addError && <div className="ob-inline-err">{addError}</div>}
-            {lastAddedProfile && guide && (
-              <div className="ob-login-hint" role="status">
-                <div className="ob-login-hint-head">
-                  <Icon name="info" size={13} />
-                  <b>
-                    在独立终端登录 {providerNames[lastAddedProfile.provider]} · {lastAddedProfile.label}
-                  </b>
-                  <span className="sp" />
-                  <button
-                    type="button"
-                    className="ib"
-                    aria-label="收起登录提示"
-                    onClick={() => setLastAddedProfile(null)}
-                  >
-                    <Icon name="x" size={12} />
-                  </button>
-                </div>
-                <div className="ob-login-cmd">
-                  <code>{guide.command}</code>
-                  <button
-                    type="button"
-                    className="btn sec"
-                    onClick={() => copyCommand(guide.command, "登录命令")}
-                  >
-                    复制
-                  </button>
-                </div>
-              </div>
+            {lastAddedProfile && (
+              <AccountConnection
+                key={lastAddedProfile.id}
+                profile={lastAddedProfile}
+                status={accountStatuses[lastAddedProfile.id]}
+                onClose={() => setLastAddedProfile(null)}
+              />
             )}
           </div>
         </div>

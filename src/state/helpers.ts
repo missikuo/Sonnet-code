@@ -154,6 +154,8 @@ export function defaultPreferences() {
     worktree: true,
     enter_to_send: true,
     send_mode: 'steer' as const,
+    compact_percent: 85,
+    compact_idle: false,
     hidden_details: ['git', 'load'],
     notify_done: true,
     notify_approval: true,

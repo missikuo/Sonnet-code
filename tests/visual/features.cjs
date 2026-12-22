@@ -94,6 +94,7 @@ async function main() {
     // Switch model to GPT-5.4 -> toast mentions handoff, effort levels change to include 超高/关闭
     await page.locator(".composer .crow button", { hasText: "Opus 4.6" }).click();
     await page.locator(".pop.show").getByText("GPT-5.4").click();
+    await page.getByRole("button",{name:"确认切换",exact:true}).click();
     await page.locator(".toast.show", { hasText: "自动交接上下文" }).waitFor({ state: "visible" });
     await effortBtn.click();
     await page.locator(".pop.show").getByText("超高").click();
@@ -102,11 +103,13 @@ async function main() {
     // Switch model to Antigravity Gemini Helium High -> effort button hidden (no fake CLI flag)
     await page.locator(".composer .crow button", { hasText: "GPT-5.4" }).click();
     await page.locator(".pop.show").getByText("Gemini Helium High").click();
+    await page.getByRole("button",{name:"确认切换",exact:true}).click();
     assert.equal(await effortBtn.count(), 0, "Antigravity ACP 不支持独立推理力度参数，按钮应隐藏");
 
     // Switch back to GPT-5.4 & select 超高 for screenshot
     await page.locator(".composer .crow button", { hasText: "Gemini Helium High" }).click();
     await page.locator(".pop.show").getByText("GPT-5.4").click();
+    await page.getByRole("button",{name:"确认切换",exact:true}).click();
     await effortBtn.click();
     await page.locator(".pop.show").getByText("超高").click();
 

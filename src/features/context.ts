@@ -54,12 +54,13 @@ export interface ViewProps {
   settingsTab: SettingsTab;
   codePath: string | null;
   reviewPath: string | null;
+  reviewTurnId?: string | null;
   terminalOpen: boolean;
   script: { name: ProjectScript; id: string; taskId: string } | null;
   navigate: (view: View, tab?: SettingsTab) => void;
   openTask: (id: string, view?: View) => void;
   newTask: () => Promise<void>;
-  createChildTask?: (parentId: string, kind: Exclude<TaskKind, "root">, title?: string) => Promise<void>;
+  createChildTask?: (parentId: string, kind: Exclude<TaskKind, "root">, title?: string,anchor?:string) => Promise<void>;
   pickWorkspace: () => Promise<Workspace | null>;
   switchWorkspace: (id: string) => void;
   editTask: (id: string, edit: TaskEdit) => Promise<void>;
@@ -67,9 +68,10 @@ export interface ViewProps {
   editWorkspace: (edit: WorkspaceEdit) => Promise<void>;
   updatePreferences: (patch: Partial<Preferences>) => Promise<void>;
   addProfile: (profile: DesktopSnapshot["profiles"][number]) => void;
-  send: (input: SendInput) => Promise<void>;
+  send: (input: SendInput,delivery?:"queue"|"steer"|"interrupt") => Promise<boolean>;
+  loadEarlier?: (id:string)=>Promise<void>;
   showInspector: (tab: InspectorTab | null) => void;
-  showReview: (path?: string) => void;
+  showReview: (path?: string, turnId?: string) => void;
   showCode: (path: string | null) => void;
   showTerminal: (open: boolean, script?: ProjectScript) => void;
   scriptConsumed: (id: string) => void;
@@ -98,9 +100,9 @@ export interface TaskProps extends ViewProps {
 export const live = (task: Task) => ["run", "ask", "wait"].includes(task.state);
 
 export const providerNames = {
-  claude_code: "Claude Code",
   codex: "Codex",
   antigravity: "Antigravity",
+  pi: "Pi",
 };
 
 export const stateNames = {

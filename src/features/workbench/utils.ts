@@ -1,3 +1,4 @@
+import { profileModels } from "../../ipc/accounts";
 import { isTauri } from "@tauri-apps/api/core";
 import type {
   ApprovalMode,
@@ -37,7 +38,7 @@ export const DEFAULT_HIDDEN_DETAILS: string[] = DETAIL_ITEMS.filter(
   (d) => !d.defaultOn,
 ).map((d) => d.key);
 
-export const APPROVAL_MODES: ApprovalMode[] = ["Auto", "Ask", "ReadOnly"];
+export const APPROVAL_MODES: ApprovalMode[] = ["Auto", "Ask", "ReadOnly", "Plan"];
 
 export const APPROVAL_MODE_META: Record<
   ApprovalMode,
@@ -46,6 +47,7 @@ export const APPROVAL_MODE_META: Record<
   Auto: { label: "自动批准 · Auto", desc: "直接执行命令和文件修改" },
   Ask: { label: "逐项审批 · Ask", desc: "执行前请求你的批准" },
   ReadOnly: { label: "只读 · ReadOnly", desc: "只允许读取和分析，禁止修改" },
+  Plan: { label: "计划", desc: "先调查和拟定计划，确认后再实施" },
 };
 
 export const SLASH_COMMANDS: ReadonlyArray<{ cmd: string; desc: string }> = [
@@ -80,6 +82,7 @@ export const dirname = (path: string): string => {
 
 export const refLabel = (ref: Reference, workspace: Workspace | null): string => {
   if (ref.kind === "file") return basename(ref.path);
+  if(ref.kind==="attachment")return ref.name;
   const note = workspace?.notes.find((n) => n.id === ref.id);
   return note ? note.title : ref.id;
 };
@@ -136,9 +139,12 @@ export const limitLevelClass = (pct: number | null): string => {
   return "";
 };
 
-export const nextApprovalMode = (mode: ApprovalMode): ApprovalMode => {
-  const idx = APPROVAL_MODES.indexOf(mode);
-  return APPROVAL_MODES[(idx + 1) % APPROVAL_MODES.length];
+export const supportsMode = (profile: ProviderProfile | null, mode: ApprovalMode): boolean =>
+  !profile || (mode === "ReadOnly" ? profile.provider === "codex" : mode !== "Plan" || profile.provider !== "antigravity");
+
+export const nextApprovalMode = (mode: ApprovalMode, profile: ProviderProfile | null): ApprovalMode => {
+  const modes = APPROVAL_MODES.filter((candidate) => supportsMode(profile, candidate));
+  return modes[(modes.indexOf(mode) + 1) % modes.length];
 };
 
 export const findProfile = (
@@ -146,10 +152,9 @@ export const findProfile = (
   profileId: string | null,
 ): ProviderProfile | null => {
   if (profileId) {
-    const found = snapshot.profiles.find((p) => p.id === profileId);
-    if (found) return found;
+    return snapshot.profiles.find((p) => p.id === profileId) ?? null;
   }
-  return snapshot.profiles[0] ?? null;
+  return null;
 };
 
 export const findLimitsForProfile = (
@@ -194,7 +199,7 @@ export const resolveActiveModel = (
   profile: ProviderProfile | null,
 ): string => {
   if (task?.model) return task.model;
-  return profile?.models[0] ?? "";
+  return profile ? (profileModels(profile)[0]?.id ?? "") : "";
 };
 
 export const getElapsedSeconds = (task: Task, nowMs: number): number => {
@@ -378,8 +383,29 @@ export const estimateRollbackStats = (task: Task, turnIndex: number) => {
   return { removedTurns, removedCommits };
 };
 
-export const estimateContextPct = (task: Task): number =>
-  Math.min(92, 8 + task.turns.length * 10);
+export const estimateContextPct = (task: Task) => {
+  const usage = task.context_usage;
+  const latest = task.turns.at(-1);
+  const measuredIndex = task.turns.findIndex((turn) => turn.id === usage?.turn_id);
+  const measuredTurn = task.turns[measuredIndex];
+  if (
+    !usage || usage.window_tokens <= 0 || !measuredTurn || !latest ||
+    latest.profile_id !== measuredTurn.profile_id || latest.model !== measuredTurn.model ||
+    task.profile_id !== latest.profile_id || task.model !== latest.model
+  ) {
+    return { percent: null, used: null, window: null, estimated: false };
+  }
+  const estimated = latest.id !== usage.turn_id;
+  const extraBytes = estimated
+    ? task.turns.slice(measuredIndex + 1).reduce(
+        (size, turn) => size + new TextEncoder().encode(turn.prompt + turn.reply).length,
+        0,
+      )
+    : 0;
+  const used = usage.used_tokens + Math.ceil(extraBytes / 4);
+  const window = usage.window_tokens;
+  return { percent: Math.min(100, Math.round((used * 100) / window)), used, window, estimated };
+};
 
 export const collectKnownFiles = (
   task: Task | null,
@@ -424,7 +450,7 @@ export const invokeApprove = async (
   taskId: string,
   turnId: string,
   requestId: string,
-  decision: "allow_once" | "allow_session" | "deny",
+  decision: import("../../ipc").ApprovalDecision,
 ): Promise<boolean> => {
   if (props.onApprove) {
     const res = asBoolOrVoid(
@@ -445,19 +471,70 @@ export const invokeRollback = async (
   props: WorkbenchProps,
   taskId: string,
   turnId: string,
+  mode: import("./types").RollbackMode,
+  revision?: string,
 ): Promise<boolean> => {
   if (props.onRollback) {
-    const res = asBoolOrVoid(await props.onRollback(taskId, turnId));
+    const res = asBoolOrVoid(await props.onRollback(taskId, turnId, mode, revision));
     return res === true;
   }
   if (isTauri()) {
-    await desktop.rollback(taskId, turnId);
+    await desktop.rollback(taskId, turnId, mode, revision);
     await props.refreshTask(taskId);
     return true;
   }
   props.notify("当前环境不支持回滚转折点");
   return false;
 };
+
+export function openRollbackMenu(
+  props: WorkbenchProps,
+  anchor: HTMLElement,
+  task: Task,
+  index: number,
+) {
+  const turn = task.turns[index];
+  if (!turn) return;
+  const { removedTurns, removedCommits } = estimateRollbackStats(task, index);
+  const start = `移除最近 ${removedTurns} 轮对话，并将本轮指令和引用放回输入框。`;
+  const actions = [
+    { mode: "conversation", label: "仅回滚对话", body: start, danger: true },
+    {
+      mode: "files",
+      label: "回滚文件和对话",
+      body: `恢复 ${task.branch || "当前目录"} 的工作区、暂存区和分支提交，涉及最近 ${removedCommits} 条会话提交。${start}`,
+      danger: true,
+    },
+    {
+      mode: "fork",
+      label: "从此转折点分叉",
+      body: "以当时的文件和对话创建新的会话及独立工作树，本轮指令会放入新会话的输入框。",
+      danger: false,
+    },
+  ] as const;
+  props.menu(anchor, actions.map(({ mode, label, body, danger }) => ({
+    label,
+    danger,
+    disabled: mode !== "conversation" && !turn.snapshot_ref,
+    run: async () => {
+      try {
+        const preview = isTauri() ? await desktop.rollbackPreview(task.id, turn.id, mode) : null;
+        const summary = preview && mode === "files"
+          ? `恢复 ${preview.branch ?? "当前分支"} 的工作区和暂存区，涉及 ${preview.files.length} 个文件与 ${preview.commits} 条提交。移除最近 ${preview.rounds} 轮对话。本轮指令和引用会放回输入框。`
+          : preview && mode === "conversation"
+            ? `移除最近 ${preview.rounds} 轮对话，并将本轮指令和引用放回输入框。`
+            : body;
+        const paths = preview && preview.files.length > 0 ? `\n${preview.files.slice(0, 6).join("\n")}${preview.files.length > 6 ? `\n另有 ${preview.files.length - 6} 个文件` : ""}` : "";
+        if (!(await props.confirm(label, mode === "files" ? summary + paths : summary, label, danger))) return;
+        if (await invokeRollback(props, task.id, turn.id, mode, preview?.revision)) {
+          props.notify(mode === "fork" ? "已创建分叉会话" : "已回滚，指令已放回输入框");
+        }
+      } catch (error) {
+        props.reportError(error);
+      }
+    },
+  })));
+}
 
 export const invokeOpenExternal = async (
   props: WorkbenchProps,

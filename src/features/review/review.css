@@ -366,3 +366,52 @@
 .tk-n {
   color: var(--cf);
 }
+.rv-scope-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rv-scope-controls select {
+  max-width: 190px;
+  color: inherit;
+  background: var(--fill);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font: inherit;
+  padding: 3px 6px;
+  min-width: 0;
+}
+
+.rv-file-actions, .rv-hunk-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-inline-start: 8px;
+}
+
+.rv-hunk-actions .btn {
+  min-height: 20px;
+  padding: 0 6px;
+  font-size: inherit;
+}
+
+.rv-list .fhead {
+  flex: none;
+  white-space: nowrap;
+}
+
+.rv-list .fhead .btn, .rv-list-controls .rv-file-actions .btn {
+  font-size: 12px;
+  padding-inline: 5px;
+}
+
+.rv-list-controls .rv-file-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.rv-list .fhead .btn[aria-pressed="true"] {
+  background: var(--fill2);
+}

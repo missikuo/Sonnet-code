@@ -1,3 +1,4 @@
+import {quote} from "../../ipc/excerpts";
 import {
   useCallback,
   useEffect,
@@ -15,10 +16,9 @@ import {
   basename,
   diffTotals,
   dirname,
-  estimateRollbackStats,
   formatDisplayTime,
   generateCommitMessage,
-  invokeRollback,
+  openRollbackMenu,
   parseDiffLines,
 } from "./utils";
 import { durationMs } from "../../styles/tokens";
@@ -342,33 +342,8 @@ export function Inspector(props: WorkbenchProps) {
     setPeek(null);
   };
 
-  const handleRollbackCheckpoint = async (turnId: string, index: number) => {
-    const turn = activeTask.turns[index];
-    if (!turn || !turn.snapshot_ref) return;
-    const { removedTurns, removedCommits } = estimateRollbackStats(
-      activeTask,
-      index,
-    );
-    const ok = await props.confirm(
-      "回滚到转折点？",
-      `将恢复 ${activeTask.branch || "当前目录"} 的工作区快照，移除最近 ${removedTurns} 轮对话和 ${removedCommits} 条提交。`,
-      "回滚",
-      true,
-    );
-    if (!ok) return;
-    try {
-      const rolledBack = await invokeRollback(props, activeTask.id, turnId);
-      if (rolledBack) {
-        props.notify("已回滚到转折点");
-      }
-    } catch (err) {
-      props.reportError(err);
-    }
-  };
-
   const checkpoints = activeTask.turns
     .map((turn, index) => ({ turn, index }))
-    .filter(({ turn }) => Boolean(turn.snapshot_ref))
     .reverse();
 
   const commits = activeTask.log;
@@ -625,6 +600,12 @@ export function Inspector(props: WorkbenchProps) {
                           <span className="wb-add">+{file.plus}</span>{" "}
                           <span className="wb-del">−{file.minus}</span>
                         </span>
+                        <button className="ib" aria-label="引用变更" onClick={async()=>{
+                          try{
+                            const diff=await props.onDiff?.(activeTask.id,file.path)??file.hunks;
+                            await quote(props,activeTask,"Diff · "+file.path,diff.join("\n"));
+                          }catch(error){props.reportError(error)}
+                        }}><Icon name="clip"/></button>
                         <em className={file.kind}>{file.kind}</em>
                       </div>
                     );
@@ -658,9 +639,7 @@ export function Inspector(props: WorkbenchProps) {
                     type="button"
                     className="btn ghost"
                     disabled={isRunning || activeTask.state === "closed"}
-                    onClick={() =>
-                      void handleRollbackCheckpoint(turn.id, index)
-                    }
+                    onClick={(event) => openRollbackMenu(props, event.currentTarget, activeTask, index)}
                   >
                     回滚
                   </button>

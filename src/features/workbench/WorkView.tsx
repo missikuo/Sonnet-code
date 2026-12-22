@@ -1,7 +1,9 @@
+import {quote} from "../../ipc/excerpts";
+import { profileModels, useProfileStatuses } from "../../ipc/accounts";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, stepAnimKind, useDocumentVisible } from "../../components/visual";
-import type { ApprovalMode, Reference, Task, TaskDir } from "../../ipc";
+import type { ApprovalMode, Reference, Task, TaskDir, Turn } from "../../ipc";
 import { live, providerNames, type MenuEntry } from "../context";
 import { CodeSplit } from "./CodeSplit";
 import { Composer } from "./Composer";
@@ -19,6 +21,7 @@ import {
   isOverlayOpen,
   isProfileExhausted,
   profileRemainingPct,
+  supportsMode,
   resolveActiveModel,
 } from "./utils";
 import { useAutoCollapse } from "../../state/autoCollapse";
@@ -28,6 +31,7 @@ import "./workbench.css";
 const VIRTUALIZE_THRESHOLD = 20;
 
 interface PendingSend {
+  delivery?:"queue"|"steer"|"interrupt";
   prompt: string;
   refs: Reference[];
   profile_id: string;
@@ -46,6 +50,7 @@ export function WorkView(props: WorkbenchProps) {
     detailsMode = "auto",
     onCloseDetails,
   } = props;
+  const accountStatuses = useProfileStatuses(snapshot.profiles);
   const [draft, setDraft] = useState(task?.draft ?? "");
   const [refs, setRefs] = useState<Reference[]>(task?.refs ?? []);
   const [newTaskOpts, setNewTaskOpts] = useState<{
@@ -55,8 +60,8 @@ export function WorkView(props: WorkbenchProps) {
     mode: ApprovalMode;
     dir: TaskDir;
   }>(() => ({
-    profile_id: snapshot.profiles[0]?.id ?? null,
-    model: snapshot.profiles[0]?.models[0] ?? null,
+    profile_id: null,
+    model: null,
     effort: null,
     mode: snapshot.preferences.default_mode,
     dir: snapshot.preferences.worktree ? "tree" : "current",
@@ -147,24 +152,13 @@ export function WorkView(props: WorkbenchProps) {
     if (!task) return;
     const prev = lastTurnCountByTaskRef.current.get(task.id);
     const count = task.turns.length;
-    if (prev !== undefined && count > prev && !task.draft) {
+    if (prev !== undefined && (count < prev || (count > prev && !task.draft))) {
       cancelDraftSave();
-      setDraft("");
+      setDraft(task.draft);
       setRefs(task.refs);
     }
     lastTurnCountByTaskRef.current.set(task.id, count);
   }, [cancelDraftSave, task]);
-
-  // Keep new-task default profile hydrated when profiles load lazily
-  useEffect(() => {
-    if (newTaskOpts.profile_id || snapshot.profiles.length === 0) return;
-    const first = snapshot.profiles[0];
-    setNewTaskOpts((prev) => ({
-      ...prev,
-      profile_id: first.id,
-      model: first.models[0] ?? null,
-    }));
-  }, [newTaskOpts.profile_id, snapshot.profiles]);
 
   // Submit pending prompt immediately once a newly created draft task arrives
   useEffect(() => {
@@ -237,6 +231,17 @@ export function WorkView(props: WorkbenchProps) {
     },
     [draft, scheduleDraftSave],
   );
+
+  useEffect(()=>{
+    const append=(e:Event)=>{
+      const detail=(e as CustomEvent<{taskId:string,attachment:Reference}>).detail;
+      if(task?.id!==detail.taskId)return;
+      e.preventDefault();
+      handleRefsChange([...refs,detail.attachment]);
+    };
+    window.addEventListener("sonnet:excerpt",append);
+    return ()=>window.removeEventListener("sonnet:excerpt",append);
+  },[task?.id,refs,handleRefsChange]);
 
   // Live 1s timer while running (paused completely in background tabs)
   useEffect(() => {
@@ -352,8 +357,8 @@ export function WorkView(props: WorkbenchProps) {
     if (!task) return;
     const lastTurn = task.turns[task.turns.length - 1];
     if (!lastTurn) return;
-    const pendingApproval = Boolean(lastTurn.approval) || task.state === "ask";
-    if (!pendingApproval) return;
+    const request = lastTurn.approval;
+    if (task.state !== "ask" || !request || request.questions) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -369,7 +374,7 @@ export function WorkView(props: WorkbenchProps) {
         return;
       }
       const key = e.key.toLowerCase();
-      const requestId = lastTurn.approval?.id ?? lastTurn.id;
+      const requestId = request.id;
       if (key === "y") {
         e.preventDefault();
         void invokeApprove(
@@ -379,7 +384,7 @@ export function WorkView(props: WorkbenchProps) {
           requestId,
           "allow_once",
         ).catch(props.reportError);
-      } else if (key === "a" && task.mode !== "ReadOnly") {
+      } else if (key === "a" && request.can_remember) {
         e.preventDefault();
         void invokeApprove(
           props,
@@ -428,7 +433,7 @@ export function WorkView(props: WorkbenchProps) {
           task_id: task.id,
           ...input,
           conflict: null,
-        }),
+        }, input.delivery),
       );
       if (res !== false) {
         cancelDraftSave();
@@ -442,20 +447,20 @@ export function WorkView(props: WorkbenchProps) {
   );
 
   const handleRetryPrompt = useCallback(
-    async (promptText: string) => {
+    async (original:Turn) => {
       if (!task) return;
-      const profile = findProfile(snapshot, task.profile_id);
+      const profile = findProfile(snapshot, original.profile_id);
       if (!profile) {
         props.notify("请先在设置中配置账号");
         return;
       }
       try {
         await handleSendPrompt({
-          prompt: promptText,
-          refs: [],
+          prompt: original.prompt,
+          refs: original.refs,
           profile_id: profile.id,
-          model: resolveActiveModel(task, profile),
-          effort: task.effort,
+          model:original.model,
+          effort: original.effort,
           mode: task.mode,
           dir: task.dir,
         });
@@ -466,14 +471,6 @@ export function WorkView(props: WorkbenchProps) {
     [handleSendPrompt, props, snapshot, task],
   );
 
-  const handleRestorePrompt = useCallback(
-    (promptText: string) => {
-      handleDraftChange(promptText);
-      taRef.current?.focus();
-    },
-    [handleDraftChange],
-  );
-
   // ---------- New Session Page ----------
   if (isNewTask(task)) {
     const profile = findProfile(
@@ -482,7 +479,7 @@ export function WorkView(props: WorkbenchProps) {
     );
     const activeModel = task
       ? resolveActiveModel(task, profile)
-      : (newTaskOpts.model ?? profile?.models[0] ?? "");
+      : (newTaskOpts.model ?? resolveActiveModel(null, profile));
     const mode: ApprovalMode = task ? task.mode : newTaskOpts.mode;
     const dir: TaskDir = task ? task.dir : newTaskOpts.dir;
 
@@ -591,7 +588,7 @@ export function WorkView(props: WorkbenchProps) {
             onRefsChange={handleRefsChange}
             textareaRef={taRef}
             onSendPrompt={handleSendPrompt}
-            selectedProfileId={profile?.id ?? null}
+            selectedProfileId={task ? task.profile_id : newTaskOpts.profile_id}
             selectedModel={activeModel}
             selectedEffort={task ? task.effort : newTaskOpts.effort}
             selectedMode={mode}
@@ -645,7 +642,8 @@ export function WorkView(props: WorkbenchProps) {
   const activeProfile = findProfile(snapshot, activeTask.profile_id);
   const quotaExhausted = isProfileExhausted(snapshot, activeTask.profile_id);
   const alternativeProfile = snapshot.profiles.find((p) => {
-    if (p.id === activeTask.profile_id) return false;
+    if (p.id === activeTask.profile_id || !supportsMode(p, activeTask.mode)) return false;
+    if (!profileModels(p).length || accountStatuses[p.id]?.state !== "connected") return false;
     const rem = profileRemainingPct(snapshot, p.id);
     return rem === null || rem > 0;
   });
@@ -682,12 +680,13 @@ export function WorkView(props: WorkbenchProps) {
       action: alternativeProfile
         ? {
             label: `换到 ${providerNames[alternativeProfile.provider]} · ${alternativeProfile.label}`,
-            run: () => {
+            run: async () => {
+              if(!await props.confirm("切换账号并交接上下文？","下次发送将向新账号提供历史消息、变更路径、工具结果和引用的文本摘要。","确认切换"))return;
               void props
                 .editTask(activeTask.id, {
                   kind: "options",
                   profile_id: alternativeProfile.id,
-                  model: alternativeProfile.models[0] ?? activeTask.model,
+                  model: profileModels(alternativeProfile)[0]?.id ?? null,
                   effort: null,
                   mode: activeTask.mode,
                   dir: activeTask.dir,
@@ -745,7 +744,7 @@ export function WorkView(props: WorkbenchProps) {
       action: lastTurn
         ? {
             label: "重试",
-            run: () => void handleRetryPrompt(lastTurn.prompt),
+            run: () => void handleRetryPrompt(lastTurn),
           }
         : undefined,
     };
@@ -760,7 +759,7 @@ export function WorkView(props: WorkbenchProps) {
       action: lastTurn
         ? {
             label: "重试",
-            run: () => void handleRetryPrompt(lastTurn.prompt),
+            run: () => void handleRetryPrompt(lastTurn),
           }
         : undefined,
     };
@@ -773,7 +772,7 @@ export function WorkView(props: WorkbenchProps) {
       action: lastTurn
         ? {
             label: "继续重试",
-            run: () => void handleRetryPrompt(lastTurn.prompt),
+            run: () => void handleRetryPrompt(lastTurn),
           }
         : undefined,
     };
@@ -813,6 +812,15 @@ export function WorkView(props: WorkbenchProps) {
           </div>
         )}
 
+        {activeTask.parent_id&&<div className="rel-strip">
+          <button className="btn ghost" onClick={()=>props.openTask(activeTask.parent_id!,"work")}>返回主会话</button>
+          {lastTurn?.reply&&<button className="btn ghost" onClick={()=>{
+            const parent=workspace?.tasks.find(t=>t.id===activeTask.parent_id);
+            if(!parent)return props.notify("父会话已移除");
+            void quote(props,activeTask,"子会话 · "+activeTask.title,
+              [lastTurn.id,lastTurn.prompt,lastTurn.reply,lastTurn.changed_files.map(f=>f.path).join("\n")].join("\n"),parent).catch(props.reportError);
+          }}>将结论带回主会话</button>}
+        </div>}
         <div className="wb-thread-wrap">
           <div
             className="thread"
@@ -820,6 +828,7 @@ export function WorkView(props: WorkbenchProps) {
             ref={threadRef}
             onScroll={handleThreadScroll}
           >
+            {activeTask.has_earlier && <button className="btn ghost" onClick={()=>void props.loadEarlier?.(activeTask.id).catch(props.reportError)}>加载更早的消息</button>}
             {shouldVirtualize ? (
               <div
                 className="wb-vlist"
@@ -842,8 +851,7 @@ export function WorkView(props: WorkbenchProps) {
                         index={row.index}
                         isLast={row.index === turns.length - 1}
                         elapsedSeconds={elapsedSeconds}
-                        onRetry={(p) => void handleRetryPrompt(p)}
-                        onRestorePrompt={handleRestorePrompt}
+                        onRetry={() => void handleRetryPrompt(turn)}
                       />
                     </div>
                   );
@@ -860,8 +868,7 @@ export function WorkView(props: WorkbenchProps) {
                     index={idx}
                     isLast={idx === turns.length - 1}
                     elapsedSeconds={elapsedSeconds}
-                    onRetry={(p) => void handleRetryPrompt(p)}
-                    onRestorePrompt={handleRestorePrompt}
+                    onRetry={() => void handleRetryPrompt(turn)}
                   />
                 ))}
                 {workspace && (() => {

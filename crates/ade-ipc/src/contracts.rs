@@ -32,6 +32,8 @@ pub struct Preferences {
     pub worktree: bool,
     pub enter_to_send: bool,
     pub send_mode: SendMode,
+    pub compact_percent: u8,
+    pub compact_idle: bool,
     pub hidden_details: Vec<String>,
     pub notify_done: bool,
     pub notify_approval: bool,
@@ -50,6 +52,8 @@ impl Default for Preferences {
             worktree: true,
             enter_to_send: true,
             send_mode: SendMode::Steer,
+            compact_percent: 85,
+            compact_idle: false,
             hidden_details: vec!["git".into(), "load".into()],
             notify_done: true,
             notify_approval: true,
@@ -77,6 +81,7 @@ pub enum SendResult {
     Started { task_id: Uuid },
     Queued { task_id: Uuid },
     Steered { task_id: Uuid },
+    Interrupted { task_id: Uuid },
     Conflict { task_id: Uuid, title: String },
 }
 
@@ -109,6 +114,10 @@ pub enum TaskEdit {
     UpdateQueued {
         entry: QueuedPrompt,
     },
+    MoveQueued {
+        id: Uuid,
+        position: usize,
+    },
     RemoveQueued {
         id: Uuid,
     },
@@ -120,6 +129,17 @@ pub enum TaskEdit {
         reviewed: bool,
         comments: Vec<Comment>,
     },
+    ReviewSent {
+        comments: Vec<ReviewReceipt>,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+pub struct ReviewReceipt {
+    pub path: String,
+    pub time: chrono::DateTime<chrono::Utc>,
+    pub revision: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
@@ -144,6 +164,35 @@ pub struct GitCommit {
     #[ts(type = "number")]
     pub timestamp: i64,
     pub subject: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum GitReviewScope {
+    Working,
+    Turn { turn_id: Uuid },
+    Session,
+    Commit { commit: String },
+    Checkpoints { from_turn: Uuid, to_turn: Uuid },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum GitFileAction {
+    Stage,
+    Unstage,
+    Restore,
+    StageHunk { header: String },
+    RestoreHunk { header: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct RollbackPreview {
+    pub rounds: usize,
+    pub commits: usize,
+    pub files: Vec<String>,
+    pub branch: Option<String>,
+    pub revision: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

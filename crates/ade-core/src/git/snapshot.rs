@@ -11,6 +11,32 @@ pub struct Checkpoint {
     pub changes: Vec<Change>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorkspaceState {
+    pub repository: Repository,
+    pub index_tree: String,
+    pub files_tree: String,
+}
+
+pub fn inspect_workspace(root: &Path) -> Result<WorkspaceState> {
+    let repository = repo(root)?;
+    let admin = ready(root)?;
+    let index_tree = git(root, &["write-tree"])?;
+    let files_tree = raw_tree(root, &admin)?;
+    ensure!(repo(root)? == repository, "分支已变化");
+    Ok(WorkspaceState {
+        repository,
+        index_tree,
+        files_tree,
+    })
+}
+
+pub fn commits_since(root: &Path, from: &str, to: &str) -> Result<usize> {
+    git(root, &["rev-list", "--count", &format!("{from}..{to}")])?
+        .parse()
+        .map_err(Into::into)
+}
+
 pub(super) fn ordinary(path: &Path) -> Result<fs::Metadata> {
     let m = fs::symlink_metadata(path)?;
     #[cfg(windows)]
@@ -50,7 +76,7 @@ fn file_at(root: &Path, name: &str) -> Result<bool> {
     bail!("不支持嵌套仓库或目录替换: {name}")
 }
 
-fn input(admin: &Path, c: &mut Command, data: &str) -> Result<String> {
+pub(super) fn input(admin: &Path, c: &mut Command, data: &str) -> Result<String> {
     let path = admin.join(format!("sonnet-input-{}", Uuid::new_v4()));
     let mut f = File::create_new(&path)?;
     let path = Scratch(path);
@@ -254,6 +280,23 @@ pub fn checkpoint(root: &Path) -> Result<Checkpoint> {
     })
 }
 
+pub fn checkpoint_changes(root: &Path, from: &Checkpoint, to: &Checkpoint) -> Result<Vec<Change>> {
+    range_changes(root, &from.files_tree, &to.files_tree)
+}
+
+pub fn checkpoint_diff(
+    root: &Path,
+    from: &Checkpoint,
+    to: &Checkpoint,
+    path: &str,
+) -> Result<String> {
+    let change = checkpoint_changes(root, from, to)?
+        .into_iter()
+        .find(|change| change.path == path)
+        .context("文件不在转折点变更列表")?;
+    range_diff(root, &from.files_tree, &to.files_tree, &change, false)
+}
+
 type Tree = BTreeMap<String, (String, String)>;
 fn entries(root: &Path, tree: &str) -> Result<Tree> {
     let mut entries = Tree::new();
@@ -274,6 +317,25 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
         "转折点属于其他工作树或分支"
     );
     target.verify(root)?;
+    restore_at(root, target, current)
+}
+
+pub fn restore_inherited(tree: &Worktree, target: &Checkpoint) -> Result<Checkpoint> {
+    let root = tree.verified_path()?;
+    target.verify(&root)?;
+    restore_at(&root, target, repo(&root)?)
+}
+
+pub(super) fn restore_fork(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
+    let current = repo(root)?;
+    ensure!(
+        current.head == target.repository.head && changes(root)?.is_empty(),
+        "分叉目录已变化"
+    );
+    restore_at(root, target, current)
+}
+
+fn restore_at(root: &Path, target: &Checkpoint, current: Repository) -> Result<Checkpoint> {
     let backup = checkpoint(root)?;
     let from = entries(root, &backup.files_tree)?;
     let to = entries(root, &target.files_tree)?;
@@ -331,7 +393,12 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
         backup.reference.rsplit('/').next().unwrap()
     ));
     fs::create_dir(&saved)?;
-    let apply = || -> Result<()> {
+    let mut moved = Vec::new();
+    let mut written = Vec::new();
+    let mut index_published = false;
+    let mut branch_updated = false;
+    let branch = format!("refs/heads/{}", current.branch.as_deref().unwrap());
+    let apply = (|| -> Result<()> {
         // 第一阶段：移走所有变更/删除的旧文件并自下而上清理变空的目录。
         let mut parent_dirs = BTreeSet::new();
         for name in &paths {
@@ -341,6 +408,7 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
                 let old = saved.join(name);
                 fs::create_dir_all(old.parent().unwrap())?;
                 fs::rename(&path, &old)?;
+                moved.push(*name);
                 ensure!(
                     run(command(root)
                         .args(["hash-object", "--no-filters", "--"])
@@ -368,7 +436,9 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
                 ensure!(!file_at(root, name)?, "文件已存在: {name}");
                 let bytes = checked(command(root).args(["cat-file", "blob", id]).output()?)?;
                 fs::create_dir_all(path.parent().unwrap())?;
-                File::create_new(&path)?.write_all(&bytes)?;
+                let mut new_file = File::create_new(&path)?;
+                written.push((*name, id));
+                new_file.write_all(&bytes)?;
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
@@ -379,10 +449,9 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
             }
         }
         ensure!(repo(root)? == backup.repository, "分支已变化");
-        // 先发布新索引，再更新分支引用；若更新引用失败则回滚索引。
         lock.publish(&index_path)?;
-        let branch = format!("refs/heads/{}", current.branch.as_deref().unwrap());
-        if let Err(err) = git(
+        index_published = true;
+        git(
             root,
             &[
                 "update-ref",
@@ -390,21 +459,77 @@ pub fn restore(root: &Path, target: &Checkpoint) -> Result<Checkpoint> {
                 target.repository.head.as_deref().unwrap(),
                 backup.repository.head.as_deref().unwrap(),
             ],
-        ) {
-            if let Some(prev) = prev_index {
-                let _ = prev.publish(&index_path);
+        )?;
+        branch_updated = true;
+        let mut expected = target.clone();
+        expected.repository.root = current.root;
+        expected.repository.branch = current.branch;
+        expected.matches(root)
+    })();
+    if let Err(error) = apply {
+        let recover = (|| -> Result<()> {
+            if branch_updated {
+                git(
+                    root,
+                    &[
+                        "update-ref",
+                        &branch,
+                        backup.repository.head.as_deref().unwrap(),
+                        target.repository.head.as_deref().unwrap(),
+                    ],
+                )?;
             }
-            return Err(err);
+            if index_published {
+                ensure!(
+                    git(root, &["write-tree"])? == target.index_tree,
+                    "恢复后的暂存区已被修改"
+                );
+                if let Some(prev) = prev_index {
+                    prev.publish(&index_path)?;
+                } else {
+                    fs::remove_file(&index_path)?;
+                }
+            }
+            for (name, id) in written.into_iter().rev() {
+                let path = root.join(name);
+                ensure!(file_at(root, name)?, "恢复后文件已消失: {name}");
+                ensure!(
+                    run(command(root)
+                        .args(["hash-object", "--no-filters", "--"])
+                        .arg(&path))?
+                        == *id,
+                    "恢复后文件已被修改: {name}"
+                );
+                fs::remove_file(&path)?;
+                let mut parent = path.parent();
+                while let Some(dir) = parent {
+                    if dir == root || fs::remove_dir(dir).is_err() {
+                        break;
+                    }
+                    parent = dir.parent();
+                }
+            }
+            for name in moved {
+                ensure!(!file_at(root, name)?, "文件路径已被占用: {name}");
+                let path = root.join(name);
+                fs::create_dir_all(path.parent().unwrap())?;
+                fs::rename(saved.join(name), path)?;
+            }
+            Ok(())
+        })();
+        if let Err(recovery) = recover {
+            return Err(error.context(format!(
+                "恢复未完成：{recovery}；备份 {}，原始文件 {}",
+                backup.reference,
+                saved.display()
+            )));
         }
-        target.matches(root)
-    };
-    apply().with_context(|| {
-        format!(
-            "恢复未完成；备份 {}，原始文件 {}",
-            backup.reference,
-            saved.display()
-        )
-    })?;
+        let _ = fs::remove_dir_all(&saved);
+        return Err(error.context(format!(
+            "恢复失败，已撤销本次文件操作；备份 {}",
+            backup.reference
+        )));
+    }
     let _ = fs::remove_dir_all(saved);
     Ok(backup)
 }

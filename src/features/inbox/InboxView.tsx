@@ -259,7 +259,8 @@ export function InboxView(props: InboxViewProps): JSX.Element {
 
   const handleDecision = useCallback(
     async (task: Task, turn: Turn, decision: ApprovalDecision) => {
-      if (!turn.approval || !onApprove) return;
+      if (!turn.approval || turn.approval.questions || !onApprove) return;
+      if (decision === "allow_session" && !turn.approval.can_remember) return;
       if (busyRef.current === task.id) return;
       setBusy(task.id);
       try {
@@ -418,13 +419,14 @@ export function InboxView(props: InboxViewProps): JSX.Element {
       if (
         selected.state === "ask" &&
         turn?.approval &&
+        !turn.approval.questions &&
         onApprove &&
         busyRef.current !== selected.id
       ) {
         if (e.key === "y" || e.key === "Y") {
           e.preventDefault();
           void handleDecision(selected, turn, "allow_once");
-        } else if (e.key === "a" || e.key === "A") {
+        } else if ((e.key === "a" || e.key === "A") && turn.approval.can_remember) {
           e.preventDefault();
           void handleDecision(selected, turn, "allow_session");
         } else if (e.key === "n" || e.key === "N") {
@@ -706,6 +708,11 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                     </pre>
                   )}
                 <div className="inline-acts">
+                  {selectedTurn.approval.questions ? (
+                    <button type="button" className="btn pri" onClick={() => openTask(selected.id, "work")}>
+                      打开会话回答
+                    </button>
+                  ) : <>
                   <button
                     type="button"
                     className="btn pri"
@@ -717,7 +724,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                     允许本次{" "}
                     <kbd style={{ color: "inherit", opacity: 0.72 }}>Y</kbd>
                   </button>
-                  <button
+                  {selectedTurn.approval.can_remember && <button
                     type="button"
                     className="btn sec act-a"
                     disabled={!onApprove || busyId === selected.id}
@@ -729,8 +736,8 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                       )
                     }
                   >
-                    总是允许 <kbd>A</kbd>
-                  </button>
+                    本会话允许 <kbd>A</kbd>
+                  </button>}
                   <button
                     type="button"
                     className="btn ghost act-n"
@@ -741,6 +748,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                   >
                     拒绝 <kbd>N</kbd>
                   </button>
+                  </>}
                 </div>
               </div>
             )}

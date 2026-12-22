@@ -7,9 +7,9 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum Provider {
-    ClaudeCode,
     Codex,
     Antigravity,
+    Pi,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -30,11 +30,12 @@ pub struct ProviderProfile {
     pub plan: String,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum LimitKind {
     Session,
     Weekly,
+    Other,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -45,6 +46,21 @@ pub struct LimitWindow {
     pub resets_at: Option<DateTime<Utc>>,
     pub pace_pct: Option<u8>,
     pub recover_note: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub pool_id: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub label: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub source: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub checked_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
@@ -56,16 +72,29 @@ pub enum Speed {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct UsageSample {
+    #[serde(default)]
+    #[ts(optional)]
+    pub id: Option<String>,
     pub task_id: Uuid,
     pub turn_id: Uuid,
     pub profile_id: Uuid,
     pub model: String,
     pub ts: DateTime<Utc>,
-    pub cost_usd: Option<f64>,
+    #[serde(default)]
+    pub tokens_cache_write: Option<u32>,
+    #[serde(default)]
+    pub tokens_reasoning: Option<u32>,
     pub tokens_in: u32,
     pub tokens_cached: u32,
     pub tokens_out: u32,
     pub speed: Speed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ContextUsage {
+    pub used_tokens: u32,
+    pub window_tokens: u32,
+    pub turn_id: Uuid,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -109,6 +138,7 @@ pub enum ApprovalMode {
     Auto,
     Ask,
     ReadOnly,
+    Plan,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -116,6 +146,8 @@ pub enum ApprovalMode {
 pub enum ApprovalDecision {
     AllowOnce,
     AllowSession,
+    AllowAlways,
+    AllowGlobal,
     Deny,
 }
 
@@ -124,6 +156,37 @@ pub struct ApprovalRequest {
     pub id: String,
     pub title: String,
     pub details: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub questions: Option<Vec<InputQuestion>>,
+    #[serde(default)]
+    pub can_remember: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct InputOption {
+    pub label: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct InputQuestion {
+    pub id: String,
+    pub header: String,
+    pub question: String,
+    pub options: Vec<InputOption>,
+    pub multiple: bool,
+    pub required: bool,
+    pub accepts_text: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct ApprovalRule {
+    pub id: Uuid,
+    pub workspace_id: Option<Uuid>,
+    pub profile_id: Uuid,
+    pub cwd: PathBuf,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -164,6 +227,7 @@ pub enum TaskGroup {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Reference {
     Note { id: Uuid },
+    Attachment { id: Uuid, name: String },
     File { path: PathBuf },
 }
 
@@ -191,12 +255,21 @@ pub struct Task {
     pub unread: bool,
     #[serde(default)]
     pub settled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub parent_turn_id: Option<Uuid>,
     #[serde(default)]
     pub parent_id: Option<Uuid>,
     #[serde(default)]
     pub kind: TaskKind,
     pub elapsed: u32,
     pub started_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub context_usage: Option<ContextUsage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub has_earlier: Option<bool>,
     pub turns: Vec<Turn>,
     pub files: Vec<FileChange>,
     pub log: Vec<Commit>,
@@ -209,6 +282,9 @@ pub struct Task {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct ToolCall {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub status: Option<String>,
     pub id: String,
     pub name: String,
     pub input: String,
@@ -235,8 +311,16 @@ pub struct Turn {
     pub denied: bool,
     pub error: Option<String>,
     pub approval: Option<ApprovalRequest>,
+    #[serde(default)]
+    pub pending_approvals: Vec<ApprovalRequest>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub proposed_plan: Option<String>,
     pub native_session_id: Option<String>,
     pub snapshot_ref: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub end_snapshot_ref: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
@@ -267,6 +351,9 @@ pub struct Comment {
     pub revision: String,
     pub text: String,
     pub time: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sent_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -335,6 +422,7 @@ pub enum CoreEvent {
         request: ApprovalRequest,
     },
     TextDelta {
+        offset: usize,
         task_id: Uuid,
         turn_id: Uuid,
         text: String,

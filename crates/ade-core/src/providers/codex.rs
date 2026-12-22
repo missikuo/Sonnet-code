@@ -1,11 +1,14 @@
 use super::*;
 
 impl Protocol {
+    pub(super) fn dynamic_answer(id: &Value, text: Option<String>) -> Value {
+        json!({"jsonrpc":"2.0","id":id,"result":{"success":text.is_some(),"contentItems":[{"type":"inputText","text":text.unwrap_or_else(||"User cancelled".into())}]}})
+    }
     fn codex_policy(&self) -> (&'static str, &'static str, &'static str) {
         match self.cfg.mode {
             Mode::Auto => ("never", "workspace-write", "workspaceWrite"),
             Mode::Ask => ("untrusted", "read-only", "readOnly"),
-            Mode::ReadOnly => ("never", "read-only", "readOnly"),
+            Mode::ReadOnly | Mode::Plan => ("never", "read-only", "readOnly"),
         }
     }
 
@@ -25,10 +28,18 @@ impl Protocol {
                     out.push(Effect::Notice("官方额度不可用，使用本地统计"))
                 }
                 "turn/interrupt" if self.phase != Phase::Stopping => (),
+                "thread/compact/start" => self.finish(false, out)?,
                 "turn/steer" => {
+                    out.push(Effect::SteerResult(false));
                     out.push(Effect::Notice("当前轮次暂不接受原生插话"));
                 }
-                _ => self.fail("Codex 请求失败，请检查登录状态、模型与沙箱配置", out),
+                _ => self.fail(
+                    failure_reason(
+                        &msg["error"].to_string(),
+                        "Codex 请求失败，请检查登录状态、模型与沙箱配置",
+                    ),
+                    out,
+                ),
             }
             return Ok(());
         }
@@ -44,6 +55,28 @@ impl Protocol {
                     params["threadId"] = json!(id);
                     "thread/resume"
                 } else {
+                    if self.cfg.mode == Mode::Plan {
+                        params["dynamicTools"] = json!([{
+                            "type":"function","name":"sonnet_ask_user",
+                            "description":"Ask the user a multiple-choice question in Sonnet and wait for their answer. Use this when request_user_input is unavailable.",
+                            "inputSchema":{"type":"object","properties":{
+                                "question":{"type":"string"},
+                                "options":{"type":"array","items":{"type":"string"}}
+                            },"required":["question","options"],"additionalProperties":false}
+                        }]);
+                    }
+                    if self.child_commands {
+                        params["dynamicTools"] = json!([{
+                            "name":"sonnet_subagent","type":"function",
+                            "description":"Manage an independent Sonnet task only when the user explicitly requests delegation. start creates an isolated git worktree using the current account and model. Specify goal, completion criteria and assigned files. wait returns the child result. followup sends additional instructions. stop stops the child.",
+                            "inputSchema":{"type":"object","properties":{
+                                "action":{"type":"string","enum":["start","wait","followup","stop"]},
+                                "id":{"type":"string","description":"Child id, empty on start"},
+                                "goal":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},
+                                "completion":{"type":"string"}
+                            },"required":["action","id","goal","files","completion"],"additionalProperties":false}
+                        }]);
+                    }
                     "thread/start"
                 };
                 out.push(self.call(method, params));
@@ -70,8 +103,9 @@ impl Protocol {
                 self.ready(out)?;
                 out.push(self.call("account/rateLimits/read", json!({})));
             }
+            "turn/steer" => out.push(Effect::SteerResult(true)),
             "turn/start" => self.codex_turn(text(&r["turn"], "id")?, out)?,
-            "account/rateLimits/read" => out.push(Effect::Quota(r["rateLimits"].clone())),
+            "account/rateLimits/read" => out.push(Effect::Quota(r.clone())),
             _ => (),
         }
         Ok(())
@@ -121,6 +155,35 @@ impl Protocol {
                     out.push(Effect::Send(json!({"jsonrpc":"2.0","id":id,"result":{"permissions":{},"scope":"turn"}})));
                     out.push(Effect::Notice("不支持额外权限，已拒绝"));
                 }
+                "item/tool/call" if p["tool"]=="sonnet_subagent"=>{
+                    if self.child_commands && self.phase==Phase::Running && self.native.as_deref()==Some(text(p,"threadId")?) && self.turn.as_deref()==Some(text(p,"turnId")?) && self.seen.insert(id.clone()){
+                        out.push(Effect::ChildCommand{id:id.clone(),arguments:p["arguments"].clone()});
+                    }else{
+                        out.push(Effect::Send(Self::dynamic_answer(id,None)));
+                    }
+                }
+                "item/tool/call" if p["tool"]=="sonnet_ask_user" => {
+                    ensure!(self.native.as_deref()==Some(text(p,"threadId")?) && self.turn.as_deref()==Some(text(p,"turnId")?),"追问不属于当前轮次");
+                    let args=&p["arguments"];
+                    let options=args["options"].as_array().into_iter().flatten().filter_map(|v|v.as_str()).take(20)
+                        .map(|label|json!({"label":label})).collect::<Vec<_>>();
+                    if self.cfg.mode!=Mode::Plan || args["question"].as_str().is_none_or(|s|s.trim().is_empty()) || self.phase!=Phase::Running {
+                        out.push(Effect::Send(Self::dynamic_answer(id,None)));
+                    }else{
+                        let form=json!({"questions":[{"id":"answer","question":args["question"],"options":options}]});
+                        self.ask_input(id,&form,out)?;
+                        if let Some(request)=self.pending_input.get_mut(id){request.dynamic=true;}
+                    }
+                }
+                "item/tool/requestUserInput" => {
+                    ensure!(self.native.as_deref()==Some(text(p,"threadId")?) && self.turn.as_deref()==Some(text(p,"turnId")?),"追问不属于当前轮次");
+                    self.ask_input(id, p, out)?;
+                }
+                "mcpServer/elicitation/request" => {
+                    ensure!(self.native.as_deref()==Some(text(p,"threadId")?)
+                        && (p["turnId"].is_null() || self.turn.as_deref()==p["turnId"].as_str()),"MCP 输入请求不属于当前轮次");
+                    self.request_elicitation(id, p, out)?;
+                }
                 _ => out.push(Effect::Send(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Unsupported request"}}))),
             }
             return Ok(());
@@ -135,8 +198,8 @@ impl Protocol {
         if method == "turn/started" {
             return self.codex_turn(text(&p["turn"], "id")?, out);
         }
-        if method == "serverRequest/resolved" && self.pending.remove(&p["requestId"]).is_some() {
-            out.push(Effect::ApprovalCancelled(p["requestId"].clone()));
+        if method == "serverRequest/resolved" {
+            self.revoke_request(&p["requestId"], out);
         }
         if !self.active() || self.turn.is_none() {
             return Ok(());
@@ -149,6 +212,7 @@ impl Protocol {
         }
         match method {
             "item/agentMessage/delta" => out.push(Effect::TextDelta(text(p, "delta")?.into())),
+            "item/commandExecution/outputDelta" | "turn/plan/updated" => out.push(step(method,p)),
             "item/started" | "item/completed" => {
                 let item = &p["item"];
                 let key = text(item, "id")?;
@@ -157,6 +221,14 @@ impl Protocol {
                 }
                 if method == "item/completed" {
                     self.items.remove(key);
+                    if item["type"] == "plan" {
+                        if let Some(markdown) = item["text"].as_str().filter(|s| !s.trim().is_empty()) {
+                            out.push(Effect::ProposedPlan(markdown.into()));
+                        }
+                    }
+                    if item["type"] == "contextCompaction" {
+                        self.compacted = Some(None);
+                    }
                 }
                 out.push(step(method, item));
             }
@@ -169,15 +241,19 @@ impl Protocol {
                 out.push(step(method, p));
             }
             "thread/tokenUsage/updated" => {
-                let usage = &p["tokenUsage"]["total"];
-                out.push(Effect::Usage {
-                    scope: UsageScope::ThreadTotal,
-                    input: usage["inputTokens"].as_u64().unwrap_or_default(),
-                    cached: usage["cachedInputTokens"].as_u64().unwrap_or_default(),
-                    output: usage["outputTokens"].as_u64().unwrap_or_default(),
-                    cost_usd: None,
-                });
+                let usage = &p["tokenUsage"];
+                let last = token_counts(&usage["last"]);
+                if let Some(total) = token_counts(&usage["total"]) {
+                    out.push(Effect::CodexUsage { total, last });
+                }
+                if let (Some(used), Some(window)) = (
+                    usage["last"]["totalTokens"].as_u64(),
+                    usage["modelContextWindow"].as_u64().filter(|n| *n > 0),
+                ) {
+                    out.push(Effect::ContextUsage { used, window });
+                }
             }
+            "thread/compacted" => self.compacted = Some(None),
             "turn/completed" => {
                 let turn = &p["turn"];
                 ensure!(
@@ -187,15 +263,36 @@ impl Protocol {
                 match text(turn, "status")? {
                     "completed" => self.finish(false, out)?,
                     "interrupted" => self.finish(true, out)?,
-                    _ => self.fail("Codex 轮次失败", out),
+                    _ if self.compacting => {
+                        self.compacted = None;
+                        self.finish(false, out)?;
+                    }
+                    _ => self.fail(failure_reason(&turn["error"].to_string(),"Codex 轮次失败"), out),
                 }
                 if self.phase == Phase::Ready {
                     out.push(self.call("account/rateLimits/read", json!({})));
                 }
             }
-            "error" if p["willRetry"] != true => self.fail("Codex 轮次错误", out),
+            "error" if p["willRetry"] != true && !self.compacting => self.fail(failure_reason(&p["error"].to_string(),"Codex 轮次错误"), out),
+            "error" if p["willRetry"]==true => {
+                out.push(step("提供方正在重试",&json!({"input":failure_reason(&p["error"].to_string(),"请求尚未完成"),"status":"retrying"})))
+            },
             _ => (),
         }
         Ok(())
     }
+}
+
+fn token_counts(usage: &Value) -> Option<TokenCounts> {
+    let input = usage["inputTokens"].as_u64()?;
+    Some(TokenCounts {
+        input,
+        cached: usage["cachedInputTokens"]
+            .as_u64()
+            .unwrap_or_default()
+            .min(input),
+        output: usage["outputTokens"].as_u64()?,
+        written: None,
+        reasoning: usage["reasoningOutputTokens"].as_u64(),
+    })
 }

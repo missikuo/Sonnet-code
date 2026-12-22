@@ -1,3 +1,4 @@
+import {quote} from "../../ipc/excerpts";
 import { Fragment, useState, type ReactNode } from "react";
 import {
   Icon,
@@ -6,19 +7,18 @@ import {
   ProviderLogo,
   stepAnimKind,
 } from "../../components/visual";
-import type { Task, Turn } from "../../ipc";
+import { desktop, type ApprovalDecision, type InputQuestion, type Task, type Turn } from "../../ipc";
 import { stateNames } from "../context";
 import type { WorkbenchProps } from "./types";
 import {
   FILE_PATH_REGEX,
   deriveCouplet,
-  estimateRollbackStats,
   findProfile,
   fmtDuration,
   fmtMmss,
   formatDisplayTime,
   invokeApprove,
-  invokeRollback,
+  openRollbackMenu,
   invokeStopTurn,
   tagClassForState,
 } from "./utils";
@@ -31,7 +31,90 @@ interface TurnItemProps {
   isLast: boolean;
   elapsedSeconds: number;
   onRetry: (prompt: string) => void;
-  onRestorePrompt: (prompt: string) => void;
+}
+
+function UserInputForm({
+  questions,
+  message,
+  submit,
+}: {
+  questions: InputQuestion[];
+  message: string;
+  submit: (answers: Record<string, string[]> | null) => Promise<void>;
+}) {
+  const [choices, setChoices] = useState<Record<string, string[]>>({});
+  const [custom, setCustom] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const answers = Object.fromEntries(questions.map(({ id, multiple }) => {
+    const text = (custom[id] ?? "").trim();
+    const selected = choices[id] ?? [];
+    return [id, text ? (multiple ? [...new Set([...selected, text])] : [text]) : selected];
+  }));
+  const ready = questions.every(({ id, required }) => !required || answers[id].length > 0);
+  return (
+    <form className="approve" onSubmit={async (event) => {
+      event.preventDefault();
+      if (submitting || !ready) return;
+      setSubmitting(true);
+      try {
+        await submit(answers);
+      } finally {
+        setSubmitting(false);
+      }
+    }}>
+      {message && <pre className="wb-approve-pre">{message}</pre>}
+      {questions.map((question) => (
+        <fieldset key={question.id} className="wb-input-question" disabled={submitting}>
+          <legend>{question.question}</legend>
+          {question.options.map((option) => {
+            const selected = choices[question.id] ?? [];
+            return (
+              <label key={option.label}>
+                <input
+                  name={question.id}
+                  type={question.multiple ? "checkbox" : "radio"}
+                  checked={selected.includes(option.label)}
+                  onChange={(event) => {
+                    const next = question.multiple
+                      ? event.target.checked
+                        ? [...selected, option.label]
+                        : selected.filter((label) => label !== option.label)
+                      : [option.label];
+                    setChoices({ ...choices, [question.id]: next });
+                    if (!question.multiple) setCustom({ ...custom, [question.id]: "" });
+                  }}
+                />
+                <span>{option.label}{option.description && <small>{option.description}</small>}</span>
+              </label>
+            );
+          })}
+          {question.accepts_text && <input
+            className="tinput sm"
+            value={custom[question.id] ?? ""}
+            aria-label={`${question.header || question.question}的自定义答案`}
+            placeholder="输入其他答案"
+            onChange={(event) => {
+              setCustom({ ...custom, [question.id]: event.target.value });
+              if (!question.multiple) setChoices({ ...choices, [question.id]: [] });
+            }}
+          />}
+        </fieldset>
+      ))}
+      <div className="inline-acts">
+        <button type="submit" className="btn pri" disabled={!ready || submitting}>
+          {questions.length ? "提交答案" : "继续"}
+        </button>
+        {message && <button type="button" className="btn ghost" disabled={submitting} onClick={async () => {
+          setSubmitting(true);
+          try {
+            await submit(null);
+          } finally {
+            setSubmitting(false);
+          }
+        }}>拒绝</button>}
+      </div>
+    </form>
+  );
 }
 
 const TRAILING_PUNCT_RE = /^[。，；：、！？）.,;:)!?]+/;
@@ -414,21 +497,20 @@ export function TurnItem({
   isLast,
   elapsedSeconds,
   onRetry,
-  onRestorePrompt,
 }: TurnItemProps) {
   const [logExpanded, setLogExpanded] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [executingPlan, setExecutingPlan] = useState(false);
   const [expandedSteps, setExpandedSteps] = useState<Set<string>>(() => new Set());
 
   const profile = findProfile(wb.snapshot, turn.profile_id);
   const state = isLast ? task.state : turn.state;
   const aheadKind = stepAnimKind(state, task.title, turn);
-  const showApprove = Boolean(turn.approval) || (state === "ask" && isLast);
+  const request = isLast && state === "ask" ? turn.approval : null;
+  const showApprove = request !== null;
   const couplet = deriveCouplet(turn);
   const canRollback =
-    !["run", "ask", "wait", "closed"].includes(task.state) &&
-    Boolean(turn.snapshot_ref);
-  const isReadOnly = task.mode === "ReadOnly";
+    !["run", "ask", "wait", "closed"].includes(task.state);
 
   const toggleStep = (id: string) => {
     setExpandedSteps((prev) => {
@@ -439,14 +521,11 @@ export function TurnItem({
     });
   };
 
-  const handleDecision = async (
-    decision: "allow_once" | "allow_session" | "deny",
-  ) => {
-    if (approving) return;
+  const handleDecision = async (decision: ApprovalDecision) => {
+    if (approving || !request || request.questions) return;
     setApproving(true);
     try {
-      const requestId = turn.approval?.id ?? turn.id;
-      await invokeApprove(wb, task.id, turn.id, requestId, decision);
+      await invokeApprove(wb, task.id, turn.id, request.id, decision);
     } catch (err) {
       wb.reportError(err);
     } finally {
@@ -454,20 +533,18 @@ export function TurnItem({
     }
   };
 
-  const handleRollback = async () => {
-    if (!turn.snapshot_ref) return;
-    const { removedTurns, removedCommits } = estimateRollbackStats(task, index);
-    const body = `将恢复 ${task.branch || "当前目录"} 的工作区快照，移除最近 ${removedTurns} 轮对话和 ${removedCommits} 条提交。这一轮的指令会放回输入框。`;
-    const ok = await wb.confirm("回滚到转折点？", body, "回滚", true);
-    if (!ok) return;
+  const handleExecutePlan = async () => {
+    setExecutingPlan(true);
     try {
-      const rolledBack = await invokeRollback(wb, task.id, turn.id);
-      if (rolledBack) {
-        onRestorePrompt(turn.prompt);
-        wb.notify("已回滚到转折点，指令已放回输入框");
+      const result = await desktop.executePlan(task.id, turn.id);
+      if (result.kind === "conflict") {
+        wb.notify("当前目录有任务正在运行，完成后可重试");
       }
-    } catch (err) {
-      wb.reportError(err);
+      await wb.refreshTask(task.id);
+    } catch (error) {
+      wb.reportError(error);
+    } finally {
+      setExecutingPlan(false);
     }
   };
 
@@ -516,7 +593,7 @@ export function TurnItem({
                 <span>
                   {r.kind === "file"
                     ? r.path.split(/[\\/]/).pop() || r.path
-                    : wb.workspace?.notes.find((n) => n.id === r.id)?.title ??
+                    : r.kind==="attachment"?r.name: wb.workspace?.notes.find((n) => n.id === r.id)?.title ??
                       r.id}
                 </span>
               </span>
@@ -549,6 +626,7 @@ export function TurnItem({
         <div className="steps">
           {turn.steps.map((step) => {
             const open = expandedSteps.has(step.id);
+            const mark=({failed:"×",declined:"×",rejected:"×",cancelled:"–",completed:"✓",accepted:"✓",notice:"i",uncertain:"?",plan:"≡"} as Record<string,string>)[step.status??""]??(turn.state==="run"||turn.state==="ask"?"…":"·");
             const hasDetail = Boolean(step.input || step.output);
             return (
               <div key={step.id}>
@@ -559,15 +637,15 @@ export function TurnItem({
                     aria-expanded={open}
                     onClick={() => toggleStep(step.id)}
                   >
-                    <span className="wb-step-mark">✓</span>
+                    <span className="wb-step-mark" title={step.status}>{mark}</span>
                     <span className="wb-step-text">
                       {step.name}
-                      {step.input ? ` · ${step.input}` : ""}
+                      {step.input ? ` · ${step.input.slice(0,120)}` : ""}
                     </span>
                   </button>
                 ) : (
                   <div>
-                    <span>✓</span>
+                    <span title={step.status}>{mark}</span>
                     {step.name}
                   </div>
                 )}
@@ -634,7 +712,7 @@ export function TurnItem({
       )}
 
       {/* Inline approval block */}
-      {showApprove && (
+      {request && (
         <Fragment>
           {turn.reply && (
             <ReplyMarkdown
@@ -643,13 +721,30 @@ export function TurnItem({
               onCopyCode={handleCopyCode}
             />
           )}
-          <div className="approve">
+          {turn.pending_approvals.length > 0 && (
+            <small>另有 {turn.pending_approvals.length} 项请求待处理</small>
+          )}
+          {request.questions ? (
+            <UserInputForm
+              key={request.id}
+              questions={request.questions}
+              message={request.details}
+              submit={async (answers) => {
+                try {
+                  await desktop.answerInput(task.id, turn.id, request.id, answers);
+                  await wb.refreshTask(task.id);
+                } catch (error) {
+                  wb.reportError(error);
+                }
+              }}
+            />
+          ) : <div className="approve">
             <div className="q">
               <Icon name="shield" />
-              <span>{turn.approval?.title || "允许执行以下操作？"}</span>
+              <span>{request.title}</span>
             </div>
             <pre className="wb-approve-pre">
-              {turn.approval?.details ||
+              {request.details ||
                 turn.command ||
                 (turn.planned_file ? `修改 ${turn.planned_file}` : "执行操作")}
             </pre>
@@ -662,15 +757,30 @@ export function TurnItem({
               >
                 允许本次 <kbd className="wb-key-hint">Y</kbd>
               </button>
-              <button
+              {request.can_remember && <button
                 type="button"
                 className="btn sec"
-                disabled={approving || isReadOnly}
-                data-tip={isReadOnly ? "只读模式下不可总是允许" : undefined}
+                disabled={approving}
                 onClick={() => void handleDecision("allow_session")}
               >
-                总是允许 <kbd>A</kbd>
-              </button>
+                本会话允许 <kbd>A</kbd>
+              </button>}
+              {request.can_remember && <button
+                type="button"
+                className="btn sec"
+                disabled={approving}
+                onClick={() => void handleDecision("allow_always")}
+              >
+                此项目允许
+              </button>}
+              {request.can_remember && <button
+                type="button"
+                className="btn sec"
+                disabled={approving}
+                onClick={() => void handleDecision("allow_global")}
+              >
+                所有项目允许
+              </button>}
               <button
                 type="button"
                 className="btn ghost"
@@ -680,8 +790,25 @@ export function TurnItem({
                 拒绝 <kbd>N</kbd>
               </button>
             </div>
-          </div>
+          </div>}
         </Fragment>
+      )}
+
+      {turn.proposed_plan && (
+        <section className="approve" aria-label="实施计划">
+          <ReplyMarkdown
+            text={turn.proposed_plan}
+            onOpenFile={(path) => wb.showCode(path)}
+            onCopyCode={handleCopyCode}
+          />
+          {isLast && state === "done" && task.kind !== "side" && (
+            <div className="inline-acts">
+              <button type="button" className="btn pri" onClick={() => void handleExecutePlan()} disabled={executingPlan}>
+                执行计划
+              </button>
+            </div>
+          )}
+        </section>
       )}
 
       {/* Wait state */}
@@ -743,7 +870,7 @@ export function TurnItem({
               <button
                 type="button"
                 className="btn ghost"
-                onClick={() => void handleRollback()}
+                onClick={(event) => openRollbackMenu(wb, event.currentTarget, task, index)}
               >
                 回滚到转折点
               </button>
@@ -781,6 +908,8 @@ export function TurnItem({
       {/* Action row */}
       {!(state === "run" && isLast) && !showApprove && (
         <div className="actions">
+          {task.kind==="root"&&<button type="button" className="btn ghost" onClick={()=>void wb.createChildTask?.(task.id,"side",undefined,turn.id)}>从此处旁聊</button>}
+          <button type="button" className="ib" aria-label="引用本轮" data-tip="引用本轮" onClick={()=>void quote(wb,task,"历史消息 · "+displayTime,[turn.id,turn.prompt,turn.reply].join("\n")).catch(wb.reportError)}><Icon name="clip"/></button>
           <button
             type="button"
             className="ib"
@@ -804,10 +933,10 @@ export function TurnItem({
             className="ib"
             aria-label="回滚到本轮开始前"
             data-tip={
-              canRollback ? "回滚到本轮开始前" : "无可用转折点快照"
+              canRollback ? "回滚到本轮开始前" : "当前状态无法回滚"
             }
             disabled={!canRollback}
-            onClick={() => void handleRollback()}
+            onClick={(event) => openRollbackMenu(wb, event.currentTarget, task, index)}
           >
             <Icon name="undo" />
           </button>
@@ -821,14 +950,10 @@ export function TurnItem({
               type="button"
               className="btn ghost"
               onClick={() =>
-                task.files.length > 0
-                  ? wb.showReview(turn.changed_files[0].path)
-                  : wb.showInspector("history")
+                wb.showReview(turn.changed_files[0].path, turn.id)
               }
             >
-              {task.files.length > 0
-                ? `审阅 ${turn.changed_files.length} 个文件`
-                : `查看 ${turn.changed_files.length} 个已提交文件`}
+              审阅本轮 {turn.changed_files.length} 个变更文件
             </button>
           )}
         </div>

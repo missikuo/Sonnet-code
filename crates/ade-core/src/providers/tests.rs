@@ -56,7 +56,7 @@ fn codex_ready(mode: Mode) -> Protocol {
     let (policy, sandbox, kind) = match mode {
         Mode::Ask => ("untrusted", "read-only", "readOnly"),
         Mode::Auto => ("never", "workspace-write", "workspaceWrite"),
-        Mode::ReadOnly => ("never", "read-only", "readOnly"),
+        Mode::ReadOnly | Mode::Plan => ("never", "read-only", "readOnly"),
     };
     assert_eq!(sent(&init[1..])["params"]["sandbox"], sandbox);
     let out = receive(
@@ -75,20 +75,57 @@ fn codex_running(mode: Mode) -> Protocol {
 }
 
 #[test]
+fn codex_native_compaction_waits_for_provider_completion() {
+    let mut p = codex_ready(Mode::ReadOnly);
+    p.cfg.native_session_id = Some("th".into());
+    let start = p.compact().unwrap();
+    assert_eq!(sent(&start)["method"], "thread/compact/start");
+    assert_eq!(sent(&start)["params"]["threadId"], "th");
+    assert!(p.prompt("next").is_err());
+    assert!(receive(&mut p, json!({"id":4,"result":{}})).is_empty());
+    receive(
+        &mut p,
+        json!({"method":"turn/started","params":{"threadId":"th","turn":{"id":"c"}}}),
+    );
+    receive(
+        &mut p,
+        json!({"method":"item/completed","params":{
+            "threadId":"th", "turnId":"c", "item":{"id":"i","type":"contextCompaction"}
+        }}),
+    );
+    let done = receive(
+        &mut p,
+        json!({"method":"turn/completed","params":{
+            "threadId":"th","turn":{"id":"c","status":"completed"}
+        }}),
+    );
+    assert!(done.contains(&Effect::Compaction {
+        completed: true,
+        used: None
+    }));
+    assert_eq!(sent(&p.prompt("next").unwrap())["method"], "turn/start");
+}
+
+#[test]
 fn effort_flags_and_codex_turn_steer() {
-    let (_t1, mut claude_cfg) = config(ClaudeCode, Mode::Auto);
-    claude_cfg.effort = Some("high".into());
-    let claude_spec = claude_cfg.spec_for(PathBuf::from("claude.exe"));
-    let claude_args: Vec<_> = claude_spec
+    let (_t1, mut pi_cfg) = config(Pi, Mode::Auto);
+    pi_cfg.model = "deepseek/deepseek-flash".into();
+    pi_cfg.effort = Some("high".into());
+    let pi_spec = pi_cfg.spec_for(PathBuf::from("node.exe"));
+    let pi_args: Vec<_> = pi_spec
         .args
         .iter()
         .map(|s| s.to_string_lossy().into_owned())
         .collect();
-    let idx = claude_args.iter().position(|a| a == "--effort").unwrap();
-    assert_eq!(claude_args[idx + 1], "high");
+    let idx = pi_args.iter().position(|a| a == "--thinking").unwrap();
+    assert_eq!(pi_args[idx + 1], "high");
+    let pidx = pi_args.iter().position(|a| a == "--provider").unwrap();
+    assert_eq!(pi_args[pidx + 1], "deepseek");
+    let midx = pi_args.iter().position(|a| a == "--model").unwrap();
+    assert_eq!(pi_args[midx + 1], "deepseek-flash");
 
-    claude_cfg.effort = Some("bogus".into());
-    assert!(Protocol::new(claude_cfg).is_err());
+    pi_cfg.effort = Some("bogus".into());
+    assert!(Protocol::new(pi_cfg).is_err());
 
     let (_t2, mut agy_cfg) = config(Antigravity, Mode::Auto);
     agy_cfg.effort = Some("high".into());
@@ -130,7 +167,7 @@ fn command(id: Value) -> Value {
 
 #[test]
 fn rejects_unsafe_homes_modes_and_arguments() {
-    let (_tmp, mut c) = config(ClaudeCode, Mode::ReadOnly);
+    let (_tmp, mut c) = config(Pi, Mode::ReadOnly);
     assert!(c.validate().is_err());
     c.provider = Antigravity;
     assert!(c.validate().is_err());
@@ -148,7 +185,7 @@ fn rejects_unsafe_homes_modes_and_arguments() {
 fn isolated_argv_and_environment() {
     for (provider, key) in [
         (Antigravity, "GEMINI_HOME"),
-        (ClaudeCode, "CLAUDE_CONFIG_DIR"),
+        (Pi, "PI_CODING_AGENT_DIR"),
         (Codex, "CODEX_HOME"),
     ] {
         let (_tmp, c) = config(provider, Mode::Ask);
@@ -189,6 +226,43 @@ fn codex_approval_bound_to_turn_once_only() {
     );
     assert!(p.decide(&json!(7), true).is_err());
     assert!(matches!(&receive(&mut p, request)[..], [Effect::Failed(_)]));
+}
+
+#[test]
+fn codex_plan_uses_native_collaboration_and_separates_user_input() {
+    let mut p = codex_ready(Mode::Plan);
+    let prompt = p.prompt("计划").unwrap();
+    assert_eq!(sent(&prompt)["params"]["collaborationMode"]["mode"], "plan");
+    receive(&mut p, json!({"id":4,"result":{"turn":{"id":"t"}}}));
+    let request = json!({
+        "id":7,"method":"item/tool/requestUserInput",
+        "params":{"threadId":"th","turnId":"t","itemId":"one","questions":[
+            {"id":"target","header":"范围","question":"选哪个？","options":[{"label":"A","description":"第一个"}]}
+        ]}
+    });
+    assert!(
+        matches!(&receive(&mut p, request)[..], [Effect::UserInput { id, questions, .. }] if id == 7 && questions[0].id == "target")
+    );
+    assert!(p.decide(&json!(7), true).is_err());
+    assert!(p.answer_input(&json!(7), BTreeMap::new()).is_err());
+    let output = p
+        .answer_input(
+            &json!(7),
+            BTreeMap::from([("target".into(), vec!["A".into()])]),
+        )
+        .unwrap();
+    assert_eq!(
+        sent(&output)["result"],
+        json!({"answers":{"target":{"answers":["A"]}}})
+    );
+    assert!(p.answer_input(&json!(7), BTreeMap::new()).is_err());
+    let plan = receive(
+        &mut p,
+        json!({"method":"item/completed","params":{"threadId":"th","turnId":"t","item":{"type":"plan","id":"one","text":"计划正文"}}}),
+    );
+    assert!(
+        matches!(&plan[..], [Effect::ProposedPlan(text), Effect::Step { .. }] if text == "计划正文")
+    );
 }
 
 #[test]
@@ -261,16 +335,19 @@ fn codex_text_usage_completion_quota() {
     assert_eq!(delta, [Effect::TextDelta("结果".into())]);
     let usage = receive(
         &mut p,
-        json!({"method":"thread/tokenUsage/updated","params":{"threadId":"th","turnId":"t","tokenUsage":{"total":{"inputTokens":100,"cachedInputTokens":80,"outputTokens":20}}}}),
+        json!({"method":"thread/tokenUsage/updated","params":{"threadId":"th","turnId":"t","tokenUsage":{"total":{"inputTokens":100,"cachedInputTokens":80,"outputTokens":20,"reasoningOutputTokens":8}}}}),
     );
     assert_eq!(
         usage,
-        [Effect::Usage {
-            scope: UsageScope::ThreadTotal,
-            input: 100,
-            cached: 80,
-            output: 20,
-            cost_usd: None
+        [Effect::CodexUsage {
+            total: TokenCounts {
+                input: 100,
+                cached: 80,
+                output: 20,
+                written: None,
+                reasoning: Some(8),
+            },
+            last: None,
         }]
     );
     let quota = json!({"primary":{"usedPercent":42}});
@@ -303,73 +380,123 @@ fn codex_resume_does_not_accept_changed_privileges() {
     assert!(p.prompt("unsafe").is_err());
 }
 
-fn claude_running() -> Protocol {
-    let mut p = start(ClaudeCode, Mode::Ask);
+fn pi_running() -> Protocol {
+    let mut p = start(Pi, Mode::Ask);
     assert_eq!(
         receive(
             &mut p,
-            json!({"type":"control_response","response":{"subtype":"success","request_id":"1","response":{}}})
+            json!({"id":"1","type":"response","command":"get_state","success":true,"data":{"sessionId":"pi-session-1","model":{"contextWindow":200000}}})
         ),
-        [Effect::Ready]
+        [
+            Effect::NativeSessionId("pi-session-1".into()),
+            Effect::Ready
+        ]
     );
-    p.prompt("go").unwrap();
-    assert_eq!(
-        receive(
-            &mut p,
-            json!({"type":"system","subtype":"init","session_id":"s"})
-        ),
-        [Effect::NativeSessionId("s".into())]
-    );
+    let prompt = p.prompt("go").unwrap();
+    assert_eq!(sent(&prompt)["type"], "prompt");
+    assert_eq!(sent(&prompt)["message"], "go");
     p
 }
 
 #[test]
-fn claude_preserves_input_and_streams_once() {
-    let mut p = claude_running();
-    let input = json!({"command":"echo 你好","extra":[1,true]});
-    receive(
-        &mut p,
-        json!({"type":"control_request","request_id":"abc","request":{"subtype":"can_use_tool","tool_name":"Bash","input":input}}),
-    );
-    let out = p.decide(&json!("abc"), true).unwrap();
-    assert_eq!(sent(&out)["response"]["response"]["updatedInput"], input);
+fn pi_streams_usage_context_and_steer() {
+    let mut p = pi_running();
+    let steered = p.steer("focus tests").unwrap();
+    assert_eq!(sent(&steered)["type"], "prompt");
+    assert_eq!(sent(&steered)["streamingBehavior"], "steer");
+    let steer_id = sent(&steered)["id"].as_str().unwrap().to_owned();
     assert_eq!(
         receive(
             &mut p,
-            json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}})
+            json!({"id":steer_id,"type":"response","command":"prompt","success":true})
+        ),
+        [Effect::SteerResult(true)]
+    );
+    assert_eq!(
+        receive(
+            &mut p,
+            json!({"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"hi"}})
         ),
         [Effect::TextDelta("hi".into())]
     );
-    let out = receive(
+    let end = receive(
         &mut p,
-        json!({"type":"result","subtype":"success","result":"hi","usage":{"input_tokens":2,"cache_read_input_tokens":3,"output_tokens":4}}),
+        json!({"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"hi"}],"usage":{"input":2,"cacheRead":3,"cacheWrite":1,"output":4,"totalTokens":10}}}),
     );
+    assert!(end.contains(&Effect::Usage {
+        scope: UsageScope::Turn,
+        input: 2,
+        cached: 3,
+        output: 4,
+        written: Some(1),
+        reasoning: None,
+    }));
+    assert!(end.contains(&Effect::ContextUsage {
+        used: 10,
+        window: 200000,
+    }));
     assert_eq!(
-        out,
-        [
-            Effect::Usage {
-                scope: UsageScope::Turn,
-                input: 5,
-                cached: 3,
-                output: 4,
-                cost_usd: None
-            },
-            Effect::Completed
-        ]
+        receive(&mut p, json!({"type":"agent_end"})),
+        [Effect::Completed]
     );
 }
 
 #[test]
-fn claude_cancel_revokes_approval() {
-    let mut p = claude_running();
-    receive(
-        &mut p,
-        json!({"type":"control_request","request_id":"abc","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"path":"a"}}}),
+fn pi_approval_question_cancel_and_compaction() {
+    let mut p = pi_running();
+    let req = json!({"type":"extension_ui_request","id":"c1","method":"confirm","title":"Allow bash?","message":"run ls"});
+    assert!(matches!(&receive(&mut p, req)[..], [Effect::Approval { id, .. }] if id == "c1"));
+    let allowed = p.decide(&json!("c1"), true).unwrap();
+    assert_eq!(sent(&allowed)["type"], "extension_ui_response");
+    assert_eq!(sent(&allowed)["confirmed"], true);
+
+    let q = json!({"type":"extension_ui_request","id":"q1","method":"select","title":"Choose color","options":["Red","Blue"]});
+    assert!(
+        matches!(&receive(&mut p, q)[..], [Effect::UserInput { questions, .. }] if questions[0].options.len() == 2)
     );
-    let out = p.interrupt().unwrap();
-    assert_eq!(sent(&out)["response"]["response"]["behavior"], "deny");
-    assert_eq!(sent(&out[1..])["request"]["subtype"], "interrupt");
-    assert!(p.decide(&json!("abc"), true).is_err());
+    let cancelled = p.interrupt().unwrap();
+    assert_eq!(sent(&cancelled)["type"], "extension_ui_response");
+    assert_eq!(sent(&cancelled)["cancelled"], true);
+    assert_eq!(sent(&cancelled[1..])["type"], "abort");
+    assert_eq!(
+        receive(&mut p, json!({"type":"agent_end","aborted":true})),
+        [Effect::Stopped { rejected: false }]
+    );
+
+    let comp = p.compact().unwrap();
+    assert_eq!(sent(&comp)["type"], "compact");
+    receive(&mut p, json!({"type":"compaction_start"}));
+    assert_eq!(
+        receive(
+            &mut p,
+            json!({"type":"compaction_end","result":{"tokensAfter":1234}})
+        ),
+        [Effect::Compaction {
+            completed: true,
+            used: Some(1234)
+        }]
+    );
+
+    let comp2 = p.compact().unwrap();
+    assert_eq!(sent(&comp2)["type"], "compact");
+    receive(&mut p, json!({"type":"compaction_start"}));
+    assert_eq!(
+        receive(
+            &mut p,
+            json!({"type":"compaction_end","aborted":false,"errorMessage":"Compaction failed: Nothing to compact (session too small)"})
+        ),
+        [Effect::Failed("当前会话内容过少，无需压缩")]
+    );
+}
+
+#[test]
+fn pi_waits_for_settled_when_agent_end_will_retry() {
+    let mut p = pi_running();
+    assert!(receive(&mut p, json!({"type":"agent_end","willRetry":true})).is_empty());
+    assert_eq!(
+        receive(&mut p, json!({"type":"agent_settled","aborted":false})),
+        [Effect::Completed]
+    );
 }
 
 #[test]
@@ -419,4 +546,65 @@ fn acp_load_select_model_once_only_and_cancel() {
         receive(&mut p, json!({"id":5,"result":{"stopReason":"cancelled"}})),
         [Effect::Stopped { rejected: true }]
     );
+}
+
+#[test]
+fn agy_paths_and_redacted_provider_failures() {
+    let (_tmp, config) = config(ProviderKind::Antigravity, Mode::Ask);
+    assert_eq!(agy_data_dir(&config.isolated_home), "antigravity-cli");
+    std::fs::create_dir_all(config.isolated_home.join("antigravity-acp")).unwrap();
+    assert_eq!(agy_data_dir(&config.isolated_home), "antigravity-acp");
+    for (message, expected) in [
+        ("token expired", "认证"),
+        ("thread not found", "原生会话"),
+        ("connection reset", "网络"),
+        ("model_not_found", "模型"),
+        ("overloaded", "服务繁忙"),
+        ("usage_limit", "额度"),
+        ("permission denied", "权限"),
+    ] {
+        let reason = failure_reason(&format!("{message} private-message"), "未分类");
+        assert!(reason.starts_with(expected));
+        assert!(!reason.contains("private-message"));
+    }
+}
+
+#[test]
+fn acp_quota_notice_does_not_complete_a_prompt_or_compaction() {
+    for compact in [false, true] {
+        let mut p = start(Antigravity, Mode::Ask);
+        p.cfg.native_session_id = Some("native".into());
+        receive(
+            &mut p,
+            json!({"id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}}),
+        );
+        for id in 2..=4 {
+            receive(&mut p, json!({"id":id,"result":{}}));
+        }
+        let update = |v: Value| json!({"method":"session/update","params":{"sessionId":"native","update":v}});
+        receive(
+            &mut p,
+            update(
+                json!({"sessionUpdate":"available_commands_update","availableCommands":[{"name":"compact"}]}),
+            ),
+        );
+        if compact {
+            p.compact().unwrap();
+        } else {
+            p.prompt("hello").unwrap();
+        }
+        for text in [
+            "⚠️ Individual quota ",
+            "reached. Please upgrade your subscription to increase your limits. Resets in 1h.",
+        ] {
+            receive(
+                &mut p,
+                update(
+                    json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}),
+                ),
+            );
+        }
+        let out = receive(&mut p, json!({"id":5,"result":{"stopReason":"end_turn"}}));
+        assert!(matches!(&out[..], [Effect::Failed(message)] if message.starts_with("额度已耗尽")));
+    }
 }

@@ -4,6 +4,7 @@ mod service;
 use ade_core::CoreEvent;
 pub use contracts::*;
 use serde::Serialize;
+pub use service::accounts;
 pub use service::{default_data_dir, DesktopService};
 use tauri::{AppHandle, Emitter};
 use ts_rs::TS;
@@ -28,8 +29,8 @@ pub mod commands {
         Preferences, RuntimeInfo, SendResult, TaskEdit, WorkspaceEdit,
     };
     use ade_core::{
-        ApprovalDecision, Provider, ProviderProfile, SendInput, Task, TaskKind, UsageSample,
-        Workspace,
+        ApprovalDecision, ApprovalRule, LimitWindow, Provider, ProviderProfile, SendInput, Task,
+        TaskKind, UsageSample, Workspace,
     };
     use tauri::{AppHandle, State};
     use uuid::Uuid;
@@ -105,14 +106,6 @@ pub mod commands {
     }
 
     #[tauri::command]
-    pub async fn login_profile(
-        service: State<'_, DesktopService>,
-        profile_id: Uuid,
-    ) -> Result<(), String> {
-        service.login_profile(profile_id).await.map_err(err)
-    }
-
-    #[tauri::command]
     pub async fn update_profile(
         service: State<'_, DesktopService>,
         profile: ProviderProfile,
@@ -138,6 +131,13 @@ pub mod commands {
     }
 
     #[tauri::command]
+    pub async fn refresh_usage_limits(
+        service: State<'_, DesktopService>,
+    ) -> Result<Vec<LimitWindow>, String> {
+        service.refresh_usage_limits().await.map_err(err)
+    }
+
+    #[tauri::command]
     pub async fn create_task(
         service: State<'_, DesktopService>,
         workspace_id: Uuid,
@@ -151,11 +151,43 @@ pub mod commands {
         parent_id: Uuid,
         kind: TaskKind,
         title: Option<String>,
+        anchor: Option<Uuid>,
     ) -> Result<Task, String> {
         service
-            .create_child_task(parent_id, kind, title)
+            .child_at(parent_id, kind, title, anchor)
             .await
             .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn stage_excerpt(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        name: String,
+        text: String,
+    ) -> Result<ade_core::Reference, String> {
+        service
+            .stage_excerpt(task_id, name, text)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn stage_attachment(
+        service: State<'_, DesktopService>,
+        name: String,
+        content: String,
+    ) -> Result<ade_core::Reference, String> {
+        service.stage_attachment(name, content).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn task_window(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        count: usize,
+    ) -> Result<Task, String> {
+        service.task_window(task_id, count).await.map_err(err)
     }
 
     #[tauri::command]
@@ -195,8 +227,17 @@ pub mod commands {
     pub async fn send_prompt(
         service: State<'_, DesktopService>,
         input: SendInput,
+        message_id: Option<Uuid>,
+        delivery: Option<String>,
     ) -> Result<SendResult, String> {
-        service.send_prompt(input).await.map_err(err)
+        service
+            .send_with_id(
+                input,
+                message_id.unwrap_or_else(Uuid::new_v4),
+                delivery.as_deref(),
+            )
+            .await
+            .map_err(err)
     }
 
     #[tauri::command]
@@ -223,12 +264,68 @@ pub mod commands {
     }
 
     #[tauri::command]
+    pub async fn answer_user_input(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        turn_id: Uuid,
+        request_id: String,
+        answers: Option<std::collections::BTreeMap<String, Vec<String>>>,
+    ) -> Result<(), String> {
+        service
+            .answer_user_input(task_id, turn_id, request_id, answers)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn approval_rules(
+        service: State<'_, DesktopService>,
+    ) -> Result<Vec<ApprovalRule>, String> {
+        service.approval_rules().await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn remove_approval_rule(
+        service: State<'_, DesktopService>,
+        id: Uuid,
+    ) -> Result<(), String> {
+        service.remove_approval_rule(id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn execute_plan(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        turn_id: Uuid,
+    ) -> Result<SendResult, String> {
+        service.execute_plan(task_id, turn_id).await.map_err(err)
+    }
+
+    #[tauri::command]
     pub async fn rollback_turn(
         service: State<'_, DesktopService>,
         task_id: Uuid,
         turn_id: Uuid,
-    ) -> Result<(), String> {
-        service.rollback_turn(task_id, turn_id).await.map_err(err)
+        mode: Option<String>,
+        revision: Option<String>,
+    ) -> Result<Task, String> {
+        service
+            .rollback_confirmed(task_id, turn_id, mode, revision)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn rollback_preview(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        turn_id: Uuid,
+        mode: Option<String>,
+    ) -> Result<crate::RollbackPreview, String> {
+        service
+            .rollback_preview(task_id, turn_id, mode)
+            .await
+            .map_err(err)
     }
 
     #[tauri::command]
@@ -271,8 +368,54 @@ pub mod commands {
         service: State<'_, DesktopService>,
         task_id: Uuid,
         path: String,
+        turn_id: Option<Uuid>,
     ) -> Result<String, String> {
-        service.git_diff(task_id, path).await.map_err(err)
+        service.git_diff(task_id, path, turn_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn git_review_files(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        scope: crate::GitReviewScope,
+    ) -> Result<Vec<ade_core::FileChange>, String> {
+        service.git_review_files(task_id, scope).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn git_review_diff(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        scope: crate::GitReviewScope,
+        path: String,
+        ignore_whitespace: bool,
+    ) -> Result<String, String> {
+        service
+            .git_review_diff(task_id, scope, path, ignore_whitespace)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn git_file_action(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        path: String,
+        expected_preview: String,
+        action: crate::GitFileAction,
+    ) -> Result<Task, String> {
+        service
+            .git_file_action(task_id, path, expected_preview, action)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn git_refresh(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+    ) -> Result<Task, String> {
+        service.git_refresh(task_id).await.map_err(err)
     }
 
     #[tauri::command]

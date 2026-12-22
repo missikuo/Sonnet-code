@@ -24,11 +24,10 @@ export function Icon({ name, size, className = '', label }: MarkProps & { name: 
 }
 
 const providers = {
-  claude_code: 'claude',
-  claude: 'claude',
   codex: 'codex',
   antigravity: 'antigravity',
   gemini: 'antigravity',
+  pi: 'pi',
 } as const
 
 export type ProviderName = keyof typeof providers

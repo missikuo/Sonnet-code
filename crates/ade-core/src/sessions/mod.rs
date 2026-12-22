@@ -10,6 +10,7 @@ use std::{path::Path, time::Duration};
 use uuid::Uuid;
 
 mod engine;
+mod ledger;
 pub use engine::*;
 #[cfg(test)]
 mod tests;
@@ -65,7 +66,11 @@ impl SessionStore {
             CREATE TABLE IF NOT EXISTS session_snapshots(task BLOB NOT NULL, turn BLOB NOT NULL, data TEXT NOT NULL, PRIMARY KEY(task,turn));
             CREATE TABLE IF NOT EXISTS session_usage(id INTEGER PRIMARY KEY AUTOINCREMENT, task BLOB NOT NULL, turn BLOB NOT NULL, profile BLOB NOT NULL, model TEXT NOT NULL, ts TEXT NOT NULL, cost_usd REAL, tokens_in INTEGER NOT NULL, tokens_cached INTEGER NOT NULL, tokens_out INTEGER NOT NULL, speed TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS session_usage_ts ON session_usage(ts);
+            CREATE INDEX IF NOT EXISTS session_usage_turn ON session_usage(turn);
+            CREATE TABLE IF NOT EXISTS session_usage_details(sample INTEGER PRIMARY KEY REFERENCES session_usage(id) ON DELETE CASCADE, cache_write INTEGER, reasoning INTEGER);
+            CREATE TABLE IF NOT EXISTS session_usage_watermarks(profile BLOB NOT NULL, thread TEXT NOT NULL, counts TEXT NOT NULL, PRIMARY KEY(profile,thread));
         ").execute(&mut *tx).await?;
+        ledger::migrate(&mut tx).await?;
         Self::recover(&mut tx).await?;
         tx.commit().await?;
         Ok(store)
@@ -289,7 +294,20 @@ impl SessionStore {
 
     pub async fn create_task(&self, workspace: Uuid) -> Result<Task> {
         let mut tx = self.write().await?;
-        let task = draft();
+        let mut task = draft();
+        let prefs: Option<String> =
+            sqlx::query_scalar("SELECT data FROM session_settings WHERE key='preferences'")
+                .fetch_optional(&mut *tx)
+                .await?;
+        if let Some(raw) = prefs {
+            let p: Value = from_str(&raw)?;
+            if let Some(mode) = p.get("default_mode") {
+                task.mode = serde_json::from_value(mode.clone())?
+            }
+            if p["worktree"] == false {
+                task.dir = TaskDir::Current;
+            }
+        }
         insert(&mut tx, workspace, &task).await?;
         tx.commit().await?;
         Ok(task)
@@ -300,6 +318,16 @@ impl SessionStore {
         parent_id: Uuid,
         kind: TaskKind,
         title: Option<String>,
+    ) -> Result<Task> {
+        self.child_at(parent_id, kind, title, None).await
+    }
+
+    pub async fn child_at(
+        &self,
+        parent_id: Uuid,
+        kind: TaskKind,
+        title: Option<String>,
+        anchor: Option<Uuid>,
     ) -> Result<Task> {
         ensure!(
             matches!(kind, TaskKind::Side | TaskKind::Subagent),
@@ -312,6 +340,11 @@ impl SessionStore {
             "暂不支持嵌套创建子会话"
         );
         let mut task = draft();
+        ensure!(
+            anchor.is_none_or(|id| parent.turns.iter().any(|t| t.id == id)),
+            "父会话消息不存在"
+        );
+        task.parent_turn_id = anchor;
         task.parent_id = Some(parent.id);
         task.kind = kind;
         task.profile_id = parent.profile_id;
@@ -473,28 +506,136 @@ impl SessionStore {
         .await
     }
 
-    pub async fn record_usage(&self, sample: &UsageSample) -> Result<()> {
+    pub async fn update_context_usage(&self, id: Uuid, usage: ContextUsage) -> Result<Task> {
+        self.edit(id, |task| {
+            ensure!(
+                task.turns
+                    .last()
+                    .is_some_and(|turn| turn.id == usage.turn_id),
+                "上下文统计不属于当前轮次"
+            );
+            task.context_usage = Some(usage);
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn clear_context_usage(&self, id: Uuid, turn_id: Uuid) -> Result<Task> {
+        self.edit(id, |task| {
+            ensure!(
+                task.turns.last().is_some_and(|turn| turn.id == turn_id),
+                "上下文统计不属于当前轮次"
+            );
+            task.context_usage = None;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn record_usage(&self, sample: &UsageSample) -> Result<Option<UsageSample>> {
+        let mut tx = self.write().await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM session_usage WHERE turn=?)")
+                .bind(sample.turn_id)
+                .fetch_one(&mut *tx)
+                .await?;
+        let result = if exists {
+            None
+        } else {
+            Self::insert_usage(&mut tx, sample).await?
+        };
+        tx.commit().await?;
+        Ok(result)
+    }
+
+    pub async fn record_codex_usage(
+        &self,
+        mut sample: UsageSample,
+        thread: &str,
+        total: providers::TokenCounts,
+        last: Option<providers::TokenCounts>,
+        resumed: bool,
+        first_notification: bool,
+    ) -> Result<Option<UsageSample>> {
+        let mut tx = self.write().await?;
+        let previous: Option<String> = sqlx::query_scalar(
+            "SELECT counts FROM session_usage_watermarks WHERE profile=? AND thread=?",
+        )
+        .bind(sample.profile_id)
+        .bind(thread)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let counts = match previous {
+            Some(previous) => {
+                let previous = from_str(&previous)?;
+                match total.delta(previous) {
+                    Some(delta) => delta,
+                    None if first_notification => last.unwrap_or_default(),
+                    None => return Ok(None),
+                }
+            }
+            None if resumed => last.unwrap_or_default(),
+            None => total,
+        };
+        sqlx::query("INSERT INTO session_usage_watermarks(profile,thread,counts) VALUES(?,?,?) ON CONFLICT(profile,thread) DO UPDATE SET counts=excluded.counts")
+            .bind(sample.profile_id)
+            .bind(thread)
+            .bind(to_string(&total)?)
+            .execute(&mut *tx)
+            .await?;
+        sample.tokens_in = counts
+            .input
+            .saturating_sub(counts.cached)
+            .min(u32::MAX.into()) as u32;
+        sample.tokens_cached = counts.cached.min(counts.input).min(u32::MAX.into()) as u32;
+        sample.tokens_out = counts.output.min(u32::MAX.into()) as u32;
+        sample.tokens_cache_write = counts
+            .written
+            .map(|n| n.min(sample.tokens_in.into()) as u32);
+        sample.tokens_reasoning = counts
+            .reasoning
+            .map(|n| n.min(sample.tokens_out.into()) as u32);
+        let result = Self::insert_usage(&mut tx, &sample).await?;
+        tx.commit().await?;
+        Ok(result)
+    }
+
+    async fn insert_usage(db: &mut Db, sample: &UsageSample) -> Result<Option<UsageSample>> {
+        if sample.tokens_in == 0 && sample.tokens_cached == 0 && sample.tokens_out == 0 {
+            return Ok(None);
+        }
         let speed = match sample.speed {
             Speed::Standard => "standard",
             Speed::Fast => "fast",
         };
         let ts = sample.ts.to_rfc3339_opts(SecondsFormat::Millis, true);
-        sqlx::query(
-            "INSERT INTO session_usage(task,turn,profile,model,ts,cost_usd,tokens_in,tokens_cached,tokens_out,speed) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        let result = sqlx::query(
+            "INSERT INTO session_usage(task,turn,profile,model,ts,tokens_in,tokens_cached,tokens_out,speed) VALUES(?,?,?,?,?,?,?,?,?)",
         )
         .bind(sample.task_id)
         .bind(sample.turn_id)
         .bind(sample.profile_id)
         .bind(&sample.model)
         .bind(ts)
-        .bind(sample.cost_usd)
-        .bind(sample.tokens_in as i64)
+        .bind(i64::from(sample.tokens_in) + i64::from(sample.tokens_cached))
         .bind(sample.tokens_cached as i64)
         .bind(sample.tokens_out as i64)
         .bind(speed)
-        .execute(&self.pool)
+        .execute(&mut *db)
         .await?;
-        Ok(())
+        if sample.tokens_cache_write.is_some() || sample.tokens_reasoning.is_some() {
+            sqlx::query(
+                "INSERT INTO session_usage_details(sample,cache_write,reasoning) VALUES(?,?,?)",
+            )
+            .bind(result.last_insert_rowid())
+            .bind(sample.tokens_cache_write)
+            .bind(sample.tokens_reasoning)
+            .execute(db)
+            .await?;
+        }
+        let mut sample = sample.clone();
+        sample.id = Some(result.last_insert_rowid().to_string());
+        Ok(Some(sample))
     }
 
     pub async fn list_usage(
@@ -502,65 +643,72 @@ impl SessionStore {
         since: Option<DateTime<Utc>>,
         profile_id: Option<Uuid>,
     ) -> Result<Vec<UsageSample>> {
-        let rows: Vec<(Uuid, Uuid, Uuid, String, String, Option<f64>, i64, i64, i64, String)> =
-            match (since, profile_id) {
-                (Some(s), Some(p)) => {
-                    let s = s.to_rfc3339_opts(SecondsFormat::Millis, true);
-                    sqlx::query_as("SELECT task,turn,profile,model,ts,cost_usd,tokens_in,tokens_cached,tokens_out,speed FROM session_usage WHERE ts>=? AND profile=? ORDER BY ts ASC, id ASC LIMIT 10000")
-                        .bind(s)
-                        .bind(p)
-                        .fetch_all(&self.pool)
-                        .await?
-                }
-                (Some(s), None) => {
-                    let s = s.to_rfc3339_opts(SecondsFormat::Millis, true);
-                    sqlx::query_as("SELECT task,turn,profile,model,ts,cost_usd,tokens_in,tokens_cached,tokens_out,speed FROM session_usage WHERE ts>=? ORDER BY ts ASC, id ASC LIMIT 10000")
-                        .bind(s)
-                        .fetch_all(&self.pool)
-                        .await?
-                }
-                (None, Some(p)) => {
-                    sqlx::query_as("SELECT task,turn,profile,model,ts,cost_usd,tokens_in,tokens_cached,tokens_out,speed FROM session_usage WHERE profile=? ORDER BY ts ASC, id ASC LIMIT 10000")
-                        .bind(p)
-                        .fetch_all(&self.pool)
-                        .await?
-                }
-                (None, None) => {
-                    sqlx::query_as("SELECT task,turn,profile,model,ts,cost_usd,tokens_in,tokens_cached,tokens_out,speed FROM session_usage ORDER BY ts ASC, id ASC LIMIT 10000")
-                        .fetch_all(&self.pool)
-                        .await?
-                }
-            };
+        let mut query = sqlx::QueryBuilder::new(
+            "SELECT id,task,turn,profile,model,ts,cache_write,reasoning,tokens_in,tokens_cached,tokens_out,speed FROM session_usage LEFT JOIN session_usage_details ON sample=id WHERE 1=1",
+        );
+        if let Some(since) = since {
+            query
+                .push(" AND ts>=")
+                .push_bind(since.to_rfc3339_opts(SecondsFormat::Millis, true));
+        }
+        if let Some(profile) = profile_id {
+            query.push(" AND profile=").push_bind(profile);
+        }
+        let rows: Vec<(
+            i64,
+            Uuid,
+            Uuid,
+            Uuid,
+            String,
+            String,
+            Option<u32>,
+            Option<u32>,
+            i64,
+            i64,
+            i64,
+            String,
+        )> = query
+            .push(" ORDER BY ts ASC, id ASC")
+            .build_query_as()
+            .fetch_all(&self.pool)
+            .await?;
         let mut out = Vec::with_capacity(rows.len());
         for (
+            id,
             task_id,
             turn_id,
             profile_id,
             model,
             ts,
-            cost_usd,
+            tokens_cache_write,
+            tokens_reasoning,
             tokens_in,
             tokens_cached,
             tokens_out,
             speed,
         ) in rows
         {
-            let parsed_ts = DateTime::parse_from_rfc3339(&ts)
-                .map(|d| d.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
+            let Ok(parsed_ts) = DateTime::parse_from_rfc3339(&ts) else {
+                continue;
+            };
             let speed = if speed == "fast" {
                 Speed::Fast
             } else {
                 Speed::Standard
             };
             out.push(UsageSample {
+                id: Some(id.to_string()),
                 task_id,
                 turn_id,
                 profile_id,
                 model,
-                ts: parsed_ts,
-                cost_usd,
-                tokens_in: tokens_in.max(0).min(u32::MAX as i64) as u32,
+                ts: parsed_ts.with_timezone(&Utc),
+                tokens_cache_write,
+                tokens_reasoning,
+                tokens_in: tokens_in
+                    .saturating_sub(tokens_cached.max(0))
+                    .max(0)
+                    .min(u32::MAX as i64) as u32,
                 tokens_cached: tokens_cached.max(0).min(u32::MAX as i64) as u32,
                 tokens_out: tokens_out.max(0).min(u32::MAX as i64) as u32,
                 speed,
@@ -600,15 +748,23 @@ async fn load_workspace(db: &mut Db, id: Uuid) -> Result<Workspace> {
         "SELECT data FROM session_tasks WHERE workspace=? AND deleted=0 ORDER BY rowid DESC",
     )
     .bind(id)
-    .fetch_all(db)
+    .fetch_all(&mut *db)
     .await?;
     for row in rows {
-        ws.tasks.push(from_str(&row)?);
+        let mut t: Task = from_str(&row)?;
+        ledger::hydrate(db, &mut t, None).await?;
+        ws.tasks.push(t);
     }
     Ok(ws)
 }
 
 async fn load(db: &mut Db, id: Uuid) -> Result<(Uuid, Task)> {
+    let (ws, mut t) = load_head(db, id).await?;
+    ledger::hydrate(db, &mut t, None).await?;
+    Ok((ws, t))
+}
+
+async fn load_head(db: &mut Db, id: Uuid) -> Result<(Uuid, Task)> {
     let (ws, data): (Uuid, String) =
         sqlx::query_as("SELECT workspace,data FROM session_tasks WHERE id=? AND deleted=0")
             .bind(id)
@@ -625,12 +781,27 @@ async fn insert(db: &mut Db, workspace: Uuid, task: &Task) -> Result<()> {
         .bind(task.id)
         .bind(workspace)
         .bind(to_string(task)?)
-        .execute(db)
+        .execute(&mut *db)
         .await?;
+    if task.turns.len() > 1 {
+        save(db, &mut task.clone()).await?;
+    }
     Ok(())
 }
 
 async fn save(db: &mut Db, task: &mut Task) -> Result<()> {
+    ledger::archive(db, task).await?;
+    let mut history = std::mem::take(&mut task.turns);
+    if let Some(last) = history.pop() {
+        task.turns.push(last)
+    }
+    let outcome = save_head(db, task).await;
+    history.append(&mut task.turns);
+    task.turns = history;
+    outcome
+}
+
+async fn save_head(db: &mut Db, task: &mut Task) -> Result<()> {
     task.updated_at = Utc::now();
     let result=sqlx::query("UPDATE session_tasks SET data=?, waiting=CASE WHEN ? THEN coalesce(waiting,(SELECT coalesce(max(waiting),0)+1 FROM session_tasks)) END WHERE id=? AND deleted=0").bind(to_string(task)?).bind(task.state==TaskState::Wait).bind(task.id).execute(db).await?;
     ensure!(result.rows_affected() == 1, "会话已失效");
@@ -652,10 +823,13 @@ fn draft() -> Task {
         group: TaskGroup::Today,
         unread: false,
         settled: false,
+        parent_turn_id: None,
         parent_id: None,
         kind: TaskKind::Root,
         elapsed: 0,
         started_at: None,
+        context_usage: None,
+        has_earlier: None,
         turns: vec![],
         files: vec![],
         log: vec![],

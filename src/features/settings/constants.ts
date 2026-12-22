@@ -1,4 +1,4 @@
-import type { ApprovalMode, Provider, ProviderProfile } from "../../ipc";
+import type { ApprovalMode, Provider } from "../../ipc";
 import type { SettingsTab } from "../context";
 
 export type CanonicalSettingsTab =
@@ -54,6 +54,7 @@ export const APPROVAL_MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }
   { value: "Ask", label: "逐项审批" },
   { value: "Auto", label: "自动" },
   { value: "ReadOnly", label: "只读" },
+  { value: "Plan", label: "计划" },
 ];
 
 export const DETAIL_ITEMS: Array<{ key: string; label: string }> = [
@@ -82,52 +83,16 @@ export const DEFAULT_PROVIDER_MODELS: Record<
   Provider,
   { models: string[]; plan: string }
 > = {
-  claude_code: { models: ["Opus 4.6", "Sonnet 4.6"], plan: "Claude" },
   codex: { models: ["GPT-5.4", "GPT-5.3-Codex"], plan: "ChatGPT" },
   antigravity: {
     models: ["Gemini Helium High", "Gemini Hydrogen Medium"],
     plan: "Google AI",
   },
+  pi: {
+    models: ["deepseek/deepseek-flash", "openai-codex/gpt-6.2-sol"],
+    plan: "Pi",
+  },
 };
-
-export interface LoginGuide {
-  envVar: string;
-  cliCmd: string;
-  isolatedHome: string;
-  command: string;
-}
-
-/**
- * Build PowerShell 5.1 isolated login command matching `crates/ade-ipc/src/service.rs`.
- */
-export function buildLoginGuide(
-  profile: Pick<ProviderProfile, "provider" | "isolated_home">,
-): LoginGuide {
-  const home = profile.isolated_home?.trim() || "<isolated_home>";
-  const escaped = home.replace(/"/g, '`"');
-  const meta =
-    profile.provider === "claude_code"
-      ? { envVar: "CLAUDE_CONFIG_DIR", cliCmd: "claude login" }
-      : profile.provider === "codex"
-        ? { envVar: "CODEX_HOME", cliCmd: "codex login" }
-        : { envVar: "GEMINI_HOME", cliCmd: "agy login" };
-
-  const command = [
-    `$env:USERPROFILE = "${escaped}"`,
-    `$env:HOME = "${escaped}"`,
-    `$env:APPDATA = "${escaped}"`,
-    `$env:LOCALAPPDATA = "${escaped}"`,
-    `$env:${meta.envVar} = "${escaped}"`,
-    meta.cliCmd,
-  ].join("; ");
-
-  return {
-    envVar: meta.envVar,
-    cliCmd: meta.cliCmd,
-    isolatedHome: home,
-    command,
-  };
-}
 
 export const KEYBINDINGS: Array<{ action: string; keys: string }> = [
   { action: "命令面板", keys: "Ctrl K" },
@@ -148,23 +113,4 @@ export const KEYBINDINGS: Array<{ action: string; keys: string }> = [
   { action: "重命名会话", keys: "F2" },
   { action: "撤销上一步可撤销操作", keys: "Ctrl Z" },
   { action: "保存笔记", keys: "Ctrl S" },
-];
-
-export type RuleAction = "allow" | "ask" | "deny";
-
-export interface PermissionRule {
-  id: string;
-  operation: string;
-  scope: string;
-  action: RuleAction;
-  custom?: boolean;
-}
-
-export const DEFAULT_PERMISSION_RULES: PermissionRule[] = [
-  { id: "read-project", operation: "读取项目内文件", scope: "全部 Agent", action: "allow" },
-  { id: "edit-src", operation: "修改项目源码与测试文件", scope: "全部 Agent", action: "allow" },
-  { id: "run-tests", operation: "运行构建与测试命令", scope: "全部 Agent", action: "ask" },
-  { id: "install-deps", operation: "安装或升级依赖", scope: "全部 Agent", action: "ask" },
-  { id: "delete-files", operation: "删除文件", scope: "全部 Agent", action: "ask" },
-  { id: "git-push", operation: "git push 与合并分支", scope: "全部 Agent", action: "ask" },
 ];

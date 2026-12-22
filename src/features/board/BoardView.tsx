@@ -323,7 +323,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
         e.preventDefault();
         e.stopPropagation();
         void submitApproval(approvalModal, "allow_once");
-      } else if (e.key === "a" || e.key === "A") {
+      } else if ((e.key === "a" || e.key === "A") && approvalModal.request.can_remember) {
         e.preventDefault();
         e.stopPropagation();
         void submitApproval(approvalModal, "allow_session");
@@ -386,11 +386,9 @@ export function BoardView(props: BoardViewProps): JSX.Element {
       e.stopPropagation();
       if (busyRef.current === task.id) return;
       const turn = lastTurnOf(task);
-      const profile =
-        (task.profile_id ? profilesById.get(task.profile_id) : undefined) ??
-        (turn?.profile_id ? profilesById.get(turn.profile_id) : undefined) ??
-        snapshot.profiles[0];
-      const model = task.model ?? turn?.model ?? profile?.models[0];
+      const profileId = turn?.profile_id ?? task.profile_id;
+      const profile = profileId ? profilesById.get(profileId) : undefined;
+      const model = turn?.model ?? task.model;
       if (!turn || !profile || !model) {
         openTask(task.id, "work");
         return;
@@ -417,7 +415,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
         setBusy(null);
       }
     },
-    [notify, openTask, profilesById, reportError, send, setBusy, snapshot.profiles],
+    [notify, openTask, profilesById, reportError, send, setBusy],
   );
 
   const handleOpenApproval = (
@@ -427,6 +425,10 @@ export function BoardView(props: BoardViewProps): JSX.Element {
     e.stopPropagation();
     const turn = lastTurnOf(task);
     const request = turn?.approval;
+    if (request?.questions) {
+      openTask(task.id, "work");
+      return;
+    }
     if (!turn || !request) {
       openTask(task.id, "inbox");
       return;
@@ -440,7 +442,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
       taskTitle: task.title,
       branch: task.branch,
       providerLabel: profile ? providerNames[profile.provider] : "未知提供方",
-      accountLabel: profile ? profile.label : "默认账号",
+      accountLabel: profile ? profile.label : "原账号不可用",
       turnId: turn.id,
       request,
     });
@@ -677,10 +679,10 @@ export function BoardView(props: BoardViewProps): JSX.Element {
             <button
               type="button"
               className="btn sec act-a"
-              disabled={busyTaskId === approvalModal.taskId}
+              disabled={busyTaskId === approvalModal.taskId || !approvalModal.request.can_remember}
               onClick={() => void submitApproval(approvalModal, "allow_session")}
             >
-              总是允许 <kbd>A</kbd>
+              本会话允许 <kbd>A</kbd>
             </button>
             <button
               ref={primaryModalBtnRef}

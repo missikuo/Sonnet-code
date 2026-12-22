@@ -90,7 +90,11 @@ impl JsonInput {
     pub async fn send(&mut self, value: &Value) -> Result<()> {
         let mut line = serde_json::to_vec(value)?;
         line.push(b'\n');
-        self.0.write_all(&line).await?;
+        self.write_line(&line).await
+    }
+
+    pub async fn write_line(&mut self, line: &[u8]) -> Result<()> {
+        self.0.write_all(line).await?;
         self.0.flush().await?;
         Ok(())
     }

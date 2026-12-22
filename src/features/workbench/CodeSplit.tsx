@@ -1,3 +1,4 @@
+import {quote} from "../../ipc/excerpts";
 import { isTauri } from "@tauri-apps/api/core";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -318,6 +319,23 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
           <span>{basename(path)}</span>
         </button>
         <span className="sp" />
+        <button type="button" className="btn ghost" onMouseDown={event=>event.preventDefault()} onClick={()=>{
+          const sel=window.getSelection();
+          if(!sel?.rangeCount||sel.isCollapsed)return wb.notify("请在文件中选中代码");
+          const range=sel.getRangeAt(0);
+          const rows=Array.from(panelRef.current?.querySelectorAll(".wb-ln-text")??[]).filter(node=>range.intersectsNode(node));
+          if(!rows.length)return wb.notify("请在文件中选中代码");
+          const start=rows[0].previousElementSibling?.textContent;
+          const end=rows.at(-1)?.previousElementSibling?.textContent;
+          const text=rows.map(row=>{
+            const slice=document.createRange();
+            slice.selectNodeContents(row);
+            if(row.contains(range.startContainer))slice.setStart(range.startContainer,range.startOffset);
+            if(row.contains(range.endContainer))slice.setEnd(range.endContainer,range.endOffset);
+            return slice.toString();
+          }).join("\n");
+          void quote(wb,task,path+" L"+start+"–"+end,text).catch(wb.reportError);
+        }}>引用选区</button>
         <button
           type="button"
           className="ib"

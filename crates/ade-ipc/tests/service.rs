@@ -113,7 +113,7 @@ async fn task_options_and_git_commands_work() {
         .unwrap();
     let task = svc.create_task(ws.id).await.unwrap();
     let profile = svc
-        .add_profile(Provider::ClaudeCode, "Test".into(), vec!["m1".into()])
+        .add_profile(Provider::Pi, "Test".into(), vec!["m1".into()])
         .await
         .unwrap();
     svc.edit_task(
@@ -138,7 +138,10 @@ async fn task_options_and_git_commands_work() {
     let changes = svc.git_changes(task.id).await.unwrap();
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].path, "hello.txt");
-    let diff = svc.git_diff(task.id, "hello.txt".into()).await.unwrap();
+    let diff = svc
+        .git_diff(task.id, "hello.txt".into(), None)
+        .await
+        .unwrap();
     assert!(diff.contains("+hello updated"));
     let sha = svc
         .git_commit(task.id, vec!["hello.txt".into()], "update hello".into())

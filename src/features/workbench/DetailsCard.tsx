@@ -149,7 +149,7 @@ export function DetailsCard({
     profile?.id ?? null,
   );
   const totals = diffTotals(task.files);
-  const ctxPct = estimateContextPct(task);
+  const contextUsage = estimateContextPct(task);
   const enabledAutos = workspace.automations.filter((a) => a.enabled).length;
   const elapsed = getElapsedSeconds(task, nowMs);
   const lastTurn = task.turns[task.turns.length - 1];
@@ -454,15 +454,19 @@ export function DetailsCard({
       <div key="ctx-head" className="t3r t3col">
         <Icon name="layers" />
         <span className="t3l">上下文窗口</span>
-        <span className="t3v mono">估算 ~{Math.round(ctxPct * 2)}k / 200k</span>
+        <span className="t3v mono">
+          {contextUsage.used == null || contextUsage.window == null
+            ? "未知"
+            : `${contextUsage.estimated ? "约 " : ""}${contextUsage.used.toLocaleString()} / ${contextUsage.window.toLocaleString()} Token`}
+        </span>
       </div>,
       <div key="ctx-bar" className="t3bars">
         <div className="sq">
           <span>已用</span>
           <div className="sqb">
-            <i style={{ width: `${ctxPct}%` }} />
+            <i style={{ width: `${contextUsage.percent ?? 0}%` }} />
           </div>
-          <b>{ctxPct}%</b>
+          <b>{contextUsage.percent == null ? "—" : `${contextUsage.percent}%`}</b>
         </div>
       </div>,
     );

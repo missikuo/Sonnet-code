@@ -1,3 +1,5 @@
+import {durationMs} from "../../styles/tokens";
+import { profileModels } from "../../ipc/accounts";
 import {
   useCallback,
   useEffect,
@@ -8,7 +10,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { Icon, Loader } from "../../components/visual";
-import type { Comment, FileChange, SendInput } from "../../ipc";
+import { desktop, type Comment, type FileChange, type GitCommit, type GitFileAction, type GitReviewScope, type SendInput } from "../../ipc";
+import { isTauri } from "@tauri-apps/api/core";
 import { live, type ViewProps } from "../context";
 import {
   commentMatchesLine,
@@ -25,12 +28,14 @@ import {
 import "./review.css";
 
 export interface ReviewExtras {
-  onLoadDiff?: (taskId: string, path: string) => Promise<string>;
+  onLoadDiff?: (taskId: string, path: string, turnId?: string) => Promise<string>;
+  onRefreshGit?: (taskId: string) => Promise<void>;
   onToggleSelect?: (taskId: string, path: string, selected: boolean) => void;
 }
 
 type DiffMode = "uni" | "sbs";
 type FileFilter = "all" | "unreviewed" | "commented";
+const ROWS_PER_PAGE = 400;
 
 interface ComposerState {
   anchorKey: string;
@@ -115,6 +120,7 @@ function CommentCard({
         <b>你</b>
         {lineBadge ? <span>{lineBadge}</span> : null}
         <span>{displayCommentTime(comment.time)}</span>
+        {comment.sent_at && <span>已发回</span>}
         <span className="sp" />
         <button
           type="button"
@@ -234,7 +240,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     task,
     snapshot,
     reviewPath,
-    showReview,
+    reviewTurnId,
     showInspector,
     navigate,
     editTask,
@@ -243,10 +249,36 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     notify,
     reportError,
     onLoadDiff,
+    onRefreshGit,
     onToggleSelect,
   } = props;
 
-  const files = task?.files ?? [];
+  const historicalIndex = task?.turns.findIndex((turn) => turn.id === reviewTurnId) ?? -1;
+  const historicalTurn = historicalIndex >= 0 ? task?.turns[historicalIndex] : undefined;
+  const [rangeKind, setRangeKind] = useState<"default" | "turn" | "session" | "commit" | "checkpoints">("default");
+  const [commit, setCommit] = useState("");
+  const [fromTurn, setFromTurn] = useState("");
+  const [toTurn, setToTurn] = useState("");
+  const [commits, setCommits] = useState<GitCommit[]>([]);
+  const [ignoreWhitespace, setIgnoreWhitespace] = useState(false);
+  const [rangeResult, setRangeResult] = useState<{ key: string; files: FileChange[]; error?: string }>();
+  const comparison = useMemo<GitReviewScope | null>(() => {
+    if (rangeKind === "turn" && fromTurn) return { kind: "turn", turn_id: fromTurn };
+    if (rangeKind === "session") return { kind: "session" };
+    if (rangeKind === "commit" && commit) return { kind: "commit", commit };
+    if (rangeKind === "checkpoints" && fromTurn && toTurn) return { kind: "checkpoints", from_turn: fromTurn, to_turn: toTurn };
+    return null;
+  }, [rangeKind, commit, fromTurn, toTurn]);
+  const historical = Boolean(reviewTurnId) || rangeKind !== "default";
+  const rangeKey = comparison ? JSON.stringify([task?.id, comparison]) : "";
+  const currentRange = rangeResult?.key === rangeKey ? rangeResult : undefined;
+  const files = rangeKind !== "default"
+    ? (currentRange?.files ?? [])
+    : (reviewTurnId ? historicalTurn?.changed_files : task?.files) ?? [];
+  const showReview = useCallback(
+    (path?: string) => props.showReview(path, reviewTurnId ?? undefined),
+    [props.showReview, reviewTurnId],
+  );
   const [mode, setMode] = useState<DiffMode>("uni");
   const [fileFilter, setFileFilter] = useState<FileFilter>("all");
   const [fileQuery, setFileQuery] = useState("");
@@ -258,6 +290,9 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
   const [diffErrors, setDiffErrors] = useState<Record<string, string>>({});
   const [loadingDiffKey, setLoadingDiffKey] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
+  const [page, setPage] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [acting, setActing] = useState(false);
   const [selectedOverrides, setSelectedOverrides] = useState<
     Record<string, boolean>
   >({});
@@ -292,6 +327,99 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
 
   const activeFile: FileChange | null =
     activeIndex >= 0 ? (files[activeIndex] ?? null) : null;
+  const preview = activeFile?.hunks.join("\n") ?? "";
+  const revisionHeader = preview.match(/^index [0-9a-f]+\.\.[0-9a-f]+.*$/m)?.[0];
+  const revision = `git:${revisionHeader ?? preview.slice(0, 240)}`;
+  const diffKey = `${task?.id}::${rangeKey || historicalTurn?.id || "current"}::${activeFile?.path}::${revision}::${ignoreWhitespace}`;
+  const needsPatch = ignoreWhitespace || !preview || preview.includes("(diff 已截断，超过 128 KB)");
+  const editGit = Boolean(task && isTauri() && !historical && !live(task) && task.state !== "closed");
+
+  const applyGitAction = async (action: GitFileAction) => {
+    if (!task || !activeFile || !editGit || acting) return;
+    setActing(true);
+    try {
+      if ((action.kind === "restore" || action.kind === "restore_hunk") && !(await confirm(
+        action.kind === "restore" ? "恢复文件" : "恢复差异块",
+        `将清除 ${activeFile.path} 中所选范围的未暂存修改。`,
+        "恢复",
+      ))) return;
+      await desktop.gitFileAction(task.id, activeFile.path, preview, action);
+      await props.refreshTask(task.id);
+    } catch (error) {
+      reportError(error);
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const renderHunkActions = (header: string) => editGit && !ignoreWhitespace && header.startsWith("@@ ") && (
+    <span className="rv-hunk-actions">
+      <button type="button" className="btn ghost" disabled={acting} onClick={() => void applyGitAction({ kind: "stage_hunk", header })}>暂存此块</button>
+      <button type="button" className="btn ghost" disabled={acting} onClick={() => void applyGitAction({ kind: "restore_hunk", header })}>恢复此块</button>
+    </span>
+  );
+
+  useEffect(() => {
+    setRangeKind("default");
+    setCommit("");
+    setFromTurn("");
+    setToTurn("");
+    setCommits([]);
+  }, [task?.id, reviewTurnId]);
+
+  useEffect(() => {
+    if (!task || !comparison || !isTauri()) return;
+    let active = true;
+    void desktop.gitReviewFiles(task.id, comparison).then(
+      (files) => { if (active) setRangeResult({ key: rangeKey, files }); },
+      (error: unknown) => { if (active) setRangeResult({ key: rangeKey, files: [], error: String(error) }); },
+    );
+    return () => { active = false; };
+  }, [task?.id, comparison, rangeKey]);
+
+  useEffect(() => {
+    if (!task || rangeKind !== "commit" || !isTauri()) return;
+    let active = true;
+    void desktop.gitHistory(task.id).then(
+      (items) => { if (active) setCommits(items); },
+      (error: unknown) => { if (active) reportError(error); },
+    );
+    return () => { active = false; };
+  }, [task?.id, rangeKind, reportError]);
+
+  useEffect(() => {
+    if (!task || historical || !onRefreshGit || !isTauri()) return;
+    const id = task.id;
+    let pending = false;
+    const refresh = () => {
+      if (pending || document.hidden) return;
+      pending = true;
+      void onRefreshGit(id).catch(() => undefined).finally(() => { pending = false; });
+    };
+    refresh();
+    const interval = window.setInterval(refresh, durationMs.reviewRefresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [task?.id, historical, onRefreshGit]);
+
+  const refreshGit = async () => {
+    if (!task || !onRefreshGit || refreshing) return;
+    setRefreshing(true);
+    try {
+      await onRefreshGit(task.id);
+      loadedKeysRef.current.clear();
+      setLoadedDiffs({});
+      setDiffErrors({});
+      setRetryToken((token) => token + 1);
+    } catch (error) {
+      reportError(error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const activeFilteredIdx = useMemo(() => {
     if (!activeFile) return -1;
@@ -301,13 +429,14 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
   // Reset inline composer when switching task or file
   useEffect(() => {
     setComposer(null);
-  }, [task?.id, activeFile?.path]);
+    setPage(0);
+  }, [diffKey]);
 
   // Reset filter query when switching task
   useEffect(() => {
     setFileQuery("");
     setFileFilter("all");
-  }, [task?.id]);
+  }, [task?.id, historicalTurn?.id, rangeKey]);
 
   // Keep active file visible in the filtered list
   useEffect(() => {
@@ -319,8 +448,8 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
   // Fetch diff via optional callback when active file has empty hunks (retryable on error)
   useEffect(() => {
     if (!task || !activeFile || !onLoadDiff) return;
-    if (activeFile.hunks.length > 0) return;
-    const key = `${task.id}::${activeFile.path}`;
+    if (!needsPatch) return;
+    const key = diffKey;
     if (loadedKeysRef.current.has(key)) return;
     if (inflightKeysRef.current.has(key)) return;
     if (diffErrors[key]) return;
@@ -328,7 +457,13 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     let cancelled = false;
     inflightKeysRef.current.add(key);
     setLoadingDiffKey(key);
-    void onLoadDiff(task.id, activeFile.path)
+    const scope: GitReviewScope = comparison ?? (historicalTurn
+      ? { kind: "turn", turn_id: historicalTurn.id }
+      : { kind: "working" });
+    const load = isTauri() && (ignoreWhitespace || comparison)
+      ? desktop.gitReviewDiff(task.id, activeFile.path, scope, ignoreWhitespace)
+      : onLoadDiff(task.id, activeFile.path, historicalTurn?.id);
+    void load
       .then((diff) => {
         if (cancelled) return;
         loadedKeysRef.current.add(key);
@@ -356,7 +491,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
       cancelled = true;
       inflightKeysRef.current.delete(key);
     };
-  }, [task, activeFile, onLoadDiff, diffErrors, retryToken]);
+  }, [task?.id, activeFile?.path, onLoadDiff, diffKey, diffErrors, retryToken, needsPatch, historicalTurn?.id, comparison, ignoreWhitespace]);
 
   const retryLoadDiff = useCallback((key: string) => {
     loadedKeysRef.current.delete(key);
@@ -372,10 +507,9 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
 
   const effectiveHunks = useMemo(() => {
     if (!task || !activeFile) return [];
-    if (activeFile.hunks.length > 0) return activeFile.hunks;
-    const fetched = loadedDiffs[`${task.id}::${activeFile.path}`];
-    return fetched ? [fetched] : [];
-  }, [task, activeFile, loadedDiffs]);
+    const fetched = loadedDiffs[diffKey];
+    return fetched !== undefined ? [fetched] : ignoreWhitespace ? [] : activeFile.hunks;
+  }, [task, activeFile, diffKey, loadedDiffs, ignoreWhitespace]);
 
   const diffMeta = useMemo(
     () => parseDiffMeta(effectiveHunks),
@@ -386,6 +520,9 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     [effectiveHunks],
   );
   const sbsRows = useMemo(() => pairSideBySide(entries), [entries]);
+  const pageCount = Math.max(1, Math.ceil((mode === "sbs" ? sbsRows.length : entries.length) / ROWS_PER_PAGE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageStart = currentPage * ROWS_PER_PAGE;
 
   const codeLines = useMemo(
     () => entries.filter((e): e is DiffCodeLine => e.kind === "add" || e.kind === "del" || e.kind === "ctx"),
@@ -401,7 +538,14 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     }
 
     activeFile.comments.forEach((comment, index) => {
-      const target = codeLines.find((line) => commentMatchesLine(comment, line));
+      const validRevision = !comment.revision.startsWith("git:") || comment.revision === revision;
+      const recovered = validRevision ? [] : codeLines.filter((line) =>
+        comment.context.length > 0 && line.text.slice(0, 160) === comment.context
+        && (comment.old_line !== null) === (line.oldLine !== null)
+        && (comment.new_line !== null) === (line.newLine !== null));
+      const target = validRevision
+        ? codeLines.find((line) => commentMatchesLine(comment, line))
+        : recovered.length === 1 ? recovered[0] : undefined;
       if (target) {
         const list = map.get(target.key);
         if (list) list.push({ comment, index });
@@ -412,7 +556,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     });
 
     return { commentsByLineKey: map, unmatchedComments: unmatched };
-  }, [activeFile, codeLines]);
+  }, [activeFile, codeLines, revision]);
 
   const totalPlus = useMemo(
     () => files.reduce((sum, f) => sum + f.plus, 0),
@@ -430,6 +574,9 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     () => files.reduce((sum, f) => sum + f.comments.length, 0),
     [files],
   );
+  const pendingComments = useMemo(() => files.flatMap((file) => file.comments
+    .filter((comment) => !comment.sent_at && comment.text.trim())
+    .map(({ time, text, revision }) => ({ path: file.path, time, text, revision }))), [files]);
 
   const isFileSelected = useCallback(
     (file: FileChange): boolean => {
@@ -484,7 +631,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
 
   const setFileReviewed = useCallback(
     async (file: FileChange, reviewed: boolean, advanceAfter = false) => {
-      if (!task || busyReview) return;
+      if (!task || busyReview || historical) return;
       const prevRemaining = files.filter((f) => !f.reviewed).length;
       const nextRemaining = files.reduce((count, f) => {
         const nextVal = f.path === file.path ? reviewed : f.reviewed;
@@ -525,11 +672,12 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         selectFile(fallbackIdx);
       }
     },
-    [busyReview, editTask, files, finishReview, reportError, selectFile, showReview, task],
+    [busyReview, editTask, files, finishReview, historical, reportError, selectFile, showReview, task],
   );
 
   const openComposer = useCallback(
     (anchorKey: string, line: DiffCodeLine) => {
+      if (historical) return;
       setComposer({
         anchorKey,
         line,
@@ -539,7 +687,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         error: null,
       });
     },
-    [],
+    [historical],
   );
 
   const openEditComposer = useCallback(
@@ -567,7 +715,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
       const existing = activeFile.comments[editingIndex];
       nextComments = activeFile.comments.map((c, idx) =>
         idx === editingIndex
-          ? { ...existing, text, time: formatCommentTime() }
+          ? { ...existing, text, time: formatCommentTime(), sent_at: undefined }
           : c,
       );
     } else {
@@ -576,7 +724,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         old_line: line.oldLine,
         new_line: line.newLine,
         context: line.text.slice(0, 160),
-        revision: task.log[0]?.sha ?? task.branch ?? "HEAD",
+        revision,
         text,
         time: formatCommentTime(),
       };
@@ -601,7 +749,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     } finally {
       setSavingComment(false);
     }
-  }, [activeFile, composer, editTask, reportError, savingComment, task]);
+  }, [activeFile, composer, editTask, reportError, revision, savingComment, task]);
 
   const deleteComment = useCallback(
     async (commentIndex: number) => {
@@ -637,15 +785,13 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
   );
 
   const handleSendBack = useCallback(async () => {
-    if (!task || totalComments === 0 || sending) return;
-    const profile =
-      snapshot.profiles.find((p) => p.id === task.profile_id) ??
-      snapshot.profiles[0];
+    if (!task || pendingComments.length === 0 || sending) return;
+    const profile = snapshot.profiles.find((p) => p.id === task.profile_id);
     if (!profile) {
       notify("请先连接一个账号再发回修改");
       return;
     }
-    const model = task.model ?? profile.models[0];
+    const model = task.model ?? profileModels(profile)[0]?.id;
     if (!model) {
       notify("当前账号没有可用模型");
       return;
@@ -661,26 +807,19 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     } else if (live(task)) {
       const ok = await confirm(
         "会话正在运行或排队",
-        `当前有 ${totalComments} 条审阅评论，发送后将加入该会话的排队队列，结束后自动执行。`,
+        `当前有 ${pendingComments.length} 条审阅评论，发送后将加入该会话的排队队列，结束后自动执行。`,
         "加入排队",
       );
       if (!ok) return;
     }
 
     const prompt = formatReviewPrompt(files);
-    const snapshotByFile = files
-      .filter((f) => f.comments.length > 0)
-      .map((f) => ({
-        path: f.path,
-        reviewed: f.reviewed,
-        comments: [...f.comments],
-      }));
     const targetTaskId = task.id;
     const wasLive = live(task);
 
     setSending(true);
     try {
-      const sendFn = send as (input: SendInput) => Promise<boolean | void>;
+      const sendFn = send as (input: SendInput, mode: "queue") => Promise<boolean | void>;
       const result = await sendFn({
         task_id: targetTaskId,
         prompt,
@@ -691,47 +830,21 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         mode: task.mode,
         dir: task.dir,
         conflict: null,
-      });
+      }, "queue");
 
       if (result === false) {
         return;
       }
 
-      // Clear sent comments to prevent duplicate sends; offer Undo to restore them
-      let clearFailed = false;
-      for (const entry of snapshotByFile) {
-        try {
-          await editTask(targetTaskId, {
-            kind: "review",
-            path: entry.path,
-            reviewed: entry.reviewed,
-            comments: [],
-          });
-        } catch {
-          clearFailed = true;
-        }
-      }
-
-      const restoreComments = async () => {
-        for (const entry of snapshotByFile) {
-          await editTask(targetTaskId, {
-            kind: "review",
-            path: entry.path,
-            reviewed: entry.reviewed,
-            comments: entry.comments,
-          });
-        }
-      };
-
-      if (clearFailed) {
-        notify(`已将 ${totalComments} 条评论发回，部分已发送评论未能自动清空`);
-      } else {
+      try {
+        await editTask(targetTaskId, { kind: "review_sent", comments: pendingComments });
         notify(
           wasLive
-            ? `已将 ${totalComments} 条评论加入排队`
-            : `已将 ${totalComments} 条评论发回给 Agent 修改`,
-          restoreComments,
+            ? `已将 ${pendingComments.length} 条评论加入排队`
+            : `已将 ${pendingComments.length} 条评论发回给 Agent 修改`,
         );
+      } catch {
+        notify(`已发送 ${pendingComments.length} 条评论，写入发回状态失败`);
       }
       navigate("work");
     } catch (err) {
@@ -750,7 +863,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     sending,
     snapshot.profiles,
     task,
-    totalComments,
+    pendingComments,
   ]);
 
   // Scoped keyboard shortcuts: J (mark & next), K (prev), Space (toggle reviewed)
@@ -778,14 +891,65 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeFile, files.length, selectByDelta, setFileReviewed, task]);
 
+  const checkpoints = task?.turns.filter((turn) => turn.snapshot_ref) ?? [];
+  const scopeControls = task && isTauri() ? (
+    <div className="rv-scope-controls">
+      <select aria-label="差异范围" value={rangeKind === "default" && reviewTurnId ? "turn" : rangeKind} onChange={(event) => {
+        const next = event.target.value as typeof rangeKind;
+        if (next === "default" && reviewTurnId) props.showReview();
+        setRangeKind(next);
+        if (next === "checkpoints") {
+          setFromTurn(checkpoints[0]?.id ?? "");
+          setToTurn(checkpoints.at(-1)?.id ?? "");
+        } else if (next === "turn") {
+          setFromTurn(reviewTurnId ?? task.turns.at(-1)?.id ?? "");
+        }
+      }}>
+        <option value="default">HEAD 未提交</option>
+        <option value="turn">指定轮次</option>
+        <option value="session">全会话</option>
+        <option value="commit">指定提交</option>
+        <option value="checkpoints">两个转折点</option>
+      </select>
+      {(rangeKind === "turn" || (rangeKind === "default" && reviewTurnId)) && (
+        <select aria-label="对话轮次" value={rangeKind === "turn" ? fromTurn : reviewTurnId ?? ""} onChange={(event) => {
+          setRangeKind("turn");
+          setFromTurn(event.target.value);
+        }}>
+          <option value="" disabled>选择轮次</option>
+          {task.turns.map((turn, index) => <option value={turn.id} key={turn.id}>第 {index + 1} 轮 · {turn.prompt.slice(0, 28)}</option>)}
+        </select>
+      )}
+      {rangeKind === "commit" && <select aria-label="提交" value={commit} onChange={(event) => setCommit(event.target.value)}>
+        <option value="">选择提交</option>
+        {commits.map((item) => <option value={item.id} key={item.id}>{item.id.slice(0, 7)} · {item.subject}</option>)}
+      </select>}
+      {rangeKind === "checkpoints" && [
+        { label: "起始转折点", value: fromTurn, set: setFromTurn },
+        { label: "结束转折点", value: toTurn, set: setToTurn },
+      ].map(({ label, value, set }) => (
+        <select key={label} aria-label={label} value={value} onChange={(event) => set(event.target.value)}>
+          <option value="" disabled>{label}</option>
+          {checkpoints.map((turn) => <option value={turn.id} key={turn.id}>{turn.prompt.slice(0, 36)}</option>)}
+        </select>
+      ))}
+    </div>
+  ) : null;
+
   if (!task || files.length === 0 || !activeFile) {
     return (
       <section className="view show" id="v-review">
         <div className="vhead">
           <h1>代码审阅</h1>
           {task ? <p>{task.title}</p> : null}
+          {scopeControls}
           <span className="sp" />
           <div className="acts">
+            {task && onRefreshGit && !historical ? (
+              <button type="button" className="btn ghost" disabled={refreshing} onClick={() => void refreshGit()}>
+                刷新 Git 状态
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn ghost"
@@ -798,11 +962,11 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         <div className="emptyblock" style={{ display: "flex" }}>
           <div>
             <Loader kind="done" size={52} />
-            <b>{task ? "没有待审阅的变更" : "未选择会话"}</b>
+            <b>{currentRange?.error ? "无法读取差异" : comparison && !currentRange ? "正在读取差异" : task ? "没有待审阅的变更" : "未选择会话"}</b>
             <p>
-              {task
-                ? "这个会话的改动都已提交。"
-                : "从左侧选择一个包含文件改动的会话开始审阅。"}
+              {currentRange?.error ?? (reviewTurnId && !historicalTurn && rangeKind === "default"
+                ? "该轮次已不可用。"
+                : !task ? "从左侧选择一个包含文件改动的会话开始审阅。" : "")}
             </p>
           </div>
         </div>
@@ -810,7 +974,6 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     );
   }
 
-  const diffKey = `${task.id}::${activeFile.path}`;
   const isLoadingDiff = loadingDiffKey === diffKey;
   const diffError = diffErrors[diffKey] ?? null;
   const remaining = files.length - reviewedCount;
@@ -886,14 +1049,20 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
   return (
     <section className="view show" id="v-review">
       <div className="vhead">
-        <h1>代码审阅</h1>
+        <h1>{rangeKind === "default" && historicalTurn ? `第 ${historicalIndex + 1} 轮变更` : "代码审阅"}</h1>
         <p>
           {task.title} · {files.length} 个文件 ·{" "}
           <span className="rv-ok">+{totalPlus}</span>{" "}
           <span className="rv-bad">−{totalMinus}</span>
         </p>
+        {scopeControls}
         <span className="sp" />
         <div className="acts">
+          {!historical && onRefreshGit ? (
+            <button type="button" className="btn ghost" disabled={refreshing} onClick={() => void refreshGit()}>
+              刷新 Git 状态
+            </button>
+          ) : null}
           <button
             type="button"
             className="btn ghost"
@@ -908,12 +1077,18 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         <div className="fhead">
           <span>文件</span>
           <span className="sp" />
-          <span>
-            已审阅 {reviewedCount}/{files.length}
-          </span>
+          {isTauri() && <button type="button" className="btn ghost" aria-pressed={ignoreWhitespace}
+            onClick={() => setIgnoreWhitespace(!ignoreWhitespace)}>忽略空白</button>}
+          {!historical && <span>已审阅 {reviewedCount}/{files.length}</span>}
         </div>
 
         <div className="rv-list-controls">
+          {editGit && <div className="rv-file-actions" role="group" aria-label="文件 Git 操作">
+            <button type="button" className="btn ghost" disabled={acting} onClick={() => void applyGitAction({ kind: "stage" })}>暂存文件</button>
+            <button type="button" className="btn ghost" disabled={acting} onClick={() => void applyGitAction({ kind: "unstage" })}>取消暂存</button>
+            <button type="button" className="btn ghost" disabled={acting} onClick={() => void applyGitAction({ kind: "restore" })}>恢复文件</button>
+          </div>}
+
           <input
             type="search"
             className="tinput rv-search"
@@ -922,7 +1097,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             value={fileQuery}
             onChange={(e) => setFileQuery(e.target.value)}
           />
-          <div className="seg2 rv-filter-bar" role="tablist" aria-label="文件筛选">
+          {!historical && <div className="seg2 rv-filter-bar" role="tablist" aria-label="文件筛选">
             <button
               type="button"
               role="tab"
@@ -950,7 +1125,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             >
               有批注
             </button>
-          </div>
+          </div>}
         </div>
 
         <div className="rv-list-scroll" role="list">
@@ -982,13 +1157,13 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                   role="listitem"
                   className={`frow ${isActive ? "act" : ""}`}
                 >
-                  <button
+                  {!historical && <button
                     type="button"
                     aria-label={file.reviewed ? `取消已审阅 ${name}` : `标记已审阅 ${name}`}
                     aria-pressed={file.reviewed}
                     className={`cb ${file.reviewed ? "on" : ""}`}
                     onClick={() => void setFileReviewed(file, !file.reviewed, false)}
-                  />
+                  />}
                   <button
                     type="button"
                     className="rv-file-btn"
@@ -1054,7 +1229,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             </span>
           ) : null}
           <span className="sp" />
-          <button
+          {!historical && <button
             type="button"
             className={`rv-stage-btn ${activeSelected ? "on" : ""}`}
             aria-pressed={activeSelected}
@@ -1063,7 +1238,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           >
             <span className={`cb ${activeSelected ? "on" : ""}`} aria-hidden="true" />
             <span>纳入提交</span>
-          </button>
+          </button>}
           <div className="seg2" role="group" aria-label="视图切换">
             <button
               type="button"
@@ -1132,11 +1307,12 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         ) : mode === "uni" ? (
           <div className="uni">
             <div className="rv-uni-inner">
-              {entries.map((entry) => {
+              {entries.slice(pageStart, pageStart + ROWS_PER_PAGE).map((entry) => {
                 if (entry.kind === "hunk") {
                   return (
                     <div key={entry.key} className="hunk">
                       {entry.text}
+                      {renderHunkActions(entry.text)}
                     </div>
                   );
                 }
@@ -1164,6 +1340,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                         type="button"
                         className="rv-ln"
                         title="点击添加行内评论"
+                        disabled={historical}
                         aria-label={`在 ${lineLabel(entry)} 添加评论`}
                         onClick={() => openComposer(entry.key, entry)}
                       >
@@ -1173,6 +1350,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                         type="button"
                         className="rv-ln"
                         title="点击添加行内评论"
+                        disabled={historical}
                         aria-label={`在 ${lineLabel(entry)} 添加评论`}
                         onClick={() => openComposer(entry.key, entry)}
                       >
@@ -1211,11 +1389,12 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         ) : (
           <div className="sbs">
             <div className="rv-sbs-inner">
-              {sbsRows.map((row) => {
+              {sbsRows.slice(pageStart, pageStart + ROWS_PER_PAGE).map((row) => {
                 if (row.kind === "hunk") {
                   return (
                     <div key={row.key} className="hunk">
                       {row.text}
+                      {renderHunkActions(row.text)}
                     </div>
                   );
                 }
@@ -1270,6 +1449,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                             className="rv-ln"
                             title="点击添加行内评论"
                             aria-label={`在 ${lineLabel(left)} 添加评论`}
+                            disabled={historical}
                             onClick={() => openComposer(row.key, left)}
                           >
                             {left.oldLine ?? ""}
@@ -1294,6 +1474,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                             className="rv-ln"
                             title="点击添加行内评论"
                             aria-label={`在 ${lineLabel(right)} 添加评论`}
+                            disabled={historical}
                             onClick={() => openComposer(row.key, right)}
                           >
                             {right.newLine ?? ""}
@@ -1338,7 +1519,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
 
         {unmatchedComments.length > 0 ? (
           <div className="rv-unmatched">
-            <div className="rv-unmatched-head">其他行内评论（未匹配当前 diff）</div>
+            <div className="rv-unmatched-head">以下评论的位置已失效</div>
             {unmatchedComments.map(({ comment, index }) => (
               <CommentCard
                 key={`unmatched-${index}`}
@@ -1367,12 +1548,20 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
       </div>
 
       <div className="rfoot">
+        {pageCount > 1 ? (
+          <>
+            <button type="button" className="btn ghost" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>上一段</button>
+            <span>第 {currentPage + 1} / {pageCount} 段</span>
+            <button type="button" className="btn ghost" disabled={currentPage + 1 === pageCount} onClick={() => setPage(currentPage + 1)}>下一段</button>
+          </>
+        ) : null}
+        {!historical && <>
         <span>
           {remaining > 0 ? `还有 ${remaining} 个文件未审阅` : "本组文件已全部审阅"}{" "}
           · {totalComments} 条评论
         </span>
         <span className="sp" />
-        {totalComments > 0 ? (
+        {pendingComments.length > 0 ? (
           <button
             type="button"
             className="btn sec"
@@ -1402,6 +1591,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           {primaryLabel}{" "}
           <kbd style={{ color: "inherit", opacity: 0.7 }}>J</kbd>
         </button>
+        </>}
       </div>
     </section>
   );

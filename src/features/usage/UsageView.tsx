@@ -15,9 +15,7 @@ import {
   formatPct,
   formatResetCountdown,
   formatTokens,
-  formatUsd,
   quotaLevelClass,
-  safeCost,
   safeNonNegative,
   type UsageRange,
 } from "./format";
@@ -25,28 +23,34 @@ import { durationMs } from "../../styles/tokens";
 import "./usage.css";
 
 export interface UsageViewProps extends ViewProps {
-  usageSamples?: UsageSample[];
+  usageSamples: UsageSample[];
+  usageStatus: "loading" | "ready" | "failed";
+  refreshing: boolean;
+  onRefresh: () => Promise<void>;
   onSwitchProfile?: (
     profileId: string,
     options?: { navigate?: boolean },
   ) => Promise<boolean | void> | void;
 }
 
-type UsageTab = "cost" | "tokens" | "limits";
+type UsageTab = "tokens" | "limits";
+type UsageProvider = Provider | "unknown";
+
+const usageProviderNames = { ...providerNames, unknown: "未知提供方" };
+const usageProviderColors = { ...PROVIDER_COLOR, unknown: "var(--muted)" };
 
 interface ChartBucket {
   key: string;
   label: string;
   ts: number;
-  byProvider: Record<Provider, number>;
+  byProvider: Record<UsageProvider, number>;
   total: number;
 }
 
 interface ProviderStat {
-  provider: Provider;
+  provider: UsageProvider;
   sessions: number;
-  cost: number;
-  hasCost: boolean;
+
   tokensIn: number;
   tokensCached: number;
   tokensOut: number;
@@ -55,21 +59,20 @@ interface ProviderStat {
 
 interface ModelRow {
   model: string;
-  provider: Provider;
-  cost: number;
-  hasCost: boolean;
+  provider: UsageProvider;
+
   tokensIn: number;
   tokensCached: number;
   tokensOut: number;
   tokensTotal: number;
-  metric: number;
 }
 
-const PROVIDERS_ORDER: Provider[] = ["claude_code", "codex", "antigravity"];
+const PROVIDERS_ORDER: Provider[] = ["codex", "antigravity", "pi"];
 
 const WINDOW_LABELS: Record<LimitKind, string> = {
   session: "5 小时窗口",
-  weekly: "本周窗口",
+  weekly: "每周窗口",
+  other: "额度窗口",
 };
 
 const isEditableTarget = (target: EventTarget | null): boolean => {
@@ -113,11 +116,14 @@ export function UsageView(props: UsageViewProps): JSX.Element {
     navigate,
     menu,
     notify,
-    usageSamples,
+    usageSamples: allSamples,
+    usageStatus,
+    refreshing,
+    onRefresh,
     onSwitchProfile,
   } = props;
 
-  const [tab, setTab] = useState<UsageTab>("cost");
+  const [tab, setTab] = useState<UsageTab>("tokens");
   const [range, setRange] = useState<UsageRange>("7d");
   const [workspaceFilter, setWorkspaceFilter] = useState<string | null>(null);
   const [providerFilter, setProviderFilter] = useState<Provider | null>(null);
@@ -163,8 +169,6 @@ export function UsageView(props: UsageViewProps): JSX.Element {
     return map;
   }, [snapshot.workspaces]);
 
-  const allSamples = usageSamples ?? [];
-
   const { filteredSamples, invalidTsCount, orphanedInFilterCount } = useMemo(() => {
     const cutoff = nowTick - RANGE_MS[range];
     let invalidTs = 0;
@@ -201,23 +205,21 @@ export function UsageView(props: UsageViewProps): JSX.Element {
   }, [allSamples, nowTick, range, workspaceFilter, providerFilter, taskWorkspaceMap, profileById]);
 
   const stats = useMemo(() => {
-    let totalCost = 0;
-    let costCount = 0;
     let tokensIn = 0;
     let tokensCached = 0;
     let tokensOut = 0;
-    let standardTokens = 0;
-    let fastTokens = 0;
-    let standardCost = 0;
-    let fastCost = 0;
+    let writes = 0;
+    let reasoning = 0;
+    let writeSamples = 0;
+    let reasoningSamples = 0;
+
     const sessionIds = new Set<string>();
 
     const provMap = new Map<
-      Provider,
+      UsageProvider,
       {
         sessions: Set<string>;
-        cost: number;
-        hasCost: boolean;
+
         tokensIn: number;
         tokensCached: number;
         tokensOut: number;
@@ -228,9 +230,8 @@ export function UsageView(props: UsageViewProps): JSX.Element {
       string,
       {
         model: string;
-        provider: Provider;
-        cost: number;
-        hasCost: boolean;
+        provider: UsageProvider;
+
         tokensIn: number;
         tokensCached: number;
         tokensOut: number;
@@ -238,37 +239,29 @@ export function UsageView(props: UsageViewProps): JSX.Element {
     >();
 
     for (const s of filteredSamples) {
-      const prov = profileById.get(s.profile_id)?.provider ?? "claude_code";
+      const prov = profileById.get(s.profile_id)?.provider ?? "unknown";
       const tIn = safeNonNegative(s.tokens_in);
       const tCached = safeNonNegative(s.tokens_cached);
       const tOut = safeNonNegative(s.tokens_out);
-      const total = tIn + tCached + tOut;
-      const cost = safeCost(s.cost_usd);
 
       tokensIn += tIn;
       tokensCached += tCached;
       tokensOut += tOut;
+      if (s.tokens_cache_write != null) {
+        writes += safeNonNegative(s.tokens_cache_write);
+        writeSamples++;
+      }
+      if (s.tokens_reasoning != null) {
+        reasoning += safeNonNegative(s.tokens_reasoning);
+        reasoningSamples++;
+      }
       sessionIds.add(s.task_id);
-
-      if (cost !== null) {
-        totalCost += cost;
-        costCount += 1;
-      }
-
-      if (s.speed === "fast") {
-        fastTokens += total;
-        if (cost !== null) fastCost += cost;
-      } else {
-        standardTokens += total;
-        if (cost !== null) standardCost += cost;
-      }
 
       let pEntry = provMap.get(prov);
       if (!pEntry) {
         pEntry = {
           sessions: new Set<string>(),
-          cost: 0,
-          hasCost: false,
+
           tokensIn: 0,
           tokensCached: 0,
           tokensOut: 0,
@@ -279,10 +272,6 @@ export function UsageView(props: UsageViewProps): JSX.Element {
       pEntry.tokensIn += tIn;
       pEntry.tokensCached += tCached;
       pEntry.tokensOut += tOut;
-      if (cost !== null) {
-        pEntry.cost += cost;
-        pEntry.hasCost = true;
-      }
 
       const mKey = `${prov}::${s.model}`;
       let mEntry = modelMap.get(mKey);
@@ -290,8 +279,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
         mEntry = {
           model: s.model,
           provider: prov,
-          cost: 0,
-          hasCost: false,
+
           tokensIn: 0,
           tokensCached: 0,
           tokensOut: 0,
@@ -301,32 +289,20 @@ export function UsageView(props: UsageViewProps): JSX.Element {
       mEntry.tokensIn += tIn;
       mEntry.tokensCached += tCached;
       mEntry.tokensOut += tOut;
-      if (cost !== null) {
-        mEntry.cost += cost;
-        mEntry.hasCost = true;
-      }
     }
 
     const totalTokens = tokensIn + tokensCached + tokensOut;
-    const hasCost = costCount > 0;
-    const partialCost = hasCost && costCount < filteredSamples.length;
 
     const providers: ProviderStat[] = Array.from(provMap.entries())
       .map(([provider, v]) => ({
         provider,
         sessions: v.sessions.size,
-        cost: v.cost,
-        hasCost: v.hasCost,
         tokensIn: v.tokensIn,
         tokensCached: v.tokensCached,
         tokensOut: v.tokensOut,
         tokensTotal: v.tokensIn + v.tokensCached + v.tokensOut,
       }))
-      .sort((a, b) =>
-        tab === "cost" && (a.hasCost || b.hasCost)
-          ? b.cost - a.cost || b.tokensTotal - a.tokensTotal
-          : b.tokensTotal - a.tokensTotal,
-      );
+      .sort((a, b) => b.tokensTotal - a.tokensTotal);
 
     const models: ModelRow[] = Array.from(modelMap.values())
       .map((v) => {
@@ -334,34 +310,28 @@ export function UsageView(props: UsageViewProps): JSX.Element {
         return {
           model: v.model,
           provider: v.provider,
-          cost: v.cost,
-          hasCost: v.hasCost,
           tokensIn: v.tokensIn,
           tokensCached: v.tokensCached,
           tokensOut: v.tokensOut,
           tokensTotal,
-          metric: tab === "cost" && hasCost ? v.cost : tokensTotal,
         };
       })
-      .sort((a, b) => b.metric - a.metric || b.tokensTotal - a.tokensTotal);
+      .sort((a, b) => b.tokensTotal - a.tokensTotal);
 
     return {
-      totalCost,
-      hasCost,
-      partialCost,
       tokensIn,
       tokensCached,
       tokensOut,
       totalTokens,
-      standardTokens,
-      fastTokens,
-      standardCost,
-      fastCost,
+      writes,
+      writeSamples,
+      reasoning,
+      reasoningSamples,
       sessionCount: sessionIds.size,
       providers,
       models,
     };
-  }, [filteredSamples, profileById, tab]);
+  }, [filteredSamples, profileById]);
 
   const chartBuckets = useMemo((): ChartBucket[] => {
     const now = nowTick;
@@ -385,18 +355,16 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           key: String(i),
           label: `${d.getMonth() + 1}/${d.getDate()}`,
           ts: d.getTime(),
-          byProvider: { claude_code: 0, codex: 0, antigravity: 0 },
+          byProvider: { codex: 0, antigravity: 0, pi: 0, unknown: 0 },
           total: 0,
         });
       }
       for (const s of filteredSamples) {
         const ts = Date.parse(s.ts);
         if (Number.isNaN(ts)) continue;
-        const prov = profileById.get(s.profile_id)?.provider ?? "claude_code";
+        const prov = profileById.get(s.profile_id)?.provider ?? "unknown";
         const val =
-          tab === "cost"
-            ? (safeCost(s.cost_usd) ?? 0)
-            : safeNonNegative(s.tokens_in) +
+          safeNonNegative(s.tokens_in) +
               safeNonNegative(s.tokens_cached) +
               safeNonNegative(s.tokens_out);
         const ageIdx = Math.floor((now - ts) / stepMs);
@@ -418,7 +386,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
         key,
         label,
         ts: startTs,
-        byProvider: { claude_code: 0, codex: 0, antigravity: 0 },
+        byProvider: { codex: 0, antigravity: 0, pi: 0, unknown: 0 },
         total: 0,
       };
       byKey.set(key, bucket);
@@ -431,11 +399,9 @@ export function UsageView(props: UsageViewProps): JSX.Element {
       const { key } = bucketKeyFor(ts, range);
       const b = byKey.get(key);
       if (!b) continue;
-      const prov = profileById.get(s.profile_id)?.provider ?? "claude_code";
+      const prov = profileById.get(s.profile_id)?.provider ?? "unknown";
       const val =
-        tab === "cost"
-          ? (safeCost(s.cost_usd) ?? 0)
-          : safeNonNegative(s.tokens_in) +
+        safeNonNegative(s.tokens_in) +
             safeNonNegative(s.tokens_cached) +
             safeNonNegative(s.tokens_out);
       b.byProvider[prov] += val;
@@ -443,10 +409,10 @@ export function UsageView(props: UsageViewProps): JSX.Element {
     }
 
     return buckets;
-  }, [filteredSamples, profileById, range, nowTick, tab]);
+  }, [filteredSamples, profileById, range, nowTick]);
 
   const activeProvidersInChart = useMemo(() => {
-    const active = PROVIDERS_ORDER.filter((p) =>
+    const active = [...PROVIDERS_ORDER, "unknown" as const].filter((p) =>
       chartBuckets.some((b) => b.byProvider[p] > 0),
     );
     return active.length > 0 ? active : [];
@@ -476,7 +442,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
         run: () => setProviderFilter(null),
       },
       ...PROVIDERS_ORDER.map((prov) => ({
-        label: providerNames[prov],
+        label: usageProviderNames[prov],
         icon: <ProviderLogo provider={prov} size={13} />,
         checked: providerFilter === prov,
         run: () => setProviderFilter(prov),
@@ -487,7 +453,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
 
   const handleRefresh = () => {
     setNowTick(Date.now());
-    notify("已刷新用量统计");
+    void onRefresh();
   };
 
   const switchToProfile = async (profile: ProviderProfile) => {
@@ -506,27 +472,14 @@ export function UsageView(props: UsageViewProps): JSX.Element {
   const selectedProviderName =
     providerFilter === null ? "所有提供方" : providerNames[providerFilter];
 
-  const isCostMode = tab === "cost";
-  const formatMetric = (val: number): string =>
-    isCostMode ? formatUsd(val) : formatTokens(val);
-
-  const primaryTotalText =
-    filteredSamples.length === 0
-      ? isCostMode
-        ? "$0.00"
-        : "0"
-      : isCostMode
-        ? stats.hasCost
-          ? formatUsd(stats.totalCost)
-          : "—"
-        : formatTokens(stats.totalTokens);
-
-  const sourceBadgeLabel =
-    isCostMode && stats.hasCost
-      ? stats.partialCost
-        ? "混合估算"
-        : "API 估算"
-      : "本地统计";
+  const formatMetric = formatTokens;
+  const detailCount = (tokens: number, reported: number) => {
+    if (!reported) return "—";
+    const coverage = reported < filteredSamples.length ? "（部分记录）" : "";
+    return formatTokens(tokens) + coverage;
+  };
+  const primaryTotalText = filteredSamples.length ? formatTokens(stats.totalTokens) : "—";
+  const usageStatusText = usageStatus === "failed" ? "历史用量读取失败" : usageStatus === "loading" ? "正在读取历史用量" : "暂无用量数据";
 
   const totalInput = stats.tokensIn + stats.tokensCached;
   const cacheHitRatio = totalInput > 0 ? stats.tokensCached / totalInput : 0;
@@ -541,7 +494,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const rawMax = Math.max(...chartBuckets.map((b) => b.total), 0);
-  const maxVal = rawMax > 0 ? rawMax : isCostMode ? 0.01 : 1;
+  const maxVal = rawMax > 0 ? rawMax : 1;
   const xFor = (i: number): number =>
     chartBuckets.length <= 1
       ? padL + plotW / 2
@@ -596,7 +549,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
       >
         <div className="usage-chart-head">
           <div className="uct">
-            {isCostMode ? "费用趋势" : "Token 趋势"} · {granularityLabel}
+            Token 趋势 · {granularityLabel}
           </div>
           {allSamples.length > 0 && filteredSamples.length === 0 && (
             <span className="usage-empty-hint">当前筛选范围内无记录</span>
@@ -606,7 +559,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           className="uchart"
           viewBox={`0 0 ${W} ${H}`}
           role="img"
-          aria-label={isCostMode ? "费用趋势图，使用左右方向键查看时段" : "Token 趋势图，使用左右方向键查看时段"}
+          aria-label="Token 趋势图，使用左右方向键查看时段"
         >
           {yTicks.map((tick, idx) => (
             <g key={idx}>
@@ -634,7 +587,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                       key={prov}
                       className="uln"
                       d={pPath}
-                      stroke={PROVIDER_COLOR[prov]}
+                      stroke={usageProviderColors[prov]}
                       opacity="0.7"
                     />
                   );
@@ -649,9 +602,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
               y={padT + plotH / 2}
               textAnchor="middle"
             >
-              {isCostMode && filteredSamples.length > 0 && !stats.hasCost
-                ? "本地统计未提供费用字段"
-                : "暂无用量数据"}
+              {usageStatusText}
             </text>
           )}
 
@@ -719,9 +670,9 @@ export function UsageView(props: UsageViewProps): JSX.Element {
               <div key={p}>
                 <span
                   className="ud"
-                  style={{ background: PROVIDER_COLOR[p], flex: "none", width: 6, height: 6 }}
+                  style={{ background: usageProviderColors[p], flex: "none", width: 6, height: 6 }}
                 />
-                <span>{providerNames[p]}</span>
+                <span>{usageProviderNames[p]}</span>
                 <b>{formatMetric(hoveredBucket.byProvider[p])}</b>
               </div>
             ))}
@@ -751,14 +702,11 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           <div>
             <Loader kind="reading" size={52} />
             <b>暂无账号额度信息</b>
-            <p>在设置 › 账号与额度中添加账号后，这里会显示 5 小时和本周额度窗口。</p>
+            <p>添加账号后可读取提供方公布的额度窗口。</p>
           </div>
         </div>
       );
     }
-
-    const findWindow = (profileId: string, kind: LimitKind): LimitWindow | undefined =>
-      snapshot.limits.find((w) => w.profile_id === profileId && w.kind === kind);
 
     const openAccountMenu = (anchor: HTMLElement, profile: ProviderProfile) => {
       const isCurrent = activeTask?.profile_id === profile.id;
@@ -777,9 +725,10 @@ export function UsageView(props: UsageViewProps): JSX.Element {
       menu(anchor, entries);
     };
 
-    const renderWindowRow = (profileId: string, kind: LimitKind) => {
-      const win = findWindow(profileId, kind);
-      const remaining = win?.remaining_pct ?? null;
+    const renderWindowRow = (win: LimitWindow) => {
+      const expired = win.resets_at !== null && Date.parse(win.resets_at) <= nowTick;
+      const remaining = expired ? null : win.remaining_pct;
+      const label = win.label ?? WINDOW_LABELS[win.kind];
       const level = quotaLevelClass(remaining);
       const safePct = remaining !== null && Number.isFinite(remaining) ? clampPct(remaining) : null;
       const pacePct =
@@ -788,9 +737,9 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           : null;
 
       return (
-        <div key={kind} className="usage-lwin-row">
+        <div key={`${win.pool_id ?? "default"}/${win.kind}`} className="usage-lwin-row">
           <div className="lk">
-            <span>{WINDOW_LABELS[kind]}</span>
+            <span>{label}</span>
             <div className={`lbig${level ? ` ${level}` : ""}`}>
               {safePct !== null ? (
                 <>
@@ -798,21 +747,19 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                 </>
               ) : (
                 <>
-                  —<small>本地统计</small>
+                  —<small>未知</small>
                 </>
               )}
             </div>
             <span className="lrec">
-              {safePct !== null
-                ? win?.recover_note || "正常"
-                : "按量或未获取"}
+              {win.source}
             </span>
           </div>
           <div className="lbar">
             <div
               className={`usage-lseg${safePct === null ? " unknown" : level ? ` ${level}` : ""}`}
               role="progressbar"
-              aria-label={`${WINDOW_LABELS[kind]}剩余额度`}
+              aria-label={`${label}剩余额度`}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={safePct ?? undefined}
@@ -833,7 +780,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                     <b>{Math.round(safePct)}%</b> 剩余 · 已用 {Math.round(100 - safePct)}%
                   </>
                 ) : (
-                  "按量或未获取"
+                  win.error ?? (expired ? "等待额度更新" : "未返回剩余额度")
                 )}
               </span>
               <span className="lchip">{formatResetCountdown(win?.resets_at ?? null, nowTick)}</span>
@@ -854,6 +801,8 @@ export function UsageView(props: UsageViewProps): JSX.Element {
             </div>
             {profiles.map((profile) => {
               const isCurrent = activeTask?.profile_id === profile.id;
+              const windows = snapshot.limits.filter((window) => window.profile_id === profile.id);
+              const checkedAt = windows.find((window) => window.checked_at)?.checked_at;
               return (
                 <article
                   key={profile.id}
@@ -882,22 +831,25 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                       {isCurrent ? "当前使用中" : "换到这个账号"}
                     </button>
                   </div>
-                  {renderWindowRow(profile.id, "session")}
-                  {renderWindowRow(profile.id, "weekly")}
+                  {windows.map(renderWindowRow)}
+                  {checkedAt && (
+                    <small className="usage-refresh-meta">
+                      检查时间 {new Date(checkedAt).toLocaleString()}
+                    </small>
+                  )}
+                  {!windows.length && (
+                    <div className="usage-refresh-meta">额度未知 · 等待提供方返回或手动刷新</div>
+                  )}
                 </article>
               );
             })}
           </div>
         ))}
-        <div className="usage-refresh-meta">
-          额度阈值：&lt; 35% 警告 · &lt; 15% 错误 · 缺失官方窗口时标记为「本地统计」
-        </div>
       </>
     );
   };
 
-  const maxModelMetric = Math.max(...stats.models.map((m) => m.metric), 0);
-  const totalSpeedTokens = stats.standardTokens + stats.fastTokens;
+  const maxModelMetric = Math.max(...stats.models.map((m) => m.tokensTotal), 0);
   const typeTotal = Math.max(stats.totalTokens, 1);
 
   return (
@@ -951,18 +903,6 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           <button
             type="button"
             role="tab"
-            aria-selected={tab === "cost"}
-            className={tab === "cost" ? "on" : ""}
-            onClick={() => {
-              setTab("cost");
-              setHoverIdx(null);
-            }}
-          >
-            费用
-          </button>
-          <button
-            type="button"
-            role="tab"
             aria-selected={tab === "tokens"}
             className={tab === "tokens" ? "on" : ""}
             onClick={() => {
@@ -970,7 +910,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
               setHoverIdx(null);
             }}
           >
-            token
+            使用量
           </button>
           <button
             type="button"
@@ -988,6 +928,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           className="ib"
           title="刷新用量"
           aria-label="刷新用量"
+          disabled={refreshing}
           onClick={handleRefresh}
         >
           <Icon name="retry" size={14} />
@@ -1013,17 +954,12 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                 <div className="utot">
                   <b>
                     {primaryTotalText}
-                    <span className="usage-source-badge">{sourceBadgeLabel}</span>
+                    <span className="usage-source-badge">Sonnet 本机记录</span>
                   </b>
                   <small>
-                    {stats.sessionCount} 个会话
-                    {filteredSamples.length === 0
-                      ? " · 暂无用量数据"
-                      : isCostMode && !stats.hasCost
-                        ? " · 采样未提供费用"
-                        : isCostMode && stats.partialCost
-                          ? " · 仅统计含费用采样"
-                          : ` · ${range === "24h" ? "过去 24 小时" : `过去 ${range}`}`}
+                    {filteredSamples.length === 0 || usageStatus === "failed"
+                      ? usageStatusText
+                      : `${stats.sessionCount} 个会话 · ${range === "24h" ? "过去 24 小时" : `过去 ${range}`}`}
                   </small>
                   {(orphanedInFilterCount > 0 || invalidTsCount > 0) && (
                     <div className="usage-filter-note">
@@ -1037,32 +973,24 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                 {stats.providers.length > 0 ? (
                   stats.providers.map((p) => {
                     const share =
-                      isCostMode && stats.hasCost && stats.totalCost > 0
-                        ? p.cost / stats.totalCost
-                        : stats.totalTokens > 0
-                          ? p.tokensTotal / stats.totalTokens
-                          : 0;
+                      stats.totalTokens > 0 ? p.tokensTotal / stats.totalTokens : 0;
                     return (
                       <div key={p.provider} className="uprow">
                         <div className="up1">
                           <span
                             className="ud"
-                            style={{ background: PROVIDER_COLOR[p.provider] }}
+                            style={{ background: usageProviderColors[p.provider] }}
                           />
-                          <ProviderLogo
+                          {p.provider !== "unknown" && (<ProviderLogo
                             provider={p.provider}
                             size={13}
-                            label={providerNames[p.provider]}
-                          />
-                          <b>{providerNames[p.provider]}</b>
+                            label={usageProviderNames[p.provider]}
+                          />)}
+                          <b>{usageProviderNames[p.provider]}</b>
                           <small>{p.sessions} 会话</small>
                           <span className="sp" />
                           <em>
-                            {isCostMode
-                              ? p.hasCost
-                                ? formatUsd(p.cost)
-                                : "—"
-                              : formatTokens(p.tokensTotal)}
+                            {formatTokens(p.tokensTotal)}
                           </em>
                         </div>
                         <div className="up2">
@@ -1072,7 +1000,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                     );
                   })
                 ) : (
-                  <div className="usage-empty-hint">暂无用量数据</div>
+                  <div className="usage-empty-hint">{usageStatusText}</div>
                 )}
               </div>
 
@@ -1083,22 +1011,24 @@ export function UsageView(props: UsageViewProps): JSX.Element {
             <div className="u5">
               <div>
                 <small>处理的 token</small>
-                <b>{formatTokens(stats.totalTokens)}</b>
+                <b>{primaryTotalText}</b>
               </div>
               <div>
                 <small>缓存的输入</small>
-                <b>{formatTokens(stats.tokensCached)}</b>
+                <b>{filteredSamples.length ? formatTokens(stats.tokensCached) : "—"}</b>
               </div>
               <div>
-                <small>未缓存的输入</small>
-                <b>{formatTokens(stats.tokensIn)}</b>
+                <small>非缓存读取的输入</small>
+                <b>{filteredSamples.length ? formatTokens(stats.tokensIn) : "—"}</b>
+                <small>其中缓存写入 {detailCount(stats.writes, stats.writeSamples)}</small>
               </div>
               <div>
                 <small>输出</small>
-                <b>{formatTokens(stats.tokensOut)}</b>
+                <b>{filteredSamples.length ? formatTokens(stats.tokensOut) : "—"}</b>
+                <small>其中推理 {detailCount(stats.reasoning, stats.reasoningSamples)}</small>
               </div>
               <div>
-                <small>缓存节省</small>
+                <small>输入缓存命中率</small>
                 <b>
                   {totalInput > 0 ? `${(cacheHitRatio * 100).toFixed(1)}% 命中` : "—"}
                 </b>
@@ -1162,49 +1092,6 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                 </div>
               </div>
 
-              <div>
-                <div className="usec2">
-                  <span>按速度</span>
-                  <span className="sp" />
-                  <small>
-                    快速 <b>{formatTokens(stats.fastTokens)}</b>
-                  </small>
-                </div>
-                <div className="ubar">
-                  {totalSpeedTokens > 0 ? (
-                    <>
-                      <i
-                        style={{
-                          flex: stats.standardTokens,
-                          background: "var(--faint)",
-                          display: stats.standardTokens > 0 ? "block" : "none",
-                        }}
-                      />
-                      <i
-                        style={{
-                          flex: stats.fastTokens,
-                          background: "var(--accent)",
-                          display: stats.fastTokens > 0 ? "block" : "none",
-                        }}
-                      />
-                    </>
-                  ) : (
-                    <i style={{ flex: 1, background: "var(--fill2)" }} />
-                  )}
-                </div>
-                <div className="uleg">
-                  <span>
-                    <i style={{ background: "var(--faint)" }} />
-                    标准 <b>{formatTokens(stats.standardTokens)}</b>
-                    {stats.hasCost ? ` (${formatUsd(stats.standardCost)})` : ""}
-                  </span>
-                  <span>
-                    <i style={{ background: "var(--accent)" }} />
-                    快速 <b>{formatTokens(stats.fastTokens)}</b>
-                    {stats.hasCost ? ` (${formatUsd(stats.fastCost)})` : ""}
-                  </span>
-                </div>
-              </div>
             </div>
 
             <div className="usec">明细</div>
@@ -1214,7 +1101,6 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                   <tr>
                     <th>#</th>
                     <th>模型</th>
-                    <th>费用</th>
                     <th>占比</th>
                     <th>输入</th>
                     <th>缓存</th>
@@ -1226,25 +1112,21 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                   {stats.models.length > 0 ? (
                     stats.models.map((row, idx) => {
                       const share =
-                        isCostMode && stats.hasCost && stats.totalCost > 0
-                          ? row.cost / stats.totalCost
-                          : stats.totalTokens > 0
-                            ? row.tokensTotal / stats.totalTokens
-                            : 0;
+                      stats.totalTokens > 0 ? row.tokensTotal / stats.totalTokens : 0;
                       const barPct =
                         maxModelMetric > 0
-                          ? Math.max(2, (row.metric / maxModelMetric) * 100)
+                          ? Math.max(2, (row.tokensTotal / maxModelMetric) * 100)
                           : 0;
                       return (
                         <tr key={`${row.provider}-${row.model}`}>
                           <td>{idx + 1}</td>
                           <td>
                             <div className="um">
-                              <ProviderLogo
+                              {row.provider !== "unknown" && (<ProviderLogo
                                 provider={row.provider}
                                 size={13}
                                 label={providerNames[row.provider]}
-                              />
+                              />)}
                               <span>{row.model}</span>
                             </div>
                             {barPct > 0 && (
@@ -1252,12 +1134,11 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                                 className="uu"
                                 style={{
                                   width: `${barPct}%`,
-                                  background: PROVIDER_COLOR[row.provider],
+                                  background: usageProviderColors[row.provider],
                                 }}
                               />
                             )}
                           </td>
-                          <td>{row.hasCost ? formatUsd(row.cost) : "—"}</td>
                           <td>{formatPct(share)}</td>
                           <td>{formatTokens(row.tokensIn)}</td>
                           <td>{formatTokens(row.tokensCached)}</td>
@@ -1268,7 +1149,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                     })
                   ) : (
                     <tr className="usage-utab-empty">
-                      <td colSpan={8}>暂无用量数据</td>
+                      <td colSpan={7}>{usageStatusText}</td>
                     </tr>
                   )}
                 </tbody>

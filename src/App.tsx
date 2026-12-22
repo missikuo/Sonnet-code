@@ -1,3 +1,8 @@
+import {
+  accountStateLabel,
+  accountStatus,
+  profileModels,
+} from "./ipc/accounts";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -73,6 +78,8 @@ import {
   type Workspace,
   type WorkspaceEdit,
 } from "./ipc";
+import { mergeUsageSamples, usage } from "./ipc/usage";
+import { RANGE_MS } from "./features/usage/format";
 import {
   defaultPreferences,
   diffTotals,
@@ -159,8 +166,8 @@ function createDraftTask(
     branch: "",
     dir: snapshot.preferences.worktree ? "tree" : "current",
     state: "draft",
-    profile_id: snapshot.profiles[0]?.id ?? null,
-    model: snapshot.profiles[0]?.models[0] ?? null,
+    profile_id: null,
+    model: null,
     effort: null,
     mode: snapshot.preferences.default_mode,
     group: "今天",
@@ -194,6 +201,12 @@ export default function App() {
   const [usageSamples, setUsageSamples] = useState<UsageSample[]>(() =>
     isTauri() ? [] : createBrowserPreviewUsage(),
   );
+  const [usageStatus, setUsageStatus] = useState<
+    "loading" | "ready" | "failed"
+  >(isTauri() ? "loading" : "ready");
+  const [usageRefreshing, setUsageRefreshing] = useState(false);
+  const usageHistoryRequest = useRef<Promise<void> | null>(null);
+  const usageQuotaRequest = useRef<Promise<void> | null>(null);
   const [ready, setReady] = useState(!isTauri());
   const [view, setView] = useState<View>("work");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
@@ -210,6 +223,7 @@ export default function App() {
   const szoneRef = useRef<HTMLDivElement | null>(null);
   const slistRef = useRef<HTMLDivElement | null>(null);
   const [reviewPath, setReviewPath] = useState<string | null>(null);
+  const [reviewTurnId, setReviewTurnId] = useState<string | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [script, setScript] = useState<{
     name: ProjectScript;
@@ -313,6 +327,65 @@ export default function App() {
     () => true,
   );
   const pageVisible = useDocumentVisible();
+  const profileKeys = snapshot.profiles.map((profile) => profile.id).join(",");
+  const readUsageHistory = useCallback(() => {
+    if (!isTauri()) return Promise.resolve();
+    if (usageHistoryRequest.current) return usageHistoryRequest.current;
+    const cutoff = Date.now() - RANGE_MS["90d"];
+    const request = usage
+      .list(new Date(cutoff).toISOString())
+      .then(
+        (samples) => {
+          setUsageSamples((previous) =>
+            mergeUsageSamples(previous, samples, cutoff),
+          );
+          setUsageStatus("ready");
+        },
+        () => setUsageStatus("failed"),
+      )
+      .finally(() => {
+        usageHistoryRequest.current = null;
+      });
+    usageHistoryRequest.current = request;
+    return request;
+  }, []);
+  const readUsageLimits = useCallback(() => {
+    if (!isTauri()) return Promise.resolve();
+    if (usageQuotaRequest.current) return usageQuotaRequest.current;
+    const request = usage
+      .refreshLimits()
+      .then((limits) => {
+        setSnapshot((previous) => ({ ...previous, limits }));
+      })
+      .finally(() => {
+        usageQuotaRequest.current = null;
+      });
+    usageQuotaRequest.current = request;
+    return request;
+  }, []);
+  const refreshUsage = useCallback(async () => {
+    setUsageRefreshing(true);
+    try {
+      await Promise.all([readUsageHistory(), readUsageLimits()]);
+    } catch {
+      setSnapshot((previous) => ({ ...previous, limits: [] }));
+    } finally {
+      setUsageRefreshing(false);
+    }
+  }, [readUsageHistory, readUsageLimits]);
+  useEffect(() => {
+    if (ready && view === "usage") void readUsageHistory();
+  }, [ready, view, readUsageHistory]);
+  useEffect(() => {
+    if (!ready || !pageVisible || !profileKeys || !isTauri()) return;
+    const refresh = () =>
+      void readUsageLimits().catch(() => {
+        setSnapshot((previous) => ({ ...previous, limits: [] }));
+      });
+    refresh();
+    const timer = window.setInterval(refresh, 5 * 60_000);
+    return () => window.clearInterval(timer);
+  }, [ready, pageVisible, profileKeys, readUsageLimits]);
   const hasRunningTask = Boolean(
     workspace?.tasks.some((t) => t.state === "run"),
   );
@@ -482,10 +555,18 @@ export default function App() {
     }
   }, []);
 
+  const windowSizes = useRef(new Map<string, number>());
+  const requests = useRef(new Map<string, number>());
   const refreshTask = useCallback(
     async (id: string, targetWorkspaceId?: string) => {
       if (!isTauri()) return;
-      const updated = await desktop.getTask(id);
+      const request = (requests.current.get(id) ?? 0) + 1;
+      requests.current.set(id, request);
+      const updated = await desktop.getTask(
+        id,
+        windowSizes.current.get(id) ?? 40,
+      );
+      if (requests.current.get(id) !== request) return;
       setSnapshot((prev) => {
         const ownsTask = prev.workspaces.some((ws) =>
           ws.tasks.some((t) => t.id === updated.id),
@@ -500,7 +581,28 @@ export default function App() {
             if (exists) {
               return {
                 ...ws,
-                tasks: ws.tasks.map((t) => (t.id === updated.id ? updated : t)),
+                tasks: ws.tasks.map((t) => {
+                  if (t.id !== updated.id) return t;
+                  const current = t.turns.at(-1);
+                  const newest = updated.turns.at(-1);
+                  if (
+                    current &&
+                    newest &&
+                    current.id === newest.id &&
+                    live(updated) &&
+                    current.reply.startsWith(newest.reply) &&
+                    current.reply.length > newest.reply.length
+                  ) {
+                    return {
+                      ...updated,
+                      turns: [
+                        ...updated.turns.slice(0, -1),
+                        { ...newest, reply: current.reply },
+                      ],
+                    };
+                  }
+                  return updated;
+                }),
               };
             }
             if (!ownsTask && ws.id === targetWorkspaceId) {
@@ -512,6 +614,18 @@ export default function App() {
       });
     },
     [],
+  );
+
+  const selectedId = task?.id;
+  useEffect(() => {
+    if (selectedId) void refreshTask(selectedId).catch(reportError);
+  }, [selectedId, refreshTask, reportError]);
+  const loadEarlier = useCallback(
+    async (id: string) => {
+      windowSizes.current.set(id, (windowSizes.current.get(id) ?? 40) + 40);
+      await refreshTask(id);
+    },
+    [refreshTask],
   );
 
   // Initial load + live event stream in Tauri
@@ -568,7 +682,13 @@ export default function App() {
                       ...t,
                       turns: t.turns.map((turn) =>
                         turn.id === event.turn_id
-                          ? { ...turn, reply: turn.reply + event.text }
+                          ? {
+                              ...turn,
+                              reply:
+                                turn.reply.length === event.offset
+                                  ? turn.reply + event.text
+                                  : turn.reply,
+                            }
                           : turn,
                       ),
                     },
@@ -618,7 +738,19 @@ export default function App() {
                       state: "ask",
                       turns: t.turns.map((turn) =>
                         turn.id === event.turn_id
-                          ? { ...turn, state: "ask", approval: event.request }
+                          ? {
+                              ...turn,
+                              state: "ask",
+                              approval: turn.approval ?? event.request,
+                              pending_approvals:
+                                turn.approval &&
+                                turn.approval.id !== event.request.id &&
+                                !turn.pending_approvals.some(
+                                  (request) => request.id === event.request.id,
+                                )
+                                  ? [...turn.pending_approvals, event.request]
+                                  : turn.pending_approvals,
+                            }
                           : turn,
                       ),
                     },
@@ -638,27 +770,28 @@ export default function App() {
           }));
           break;
         case "quota_snapshot":
-          setSnapshot((prev) => {
-            const exists = prev.limits.some(
-              (l) =>
-                l.profile_id === event.window.profile_id &&
-                l.kind === event.window.kind,
-            );
-            return {
-              ...prev,
-              limits: exists
-                ? prev.limits.map((l) =>
-                    l.profile_id === event.window.profile_id &&
-                    l.kind === event.window.kind
-                      ? event.window
-                      : l,
-                  )
-                : [...prev.limits, event.window],
-            };
-          });
+          setSnapshot((prev) => ({
+            ...prev,
+            limits: [
+              ...prev.limits.filter(
+                (limit) =>
+                  limit.profile_id !== event.window.profile_id ||
+                  (!limit.error &&
+                    (limit.kind !== event.window.kind ||
+                      limit.pool_id !== event.window.pool_id)),
+              ),
+              event.window,
+            ],
+          }));
           break;
         case "usage":
-          setUsageSamples((prev) => [...prev, event.sample]);
+          setUsageSamples((prev) =>
+            mergeUsageSamples(
+              prev,
+              [event.sample],
+              Date.now() - RANGE_MS["90d"],
+            ),
+          );
           break;
         case "diff_summary":
           void refreshTask(event.task_id);
@@ -721,6 +854,7 @@ export default function App() {
           ),
         })),
       }));
+      setReviewTurnId(null);
       setView(targetView);
       if (targetView !== "work" && targetView !== "review") setInspector(null);
       pushHistory(
@@ -751,7 +885,15 @@ export default function App() {
       ...prev,
       active_task: created.id,
       workspaces: prev.workspaces.map((item) =>
-        item.id === ws.id ? { ...item, tasks: [created, ...item.tasks] } : item,
+        item.id === ws.id
+          ? {
+              ...item,
+              tasks: [
+                created,
+                ...item.tasks.filter((t) => t.id !== created.id),
+              ],
+            }
+          : item,
       ),
     }));
     setCodePath(null);
@@ -765,6 +907,7 @@ export default function App() {
       parentId: string,
       kind: Exclude<TaskKind, "root">,
       title?: string,
+      anchor?: string,
     ) => {
       const ownerWs = snapshotRef.current.workspaces.find((ws) =>
         ws.tasks.some((t) => t.id === parentId),
@@ -778,7 +921,12 @@ export default function App() {
       let created: Task;
       if (isTauri()) {
         try {
-          created = await desktop.createChildTask(parentId, kind, title);
+          created = await desktop.createChildTask(
+            parentId,
+            kind,
+            title,
+            anchor,
+          );
         } catch (err) {
           reportError(err);
           return;
@@ -807,7 +955,13 @@ export default function App() {
         active_task: created.id,
         workspaces: prev.workspaces.map((item) =>
           item.id === ownerWs.id
-            ? { ...item, tasks: [created, ...item.tasks] }
+            ? {
+                ...item,
+                tasks: [
+                  created,
+                  ...item.tasks.filter((t) => t.id !== created.id),
+                ],
+              }
             : item,
         ),
       }));
@@ -910,6 +1064,13 @@ export default function App() {
                     q.id === edit.entry.id ? edit.entry : q,
                   ),
                 };
+              case "move_queued": {
+                const queue = t.queue.slice();
+                const index = queue.findIndex((q) => q.id === edit.id);
+                if (index >= 0)
+                  queue.splice(edit.position, 0, ...queue.splice(index, 1));
+                return { ...t, queue };
+              }
               case "remove_queued":
                 return {
                   ...t,
@@ -930,6 +1091,26 @@ export default function App() {
                       : f,
                   ),
                 };
+              case "review_sent": {
+                const sentAt = new Date().toISOString();
+                return {
+                  ...t,
+                  files: t.files.map((file) => ({
+                    ...file,
+                    comments: file.comments.map((comment) =>
+                      edit.comments.some(
+                        (receipt) =>
+                          receipt.path === file.path &&
+                          receipt.time === comment.time &&
+                          receipt.revision === comment.revision &&
+                          receipt.text === comment.text,
+                      )
+                        ? { ...comment, sent_at: sentAt }
+                        : comment,
+                    ),
+                  })),
+                };
+              }
             }
           }),
         })),
@@ -1037,14 +1218,30 @@ export default function App() {
     (profile: DesktopSnapshot["profiles"][number]) => {
       setSnapshot((prev) => ({
         ...prev,
-        profiles: [
-          ...prev.profiles.filter((p) => p.id !== profile.id),
-          profile,
-        ],
+        profiles: prev.profiles.some((p) => p.id === profile.id)
+          ? prev.profiles.map((p) => (p.id === profile.id ? profile : p))
+          : [...prev.profiles, profile],
       }));
     },
     [],
   );
+
+  const updateProfile = useCallback(
+    async (profile: DesktopSnapshot["profiles"][number]) => {
+      addProfile(isTauri() ? await desktop.updateProfile(profile) : profile);
+      return true;
+    },
+    [addProfile],
+  );
+
+  const deleteProfile = useCallback(async (profileId: string) => {
+    if (isTauri()) await desktop.deleteProfile(profileId);
+    setSnapshot((previous) => ({
+      ...previous,
+      profiles: previous.profiles.filter((profile) => profile.id !== profileId),
+    }));
+    return true;
+  }, []);
 
   const confirm = useCallback(
     (title: string, body: string, action: string, danger = false) =>
@@ -1063,7 +1260,10 @@ export default function App() {
   );
 
   const send = useCallback(
-    async (input: SendInput): Promise<boolean> => {
+    async (
+      input: SendInput,
+      delivery?: "queue" | "steer" | "interrupt",
+    ): Promise<boolean> => {
       const trimmed = input.prompt.trim();
       if (!trimmed && input.refs.length === 0) {
         notify("请先输入任务或添加引用");
@@ -1132,6 +1332,7 @@ export default function App() {
           denied: false,
           error: null,
           approval: null,
+          pending_approvals: [],
           native_session_id: null,
           snapshot_ref: null,
         };
@@ -1193,7 +1394,8 @@ export default function App() {
       }
 
       try {
-        const result = await desktop.send(input);
+        const messageId = crypto.randomUUID();
+        const result = await desktop.send(input, delivery, messageId);
         if (result.kind === "conflict") {
           const choice = await new Promise<"tree" | "wait" | "current" | null>(
             (resolve) => {
@@ -1205,7 +1407,11 @@ export default function App() {
             },
           );
           if (!choice) return false;
-          const retried = await desktop.send({ ...input, conflict: choice });
+          const retried = await desktop.send(
+            { ...input, conflict: choice },
+            delivery,
+            messageId,
+          );
           if (retried.kind === "started" || retried.kind === "queued") {
             await refreshTask(retried.task_id, workspaceRef.current?.id);
             openTask(retried.task_id, "work");
@@ -1232,8 +1438,9 @@ export default function App() {
     if (tab) setCodePath(null);
   }, []);
 
-  const showReview = useCallback((path?: string) => {
+  const showReview = useCallback((path?: string, turnId?: string) => {
     setReviewPath(path ?? null);
+    setReviewTurnId(turnId ?? null);
     setView("review");
   }, []);
 
@@ -1657,6 +1864,7 @@ export default function App() {
     settingsTab,
     codePath,
     reviewPath,
+    reviewTurnId,
     terminalOpen,
     script,
     navigate,
@@ -1671,7 +1879,8 @@ export default function App() {
     updatePreferences:
       updatePreferences as unknown as ViewProps["updatePreferences"],
     addProfile,
-    send: send as unknown as ViewProps["send"],
+    send,
+    loadEarlier,
     showInspector,
     showReview,
     showCode,
@@ -1839,9 +2048,7 @@ export default function App() {
     : 0;
   const totals = diffTotals(task);
   const activeProfile =
-    snapshot.profiles.find((p) => p.id === task?.profile_id) ??
-    snapshot.profiles[0] ??
-    null;
+    snapshot.profiles.find((p) => p.id === task?.profile_id) ?? null;
   const showInspectorHere = Boolean(
     inspector && (view === "work" || view === "review"),
   );
@@ -1850,7 +2057,7 @@ export default function App() {
     view === "work" && Boolean(task) && !isNewTask(task);
   const detailsOpen =
     detailsMode === "on" || (detailsMode === "auto" && isWideViewport);
-  const contextPct = task ? estimateContextPct(task) : 0;
+  const contextUsage = task ? estimateContextPct(task) : null;
 
   const settleTask = useCallback(
     async (targetId: string): Promise<boolean> => {
@@ -2177,7 +2384,6 @@ export default function App() {
                 : {
                     ...t,
                     state: decision === "deny" ? "stop" : "run",
-                    mode: decision === "allow_session" ? "Auto" : t.mode,
                     turns: t.turns.map((turn) =>
                       turn.id !== turnId
                         ? turn
@@ -2186,6 +2392,7 @@ export default function App() {
                             state: decision === "deny" ? "stop" : "run",
                             denied: decision === "deny",
                             approval: null,
+                            pending_approvals: [],
                           },
                     ),
                   },
@@ -2207,21 +2414,30 @@ export default function App() {
   );
 
   const handleRollback = useCallback(
-    async (taskId: string, turnId: string): Promise<boolean> => {
+    async (
+      taskId: string,
+      turnId: string,
+      mode: "conversation" | "files" | "fork",
+      revision?: string,
+    ): Promise<boolean> => {
       if (!isTauri()) {
         notify("浏览器预览未连接真实 Git 转折点");
         return false;
       }
       try {
-        await desktop.rollback(taskId, turnId);
-        await refreshTask(taskId);
+        const updated = await desktop.rollback(taskId, turnId, mode, revision);
+        const owner = snapshotRef.current.workspaces.find((workspace) =>
+          workspace.tasks.some((task) => task.id === taskId),
+        );
+        await refreshTask(updated.id, owner?.id);
+        if (mode === "fork") openTask(updated.id);
         return true;
       } catch (err) {
         reportError(err);
         return false;
       }
     },
-    [notify, refreshTask, reportError],
+    [notify, openTask, refreshTask, reportError],
   );
 
   const handleCommit = useCallback(
@@ -2307,16 +2523,28 @@ export default function App() {
   );
 
   const handleDiff = useCallback(
-    async (taskId: string, path: string): Promise<string> => {
+    async (taskId: string, path: string, turnId?: string): Promise<string> => {
       if (!isTauri()) {
         const target = workspaceRef.current?.tasks.find((t) => t.id === taskId);
+        const files = turnId
+          ? target?.turns.find((turn) => turn.id === turnId)?.changed_files
+          : target?.files;
         return (
-          target?.files.find((f) => f.path === path)?.hunks.join("\n") ?? ""
+          files?.find((file) => file.path === path)?.hunks.join("\n") ?? ""
         );
       }
-      return desktop.gitDiff(taskId, path);
+      return desktop.gitDiff(taskId, path, turnId);
     },
     [],
+  );
+
+  const handleRefreshGit = useCallback(
+    async (taskId: string) => {
+      if (!isTauri()) return;
+      await desktop.gitRefresh(taskId);
+      await refreshTask(taskId);
+    },
+    [refreshTask],
   );
 
   const handleDiffLines = useCallback(
@@ -2372,11 +2600,25 @@ export default function App() {
         (p) => p.id === profileId,
       );
       if (!nextProf) return false;
+      if (currentTask.mode === "ReadOnly" && nextProf.provider !== "codex") {
+        notify("目标账号不支持只读模式");
+        return false;
+      }
+      const status = accountStatus(nextProf.id);
+      if (isTauri() && status?.state !== "connected") {
+        notify(`目标账号${accountStateLabel(status)}`);
+        return false;
+      }
+      const model = profileModels(nextProf)[0]?.id;
+      if (!model) {
+        notify("目标账号没有可用模型");
+        return false;
+      }
       try {
         await editTask(currentTask.id, {
           kind: "options",
           profile_id: nextProf.id,
-          model: nextProf.models[0] ?? null,
+          model,
           effort: null,
           mode: currentTask.mode,
           dir: currentTask.dir,
@@ -2959,7 +3201,11 @@ export default function App() {
               />
             )}
             {view === "review" && (
-              <ReviewView {...viewProps} onLoadDiff={handleDiff} />
+              <ReviewView
+                {...viewProps}
+                onLoadDiff={handleDiff}
+                onRefreshGit={handleRefreshGit}
+              />
             )}
             {view === "board" && (
               <BoardView
@@ -2999,10 +3245,19 @@ export default function App() {
               <UsageView
                 {...viewProps}
                 usageSamples={usageSamples}
+                usageStatus={usageStatus}
+                refreshing={usageRefreshing}
+                onRefresh={refreshUsage}
                 onSwitchProfile={handleSwitchProfile}
               />
             )}
-            {view === "settings" && <SettingsView {...viewProps} />}
+            {view === "settings" && (
+              <SettingsView
+                {...viewProps}
+                onUpdateProfile={updateProfile}
+                onDeleteProfile={deleteProfile}
+              />
+            )}
             {terminalOpen && (
               <TerminalPane {...viewProps} {...terminalCallbacks} />
             )}
@@ -3016,6 +3271,7 @@ export default function App() {
               onMerge={handleMerge}
               onDiscard={handleDiscard}
               onUndoDiscard={handleUndoDiscard}
+              onRefreshGit={handleRefreshGit}
               onDiff={handleDiffLines}
             />
           )}
@@ -3043,16 +3299,25 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigate("usage")}
-                  data-tip="上下文用量"
+                  data-tip={
+                    contextUsage?.used != null && contextUsage.window != null
+                      ? `${contextUsage.estimated ? "估算 " : ""}${contextUsage.used.toLocaleString()} / ${contextUsage.window.toLocaleString()} Token`
+                      : "提供方尚未报告当前模型的上下文用量"
+                  }
                 >
                   <span
                     className="ring"
                     aria-hidden="true"
                     style={{
-                      background: `conic-gradient(var(--accent) 0 ${contextPct}%, var(--fill2) 0)`,
+                      background: `conic-gradient(var(--accent) 0 ${contextUsage?.percent ?? 0}%, var(--fill2) 0)`,
                     }}
                   />
-                  <span>上下文 {contextPct}%</span>
+                  <span>
+                    上下文{" "}
+                    {contextUsage?.percent == null
+                      ? "未知"
+                      : `${contextUsage.estimated ? "约 " : ""}${contextUsage.percent}%`}
+                  </span>
                 </button>
               )}
             <button

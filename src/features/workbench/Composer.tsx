@@ -13,6 +13,7 @@ import {
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import type { ApprovalMode, Reference, Task, TaskDir } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
+import { accountStateLabel, accountStatus, profileModels, useProfileStatuses } from "../../ipc/accounts";
 import { live, providerNames, type MenuEntry } from "../context";
 import {
   effortLabel,
@@ -31,6 +32,7 @@ import {
   profileRemainingPct,
   refLabel,
   resolveActiveModel,
+  supportsMode,
 } from "./utils";
 
 interface ComposerProps {
@@ -45,6 +47,7 @@ interface ComposerProps {
   onStop?: () => void;
   onOpenModelMenu?: (anchor: HTMLElement) => void;
   onSendPrompt?: (input: {
+  delivery?:"queue"|"steer"|"interrupt";
     prompt: string;
     refs: Reference[];
     profile_id: string;
@@ -74,13 +77,14 @@ export function openModelPickerMenu(
     activeProfileId?: string | null;
     activeModel?: string | null;
     onPick?: (profileId: string, model: string) => void | Promise<unknown>;
+    mode?: ApprovalMode;
   },
 ) {
   const { snapshot } = wb;
   const activeProfileId =
-    opts?.activeProfileId ?? task?.profile_id ?? snapshot.profiles[0]?.id ?? null;
+    opts?.activeProfileId ?? task?.profile_id ?? null;
   const activeModel =
-    opts?.activeModel ?? task?.model ?? snapshot.profiles[0]?.models[0] ?? null;
+    opts?.activeModel ?? task?.model ?? null;
 
   const entries: MenuEntry[] = [];
   for (const profile of snapshot.profiles) {
@@ -90,13 +94,26 @@ export function openModelPickerMenu(
       heading: true,
       label: `${providerNames[profile.provider]} · ${profile.label}  ${quotaText}`,
     });
-    for (const model of profile.models) {
+    const status = accountStatus(profile.id);
+    const blocked = isTauri() && status?.state !== "connected";
+    const compatible = supportsMode(profile, opts?.mode ?? task?.mode ?? snapshot.preferences.default_mode);
+    const models = profileModels(profile);
+    if (!models.length) {
+      entries.push({ heading: true, label: blocked ? accountStateLabel(status) : "没有可用模型" });
+    }
+    for (const { id: model, label } of models) {
       entries.push({
-        label: model,
+        label,
         icon: <ProviderLogo provider={profile.provider} size={13} />,
-        hint: quotaText,
+        hint: blocked ? accountStateLabel(status) : compatible ? quotaText : "当前账号不支持只读",
+        disabled: blocked || !compatible,
         checked: profile.id === activeProfileId && model === activeModel,
         run: async () => {
+          if(task?.turns.length && task.profile_id!==profile.id && !await wb.confirm(
+            "切换账号并交接上下文？",
+            "下次发送时，将向 "+profile.label+" 提供任务目标、相关历史消息、工具结果、变更路径和引用的文本摘要。历史图片仅传递名称。",
+            "确认切换",
+          ))return;
           if (opts?.onPick) {
             await opts.onPick(profile.id, model);
             return;
@@ -110,6 +127,7 @@ export function openModelPickerMenu(
               profile.provider,
               model,
               task.effort,
+              status?.models?.find((item) => item.id === model)?.efforts,
             );
             await wb.editTask(task.id, {
               kind: "options",
@@ -209,17 +227,31 @@ export function Composer({
   const profile = findProfile(wb.snapshot, effectiveProfileId);
   const model =
     selectedModel ?? resolveActiveModel(task, profile);
-  const effortOptions = supportedEfforts(profile?.provider, model);
+  const statuses = useProfileStatuses(wb.snapshot.profiles);
+  const status = profile ? statuses[profile.id] : undefined;
+  const capability=status?.models?.find(item=>item.id===model);
+  const modelEfforts=capability?.efforts;
+  const effortOptions = supportedEfforts(profile?.provider, model, modelEfforts);
   const rawEffort =
     selectedEffort !== undefined ? selectedEffort : (task?.effort ?? null);
-  const effort = normalizeEffortForModel(profile?.provider, model, rawEffort);
+  const effort = normalizeEffortForModel(profile?.provider, model, rawEffort, modelEfforts);
   const mode: ApprovalMode =
     selectedMode ?? task?.mode ?? wb.snapshot.preferences.default_mode;
   const dir: TaskDir =
     selectedDir ?? task?.dir ?? (wb.snapshot.preferences.worktree ? "tree" : "current");
   const enterToSend = wb.snapshot.preferences.enter_to_send;
   const sendMode = wb.snapshot.preferences.send_mode;
-  const canSteerNow = Boolean(task && task.state === "run" && sendMode === "steer");
+  type Delivery="steer"|"queue"|"interrupt";
+  const [choice,setChoice]=useState<Delivery>();
+  const [editing,setEditing]=useState<{id:string,text:string}|null>(null);
+  const [staging,setStaging]=useState(false);
+  const activeId=useRef(task?.id);
+  activeId.current=task?.id;
+  useEffect(()=>setChoice(undefined),[task?.id,task?.state,profile?.id]);
+  const nativeSteer=profile?.provider==="codex";
+  const delivery:Delivery|undefined=task?.state==="run"?
+    (choice??(nativeSteer&&sendMode==="steer"?"steer":"queue")):isRunning?"queue":undefined;
+  const canSteerNow=delivery==="steer";
 
   useEffect(() => {
     const el = taRef.current;
@@ -406,7 +438,10 @@ export function Composer({
       range: { start: number; end: number } | null = null,
     ) => {
       const q = query.toLowerCase();
-      const matched = SLASH_COMMANDS.filter((c) => c.cmd.includes(q));
+      const canCompact = Boolean(task?.turns.length && task.state !== "closed" && !live(task) && refs.length === 0);
+      const matched = SLASH_COMMANDS.filter(
+        (c) => c.cmd.includes(q) && (c.cmd !== "/compact" || canCompact),
+      );
       const entries: MenuEntry[] = [{ heading: true, label: "命令" }];
       for (const item of matched) {
         entries.push({
@@ -429,16 +464,19 @@ export function Composer({
       }
       wb.menu(anchor, entries);
     },
-    [onDraftChange, replaceTokenRange, taRef, wb],
+    [onDraftChange, refs.length, replaceTokenRange, taRef, task, wb],
   );
 
   const applyModelChoice = useCallback(
     async (profileId: string, nextModel: string) => {
       const nextProf = findProfile(wb.snapshot, profileId);
+      if (!nextProf || !supportsMode(nextProf, mode)) return;
+      const available = statuses[profileId]?.models?.find((item) => item.id === nextModel);
       const nextEffort = normalizeEffortForModel(
         nextProf?.provider,
         nextModel,
         rawEffort,
+        available?.efforts,
       );
       if (onOptionsChange) {
         onOptionsChange({
@@ -470,7 +508,7 @@ export function Composer({
         wb.reportError(err);
       }
     },
-    [mode, onOptionsChange, rawEffort, task, wb],
+    [mode, onOptionsChange, rawEffort, statuses, task, wb],
   );
 
   const applyEffortChoice = useCallback(
@@ -521,6 +559,10 @@ export function Composer({
 
   const applyModeChoice = useCallback(
     async (nextMode: ApprovalMode) => {
+      if (!supportsMode(profile, nextMode)) {
+        wb.notify("当前账号不支持只读模式");
+        return;
+      }
       if (onOptionsChange) {
         onOptionsChange({
           profile_id: profile?.id ?? null,
@@ -549,37 +591,68 @@ export function Composer({
         wb.reportError(err);
       }
     },
-    [effort, model, onOptionsChange, profile?.id, task, wb],
+    [effort, model, onOptionsChange, profile, task, wb],
   );
 
   const cycleMode = useCallback(() => {
-    void applyModeChoice(nextApprovalMode(mode));
-  }, [applyModeChoice, mode]);
+    void applyModeChoice(nextApprovalMode(mode, profile));
+  }, [applyModeChoice, mode, profile]);
 
   const handleSend = useCallback(async () => {
-    if (sending) return;
+    if (sending||staging) return;
     const trimmed = draft.trim();
     if (!trimmed && refs.length === 0) {
       taRef.current?.focus();
       wb.notify("请先输入任务或添加引用");
       return;
     }
+    if (trimmed === "/compact") {
+      if (refs.length > 0) {
+        wb.notify("压缩上下文时不能附带文件或引用");
+        return;
+      }
+      if (!task?.turns.length || live(task)) {
+        wb.notify(task?.turns.length ? "请等待当前轮次结束再压缩上下文" : "当前会话还没有可压缩的上下文");
+        return;
+      }
+      if (task.state === "closed") {
+        wb.notify("已关闭的会话无法压缩");
+        return;
+      }
+    }
     if (!profile) {
-      wb.notify("请先在设置中配置至少一个账号");
-      wb.navigate("settings", "accounts");
+      wb.notify(effectiveProfileId ? "当前账号已移除，请重新选择账号和模型" : "请先选择账号和模型");
       return;
     }
 
+    if (isTauri() && status?.state !== "connected") {
+      wb.notify(`当前账号${accountStateLabel(status)}，请在账号设置中检查连接`);
+      return;
+    }
+    if (!supportsMode(profile, mode)) {
+      wb.notify("当前账号不支持只读模式");
+      return;
+    }
+    if (!model) {
+      wb.notify("请先选择模型");
+      return;
+    }
+    if(capability?.input_types?.length&&!capability.input_types.includes("image")&&refs.some(r=>r.kind!=="note"&&/\.(png|webp|jpg|jpeg|gif)$/i.test(r.kind==="file"?r.path:r.name))){
+      wb.notify("当前模型未声明图片输入能力，请重新选择模型");
+      return;
+    }
     const payload = {
+      delivery,
       prompt: trimmed || "分析引用的内容",
       refs,
       profile_id: profile.id,
-      model: model || profile.models[0] || "",
+      model,
       effort,
       mode,
       dir,
     };
 
+    if(delivery==="interrupt"&&!await wb.confirm("中断当前轮次并优先发送？","当前轮次会停止，已完成的修改将保留，已有队列顺序保持不变。","中断并发送"))return;
     if (onSendPrompt) {
       setSending(true);
       try {
@@ -605,7 +678,7 @@ export function Composer({
           task_id: task.id,
           ...payload,
           conflict: null,
-        }),
+        },delivery),
       );
       if (res !== false) {
         onDraftChange("");
@@ -619,6 +692,7 @@ export function Composer({
   }, [
     dir,
     draft,
+    effectiveProfileId,
     effort,
     mode,
     model,
@@ -627,7 +701,8 @@ export function Composer({
     onSendPrompt,
     profile,
     refs,
-    sending,
+    sending,staging,delivery,status,capability,
+    status,
     taRef,
     task,
     wb,
@@ -636,24 +711,9 @@ export function Composer({
   const recallQueuedEntry = useCallback(
     async (entry: Task["queue"][number]) => {
       if (!task) return;
-      if (draftRef.current.trim() || refsRef.current.length > 0) {
-        const ok = await wb.confirm(
-          "替换当前草稿？",
-          "输入框已有未发送内容，编辑排队消息将替换当前草稿与引用。",
-          "替换",
-        );
-        if (!ok) return;
-      }
-      try {
-        await wb.editTask(task.id, { kind: "remove_queued", id: entry.id });
-        onDraftChange(entry.prompt);
-        onRefsChange(entry.refs);
-        taRef.current?.focus();
-      } catch (err) {
-        wb.reportError(err);
-      }
+      setEditing({id:entry.id,text:entry.prompt});
     },
-    [onDraftChange, onRefsChange, taRef, task, wb],
+    [task],
   );
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -768,7 +828,8 @@ export function Composer({
   const handlePermMenu = (anchor: HTMLElement) => {
     const entries: MenuEntry[] = APPROVAL_MODES.map((m) => ({
       label: APPROVAL_MODE_META[m].label,
-      hint: APPROVAL_MODE_META[m].desc,
+      hint: supportsMode(profile, m) ? APPROVAL_MODE_META[m].desc : "当前账号不支持只读",
+      disabled: !supportsMode(profile, m),
       checked: mode === m,
       run: () => applyModeChoice(m),
     }));
@@ -776,7 +837,7 @@ export function Composer({
     wb.menu(anchor, entries);
   };
 
-  const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+  const handlePaste = async (e: ClipboardEvent<HTMLTextAreaElement>) => {
     const files: File[] = [];
     if (e.clipboardData.files.length > 0) {
       files.push(...Array.from(e.clipboardData.files));
@@ -790,6 +851,27 @@ export function Composer({
     }
     if (files.length === 0) return;
     e.preventDefault();
+    if(isTauri()){
+      if(staging||sending) return;
+      const id=task?.id;
+      setStaging(true);
+      try{
+        if(files.length+refsRef.current.length>16||files.reduce((n,f)=>n+f.size,0)>16*1024*1024) throw Error("附件数量或总大小超出限制");
+        const captured:Reference[]=[];
+        for(const file of files){
+          if(!file.size||file.size>8*1024*1024)throw Error("附件为空或超过 8 MiB");
+          const content=await new Promise<string>((resolve,reject)=>{
+            const reader=new FileReader();
+            reader.onload=()=>resolve(String(reader.result).split(",")[1]);
+            reader.onerror=()=>reject(reader.error);
+            reader.readAsDataURL(file);
+          });
+          captured.push(await desktop.stageAttachment(file.name||"粘贴内容",content));
+        }
+        if(activeId.current===id)onRefsChange([...refsRef.current,...captured]);
+      }catch(error){wb.reportError(error)}finally{setStaging(false)}
+      return;
+    }
     const paths = files.map((file, idx) => {
       const maybePath = (file as File & { path?: string }).path;
       if (maybePath) return maybePath;
@@ -837,8 +919,9 @@ export function Composer({
     : isRunning
       ? task?.state === "ask"
         ? "先处理上面的审批，或者告诉它怎么改"
-        : sendMode === "steer"
-          ? "运行中可直接插话，会立即注入或打断并发送"
+        : canSteerNow
+          ? "运行中可直接插话，等待模型确认接收"
+          : delivery==="interrupt"?"发送后将中断当前轮次"
           : "运行中也可以继续输入，会排在本轮之后"
       : "写下第一行…  @ 引用文件，/ 输入命令";
 
@@ -878,7 +961,22 @@ export function Composer({
           {task.queue.map((entry, idx) => (
             <div className="queued" key={entry.id}>
               <span className="tag t-queue">排队 {idx + 1}</span>
-              <span className="qt">{entry.prompt}</span>
+              {editing?.id===entry.id?<><textarea aria-label="编辑排队消息" value={editing.text} onChange={event=>setEditing({...editing,text:event.target.value})}/>
+                <button className="btn ghost" disabled={!editing.text.trim()} type="button" onClick={async()=>{
+                  try{await wb.editTask(task.id,{kind:"update_queued",entry:{...entry,prompt:editing.text}});setEditing(null)}
+                  catch(error){wb.reportError(error)}
+                }}>保存</button>
+                <button className="btn ghost" type="button" onClick={()=>setEditing(null)}>取消</button>
+              </>:<span className="qt">{entry.prompt}</span>}
+              {isTauri()&&task.state==="run"&&nativeSteer&&profile&&model&&<button type="button" disabled={sending||!!editing} className="btn ghost" onClick={async()=>{
+                setSending(true);
+                try{
+                  await desktop.send({task_id:task.id,profile_id:profile.id,model,effort,mode,dir,prompt:entry.prompt,refs:entry.refs,conflict:null},"promote",entry.id);
+                  wb.notify("已确认插话");
+                }catch(error){wb.reportError(error)}finally{setSending(false);void wb.refreshTask(task.id)}
+              }}>立即插话</button>}
+              {idx>0&&<button type="button" className="btn ghost" onClick={()=>void wb.editTask(task.id,{kind:"move_queued",id:entry.id,position:idx-1}).catch(wb.reportError)}>上移</button>}
+              {idx+1<task.queue.length&&<button type="button" className="btn ghost" onClick={()=>void wb.editTask(task.id,{kind:"move_queued",id:entry.id,position:idx+1}).catch(wb.reportError)}>下移</button>}
               <button
                 type="button"
                 className="btn ghost"
@@ -965,6 +1063,7 @@ export function Composer({
             } else {
               openModelPickerMenu(wb, task, e.currentTarget, {
                 activeProfileId: profile?.id ?? null,
+                mode,
                 activeModel: model || null,
                 onPick: applyModelChoice,
               });
@@ -999,6 +1098,11 @@ export function Composer({
           <Icon name="down" className="wb-nopts-dd" />
         </button>
         <span className="sp" />
+        {task?.state==="run"&&<select className="btn ghost" aria-label="运行时发送方式" value={delivery} onChange={event=>setChoice(event.target.value as Delivery)}>
+          <option value="queue">排队</option>
+          {nativeSteer&&<option value="steer">立即插话</option>}
+          <option value="interrupt">中断并发送</option>
+        </select>}
         {isRunning && onStop && (
           <button type="button" className="btn stop" onClick={onStop}>
             <Icon name="stop" />
@@ -1009,7 +1113,7 @@ export function Composer({
         <button
           type="button"
           className="btn send"
-          disabled={sending}
+          disabled={sending||staging}
           onClick={() => void handleSend()}
         >
           {sending && <Loader kind="sonnet" size={13} />}

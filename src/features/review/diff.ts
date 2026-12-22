@@ -593,8 +593,8 @@ export function formatReviewPrompt(files: readonly FileChange[]): string {
     for (const comment of file.comments) {
       const lineNo = comment.new_line ?? comment.old_line ?? comment.line;
       const body = comment.text.trim();
-      if (!body) continue;
-      lines.push(`- ${file.path}:${lineNo} ${body}`);
+      if (!body || comment.sent_at) continue;
+      lines.push(`- ${file.path}:${lineNo} ${body}${comment.context ? `\n  原文：${comment.context}` : ""}`);
     }
   }
   return `按审阅评论修改：\n${lines.join("\n")}`;

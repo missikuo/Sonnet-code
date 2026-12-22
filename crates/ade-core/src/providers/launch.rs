@@ -11,6 +11,26 @@ pub struct LaunchSpec {
     pub remove_env: Vec<OsString>,
 }
 
+pub fn agy_data_dir(home: &std::path::Path) -> &'static str {
+    if home.join("antigravity-acp").exists() {
+        "antigravity-acp"
+    } else {
+        "antigravity-cli"
+    }
+}
+
+pub fn pi_cli_script() -> Option<PathBuf> {
+    let appdata = env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())?;
+    let script =
+        appdata.join("npm/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
+    script
+        .is_file()
+        .then_some(script)
+        .filter(|p| !p.symlink_metadata().is_ok_and(|m| m.is_symlink()))
+}
+
 impl ProviderKind {
     fn valid_exe(exe: &std::path::Path) -> bool {
         if exe.symlink_metadata().is_ok_and(|m| m.is_symlink()) {
@@ -24,14 +44,47 @@ impl ProviderKind {
     }
 
     pub fn executable(self) -> Result<PathBuf> {
+        if self == Self::Pi {
+            if let Some(script) = pi_cli_script() {
+                if let Some(path_var) = env::var_os("PATH") {
+                    for dir in env::split_paths(&path_var) {
+                        let node = dir.join("node.exe");
+                        if node.is_file() && Self::valid_exe(&node) {
+                            return Ok(node);
+                        }
+                    }
+                }
+                for fallback in [
+                    PathBuf::from(r"C:\Program Files\nodejs\node.exe"),
+                    script
+                        .parent()
+                        .and_then(|p| p.parent())
+                        .unwrap_or(&script)
+                        .join("node.exe"),
+                ] {
+                    if fallback.is_file() && Self::valid_exe(&fallback) {
+                        return Ok(fallback);
+                    }
+                }
+            }
+            if let Some(path_var) = env::var_os("PATH") {
+                for dir in env::split_paths(&path_var) {
+                    let candidate = dir.join("pi.exe");
+                    if candidate.is_file() && Self::valid_exe(&candidate) {
+                        return Ok(candidate);
+                    }
+                }
+            }
+            anyhow::bail!("找不到 Pi 原生程序（已检查 npm 全局包与 PATH）");
+        }
         let (base, path, bin_name) = match self {
             Self::Codex => (
                 "APPDATA",
                 "npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe",
                 "codex.exe",
             ),
-            Self::ClaudeCode => ("USERPROFILE", ".local/bin/claude.exe", "claude.exe"),
             Self::Antigravity => ("LOCALAPPDATA", "agy/bin/agy.exe", "agy.exe"),
+            Self::Pi => unreachable!(),
         };
         if let Some(base_dir) = env::var_os(base)
             .map(PathBuf::from)
@@ -70,7 +123,7 @@ impl SessionConfig {
         );
         if let Some(user) = env::var_os("USERPROFILE") {
             let user = PathBuf::from(user);
-            for dir in [".codex", ".claude", ".gemini"] {
+            for dir in [".codex", ".pi", ".gemini"] {
                 ensure!(
                     !self
                         .isolated_home
@@ -91,7 +144,8 @@ impl SessionConfig {
                 matches!(
                     effort.as_str(),
                     "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
-                ),
+                ) || (self.provider == ProviderKind::Codex
+                    && matches!(effort.as_str(), "ultra" | "persistent")),
                 "推理力度参数无效"
             );
         }
@@ -123,66 +177,74 @@ impl SessionConfig {
         for key in ["USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA"] {
             env.insert(key.into(), home.into());
         }
-        let args = match self.provider {
+        let mut owned_args: Vec<OsString> = Vec::new();
+        match self.provider {
             ProviderKind::Codex => {
                 env.insert("CODEX_HOME".into(), home.into());
-                vec![
+                for arg in [
                     "app-server",
                     "--stdio",
                     "-c",
                     "cli_auth_credentials_store=\"file\"",
                     "-c",
                     "windows.sandbox=\"unelevated\"",
-                ]
-            }
-            ProviderKind::ClaudeCode => {
-                env.insert("CLAUDE_CONFIG_DIR".into(), home.into());
-                let mut args = vec![
-                    "-p",
-                    "--input-format",
-                    "stream-json",
-                    "--output-format",
-                    "stream-json",
-                    "--verbose",
-                    "--include-partial-messages",
-                    "--permission-mode",
-                    if self.mode == Mode::Ask {
-                        "manual"
-                    } else {
-                        "acceptEdits"
-                    },
-                    "--permission-prompts",
-                    "host",
-                    "--permission-prompt-tool",
-                    "stdio",
-                    "--setting-sources",
-                    "user",
-                    "--model",
-                    &self.model,
-                ];
-                if let Some(effort) = &self.effort {
-                    args.extend(["--effort", effort]);
+                ] {
+                    owned_args.push(arg.into());
                 }
-                if let Some(id) = &self.native_session_id {
-                    args.extend(["--resume", id]);
-                }
-                args
             }
             ProviderKind::Antigravity => {
                 env.insert("GEMINI_HOME".into(), home.into());
                 env.insert("AGY_CLI_FORCE_FILE_TOKEN_STORAGE".into(), "1".into());
                 env.insert("AGY_ACP_FORCE_FILE_STORAGE".into(), "1".into());
+                env.insert("AGY_UNIFIED_LOGIN".into(), "false".into());
                 env.insert("AGY_CLI_DISABLE_AUTO_UPDATE".into(), "true".into());
-                vec![
+                for arg in [
                     "acp",
                     "--gemini-dir",
                     home.to_str().expect("validated home"),
                     "--app-data-dir",
-                    "antigravity-acp",
+                    agy_data_dir(&self.isolated_home),
                     "--disable-telemetry",
-                ]
+                ] {
+                    owned_args.push(arg.into());
+                }
             }
-        };
+            ProviderKind::Pi => {
+                let sessions_dir = self.isolated_home.join("sessions");
+                env.insert("PI_CODING_AGENT_DIR".into(), home.into());
+                env.insert(
+                    "PI_CODING_AGENT_SESSION_DIR".into(),
+                    sessions_dir.clone().into(),
+                );
+                if exe
+                    .file_name()
+                    .is_some_and(|n| n.eq_ignore_ascii_case("node.exe"))
+                {
+                    if let Some(script) = pi_cli_script() {
+                        owned_args.push(script.into());
+                    }
+                }
+                owned_args.extend([
+                    "--mode".into(),
+                    "rpc".into(),
+                    "--session-dir".into(),
+                    sessions_dir.into(),
+                    "--no-themes".into(),
+                    "--no-prompt-templates".into(),
+                ]);
+                let (provider, model_id) = super::Protocol::pi_split_model(&self.model);
+                if let Some(provider) = provider {
+                    owned_args.extend(["--provider".into(), provider.into()]);
+                }
+                owned_args.extend(["--model".into(), model_id.into()]);
+                if let Some(effort) = &self.effort {
+                    owned_args.extend(["--thinking".into(), effort.into()]);
+                }
+                if let Some(id) = &self.native_session_id {
+                    owned_args.extend(["--session-id".into(), id.into()]);
+                }
+            }
+        }
         let remove_env = env::vars_os()
             .map(|(k, _)| k)
             .filter(|k| {
@@ -237,7 +299,7 @@ impl SessionConfig {
             .collect();
         LaunchSpec {
             exe,
-            args: args.into_iter().map(Into::into).collect(),
+            args: owned_args,
             cwd: self.cwd.clone(),
             env,
             remove_env,

@@ -44,6 +44,70 @@ fn partial_commit() -> Result<()> {
 }
 
 #[test]
+fn review_patch_stages_and_restores_only_the_selected_hunk() -> Result<()> {
+    let d = fixture()?;
+    let p = d.path();
+    let base = (1..=40)
+        .map(|line| format!("line {line}\n"))
+        .collect::<String>();
+    fs::write(p.join("a"), &base)?;
+    git(p, &["commit", "-am", "numbered lines"])?;
+    let edited = base
+        .replace("line 1\n", "first edit\n")
+        .replace("line 40\n", "last edit\n");
+    fs::write(p.join("a"), &edited)?;
+    let change = changes(p)?.into_iter().next().unwrap();
+    let preview = diff(p, "a")?;
+    let hunks: Vec<_> = preview
+        .lines()
+        .filter(|line| line.starts_with("@@ "))
+        .collect();
+    assert_eq!(hunks.len(), 2);
+    apply_worktree_hunk(p, &change, &preview, hunks[0], true)?;
+    assert_eq!(git(p, &["diff", "--cached", "--name-only"])?, "a");
+    assert!(git(p, &["show", ":a"])?.contains("first edit"));
+    assert!(!git(p, &["show", ":a"])?.contains("last edit"));
+    let change = changes(p)?.into_iter().next().unwrap();
+    assert!(apply_worktree_hunk(p, &change, &preview, hunks[0], false).is_err());
+    apply_worktree_hunk(p, &change, &preview, hunks[1], false)?;
+    assert_eq!(
+        fs::read_to_string(p.join("a"))?,
+        base.replace("line 1\n", "first edit\n")
+    );
+    stage_file(p, &change, false)?;
+    assert!(git(p, &["diff", "--cached", "--name-only"])?.is_empty());
+    restore_file(p, &changes(p)?[0])?;
+    assert_eq!(fs::read_to_string(p.join("a"))?, base);
+    fs::write(p.join("a"), base.replace("line 1\n", "line   1\n"))?;
+    assert!(diff(p, "a")?.contains("+line   1"));
+    assert!(diff_with_whitespace(p, "a", true)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn review_preserves_rename_binary_and_deletion_metadata() -> Result<()> {
+    let d = fixture()?;
+    let p = d.path();
+    let before = checkpoint(p)?;
+    git(p, &["mv", "a", "renamed.txt"])?;
+    fs::remove_file(p.join("b"))?;
+    fs::write(p.join("binary.dat"), [0, 255])?;
+    let after = checkpoint(p)?;
+    let rename = diff(p, "renamed.txt")?;
+    assert!(rename.contains("rename from a\nrename to renamed.txt"));
+    let changes = checkpoint_changes(p, &before, &after)?;
+    assert_eq!(changes.len(), 3);
+    assert!(checkpoint_diff(p, &before, &after, "renamed.txt")?.contains("rename from a"));
+    assert!(checkpoint_diff(p, &before, &after, "b")?.contains("deleted file mode"));
+    assert!(checkpoint_diff(p, &before, &after, "binary.dat")?.contains("Binary files"));
+    commit_selected(p, &["renamed.txt".into()], "rename")?;
+    assert_eq!(git(p, &["show", "HEAD:renamed.txt"])?, "base");
+    assert!(git(p, &["cat-file", "-e", "HEAD:a"]).is_err());
+    assert_eq!(git(p, &["show", "HEAD:b"])?, "base");
+    Ok(())
+}
+
+#[test]
 fn recover_all_layers_and_external_changes() -> Result<()> {
     let d = fixture()?;
     let p = d.path();
@@ -115,6 +179,29 @@ fn conflict_is_non_mutating() -> Result<()> {
     assert_eq!(repo(p)?.head.unwrap(), plan.main);
     assert!(changes(p)?.is_empty());
     ready(p)?;
+    Ok(())
+}
+
+#[test]
+fn merged_cleanup_preserves_local_files_and_unmerged_commits() -> Result<()> {
+    let d = fixture()?;
+    let p = d.path();
+    let tree = create_worktree(p, "clean", false)?;
+    fs::write(tree.path.join("a"), "feature\n")?;
+    commit_selected(&tree.path, &["a".into()], "feature")?;
+    assert!(remove_merged(&tree).is_err());
+    assert_eq!(fs::read_to_string(tree.path.join("a"))?, "feature\n");
+
+    merge(&prepare_merge(&tree)?)?;
+    fs::write(tree.path.join("local.ignored"), "private\n")?;
+    assert!(remove_merged(&tree).is_err());
+    assert_eq!(
+        fs::read_to_string(tree.path.join("local.ignored"))?,
+        "private\n"
+    );
+    fs::remove_file(tree.path.join("local.ignored"))?;
+    remove_merged(&tree)?;
+    assert!(!tree.path.exists());
     Ok(())
 }
 

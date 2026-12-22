@@ -41,21 +41,27 @@ fn reserved(root: &Path, revision: &str) -> Result<()> {
 }
 
 pub fn create_worktree(project: &Path, id: &str, automation: bool) -> Result<Worktree> {
+    create(
+        project,
+        id,
+        if automation { "auto/" } else { "sonnet/task-" },
+        None,
+    )
+}
+
+fn create(project: &Path, id: &str, prefix: &str, base: Option<&str>) -> Result<Worktree> {
     identifier(id)?;
     let r = repo(project)?;
-    let head = r.head.context("需要初始提交")?;
+    let head = r.head.as_deref().context("需要初始提交")?;
     ensure!(r.branch.is_some(), "HEAD 已分离");
     ready(project)?;
-    reserved(project, &head)?;
+    let head = base.unwrap_or(head);
+    reserved(project, head)?;
     ensure!(
         git(project, &["ls-files", "-z", "--", ":(icase).ade-worktrees"])?.is_empty(),
         "索引占用受控目录"
     );
-    let branch = if automation {
-        format!("auto/{id}")
-    } else {
-        format!("sonnet/task-{id}")
-    };
+    let branch = format!("{prefix}{id}");
     let dir = r.root.join(TREES);
     if !dir.try_exists()? {
         fs::create_dir(&dir)?;
@@ -78,6 +84,33 @@ pub fn create_worktree(project: &Path, id: &str, automation: bool) -> Result<Wor
     };
     let admin = tree.check_registration()?;
     File::create_new(admin.join("sonnet-owner"))?.write_all(tree.marker().as_bytes())?;
+    Ok(tree)
+}
+
+pub fn fork_worktree(
+    project: &Path,
+    id: &str,
+    source: &Path,
+    target: &Checkpoint,
+) -> Result<Worktree> {
+    repo(source)?;
+    ensure!(
+        absolute(source, "--git-common-dir")?.canonicalize()?
+            == absolute(project, "--git-common-dir")?.canonicalize()?,
+        "转折点属于其他仓库"
+    );
+    ensure!(
+        &load_checkpoint(source, &target.reference)? == target,
+        "转折点元数据不匹配"
+    );
+    let tree = create(
+        project,
+        id,
+        "sonnet/task-",
+        target.repository.head.as_deref(),
+    )?;
+    snapshot::restore_fork(&tree.path, target)
+        .with_context(|| format!("分叉恢复未完成，隔离工作树保留于 {}", tree.path.display()))?;
     Ok(tree)
 }
 
@@ -132,23 +165,32 @@ impl Worktree {
     }
 
     fn verify(&self) -> Result<()> {
+        self.verified_path()?;
+        ready(&self.path)?;
+        Ok(())
+    }
+
+    pub fn verified_path(&self) -> Result<PathBuf> {
         let admin = self.check_registration()?;
         ensure!(
             fs::read_to_string(admin.join("sonnet-owner"))? == self.marker(),
             "工作树归属不匹配"
         );
-        ready(&self.path)?;
-        Ok(())
+        Ok(self.path.clone())
     }
 }
 
 pub fn queued_branch(project: &Path, id: &str) -> Result<Repository> {
     identifier(id)?;
     let r = repo(project)?;
+    let branch = format!("task/queued-{id}");
     ensure!(r.branch.is_some() && r.head.is_some(), "需要已有本地分支");
     ready(project)?;
+    if r.branch.as_deref() == Some(&branch) {
+        return Ok(r);
+    }
     ensure!(changes(project)?.is_empty(), "主目录有未提交变更");
-    git(project, &["checkout", "-b", &format!("task/queued-{id}")])?;
+    git(project, &["checkout", "-b", &branch])?;
     repo(project)
 }
 
@@ -185,7 +227,11 @@ pub fn default_branch(root: &Path) -> Result<String> {
     }
     repo(root)?
         .branch
-        .filter(|b| !b.starts_with("sonnet/task-") && !b.starts_with("auto/"))
+        .filter(|b| {
+            !b.starts_with("sonnet/task-")
+                && !b.starts_with("auto/")
+                && !b.starts_with("task/queued-")
+        })
         .context("无法检测默认分支，请先切换到目标主分支")
 }
 
@@ -271,8 +317,28 @@ pub fn remove_merged(tree: &Worktree) -> Result<()> {
     tree.verify()?;
     removable(&tree.path)?;
     ensure!(changes(&tree.path)?.is_empty(), "工作树仍有未提交变更");
+    ensure!(
+        git(
+            &tree.path,
+            &[
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "-z"
+            ]
+        )?
+        .is_empty(),
+        "工作树保留了本地忽略文件"
+    );
+    let target = format!("refs/heads/{}", default_branch(&tree.project)?);
+    git(
+        &tree.path,
+        &["merge-base", "--is-ancestor", "HEAD", &target],
+    )
+    .context("工作树当前提交尚未合并")?;
     run(command(&tree.project)
-        .args(["worktree", "remove", "--force"])
+        .args(["worktree", "remove"])
         .arg(&tree.path))?;
     let _ = git(&tree.project, &["branch", "-d", &tree.branch]);
     Ok(())

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import type { ApprovalMode, Automation, Trigger } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
+import { accountStateLabel, profileModels, useProfileStatuses } from "../../ipc/accounts";
 import { providerNames, stateNames, type ViewProps } from "../context";
 import "./automations.css";
 
@@ -161,7 +162,8 @@ export function AutomationsView(props: ViewProps) {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [confirmDiscardIfDirty, formOpen]);
 
-  const defaultProfile = profiles[0] ?? null;
+  const statuses = useProfileStatuses(profiles);
+  const defaultProfile = profiles.find((profile) => !isTauriRuntime() || statuses[profile.id]?.state === "connected") ?? null;
 
   const startNew = async () => {
     if (!(await confirmDiscardIfDirty())) return;
@@ -170,7 +172,7 @@ export function AutomationsView(props: ViewProps) {
       title: "",
       trigger: "daily0900",
       profile_id: defaultProfile?.id ?? "",
-      model: defaultProfile?.models[0] ?? "",
+      model: defaultProfile ? profileModels(defaultProfile)[0]?.id ?? "" : "",
       mode: snapshot.preferences.default_mode,
       prompt: "",
       enabled: true,
@@ -309,29 +311,18 @@ export function AutomationsView(props: ViewProps) {
   const handleRunNow = async (item: Automation) => {
     if (!workspace || runInFlightRef.current) return;
 
-    const exactProfile = profiles.find((entry) => entry.id === item.profile_id) ?? null;
-    let profile = exactProfile;
+    const profile = profiles.find((entry) => entry.id === item.profile_id);
     if (!profile) {
-      const fallback = profiles[0] ?? null;
-      if (!fallback) {
-        props.notify("请先在设置 › 账号与额度中添加账号");
-        return;
-      }
-      const ok = await props.confirm(
-        "原绑定账号已不存在",
-        `此自动化原绑定的账号已移除，是否改用「${providerNames[fallback.provider]} · ${fallback.label}」运行一次？`,
-        "使用此账号运行",
-      );
-      if (!ok) return;
-      profile = fallback;
+      props.notify("自动化绑定的账号已移除，请编辑自动化并选择账号");
+      return;
     }
-
-    const model =
-      exactProfile && item.model
-        ? item.model
-        : profile.models[0] || item.model || "";
-    if (!model) {
-      props.notify("该账号尚未配置可用模型");
+    if (isTauriRuntime() && statuses[profile.id]?.state !== "connected") {
+      props.notify(`自动化绑定的账号${accountStateLabel(statuses[profile.id])}`);
+      return;
+    }
+    const model = item.model;
+    if (!model || !profileModels(profile).some((entry) => entry.id === model)) {
+      props.notify("自动化绑定的模型不可用，请编辑自动化并重新选择模型");
       return;
     }
     if (!isTauriRuntime()) {

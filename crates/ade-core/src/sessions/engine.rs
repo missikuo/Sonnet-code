@@ -20,39 +20,143 @@ pub enum Finish {
     Failed(String),
 }
 
+pub struct TurnChanges {
+    pub files: Vec<FileChange>,
+    pub changed_files: Vec<FileChange>,
+    pub end_snapshot_ref: Option<String>,
+}
+
+pub fn retain_review(files: &mut [FileChange], previous: &[FileChange]) {
+    let previous: std::collections::HashMap<_, _> =
+        previous.iter().map(|file| (&file.path, file)).collect();
+    for file in files {
+        if let Some(old) = previous.get(&file.path) {
+            file.reviewed = old.reviewed && file.hunks == old.hunks;
+            file.comments.clone_from(&old.comments);
+            file.selected = old.selected;
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct Transition {
     pub task: Task,
     pub start: Option<Task>,
 }
 
+pub struct PendingRollback {
+    tx: sqlx::Transaction<'static, sqlx::Sqlite>,
+    task: Task,
+}
+
+impl PendingRollback {
+    pub async fn set_worktrees(&mut self, key: &str, data: &str) -> Result<()> {
+        sqlx::query("INSERT INTO session_settings(key,data) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data")
+            .bind(key)
+            .bind(data)
+            .execute(&mut *self.tx)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn commit(self) -> Result<Task> {
+        self.tx.commit().await?;
+        Ok(self.task)
+    }
+}
+
 impl SessionStore {
+    pub async fn current_directory_busy(&self, workspace: Uuid) -> Result<bool> {
+        Ok(busy(&mut *self.pool.acquire().await?, workspace)
+            .await?
+            .is_some())
+    }
+
     pub(super) async fn recover(db: &mut Db) -> Result<()> {
         let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM session_tasks WHERE deleted=0 AND json_extract(data,'$.state') IN ('run','ask','wait')").fetch_all(&mut *db).await?;
         for data in rows {
             let mut task: Task = from_str(&data)?;
-            end(
-                &mut task,
-                TaskState::Paused,
-                Some("上次运行中断，请确认后重新执行".into()),
-            )?;
-            save(db, &mut task).await?;
+            let reason = ledger::recover_task(db, &mut task).await?;
+            end(&mut task, TaskState::Paused, Some(reason))?;
+            save_head(db, &mut task).await?;
         }
         Ok(())
     }
 
     pub async fn send(&self, input: SendInput) -> Result<SendOutcome> {
+        self.send_once(input, Uuid::new_v4()).await
+    }
+    pub async fn send_once(&self, input: SendInput, message_id: Uuid) -> Result<SendOutcome> {
+        self.send_checked(input, message_id, None).await
+    }
+
+    pub async fn compact_idle(&self, input: SendInput, last_turn: Uuid) -> Result<SendOutcome> {
+        ensure!(
+            input.prompt == "/compact" && input.refs.is_empty() && input.conflict.is_none(),
+            "空闲压缩参数无效"
+        );
+        self.send_checked(input, Uuid::new_v4(), Some(last_turn))
+            .await
+    }
+
+    async fn send_checked(
+        &self,
+        input: SendInput,
+        message_id: Uuid,
+        idle_turn: Option<Uuid>,
+    ) -> Result<SendOutcome> {
         validate_prompt(&input.prompt, &input.refs)?;
         let mut tx = self.write().await?;
         let (ws, mut task) = load(&mut tx, input.task_id).await?;
         let profile = load_profile(&mut tx, input.profile_id).await?;
+        if let Some(id) = idle_turn {
+            ensure!(
+                profile.provider == Provider::Codex
+                    && task.kind == TaskKind::Root
+                    && task.state == TaskState::Done
+                    && !task.settled
+                    && task.queue.is_empty()
+                    && task.draft.is_empty()
+                    && task.refs.is_empty()
+                    && task.model.as_ref() == Some(&input.model)
+                    && task.profile_id == Some(input.profile_id)
+                    && task.mode == input.mode
+                    && task.dir == input.dir
+                    && task.effort == input.effort
+                    && task.turns.last().is_some_and(|turn| turn.id == id
+                        && turn.native_session_id.is_some()
+                        && turn.proposed_plan.is_none()),
+                "会话已变化，取消空闲压缩"
+            );
+        }
+        let raw: Option<String> =
+            sqlx::query_scalar("SELECT data FROM session_settings WHERE key=?")
+                .bind(format!("account_models:{}", profile.id))
+                .fetch_optional(&mut *tx)
+                .await?;
+        let catalog: Option<Value> = raw.as_deref().map(from_str).transpose()?;
+        let discovered = catalog
+            .as_ref()
+            .and_then(|v| v.as_array())
+            .and_then(|items| items.iter().find(|m| m["id"] == input.model));
+        if let (Some(m), Some(effort)) = (discovered, &input.effort) {
+            if let Some(allowed) = m["efforts"].as_array().filter(|a| !a.is_empty()) {
+                ensure!(
+                    allowed.iter().any(|value| value == effort),
+                    "当前模型不支持所选推理力度，请重新选择"
+                );
+            }
+        }
         ensure!(
             !input.model.trim().is_empty()
-                && (profile.models.is_empty() || profile.models.contains(&input.model)),
+                && (profile.models.is_empty()
+                    || profile.models.contains(&input.model)
+                    || discovered.is_some()),
             "账号不支持所选模型"
         );
+        ledger::claim(&mut tx, task.id, message_id, "send").await?;
         let message = QueuedPrompt {
-            id: Uuid::new_v4(),
+            id: message_id,
             prompt: input.prompt,
             refs: input.refs,
         };
@@ -76,10 +180,18 @@ impl SessionStore {
         }
         let first = task.turns.is_empty();
         if first {
-            task.dir = input.dir;
+            task.dir = if task.kind == TaskKind::Subagent {
+                TaskDir::Tree
+            } else {
+                input.dir
+            };
         }
         let mut wait = false;
-        if task.dir == TaskDir::Current {
+        if task.kind == TaskKind::Side {
+            task.dir = TaskDir::Current;
+            let (_, parent) = load_head(&mut tx, task.parent_id.context("旁聊缺少父会话")?).await?;
+            task.branch = parent.branch;
+        } else if task.dir == TaskDir::Current {
             let conflict = busy(&mut tx, ws).await?;
             match input.conflict {
                 Some(ConflictChoice::Tree) => {
@@ -114,7 +226,15 @@ impl SessionStore {
         task.profile_id = Some(input.profile_id);
         task.model = Some(input.model);
         task.effort = input.effort;
-        task.mode = input.mode;
+        task.mode = if task.kind == TaskKind::Side {
+            if profile.provider == Provider::Codex {
+                ApprovalMode::ReadOnly
+            } else {
+                ApprovalMode::Ask
+            }
+        } else {
+            input.mode
+        };
         task.draft.clear();
         task.refs.clear();
         add_turn(&mut task, message, wait)?;
@@ -128,6 +248,9 @@ impl SessionStore {
     }
 
     pub async fn enqueue_front_for_steer(&self, input: SendInput) -> Result<Task> {
+        self.interrupt_and_enqueue(input, Uuid::new_v4()).await
+    }
+    pub async fn interrupt_and_enqueue(&self, input: SendInput, message_id: Uuid) -> Result<Task> {
         validate_prompt(&input.prompt, &input.refs)?;
         let mut tx = self.write().await?;
         let (_, mut task) = load(&mut tx, input.task_id).await?;
@@ -138,8 +261,13 @@ impl SessionStore {
             "账号不支持所选模型"
         );
         ensure!(task.state == TaskState::Run, "仅运行中的会话可立即插话");
+        ensure!(
+            task.profile_id == Some(input.profile_id) && task.model.as_ref() == Some(&input.model),
+            "运行期间不能切换账号或模型"
+        );
+        ledger::claim(&mut tx, task.id, message_id, "interrupt").await?;
         let message = QueuedPrompt {
-            id: Uuid::new_v4(),
+            id: message_id,
             prompt: input.prompt,
             refs: input.refs,
         };
@@ -185,20 +313,24 @@ impl SessionStore {
         turn: Uuid,
         edit: impl FnOnce(&mut Turn) -> Result<()>,
     ) -> Result<()> {
-        self.edit(id, |task| {
-            check_turn(task, turn)?;
-            edit(last(task)?)
-        })
-        .await?;
+        let mut tx = self.write().await?;
+        let (_, mut task) = load_head(&mut tx, id).await?;
+        check_turn(&task, turn)?;
+        edit(last(&mut task)?)?;
+        save_head(&mut tx, &mut task).await?;
+        tx.commit().await?;
         Ok(())
     }
 
-    pub async fn append_text(&self, id: Uuid, turn: Uuid, delta: &str) -> Result<()> {
+    pub async fn append_text(&self, id: Uuid, turn: Uuid, delta: &str) -> Result<usize> {
+        let mut offset = 0;
         self.stream(id, turn, |t| {
+            offset = t.reply.encode_utf16().count();
             t.reply.push_str(delta);
             Ok(())
         })
-        .await
+        .await?;
+        Ok(offset)
     }
 
     pub async fn tool_call(&self, id: Uuid, turn: Uuid, call: ToolCall) -> Result<()> {
@@ -250,24 +382,88 @@ impl SessionStore {
         let mut tx = self.write().await?;
         let (_, mut task) = load(&mut tx, id).await?;
         check_turn(&task, turn)?;
-        let added =
-            sqlx::query("INSERT INTO session_approvals VALUES(?,?,?) ON CONFLICT DO NOTHING")
-                .bind(id)
-                .bind(turn)
-                .bind(&request.id)
-                .execute(&mut *tx)
-                .await?;
+        let added = sqlx::query(
+            "INSERT INTO session_runtime_requests VALUES(?,?,?,?,'pending') ON CONFLICT DO NOTHING",
+        )
+        .bind(id)
+        .bind(turn)
+        .bind(&request.id)
+        .bind(to_string(&request)?)
+        .execute(&mut *tx)
+        .await?;
         if added.rows_affected() == 0 {
             return Ok(false);
         }
-        ensure!(task.state == TaskState::Run, "已有审批在等待处理");
         task.state = TaskState::Ask;
         let current = last(&mut task)?;
         current.state = TaskState::Ask;
-        current.approval = Some(request);
+        if current.approval.is_none() {
+            current.approval = Some(request);
+        } else {
+            current.pending_approvals.push(request);
+        }
         save(&mut tx, &mut task).await?;
         tx.commit().await?;
         Ok(true)
+    }
+
+    pub async fn proposed_plan(&self, id: Uuid, turn: Uuid, markdown: String) -> Result<()> {
+        let mut tx = self.write().await?;
+        let (_, mut task) = load(&mut tx, id).await?;
+        check_turn(&task, turn)?;
+        last(&mut task)?.proposed_plan = Some(markdown);
+        save(&mut tx, &mut task).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn resolve_request(
+        &self,
+        id: Uuid,
+        turn: Uuid,
+        request: &str,
+        status: &str,
+        denied: bool,
+    ) -> Result<TaskState> {
+        let mut tx = self.write().await?;
+        let (_, mut task) = load(&mut tx, id).await?;
+        check_turn(&task, turn)?;
+        let current = last(&mut task)?;
+        if current
+            .approval
+            .as_ref()
+            .is_some_and(|entry| entry.id == request)
+        {
+            current.approval = (!current.pending_approvals.is_empty())
+                .then(|| current.pending_approvals.remove(0));
+        } else if let Some(index) = current
+            .pending_approvals
+            .iter()
+            .position(|entry| entry.id == request)
+        {
+            current.pending_approvals.remove(index);
+        } else {
+            anyhow::bail!("审批请求已失效");
+        }
+        current.denied |= denied;
+        current.state = if current.approval.is_some() {
+            TaskState::Ask
+        } else {
+            TaskState::Run
+        };
+        task.state = current.state;
+        sqlx::query(
+            "UPDATE session_runtime_requests SET status=? WHERE task=? AND turn=? AND request=?",
+        )
+        .bind(status)
+        .bind(id)
+        .bind(turn)
+        .bind(request)
+        .execute(&mut *tx)
+        .await?;
+        save(&mut tx, &mut task).await?;
+        tx.commit().await?;
+        Ok(task.state)
     }
 
     pub async fn approve(
@@ -297,15 +493,36 @@ impl SessionStore {
                 task.mode != ApprovalMode::ReadOnly || decision != ApprovalDecision::AllowSession,
                 "只读模式无法切换为自动审批"
             );
-            if decision == ApprovalDecision::AllowSession {
-                task.mode = ApprovalMode::Auto;
-            }
-            task.state = TaskState::Run;
             let current = last(&mut task)?;
-            current.state = TaskState::Run;
-            current.approval = None;
+            ensure!(
+                current
+                    .approval
+                    .as_ref()
+                    .is_some_and(|entry| entry.questions.is_none()),
+                "请提交追问答案"
+            );
+            current.approval = (!current.pending_approvals.is_empty())
+                .then(|| current.pending_approvals.remove(0));
+            current.state = if current.approval.is_some() {
+                TaskState::Ask
+            } else {
+                TaskState::Run
+            };
+            task.state = current.state;
         }
+        sqlx::query(
+            "UPDATE session_runtime_requests SET status=? WHERE task=? AND turn=? AND request=?",
+        )
+        .bind(if denied { "denied" } else { "allowed" })
+        .bind(id)
+        .bind(turn)
+        .bind(request)
+        .execute(&mut *tx)
+        .await?;
         save(&mut tx, &mut task).await?;
+        if denied {
+            ledger::settle(&mut tx, turn, task.state).await?;
+        }
         let start = if denied && task.dir == TaskDir::Current {
             advance(&mut tx, ws).await?
         } else {
@@ -334,6 +551,32 @@ impl SessionStore {
         unread: bool,
         advance_on_stop: bool,
     ) -> Result<Transition> {
+        self.finish_with_changes(id, turn, result, unread, advance_on_stop, None)
+            .await
+    }
+
+    pub async fn finish_with_changes(
+        &self,
+        id: Uuid,
+        turn: Uuid,
+        result: Finish,
+        unread: bool,
+        advance_on_stop: bool,
+        changes: Option<TurnChanges>,
+    ) -> Result<Transition> {
+        self.finish_controlled(id, turn, result, unread, advance_on_stop, changes, false)
+            .await
+    }
+    pub async fn finish_controlled(
+        &self,
+        id: Uuid,
+        turn: Uuid,
+        result: Finish,
+        unread: bool,
+        advance_on_stop: bool,
+        changes: Option<TurnChanges>,
+        hold_queue: bool,
+    ) -> Result<Transition> {
         let mut tx = self.write().await?;
         let (ws, mut task) = load(&mut tx, id).await?;
         if task.state == TaskState::Wait {
@@ -350,16 +593,27 @@ impl SessionStore {
                 changed_files,
             } => {
                 ensure!(task.state == TaskState::Run, "请先处理审批");
-                task.files = files;
-                last(&mut task)?.changed_files = changed_files;
+                if changes.is_none() {
+                    task.files = files;
+                    last(&mut task)?.changed_files = changed_files;
+                }
                 end(&mut task, TaskState::Done, None)?;
             }
             Finish::Stopped => end(&mut task, TaskState::Stop, None)?,
             Finish::Failed(error) => end(&mut task, TaskState::Failed, Some(error))?,
         }
+        if let Some(mut changes) = changes {
+            retain_review(&mut changes.files, &task.files);
+            task.files = changes.files;
+            let turn = last(&mut task)?;
+            turn.changed_files = changes.changed_files;
+            turn.end_snapshot_ref = changes.end_snapshot_ref;
+        }
+        ledger::settle(&mut tx, turn, task.state).await?;
         task.unread = unread;
         let start = if (task.state == TaskState::Done
             || (advance_on_stop && task.state == TaskState::Stop))
+            && !hold_queue
             && !task.queue.is_empty()
         {
             let next = task.queue.remove(0);
@@ -379,8 +633,21 @@ impl SessionStore {
     }
 
     pub async fn rollback(&self, id: Uuid, turn: Uuid) -> Result<Task> {
+        self.prepare_rollback(id, turn, true, None)
+            .await?
+            .commit()
+            .await
+    }
+
+    pub async fn prepare_rollback(
+        &self,
+        id: Uuid,
+        turn: Uuid,
+        restore_files: bool,
+        fork: Option<Uuid>,
+    ) -> Result<PendingRollback> {
         let mut tx = self.write().await?;
-        let (_, mut task) = load(&mut tx, id).await?;
+        let (ws, mut task) = load(&mut tx, id).await?;
         ensure!(
             !task.state.is_live() && task.state != TaskState::Closed,
             "当前会话无法回滚"
@@ -388,16 +655,32 @@ impl SessionStore {
         let index = task
             .turns
             .iter()
-            .position(|t| t.id == turn && t.snapshot_ref.is_some())
+            .position(|t| t.id == turn && (!restore_files || t.snapshot_ref.is_some()))
             .context("找不到转折点")?;
-        let data: String =
-            sqlx::query_scalar("SELECT data FROM session_snapshots WHERE task=? AND turn=?")
-                .bind(id)
-                .bind(turn)
-                .fetch_one(&mut *tx)
-                .await?;
-        (task.files, task.log) = from_str(&data)?;
+        if restore_files {
+            ensure!(
+                fork.is_some() || task.dir == TaskDir::Tree || busy(&mut tx, ws).await?.is_none(),
+                "项目目录还有会话正在运行"
+            );
+            let data: String =
+                sqlx::query_scalar("SELECT data FROM session_snapshots WHERE task=? AND turn=?")
+                    .bind(id)
+                    .bind(turn)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            (task.files, task.log) = from_str(&data)?;
+        }
         let removed = task.turns.split_off(index);
+        task.context_usage = None;
+        if fork.is_none() {
+            sqlx::query("DELETE FROM session_turns WHERE task=?")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        for turn in &mut task.turns {
+            turn.native_session_id = None;
+        }
         task.draft = removed[0].prompt.clone();
         task.refs = removed[0].refs.clone();
         task.queue.clear();
@@ -405,12 +688,35 @@ impl SessionStore {
             task.state = TaskState::Draft;
             task.elapsed = 0;
             task.title = "新会话".into();
-            task.branch.clear();
         } else {
             task.state = task.turns.last().map_or(TaskState::Draft, |t| t.state);
             task.elapsed = task.turns.last().map_or(0, |t| t.elapsed);
         }
         task.unread = false;
+        task.started_at = None;
+        if let Some(fork) = fork {
+            task.id = fork;
+            task.branch = format!("sonnet/task-{fork}");
+            task.dir = TaskDir::Tree;
+            task.title = format!("{} · 分叉", task.title);
+            task.settled = false;
+            for turn in &mut task.turns {
+                let old_id = turn.id;
+                turn.id = Uuid::new_v4();
+                if turn.snapshot_ref.is_some() {
+                    sqlx::query("INSERT INTO session_snapshots(task,turn,data) SELECT ?,?,data FROM session_snapshots WHERE task=? AND turn=?")
+                        .bind(fork)
+                        .bind(turn.id)
+                        .bind(id)
+                        .bind(old_id)
+                        .execute(&mut *tx)
+                        .await?;
+                }
+            }
+            insert(&mut tx, ws, &task).await?;
+            save(&mut tx, &mut task).await?;
+            return Ok(PendingRollback { tx, task });
+        }
         for t in removed {
             sqlx::query("DELETE FROM session_snapshots WHERE task=? AND turn=?")
                 .bind(id)
@@ -422,10 +728,14 @@ impl SessionStore {
                 .bind(t.id)
                 .execute(&mut *tx)
                 .await?;
+            sqlx::query("DELETE FROM session_runtime_requests WHERE task=? AND turn=?")
+                .bind(id)
+                .bind(t.id)
+                .execute(&mut *tx)
+                .await?;
         }
         save(&mut tx, &mut task).await?;
-        tx.commit().await?;
-        Ok(task)
+        Ok(PendingRollback { tx, task })
     }
 }
 
@@ -464,7 +774,7 @@ fn add_turn(task: &mut Task, message: QueuedPrompt, wait: bool) -> Result<()> {
     task.elapsed = 0;
     task.unread = false;
     task.turns.push(Turn {
-        id: Uuid::new_v4(),
+        id: message.id,
         prompt: message.prompt,
         refs: message.refs,
         profile_id: task.profile_id.context("未选择账号")?,
@@ -481,8 +791,11 @@ fn add_turn(task: &mut Task, message: QueuedPrompt, wait: bool) -> Result<()> {
         denied: false,
         error: None,
         approval: None,
+        pending_approvals: vec![],
+        proposed_plan: None,
         native_session_id: None,
         snapshot_ref: None,
+        end_snapshot_ref: None,
     });
     Ok(())
 }
@@ -497,12 +810,13 @@ fn end(task: &mut Task, state: TaskState, error: Option<String>) -> Result<()> {
     current.state = state;
     current.elapsed = elapsed;
     current.approval = None;
+    current.pending_approvals.clear();
     current.error = error;
     Ok(())
 }
 
 async fn busy(db: &mut Db, ws: Uuid) -> Result<Option<Task>> {
-    let data: Option<String>=sqlx::query_scalar("SELECT data FROM session_tasks WHERE workspace=? AND deleted=0 AND json_extract(data,'$.dir')='current' AND json_extract(data,'$.state') IN ('run','ask') ORDER BY rowid LIMIT 1").bind(ws).fetch_optional(db).await?;
+    let data: Option<String>=sqlx::query_scalar("SELECT data FROM session_tasks WHERE workspace=? AND deleted=0 AND json_extract(data,'$.dir')='current' AND coalesce(json_extract(data,'$.kind'),'root')!='side' AND json_extract(data,'$.state') IN ('run','ask') ORDER BY rowid LIMIT 1").bind(ws).fetch_optional(db).await?;
     Ok(data.as_deref().map(from_str).transpose()?)
 }
 
@@ -513,6 +827,7 @@ async fn advance(db: &mut Db, ws: Uuid) -> Result<Option<Task>> {
     let data: Option<String>=sqlx::query_scalar("SELECT data FROM session_tasks WHERE workspace=? AND deleted=0 AND waiting IS NOT NULL ORDER BY waiting LIMIT 1").bind(ws).fetch_optional(&mut *db).await?;
     let Some(data) = data else { return Ok(None) };
     let mut task: Task = from_str(&data)?;
+    ledger::hydrate(db, &mut task, None).await?;
     ensure!(
         task.state == TaskState::Wait && task.dir == TaskDir::Current,
         "目录等待状态异常"

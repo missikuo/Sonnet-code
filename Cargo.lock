@@ -25,10 +25,12 @@ version = "0.1.0"
 dependencies = [
  "ade-core",
  "anyhow",
+ "base64 0.22.1",
  "chrono",
  "serde",
  "serde_json",
  "tauri",
+ "tauri-plugin-fs",
  "tempfile",
  "tokio",
  "ts-rs",
@@ -3272,6 +3274,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "tauri-plugin-fs",
 ]
 
 [[package]]
