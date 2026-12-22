@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
-import type { ApprovalMode, Reference, Task, TaskDir } from "../../ipc";
+import type { ApprovalMode, Reference, SlashCommandInfo, Task, TaskDir } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { accountStateLabel, accountStatus, profileModels, useProfileStatuses } from "../../ipc/accounts";
 import { live, providerNames, type MenuEntry } from "../context";
@@ -245,9 +245,28 @@ export function Composer({
   const [choice,setChoice]=useState<Delivery>();
   const [editing,setEditing]=useState<{id:string,text:string}|null>(null);
   const [staging,setStaging]=useState(false);
+  const [dynamicSlash, setDynamicSlash] = useState<SlashCommandInfo[]>([]);
   const activeId=useRef(task?.id);
   activeId.current=task?.id;
   useEffect(()=>setChoice(undefined),[task?.id,task?.state,profile?.id]);
+  useEffect(() => {
+    if (!isTauri() || !task?.id) {
+      setDynamicSlash([]);
+      return;
+    }
+    let alive = true;
+    desktop.slashCommands(task.id).then(
+      (items) => {
+        if (alive) setDynamicSlash(items);
+      },
+      () => {
+        if (alive) setDynamicSlash([]);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [task?.id]);
   const nativeSteer=profile?.provider==="codex";
   const delivery:Delivery|undefined=task?.state==="run"?
     (choice??(nativeSteer&&sendMode==="steer"?"steer":"queue")):isRunning?"queue":undefined;
@@ -439,10 +458,22 @@ export function Composer({
     ) => {
       const q = query.toLowerCase();
       const canCompact = Boolean(task?.turns.length && task.state !== "closed" && !live(task) && refs.length === 0);
-      const matched = SLASH_COMMANDS.filter(
-        (c) => c.cmd.includes(q) && (c.cmd !== "/compact" || canCompact),
+      const merged = new Map<string, { cmd: string; desc: string }>();
+      for (const item of SLASH_COMMANDS) {
+        merged.set(item.cmd, { cmd: item.cmd, desc: item.desc });
+      }
+      for (const item of dynamicSlash) {
+        if (!merged.has(item.name)) {
+          merged.set(item.name, {
+            cmd: item.name,
+            desc: item.description ? `${item.source} · ${item.description}` : item.source,
+          });
+        }
+      }
+      const matched = Array.from(merged.values()).filter(
+        (c) => c.cmd.toLowerCase().includes(q) && (c.cmd !== "/compact" || canCompact),
       );
-      const entries: MenuEntry[] = [{ heading: true, label: "命令" }];
+      const entries: MenuEntry[] = [{ heading: true, label: "命令与 Skills" }];
       for (const item of matched) {
         entries.push({
           label: item.cmd,
@@ -464,7 +495,7 @@ export function Composer({
       }
       wb.menu(anchor, entries);
     },
-    [onDraftChange, refs.length, replaceTokenRange, taRef, task, wb],
+    [dynamicSlash, onDraftChange, refs.length, replaceTokenRange, taRef, task, wb],
   );
 
   const applyModelChoice = useCallback(

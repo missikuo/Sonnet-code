@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { Icon, Loader } from "../../components/visual";
 import type { Task } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
+import { FilesDrawer } from "./FilesDrawer";
 import type { WorkbenchProps } from "./types";
 import {
   basename,
@@ -17,6 +18,7 @@ interface CodeSplitProps {
   wb: WorkbenchProps;
   task: Task;
   path: string;
+  line?: number | null;
   onWidthChange: (width: number) => void;
 }
 
@@ -78,12 +80,18 @@ function getHighlighter(): Promise<ShikiHighlighter> {
 }
 
 const VIRTUALIZE_LINE_THRESHOLD = 300;
+const RANGE_PAGE_SIZE = 500;
 const MIN_WIDTH = 320;
 const MAX_WIDTH = 760;
 
-export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
+export function CodeSplit({ wb, task, path, line, onWidthChange }: CodeSplitProps) {
   const [wrap, setWrap] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(() => !path);
   const [content, setContent] = useState<string>("");
+  const [startLine, setStartLine] = useState(1);
+  const [totalLines, setTotalLines] = useState(0);
+  const [isBinary, setIsBinary] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [tokens, setTokens] = useState<HighlightToken[][] | null>(null);
@@ -91,6 +99,10 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
   const dragStartRef = useRef<{ x: number; width: number } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!path) setDrawerOpen(true);
+  }, [path]);
 
   // Only recompute preview hunk string when the specific active path changes
   const matchedFile = task.files.find((f) => f.path === path);
@@ -104,43 +116,69 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
   const canReadDirect = Boolean(wb.onReadFile) || isTauri();
 
   useEffect(() => {
+    if (!path) {
+      setContent("");
+      setStartLine(1);
+      setTotalLines(0);
+      setIsBinary(false);
+      setStatus("ready");
+      setErrorMsg("");
+      setTokens(null);
+      return;
+    }
+
     let cancelled = false;
     setStatus("loading");
     setErrorMsg("");
     setTokens(null);
+    setIsBinary(false);
+
+    const initialStart = line && line > RANGE_PAGE_SIZE ? Math.max(1, line - 40) : 1;
 
     const load = async () => {
       try {
-        if (wb.onReadFile) {
-          const text = await wb.onReadFile(task.id, path);
+        if (isTauri()) {
+          const range = await desktop.readFileRange(
+            task.id,
+            path,
+            initialStart,
+            RANGE_PAGE_SIZE,
+          );
           if (!cancelled) {
-            setContent(text.replace(/\r\n/g, "\n"));
+            setStartLine(range.start_line);
+            setTotalLines(range.total_lines);
+            setIsBinary(range.is_binary);
+            setContent(range.text.replace(/\r\n/g, "\n"));
             setStatus("ready");
           }
           return;
         }
-        if (isTauri()) {
-          const text = await desktop.readFile(task.id, path);
+        if (wb.onReadFile) {
+          const text = await wb.onReadFile(task.id, path);
           if (!cancelled) {
-            setContent(text.replace(/\r\n/g, "\n"));
+            const normalized = text.replace(/\r\n/g, "\n");
+            setStartLine(1);
+            setTotalLines(normalized ? normalized.split("\n").length : 0);
+            setContent(normalized);
             setStatus("ready");
           }
           return;
         }
         if (previewHunkRef.current) {
           if (!cancelled) {
-            setContent(
-              reconstructFileFromHunks({
-                path,
-                kind: "M",
-                plus: 0,
-                minus: 0,
-                hunks: [previewHunkRef.current],
-                selected: false,
-                reviewed: false,
-                comments: [],
-              }).replace(/\r\n/g, "\n"),
-            );
+            const normalized = reconstructFileFromHunks({
+              path,
+              kind: "M",
+              plus: 0,
+              minus: 0,
+              hunks: [previewHunkRef.current],
+              selected: false,
+              reviewed: false,
+              comments: [],
+            }).replace(/\r\n/g, "\n");
+            setStartLine(1);
+            setTotalLines(normalized ? normalized.split("\n").length : 0);
+            setContent(normalized);
             setStatus("ready");
           }
           return;
@@ -163,7 +201,7 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
     return () => {
       cancelled = true;
     };
-  }, [canReadDirect, path, task.id, wb.onReadFile, canReadDirect ? "" : previewHunkText]);
+  }, [canReadDirect, line, path, task.id, wb.onReadFile, canReadDirect ? "" : previewHunkText]);
 
   useEffect(() => {
     if (status !== "ready" || !content) {
@@ -242,6 +280,8 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
     () => (content ? content.split("\n") : []),
     [content],
   );
+  const loadedEndLine = startLine + lines.length - 1;
+  const hasMoreLines = isTauri() && !isBinary && totalLines > loadedEndLine;
   const shouldVirtualize = !wrap && lines.length > VIRTUALIZE_LINE_THRESHOLD;
 
   const virtualizer = useVirtualizer({
@@ -250,6 +290,43 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
     estimateSize: () => 23,
     overscan: 24,
   });
+
+  useEffect(() => {
+    if (status !== "ready" || !line || lines.length === 0) return;
+    const relIdx = line - startLine;
+    if (relIdx < 0 || relIdx >= lines.length) return;
+    requestAnimationFrame(() => {
+      if (shouldVirtualize) {
+        virtualizer.scrollToIndex(relIdx, { align: "center" });
+      } else {
+        const el = scrollRef.current?.querySelector<HTMLElement>(
+          `[data-ln="${line}"]`,
+        );
+        el?.scrollIntoView({ block: "center" });
+      }
+    });
+  }, [line, lines.length, shouldVirtualize, startLine, status, virtualizer]);
+
+  const handleLoadMoreLines = async () => {
+    if (!isTauri() || loadingMore || !hasMoreLines) return;
+    setLoadingMore(true);
+    try {
+      const next = await desktop.readFileRange(
+        task.id,
+        path,
+        loadedEndLine + 1,
+        RANGE_PAGE_SIZE,
+      );
+      setTotalLines(next.total_lines);
+      if (next.text) {
+        setContent((prev) => `${prev}\n${next.text.replace(/\r\n/g, "\n")}`);
+      }
+    } catch (err) {
+      wb.reportError(err);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const handleDragKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     let next = panelWidth;
@@ -271,11 +348,12 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
   };
 
   const renderLine = (idx: number) => {
-    const line = lines[idx] ?? "";
+    const lineNo = startLine + idx;
+    const lineText = lines[idx] ?? "";
     const tokenLine = tokens?.[idx];
     return (
       <>
-        <i>{idx + 1}</i>
+        <i>{lineNo}</i>
         <span className="wb-ln-text">
           {tokenLine && tokenLine.length > 0
             ? tokenLine.map((tok, ti) => (
@@ -286,7 +364,7 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
                   {tok.content}
                 </span>
               ))
-            : line || " "}
+            : lineText || " "}
         </span>
       </>
     );
@@ -315,54 +393,67 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
         }}
       />
       <div className="ctabs">
+        <button
+          type="button"
+          className={`ib ${drawerOpen ? "on" : ""}`.trim()}
+          aria-label="文件浏览与内容搜索"
+          data-tip="文件浏览与内容搜索"
+          onClick={() => setDrawerOpen((v) => !v)}
+        >
+          <Icon name="folder" />
+        </button>
         <button type="button" className="tab act">
-          <span>{basename(path)}</span>
+          <span>{path ? basename(path) : "浏览文件"}</span>
         </button>
         <span className="sp" />
-        <button type="button" className="btn ghost" onMouseDown={event=>event.preventDefault()} onClick={()=>{
-          const sel=window.getSelection();
-          if(!sel?.rangeCount||sel.isCollapsed)return wb.notify("请在文件中选中代码");
-          const range=sel.getRangeAt(0);
-          const rows=Array.from(panelRef.current?.querySelectorAll(".wb-ln-text")??[]).filter(node=>range.intersectsNode(node));
-          if(!rows.length)return wb.notify("请在文件中选中代码");
-          const start=rows[0].previousElementSibling?.textContent;
-          const end=rows.at(-1)?.previousElementSibling?.textContent;
-          const text=rows.map(row=>{
-            const slice=document.createRange();
-            slice.selectNodeContents(row);
-            if(row.contains(range.startContainer))slice.setStart(range.startContainer,range.startOffset);
-            if(row.contains(range.endContainer))slice.setEnd(range.endContainer,range.endOffset);
-            return slice.toString();
-          }).join("\n");
-          void quote(wb,task,path+" L"+start+"–"+end,text).catch(wb.reportError);
-        }}>引用选区</button>
-        <button
-          type="button"
-          className="ib"
-          aria-label="复制文件路径"
-          data-tip="复制文件路径"
-          onClick={handleCopyPath}
-        >
-          <Icon name="copy" />
-        </button>
-        <button
-          type="button"
-          className="ib"
-          aria-label="在外部编辑器中打开"
-          data-tip="在外部编辑器中打开"
-          onClick={() => void invokeOpenExternal(wb, task.id, "editor")}
-        >
-          <Icon name="edit" />
-        </button>
-        <button
-          type="button"
-          className={`ib ${wrap ? "on" : ""}`.trim()}
-          aria-label={wrap ? "不换行" : "自动换行"}
-          data-tip={wrap ? "不换行" : "自动换行"}
-          onClick={() => setWrap((w) => !w)}
-        >
-          <Icon name="wrap" />
-        </button>
+        {path && (
+          <>
+            <button type="button" className="btn ghost" onMouseDown={event=>event.preventDefault()} onClick={()=>{
+              const sel=window.getSelection();
+              if(!sel?.rangeCount||sel.isCollapsed)return wb.notify("请在文件中选中代码");
+              const range=sel.getRangeAt(0);
+              const rows=Array.from(panelRef.current?.querySelectorAll(".wb-ln-text")??[]).filter(node=>range.intersectsNode(node));
+              if(!rows.length)return wb.notify("请在文件中选中代码");
+              const start=rows[0].previousElementSibling?.textContent;
+              const end=rows.at(-1)?.previousElementSibling?.textContent;
+              const text=rows.map(row=>{
+                const slice=document.createRange();
+                slice.selectNodeContents(row);
+                if(row.contains(range.startContainer))slice.setStart(range.startContainer,range.startOffset);
+                if(row.contains(range.endContainer))slice.setEnd(range.endContainer,range.endOffset);
+                return slice.toString();
+              }).join("\n");
+              void quote(wb,task,path+" L"+start+"–"+end,text).catch(wb.reportError);
+            }}>引用选区</button>
+            <button
+              type="button"
+              className="ib"
+              aria-label="复制文件路径"
+              data-tip="复制文件路径"
+              onClick={handleCopyPath}
+            >
+              <Icon name="copy" />
+            </button>
+            <button
+              type="button"
+              className="ib"
+              aria-label="在外部编辑器中打开"
+              data-tip="在外部编辑器中打开"
+              onClick={() => void invokeOpenExternal(wb, task.id, "editor", path, line ?? undefined)}
+            >
+              <Icon name="edit" />
+            </button>
+            <button
+              type="button"
+              className={`ib ${wrap ? "on" : ""}`.trim()}
+              aria-label={wrap ? "不换行" : "自动换行"}
+              data-tip={wrap ? "不换行" : "自动换行"}
+              onClick={() => setWrap((w) => !w)}
+            >
+              <Icon name="wrap" />
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="ib"
@@ -374,48 +465,96 @@ export function CodeSplit({ wb, task, path, onWidthChange }: CodeSplitProps) {
         </button>
       </div>
       <div className="cpane show">
-        <div className="cpath">
-          {path} · 只读{status === "ready" ? ` · ${lines.length} 行` : ""}
-        </div>
-        {status === "loading" && (
-          <div className="wb-code-note">
-            <Loader kind="reading" size={14} />
-            <span>正在读取文件…</span>
-          </div>
+        {drawerOpen && (
+          <FilesDrawer
+            task={task}
+            workspace={wb.workspace}
+            activePath={path}
+            onSelectFile={(nextPath, nextLine) => {
+              wb.showCode(nextPath, nextLine ?? null);
+            }}
+          />
         )}
-        {status === "error" && (
-          <div className="wb-code-note">{errorMsg || "读取失败"}</div>
-        )}
-        {status === "ready" && (
-          <div
-            ref={scrollRef}
-            className={`src ${wrap ? "wrap" : ""}`.trim()}
-          >
-            {lines.length === 0 ? (
-              <div className="wb-code-note">文件为空</div>
-            ) : shouldVirtualize ? (
-              <div
-                className="wb-code-vlist"
-                style={{ height: `${virtualizer.getTotalSize()}px` }}
-              >
-                {virtualizer.getVirtualItems().map((row) => (
-                  <div
-                    key={row.index}
-                    className="ln wb-code-vitem"
-                    style={{ transform: `translateY(${row.start}px)` }}
-                  >
-                    {renderLine(row.index)}
-                  </div>
-                ))}
+        {!path ? (
+          <div className="wb-code-note">从上方目录或内容搜索中选择文件打开</div>
+        ) : (
+          <>
+            <div className="cpath">
+              {path} · 只读
+              {status === "ready" && !isBinary
+                ? ` · ${totalLines > 0 ? `共 ${totalLines} 行` : `${lines.length} 行`}${startLine > 1 ? `（从第 ${startLine} 行起）` : ""}`
+                : ""}
+            </div>
+            {status === "loading" && (
+              <div className="wb-code-note">
+                <Loader kind="reading" size={14} />
+                <span>正在读取文件…</span>
               </div>
-            ) : (
-              lines.map((_, idx) => (
-                <div className="ln" key={idx}>
-                  {renderLine(idx)}
-                </div>
-              ))
             )}
-          </div>
+            {status === "error" && (
+              <div className="wb-code-note">{errorMsg || "读取失败"}</div>
+            )}
+            {status === "ready" && isBinary && (
+              <div className="wb-code-note">二进制文件，无法在文本视图中预览。</div>
+            )}
+            {status === "ready" && !isBinary && (
+              <div
+                ref={scrollRef}
+                className={`src ${wrap ? "wrap" : ""}`.trim()}
+              >
+                {lines.length === 0 ? (
+                  <div className="wb-code-note">文件为空</div>
+                ) : shouldVirtualize ? (
+                  <div
+                    className="wb-code-vlist"
+                    style={{ height: `${virtualizer.getTotalSize()}px` }}
+                  >
+                    {virtualizer.getVirtualItems().map((row) => {
+                      const lineNo = startLine + row.index;
+                      return (
+                        <div
+                          key={row.index}
+                          data-ln={lineNo}
+                          className={`ln wb-code-vitem ${line === lineNo ? "wb-ln-hl" : ""}`.trim()}
+                          style={{ transform: `translateY(${row.start}px)` }}
+                        >
+                          {renderLine(row.index)}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  lines.map((_, idx) => {
+                    const lineNo = startLine + idx;
+                    return (
+                      <div
+                        className={`ln ${line === lineNo ? "wb-ln-hl" : ""}`.trim()}
+                        data-ln={lineNo}
+                        key={idx}
+                      >
+                        {renderLine(idx)}
+                      </div>
+                    );
+                  })
+                )}
+                {hasMoreLines && (
+                  <div className="wb-code-more">
+                    <button
+                      type="button"
+                      className="btn sec"
+                      disabled={loadingMore}
+                      onClick={() => void handleLoadMoreLines()}
+                    >
+                      {loadingMore && <Loader kind="reading" size={12} />}
+                      <span>
+                        加载更多（已显示 {loadedEndLine} / {totalLines} 行）
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

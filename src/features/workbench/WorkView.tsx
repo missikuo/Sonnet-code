@@ -779,7 +779,7 @@ export function WorkView(props: WorkbenchProps) {
   }
 
   const showBanner = banner && dismissedBannerKey !== banner.key;
-  const codeOpen = Boolean(codePath);
+  const codeOpen = codePath !== null;
 
   return (
     <section
@@ -990,11 +990,12 @@ export function WorkView(props: WorkbenchProps) {
       </div>
 
       <div className="rightcol" id="rc-code">
-        {codePath && (
+        {codePath !== null && (
           <CodeSplit
             wb={props}
             task={activeTask}
             path={codePath}
+            line={props.codeLine}
             onWidthChange={setCodeWidth}
           />
         )}

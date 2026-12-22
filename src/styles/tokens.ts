@@ -11,6 +11,7 @@ export const durationMs = {
   accountRefresh: 120_000,
   reviewRefresh: 5000,
   loginPoll: 300,
+  hostLoadRefresh: 10_000,
   relativeTimeRefresh: 30_000,
   loaderLoop: 3400,
   loaderOnce: 700,

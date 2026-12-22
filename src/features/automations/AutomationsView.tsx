@@ -512,11 +512,7 @@ export function AutomationsView(props: ViewProps) {
             {form.id ? "编辑自动化" : "新建自动化"}
             {isDirty ? <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 400, marginLeft: 8 }}>未保存</span> : null}
           </h2>
-          <div className="meta">配置会随工作区保存；桌面端可随时点击「立即运行」在独立工作树中启动会话。</div>
-          <div className="auto-notice" role="status">
-            <Icon name="info" size={13} />
-            <span>定时触发与「提交后」自动调度尚未接入后台引擎，当前仅保存规则并支持手动立即运行。</span>
-          </div>
+          <div className="meta">配置会随工作区保存；桌面端后台调度器每 30 秒检查一次定时任务，并在提交后自动触发相应规则。</div>
           <dl className="dl2">
             <dt>
               <label htmlFor="aname" className="auto-label">
@@ -662,13 +658,9 @@ export function AutomationsView(props: ViewProps) {
               ? ` · 上次运行 ${formatTime(activeAuto.last_run)}`
               : ""}
           </div>
-          <div className="auto-notice" role="status">
-            <Icon name="info" size={13} />
-            <span>后台定时调度与提交后触发暂未上线，请使用「立即运行」手动触发。</span>
-          </div>
           <dl className="dl2">
             <dt>触发</dt>
-            <dd>{triggerLabel(activeAuto.trigger)}（待调度器接入）</dd>
+            <dd>{triggerLabel(activeAuto.trigger)}</dd>
             <dt>任务</dt>
             <dd style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
               {activeAuto.prompt}

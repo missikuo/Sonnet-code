@@ -648,3 +648,404 @@ button.lk {
     display: inline-grid;
   }
 }
+
+/* Inspector Git branch switcher & sync */
+.wb-ibr-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: var(--r);
+  color: var(--fg2);
+  font: 12px var(--mono);
+}
+
+.wb-ibr-branch:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.wb-ibr-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+
+.wb-sync-btn {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+
+.wb-sync-cnt {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font: 600 9px/1 var(--mono);
+  font-style: normal;
+  color: var(--accent);
+}
+
+/* Pull Request panel */
+.cpane.show {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ipane.show {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wb-pr-pane,
+.wb-pr-detail,
+.wb-pr-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill2) var(--clear);
+}
+
+.wb-pr-toolbar,
+.wb-pr-bar,
+.wb-pr-form-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb-pr-toolbar .sp,
+.wb-pr-bar .sp,
+.wb-pr-form-row .sp {
+  flex: 1;
+}
+
+.wb-pr-seg button {
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+
+.wb-pr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wb-pr-item-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+.wb-pr-num {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.wb-pr-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.wb-pr-dtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--fg);
+  line-height: 1.45;
+}
+
+.wb-pr-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.wb-pr-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.wb-pr-body {
+  padding: 8px 10px;
+  border-radius: var(--r);
+  background: var(--card-bg);
+  border: 1px solid var(--card-bd);
+  color: var(--fg2);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.wb-pr-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.wb-pr-sec-head {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--faint);
+}
+
+.wb-pr-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wb-pr-check-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--fg2);
+}
+
+.wb-pr-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-circle);
+  background: var(--faint);
+  flex: none;
+}
+
+.wb-pr-dot.ok {
+  background: var(--ok);
+}
+
+.wb-pr-dot.warn,
+.wb-pr-dot.wait {
+  background: var(--warn);
+}
+
+.wb-pr-dot.fail {
+  background: var(--bad);
+}
+
+.wb-pr-check-st {
+  margin-left: auto;
+  font: 11px var(--mono);
+  color: var(--faint);
+  flex: none;
+}
+
+.wb-pr-acts {
+  display: flex;
+  gap: 6px;
+}
+
+.wb-pr-diff {
+  border-radius: var(--r);
+  background: var(--tier1);
+  border: 1px solid var(--card-bd);
+  max-height: 260px;
+  overflow: auto;
+  padding: 4px 0;
+}
+
+.wb-pr-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--fg2);
+}
+
+.wb-pr-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--badbg);
+  color: var(--bad);
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.wb-pr-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* File browser & content search drawer in CodeSplit */
+.wb-ft-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: var(--r-popover);
+  background: var(--card-bg);
+  border: 1px solid var(--card-bd);
+  max-height: 240px;
+  min-height: 0;
+  flex: none;
+}
+
+.wb-ft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.wb-ft-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill2) var(--clear);
+}
+
+.wb-ft-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  font: 12px var(--mono);
+  color: var(--fg2);
+}
+
+.wb-ft-row:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.wb-ft-row.act {
+  background: var(--accentbg);
+  color: var(--accent);
+}
+
+.wb-ft-ic {
+  color: var(--faint);
+  flex: none;
+}
+
+.wb-ft-chev {
+  color: var(--faint);
+  flex: none;
+  transition: transform var(--duration-ui-chev);
+}
+
+.wb-ft-chev.open {
+  transform: rotate(90deg);
+}
+
+.wb-ft-search-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  flex: 1;
+}
+
+.wb-ft-search-box {
+  height: 26px;
+  font-size: 12px;
+  padding: 0 8px;
+}
+
+.wb-ft-search-box input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: var(--clear);
+  color: var(--fg);
+  font: inherit;
+}
+
+.wb-ft-match {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--r-sm);
+  text-align: left;
+}
+
+.wb-ft-match:hover {
+  background: var(--hover);
+}
+
+.wb-ft-match-path {
+  display: flex;
+  align-items: center;
+  font: 11px var(--mono);
+  color: var(--fg2);
+}
+
+.wb-ft-match-path em {
+  font-style: normal;
+  color: var(--accent);
+  flex: none;
+}
+
+.wb-ft-match-text {
+  font: 11px/1.4 var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-ft-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.wb-ln-hl {
+  background: var(--accentbg);
+}
+
+.wb-code-more {
+  padding: 12px 0;
+  display: flex;
+  justify-content: center;
+}
+
+.cpane .src {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}

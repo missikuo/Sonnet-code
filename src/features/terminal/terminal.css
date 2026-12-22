@@ -36,3 +36,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.sn-term-shell {
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  gap: 3px;
+}

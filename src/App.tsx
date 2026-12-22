@@ -213,6 +213,7 @@ export default function App() {
   const [inspector, setInspector] = useState<InspectorTab | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [codePath, setCodePath] = useState<string | null>(null);
+  const [codeLine, setCodeLine] = useState<number | null>(null);
   const [detailsMode, setDetailsMode] = useState<"auto" | "on" | "off">("auto");
   const [sideFilter, setSideFilter] = useState<SideFilter>("all");
   const [settledOpen, setSettledOpen] = useState(false);
@@ -229,6 +230,7 @@ export default function App() {
     name: ProjectScript;
     id: string;
     taskId: string;
+    command?: string;
   } | null>(null);
   const [menuState, setMenuState] = useState<MenuState | null>(null);
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
@@ -1444,9 +1446,10 @@ export default function App() {
     setView("review");
   }, []);
 
-  const showCode = useCallback((path: string | null) => {
+  const showCode = useCallback((path: string | null, line?: number | null) => {
     setCodePath(path);
-    if (path) setInspector(null);
+    setCodeLine(path !== null ? (line ?? null) : null);
+    if (path !== null) setInspector(null);
   }, []);
 
   const toggleDetails = useCallback(() => {
@@ -1461,7 +1464,7 @@ export default function App() {
   }, []);
 
   const handleToggleCode = useCallback(() => {
-    if (codePath) {
+    if (codePath !== null) {
       showCode(null);
       return;
     }
@@ -1471,23 +1474,20 @@ export default function App() {
       current?.files[0]?.path ??
       lastTurn?.changed_files[0]?.path ??
       lastTurn?.planned_file ??
-      null;
-    if (candidate) {
-      showCode(candidate);
-    } else {
-      notify("当前会话还没有可查看的文件");
-    }
-  }, [codePath, notify, showCode]);
+      "";
+    showCode(candidate);
+  }, [codePath, showCode]);
 
   const showTerminal = useCallback(
-    (open: boolean, nextScript?: ProjectScript) => {
+    (open: boolean, nextScript?: ProjectScript, command?: string) => {
       setTerminalOpen(open);
       const currentTask = taskRef.current;
-      if (open && nextScript && currentTask) {
+      if (open && (nextScript || command) && currentTask) {
         setScript({
-          name: nextScript,
+          name: nextScript ?? "dev",
           id: crypto.randomUUID(),
           taskId: currentTask.id,
+          command,
         });
       }
     },
@@ -1863,6 +1863,7 @@ export default function App() {
     inspector,
     settingsTab,
     codePath,
+    codeLine,
     reviewPath,
     reviewTurnId,
     terminalOpen,
@@ -2007,35 +2008,136 @@ export default function App() {
     async (query: string): Promise<PaletteItem[]> => {
       const currentTask = taskRef.current;
       const currentWs = workspaceRef.current;
-      if (!currentTask) return [];
-      const q = query.trim().toLowerCase();
-      let paths: string[] = [];
+      const trimmed = query.trim();
+      if (!trimmed) return [];
+      const q = trimmed.toLowerCase();
+      const results: PaletteItem[] = [];
+
       if (isTauri()) {
-        try {
-          paths = await desktop.files(currentTask.id, query);
-        } catch {
-          paths = [];
+        const [hits, paths, contents] = await Promise.all([
+          desktop
+            .globalSearch(trimmed, currentWs?.id, true, 20)
+            .catch(() => []),
+          currentTask
+            ? desktop.files(currentTask.id, trimmed).catch(() => [])
+            : Promise.resolve([]),
+          currentTask && trimmed.length >= 2
+            ? desktop.searchFileContents(currentTask.id, trimmed, 12).catch(() => [])
+            : Promise.resolve([]),
+        ]);
+
+        for (const hit of hits) {
+          if (hit.kind === "note") {
+            results.push({
+              id: `fts-note-${hit.note_id ?? hit.title}`,
+              group: "笔记正文",
+              label: hit.title,
+              detail: hit.snippet || undefined,
+              run: () => navigate("notes"),
+            });
+          } else if (hit.task_id) {
+            const taskId = hit.task_id;
+            results.push({
+              id: `fts-task-${taskId}-${hit.turn_id ?? "root"}`,
+              group: "会话记录",
+              label: hit.title || "会话",
+              detail: hit.snippet || undefined,
+              run: () => openTask(taskId, "work"),
+            });
+          }
         }
-      } else {
+
+        if (currentTask) {
+          for (const path of paths.slice(0, 10)) {
+            results.push({
+              id: `file-${path}`,
+              group: "文件",
+              label: path.split(/[\\/]/).pop() ?? path,
+              detail: path,
+              run: () => {
+                openTask(currentTask.id, "work");
+                showCode(path);
+              },
+            });
+          }
+          for (const m of contents.slice(0, 10)) {
+            results.push({
+              id: `grep-${m.path}-${m.line}`,
+              group: "代码内容",
+              label: `${m.path.split(/[\\/]/).pop() ?? m.path}:${m.line}`,
+              detail: `${m.path} · ${m.text}`,
+              run: () => {
+                openTask(currentTask.id, "work");
+                showCode(m.path, m.line);
+              },
+            });
+          }
+        }
+        return results;
+      }
+
+      if (currentWs) {
+        for (const t of currentWs.tasks) {
+          const hitTurn = t.turns.find(
+            (tn) =>
+              tn.prompt.toLowerCase().includes(q) ||
+              tn.reply.toLowerCase().includes(q),
+          );
+          if (hitTurn) {
+            const snippet = (
+              hitTurn.prompt.toLowerCase().includes(q)
+                ? hitTurn.prompt
+                : hitTurn.reply
+            ).slice(0, 80);
+            results.push({
+              id: `fts-task-${t.id}-${hitTurn.id}`,
+              group: "会话记录",
+              label: t.title || "会话",
+              detail: snippet,
+              run: () => openTask(t.id, "work"),
+            });
+          }
+        }
+        for (const n of currentWs.notes) {
+          if (
+            n.title.toLowerCase().includes(q) ||
+            n.body_md.toLowerCase().includes(q)
+          ) {
+            results.push({
+              id: `fts-note-${n.id}`,
+              group: "笔记正文",
+              label: n.title,
+              detail: n.body_md.slice(0, 80),
+              run: () => navigate("notes"),
+            });
+          }
+        }
+      }
+
+      if (currentTask) {
         const set = new Set<string>();
         for (const f of currentTask.files) set.add(f.path);
         for (const t of currentWs?.tasks ?? []) {
           for (const f of t.files) set.add(f.path);
         }
-        paths = Array.from(set).filter((p) => p.toLowerCase().includes(q));
+        for (const path of Array.from(set)
+          .filter((p) => p.toLowerCase().includes(q))
+          .slice(0, 12)) {
+          results.push({
+            id: `file-${path}`,
+            group: "文件",
+            label: path.split(/[\\/]/).pop() ?? path,
+            detail: path,
+            run: () => {
+              openTask(currentTask.id, "work");
+              showCode(path);
+            },
+          });
+        }
       }
-      return paths.slice(0, 12).map((path) => ({
-        id: `file-${path}`,
-        group: "文件",
-        label: path.split(/[\\/]/).pop() ?? path,
-        detail: path,
-        run: () => {
-          openTask(currentTask.id, "work");
-          showCode(path);
-        },
-      }));
+      return results;
     },
-    [openTask, showCode],
+    [navigate, openTask, showCode],
   );
 
   const unreadCount = workspace
@@ -2572,12 +2674,17 @@ export default function App() {
   );
 
   const handleOpenExternal = useCallback(
-    async (taskId: string, target: "editor" | "folder") => {
+    async (
+      taskId: string,
+      target: "editor" | "folder",
+      path?: string,
+      line?: number,
+    ) => {
       if (!isTauri()) {
         notify("浏览器预览不支持打开外部程序");
         return;
       }
-      await desktop.openExternal(taskId, target);
+      await desktop.openExternal(taskId, target, path, line);
     },
     [notify],
   );
@@ -2642,9 +2749,10 @@ export default function App() {
               _cwd: string,
               size: { cols: number; rows: number },
               onData: (chunk: string) => void,
+              shell?: string,
             ) => {
               let entry = terminalPoolRef.current.get(taskId);
-              if (entry && !entry.closed) {
+              if (entry && !entry.closed && !shell) {
                 entry.listeners.add(onData);
                 if (entry.buffer) onData(entry.buffer);
                 if (entry.id) {
@@ -2656,6 +2764,10 @@ export default function App() {
                 return () => {
                   currentEntry.listeners.delete(onData);
                 };
+              }
+              if (entry && shell) {
+                killTerminal(taskId);
+                entry = undefined;
               }
 
               const gen = ++terminalGenRef.current;
@@ -2677,6 +2789,7 @@ export default function App() {
                     taskId,
                     size.cols,
                     size.rows,
+                    shell,
                   );
                   if (
                     newEntry.closed ||
@@ -2858,10 +2971,10 @@ export default function App() {
                 <span className="hacts">
                   <button
                     type="button"
-                    className={`ib ${detailsOpen && !codePath && !showInspectorHere ? "on" : ""}`.trim()}
+                    className={`ib ${detailsOpen && codePath === null && !showInspectorHere ? "on" : ""}`.trim()}
                     aria-label="会话详情"
                     aria-pressed={
-                      detailsOpen && !codePath && !showInspectorHere
+                      detailsOpen && codePath === null && !showInspectorHere
                     }
                     data-tip="会话详情"
                     onClick={toggleDetails}
@@ -2870,9 +2983,9 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    className={`ib ${codePath ? "on" : ""}`.trim()}
+                    className={`ib ${codePath !== null ? "on" : ""}`.trim()}
                     aria-label="代码分栏"
-                    aria-pressed={Boolean(codePath)}
+                    aria-pressed={codePath !== null}
                     data-tip="代码分栏"
                     onClick={handleToggleCode}
                   >

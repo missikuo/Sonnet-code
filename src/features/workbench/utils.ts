@@ -540,13 +540,15 @@ export const invokeOpenExternal = async (
   props: WorkbenchProps,
   taskId: string,
   target: "editor" | "folder",
+  path?: string,
+  line?: number,
 ): Promise<void> => {
   if (props.onOpenExternal) {
-    await props.onOpenExternal(taskId, target);
+    await props.onOpenExternal(taskId, target, path, line);
     return;
   }
   if (isTauri()) {
-    await desktop.openExternal(taskId, target);
+    await desktop.openExternal(taskId, target, path, line);
     return;
   }
   props.notify(

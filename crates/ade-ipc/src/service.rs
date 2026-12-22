@@ -1205,7 +1205,59 @@ impl DesktopService {
     }
 
     pub async fn create_task(&self, workspace_id: Uuid) -> Result<Task> {
-        let task = self.inner.store.create_task(workspace_id).await?;
+        let mut task = self.inner.store.create_task(workspace_id).await?;
+        let cfg = self.workspace_config(workspace_id).await.ok();
+        if let Some(ref project) = cfg {
+            let has_override = project.default_profile_id.is_some()
+                || project.default_model.is_some()
+                || project.default_effort.is_some()
+                || project.default_mode.is_some()
+                || project.default_dir.is_some();
+            if has_override {
+                let prefs = self.load_preferences().await.unwrap_or_default();
+                let resolved = crate::project_config::resolve_defaults(
+                    &prefs,
+                    Some(project),
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                );
+                let mut opts = PendingTaskOptions {
+                    profile_id: resolved.profile_id,
+                    model: resolved.model.clone(),
+                    effort: resolved.effort.clone(),
+                    mode: resolved.mode,
+                    dir: resolved.dir,
+                };
+                if let Some(pid) = opts.profile_id {
+                    if self.inner.store.profile(pid).await.is_err() {
+                        opts.profile_id = None;
+                    }
+                }
+                task.profile_id = opts.profile_id;
+                task.model = opts.model.clone();
+                task.effort = opts.effort.clone();
+                task.mode = opts.mode;
+                task.dir = opts.dir;
+                let opts_clone = opts.clone();
+                let _ = self
+                    .inner
+                    .store
+                    .update_task(task.id, |t| {
+                        t.profile_id = opts_clone.profile_id;
+                        t.model = opts_clone.model;
+                        t.effort = opts_clone.effort;
+                        t.mode = opts_clone.mode;
+                        t.dir = opts_clone.dir;
+                        Ok(())
+                    })
+                    .await;
+                self.inner.task_options.lock().await.insert(task.id, opts);
+                let _ = self.persist_task_options().await;
+            }
+        }
         self.emit_delta(CoreEvent::TaskChanged {
             workspace_id,
             task_id: task.id,
@@ -3983,6 +4035,433 @@ impl DesktopService {
             entry.cancellation.cancel();
         }
     }
+
+    async fn load_preferences(&self) -> Result<Preferences> {
+        Ok(self
+            .inner
+            .store
+            .setting(PREFERENCES_KEY)
+            .await?
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default())
+    }
+
+    pub async fn workspace_config(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<crate::project_config::WorkspaceConfig> {
+        let _ = self.inner.store.workspace(workspace_id).await?;
+        let key = crate::project_config::settings_key(workspace_id);
+        let stored: Option<crate::project_config::StoredWorkspaceConfig> = self
+            .inner
+            .store
+            .setting(&key)
+            .await?
+            .and_then(|v| serde_json::from_value(v).ok());
+        Ok(stored.unwrap_or_default().public_summary(workspace_id))
+    }
+
+    pub async fn save_workspace_config(
+        &self,
+        workspace_id: Uuid,
+        input: crate::project_config::WorkspaceConfigInput,
+    ) -> Result<crate::project_config::WorkspaceConfig> {
+        let _ = self.inner.store.workspace(workspace_id).await?;
+        if let Some(pid) = input.default_profile_id {
+            let _ = self.inner.store.profile(pid).await?;
+        }
+        let key = crate::project_config::settings_key(workspace_id);
+        let existing: Option<crate::project_config::StoredWorkspaceConfig> = self
+            .inner
+            .store
+            .setting(&key)
+            .await?
+            .and_then(|v| serde_json::from_value(v).ok());
+        let updated = crate::project_config::apply_input(workspace_id, existing, input)?;
+        self.inner
+            .store
+            .save_setting(&key, &serde_json::to_value(&updated)?)
+            .await?;
+        Ok(updated.public_summary(workspace_id))
+    }
+
+    pub async fn resolved_workspace_defaults(
+        &self,
+        workspace_id: Uuid,
+        task_id: Option<Uuid>,
+    ) -> Result<crate::project_config::ResolvedWorkspaceDefaults> {
+        let prefs = self.load_preferences().await.unwrap_or_default();
+        let project = self.workspace_config(workspace_id).await?;
+        let (tp, tm, te, tmode, tdir) = if let Some(tid) = task_id {
+            let t = self.get_task(tid).await?;
+            (t.profile_id, t.model, t.effort, Some(t.mode), Some(t.dir))
+        } else {
+            (None, None, None, None, None)
+        };
+        Ok(crate::project_config::resolve_defaults(
+            &prefs,
+            Some(&project),
+            tp,
+            tm,
+            te,
+            tmode,
+            tdir,
+        ))
+    }
+
+    pub async fn detect_dev_servers(
+        &self,
+        task_id: Uuid,
+    ) -> Result<Vec<crate::dev_server::DevServerInfo>> {
+        let history = self.terminal_history(task_id).await?;
+        Ok(crate::dev_server::detect_local_urls(&history, "terminal"))
+    }
+
+    async fn imported_sessions_map(&self) -> Result<HashMap<String, Uuid>> {
+        Ok(self
+            .inner
+            .store
+            .setting(crate::imports::IMPORTED_MAP_KEY)
+            .await?
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default())
+    }
+
+    pub async fn scan_external_sessions(
+        &self,
+        workspace_id: Option<Uuid>,
+        limit: usize,
+    ) -> Result<Vec<crate::imports::ExternalSessionSummary>> {
+        let profiles = self.inner.store.profiles().await?;
+        let imported = self.imported_sessions_map().await?;
+        let ws_path = if let Some(id) = workspace_id {
+            Some(self.inner.store.workspace(id).await?.path)
+        } else {
+            None
+        };
+        Ok(tokio::task::spawn_blocking(move || {
+            crate::imports::scan_external_sessions(&profiles, &imported, ws_path.as_deref(), limit)
+        })
+        .await?)
+    }
+
+    pub async fn preview_external_session(
+        &self,
+        path: String,
+    ) -> Result<crate::imports::ExternalSessionDetail> {
+        let profiles = self.inner.store.profiles().await?;
+        let imported = self.imported_sessions_map().await?;
+        tokio::task::spawn_blocking(move || {
+            crate::imports::preview_external_session(Path::new(&path), &profiles, &imported)
+        })
+        .await?
+    }
+
+    pub async fn import_external_session(
+        &self,
+        workspace_id: Uuid,
+        path: String,
+        profile_id: Uuid,
+        model: String,
+    ) -> Result<Task> {
+        let _ = self.inner.store.workspace(workspace_id).await?;
+        let _ = self.inner.store.profile(profile_id).await?;
+        let detail = self.preview_external_session(path).await?;
+        let mut imported = self.imported_sessions_map().await?;
+        ensure!(
+            !imported.contains_key(&detail.summary.source_id),
+            "该外部会话已导入过"
+        );
+        let task = crate::imports::new_imported_task(&detail, profile_id, &model);
+        let saved = self.inner.store.import_task(workspace_id, task).await?;
+        imported.insert(detail.summary.source_id, saved.id);
+        self.inner
+            .store
+            .save_setting(
+                crate::imports::IMPORTED_MAP_KEY,
+                &serde_json::to_value(&imported)?,
+            )
+            .await?;
+        self.emit_delta(CoreEvent::TaskChanged {
+            workspace_id,
+            task_id: saved.id,
+        });
+        Ok(saved)
+    }
+
+    pub async fn provider_diagnostics(
+        &self,
+    ) -> Result<Vec<crate::diagnostics::ProviderDiagnostic>> {
+        let data_dir = self.inner.data_dir.clone();
+        Ok(
+            tokio::task::spawn_blocking(move || crate::diagnostics::probe_providers(&data_dir))
+                .await?,
+        )
+    }
+
+    pub async fn host_diagnostics(&self) -> Result<crate::diagnostics::HostDiagnostics> {
+        let running_turns = self.inner.turns.lock().await.len();
+        let active_terminals = self.inner.terminals.lock().await.len();
+        let data_dir = self.inner.data_dir.clone();
+        Ok(tokio::task::spawn_blocking(move || {
+            crate::diagnostics::collect_host_diagnostics(&data_dir, running_turns, active_terminals)
+        })
+        .await?)
+    }
+
+    pub async fn storage_report(&self) -> Result<crate::diagnostics::StorageReport> {
+        let db_path = self.inner.data_dir.join("sonnet.db");
+        let wal_path = self.inner.data_dir.join("sonnet.db-wal");
+        let db_bytes = fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
+        let wal_bytes = fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
+        let (attachment_count, attachment_bytes, old_attachments) =
+            self.inner.store.attachment_stats().await?;
+        let referenced_attachments = self.inner.store.referenced_attachment_ids().await?;
+        let orphan_attachments = old_attachments
+            .iter()
+            .filter(|(id, _)| !referenced_attachments.contains(id))
+            .count();
+
+        let workspaces = self.inner.store.workspaces().await?;
+        let mut referenced_refs = self.inner.store.referenced_snapshots().await?;
+        let mut task_count = 0usize;
+        let mut live_task_count = 0usize;
+        let mut closed_task_count = 0usize;
+        for ws in &workspaces {
+            for t in &ws.tasks {
+                task_count += 1;
+                if t.state.is_live() {
+                    live_task_count += 1;
+                } else if t.state == TaskState::Closed {
+                    closed_task_count += 1;
+                }
+                for turn in &t.turns {
+                    if let Some(ref r) = turn.snapshot_ref {
+                        referenced_refs.insert(r.clone());
+                    }
+                    if let Some(ref r) = turn.end_snapshot_ref {
+                        referenced_refs.insert(r.clone());
+                    }
+                }
+            }
+        }
+        let tracked_paths: HashSet<PathBuf> = self
+            .inner
+            .worktrees
+            .lock()
+            .await
+            .values()
+            .map(|wt| wt.path.canonicalize().unwrap_or_else(|_| wt.path.clone()))
+            .collect();
+        let ws_meta: Vec<(Uuid, String, PathBuf)> = workspaces
+            .into_iter()
+            .map(|w| (w.id, w.name, w.path))
+            .collect();
+        let ws_items = tokio::task::spawn_blocking(move || {
+            ws_meta
+                .into_iter()
+                .map(|(id, name, path)| {
+                    crate::diagnostics::inspect_workspace_storage(
+                        id,
+                        name,
+                        &path,
+                        &tracked_paths,
+                        &referenced_refs,
+                    )
+                })
+                .collect()
+        })
+        .await?;
+
+        Ok(crate::diagnostics::StorageReport {
+            data_dir: self.inner.data_dir.display().to_string(),
+            db_bytes,
+            wal_bytes,
+            attachment_count,
+            attachment_bytes,
+            orphan_attachments,
+            task_count,
+            live_task_count,
+            closed_task_count,
+            workspaces: ws_items,
+        })
+    }
+
+    pub async fn cleanup_storage(
+        &self,
+        options: crate::diagnostics::CleanupOptions,
+    ) -> Result<crate::diagnostics::CleanupResult> {
+        let _guard = self.inner.git_mutations.lock().await;
+        let report = self.storage_report().await?;
+        let mut removed_checkpoints = 0usize;
+        let mut removed_worktrees = 0usize;
+        let mut removed_attachments = 0usize;
+        let mut reclaimed_bytes_estimate = 0u64;
+        let mut warnings = Vec::new();
+
+        if options.remove_orphan_checkpoints {
+            let jobs: Vec<(PathBuf, Vec<String>)> = report
+                .workspaces
+                .iter()
+                .map(|w| (PathBuf::from(&w.path), w.orphan_checkpoints.clone()))
+                .collect();
+            for (root, refs) in jobs {
+                for r in refs {
+                    if options.dry_run {
+                        removed_checkpoints += 1;
+                    } else {
+                        let root_c = root.clone();
+                        let r_c = r.clone();
+                        match tokio::task::spawn_blocking(move || {
+                            crate::diagnostics::delete_checkpoint_ref(&root_c, &r_c)
+                        })
+                        .await?
+                        {
+                            Ok(()) => removed_checkpoints += 1,
+                            Err(err) => warnings.push(format!("删除快照失败 ({r}): {err}")),
+                        }
+                    }
+                }
+            }
+        }
+
+        if options.remove_orphan_worktrees {
+            let live_paths: HashSet<PathBuf> = self
+                .inner
+                .worktrees
+                .lock()
+                .await
+                .values()
+                .map(|wt| wt.path.canonicalize().unwrap_or_else(|_| wt.path.clone()))
+                .collect();
+            for ws in &report.workspaces {
+                let wt_container = PathBuf::from(&ws.path)
+                    .join(".ade-worktrees")
+                    .canonicalize()
+                    .ok();
+                for orphan in &ws.orphan_worktrees {
+                    let p = PathBuf::from(orphan);
+                    let Ok(canon) = p.canonicalize() else {
+                        continue;
+                    };
+                    if live_paths.contains(&canon) {
+                        continue;
+                    }
+                    let valid_child = wt_container
+                        .as_ref()
+                        .is_some_and(|base| canon.parent() == Some(base.as_path()));
+                    if !valid_child {
+                        warnings.push(format!("跳过非受管工作树目录: {orphan}"));
+                        continue;
+                    }
+                    let bytes = tokio::task::spawn_blocking({
+                        let p = canon.clone();
+                        move || crate::diagnostics::dir_size_bytes(&p)
+                    })
+                    .await
+                    .unwrap_or(0);
+                    if options.dry_run {
+                        removed_worktrees += 1;
+                        reclaimed_bytes_estimate = reclaimed_bytes_estimate.saturating_add(bytes);
+                    } else {
+                        match tokio::fs::remove_dir_all(&canon).await {
+                            Ok(()) => {
+                                removed_worktrees += 1;
+                                reclaimed_bytes_estimate =
+                                    reclaimed_bytes_estimate.saturating_add(bytes);
+                            }
+                            Err(err) => {
+                                warnings.push(format!("删除孤立工作树失败 ({orphan}): {err}"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if options.remove_orphan_attachments {
+            let (_, _, old_items) = self.inner.store.attachment_stats().await?;
+            let referenced = self.inner.store.referenced_attachment_ids().await?;
+            let orphan_ids: Vec<(Uuid, u64)> = old_items
+                .into_iter()
+                .filter(|(id, _)| !referenced.contains(id))
+                .collect();
+            if options.dry_run {
+                removed_attachments = orphan_ids.len();
+                for (_, bytes) in orphan_ids {
+                    reclaimed_bytes_estimate = reclaimed_bytes_estimate.saturating_add(bytes);
+                }
+            } else {
+                let ids: Vec<Uuid> = orphan_ids.into_iter().map(|(id, _)| id).collect();
+                let (cnt, bytes) = self.inner.store.delete_attachments(&ids).await?;
+                removed_attachments = cnt;
+                reclaimed_bytes_estimate = reclaimed_bytes_estimate.saturating_add(bytes);
+            }
+        }
+
+        Ok(crate::diagnostics::CleanupResult {
+            dry_run: options.dry_run,
+            removed_checkpoints,
+            removed_worktrees,
+            removed_attachments,
+            reclaimed_bytes_estimate,
+            warnings,
+        })
+    }
+
+    pub async fn vacuum_database(&self) -> Result<crate::diagnostics::DatabaseMaintenanceResult> {
+        let db_path = self.inner.data_dir.join("sonnet.db");
+        let db_bytes_before = fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
+        let (integrity_ok, integrity_message) = self.inner.store.vacuum_and_check().await?;
+        let db_bytes_after = fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
+        Ok(crate::diagnostics::DatabaseMaintenanceResult {
+            integrity_ok,
+            integrity_message,
+            db_bytes_before,
+            db_bytes_after,
+        })
+    }
+
+    pub async fn check_updates(
+        &self,
+        app_version: String,
+    ) -> Result<crate::diagnostics::UpdateCheckReport> {
+        let providers = self.provider_diagnostics().await?;
+        Ok(crate::diagnostics::UpdateCheckReport {
+            app_version,
+            update_channel: "unconfigured".into(),
+            checked_at: Utc::now(),
+            note: "未配置远程更新源；当前仅检测本机 CLI 版本与安装来源，不会修改系统共享 CLI。"
+                .into(),
+            providers,
+        })
+    }
+
+    pub async fn export_diagnostics_report(
+        &self,
+        app_version: String,
+    ) -> Result<crate::diagnostics::DiagnosticsExport> {
+        let generated_at = Utc::now();
+        let host = self.host_diagnostics().await?;
+        let providers = self.provider_diagnostics().await?;
+        let storage = self.storage_report().await?;
+        let profiles = self.inner.store.profiles().await?.len();
+        let payload = serde_json::json!({
+            "app_version": app_version,
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "generated_at": generated_at,
+            "profiles_count": profiles,
+            "host": host,
+            "providers": providers,
+            "storage": storage,
+        });
+        let raw = serde_json::to_string_pretty(&payload)?;
+        Ok(crate::diagnostics::DiagnosticsExport {
+            generated_at,
+            report_json: crate::diagnostics::redact_secrets(&raw),
+        })
+    }
 }
 
 fn verify_worktree_path(project: &Path, worktree: &Worktree) -> Result<PathBuf> {
@@ -4709,5 +5188,123 @@ diff --git a/x.txt b/x.txt
             .unwrap()
             .get("cost_usd")
             .is_none());
+    }
+
+    #[tokio::test]
+    async fn p3_project_config_dev_server_storage_and_diagnostics() {
+        let data = TempDir::new().unwrap();
+        let repo = TempDir::new().unwrap();
+        init_repo(repo.path());
+        let svc = DesktopService::open(data.path().to_path_buf(), None)
+            .await
+            .unwrap();
+        let ws = svc
+            .open_workspace(repo.path().to_string_lossy().into_owned())
+            .await
+            .unwrap();
+        let profile = svc
+            .add_profile(Provider::Codex, "Work".into(), vec!["gpt-6".into()])
+            .await
+            .unwrap();
+
+        let mut env_vars = BTreeMap::new();
+        env_vars.insert("MY_SECRET_TOKEN".into(), "sk-proj-supersecret999".into());
+        let cfg = svc
+            .save_workspace_config(
+                ws.id,
+                crate::project_config::WorkspaceConfigInput {
+                    display_name: Some("Demo Workspace".into()),
+                    default_profile_id: Some(profile.id),
+                    default_model: Some("gpt-6".into()),
+                    default_effort: Some("high".into()),
+                    default_mode: Some(ApprovalMode::Plan),
+                    default_dir: Some(TaskDir::Current),
+                    default_base_branch: Some("main".into()),
+                    env_vars: Some(env_vars),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(cfg.env_keys, vec!["MY_SECRET_TOKEN"]);
+        assert!(!serde_json::to_string(&cfg)
+            .unwrap()
+            .contains("sk-proj-supersecret999"));
+
+        let task = svc.create_task(ws.id).await.unwrap();
+        assert_eq!(task.profile_id, Some(profile.id));
+        assert_eq!(task.model.as_deref(), Some("gpt-6"));
+        assert_eq!(task.effort.as_deref(), Some("high"));
+        assert_eq!(task.mode, ApprovalMode::Plan);
+        assert_eq!(task.dir, TaskDir::Current);
+
+        let resolved = svc
+            .resolved_workspace_defaults(ws.id, Some(task.id))
+            .await
+            .unwrap();
+        assert_eq!(resolved.mode, ApprovalMode::Plan);
+        assert_eq!(resolved.dir, TaskDir::Current);
+
+        svc.inner
+            .store
+            .save_setting(
+                &format!("terminal_hist:{}", task.id),
+                &serde_json::Value::String("ready \x1b[36mhttp://localhost:5173/\x1b[0m".into()),
+            )
+            .await
+            .unwrap();
+        let servers = svc.detect_dev_servers(task.id).await.unwrap();
+        assert_eq!(servers.len(), 1);
+        assert_eq!(servers[0].port, 5173);
+
+        // Orphan worktree + checkpoint cleanup
+        let orphan_wt = repo.path().join(".ade-worktrees").join("orphan-wt");
+        fs::create_dir_all(&orphan_wt).unwrap();
+        fs::write(orphan_wt.join("tmp.bin"), vec![1u8; 128]).unwrap();
+        let orphan_ref = "refs/sonnet/checkpoints/orphan-test";
+        let head = git::discover(repo.path()).unwrap().head.unwrap();
+        git_cmd(repo.path(), &["update-ref", orphan_ref, &head]);
+
+        let report = svc.storage_report().await.unwrap();
+        assert_eq!(report.task_count, 1);
+        assert_eq!(report.workspaces[0].orphan_worktrees.len(), 1);
+        assert_eq!(report.workspaces[0].orphan_checkpoints, vec![orphan_ref]);
+
+        let dry = svc
+            .cleanup_storage(crate::diagnostics::CleanupOptions {
+                dry_run: true,
+                remove_orphan_checkpoints: true,
+                remove_orphan_worktrees: true,
+                remove_orphan_attachments: true,
+            })
+            .await
+            .unwrap();
+        assert!(dry.dry_run);
+        assert_eq!(dry.removed_checkpoints, 1);
+        assert_eq!(dry.removed_worktrees, 1);
+        assert!(orphan_wt.is_dir());
+
+        let real = svc
+            .cleanup_storage(crate::diagnostics::CleanupOptions {
+                dry_run: false,
+                remove_orphan_checkpoints: true,
+                remove_orphan_worktrees: true,
+                remove_orphan_attachments: true,
+            })
+            .await
+            .unwrap();
+        assert_eq!(real.removed_checkpoints, 1);
+        assert_eq!(real.removed_worktrees, 1);
+        assert!(!orphan_wt.exists());
+
+        let maint = svc.vacuum_database().await.unwrap();
+        assert!(maint.integrity_ok);
+        assert_eq!(maint.integrity_message, "ok");
+
+        let export = svc.export_diagnostics_report("0.1.0".into()).await.unwrap();
+        assert!(!export.report_json.contains("sk-proj-supersecret999"));
+        let upd = svc.check_updates("0.1.0".into()).await.unwrap();
+        assert_eq!(upd.app_version, "0.1.0");
+        assert_eq!(upd.update_channel, "unconfigured");
     }
 }

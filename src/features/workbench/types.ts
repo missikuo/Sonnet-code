@@ -37,6 +37,8 @@ export interface WorkbenchCallbacks {
   onOpenExternal?: (
     taskId: string,
     target: "editor" | "folder",
+    path?: string,
+    line?: number,
   ) => Promise<void> | void;
 }
 

@@ -4,9 +4,16 @@ import {
   TERMINAL_EVENT_NAME,
   type ApprovalDecision,
   type ApprovalRule,
+  type CleanupOptions,
+  type CleanupResult,
   type ContentMatch,
+  type DatabaseMaintenanceResult,
   type DesktopSnapshot,
+  type DevServerInfo,
+  type DiagnosticsExport,
   type DiscardStatus,
+  type ExternalSessionDetail,
+  type ExternalSessionSummary,
   type FileEntry,
   type FileRange,
   type GitBranchRef,
@@ -15,26 +22,33 @@ import {
   type GitReviewScope,
   type GitFileAction,
   type FileChange,
+  type HostDiagnostics,
   type McpServerInfo,
   type MergePreview,
   type Preferences,
   type ProjectScriptInfo,
   type Provider,
+  type ProviderDiagnostic,
   type ProviderProfile,
   type PullRequestDetail,
   type PullRequestSummary,
   type Reference,
+  type ResolvedWorkspaceDefaults,
   type RollbackPreview,
   type SearchHit,
   type SendInput,
   type SendResult,
   type SkillInfo,
   type SlashCommandInfo,
+  type StorageReport,
   type Task,
   type TaskEdit,
   type TaskKind,
   type TerminalOutputEvent,
+  type UpdateCheckReport,
   type Workspace,
+  type WorkspaceConfig,
+  type WorkspaceConfigInput,
   type WorkspaceEdit,
 } from "./generated";
 
@@ -167,6 +181,47 @@ export const desktop = {
   listSkills: (taskId: string) => invoke<SkillInfo[]>("list_skills", { taskId }),
   slashCommands: (taskId: string) =>
     invoke<SlashCommandInfo[]>("slash_commands", { taskId }),
+  workspaceConfig: (workspaceId: string) =>
+    invoke<WorkspaceConfig>("workspace_config", { workspaceId }),
+  saveWorkspaceConfig: (workspaceId: string, input: WorkspaceConfigInput) =>
+    invoke<WorkspaceConfig>("save_workspace_config", { workspaceId, input }),
+  resolvedWorkspaceDefaults: (workspaceId: string, taskId?: string) =>
+    invoke<ResolvedWorkspaceDefaults>("resolved_workspace_defaults", {
+      workspaceId,
+      taskId: taskId ?? null,
+    }),
+  detectDevServers: (taskId: string) =>
+    invoke<DevServerInfo[]>("detect_dev_servers", { taskId }),
+  scanExternalSessions: (workspaceId?: string, limit?: number) =>
+    invoke<ExternalSessionSummary[]>("scan_external_sessions", {
+      workspaceId: workspaceId ?? null,
+      limit: limit ?? 60,
+    }),
+  previewExternalSession: (path: string) =>
+    invoke<ExternalSessionDetail>("preview_external_session", { path }),
+  importExternalSession: (
+    workspaceId: string,
+    path: string,
+    profileId: string,
+    model: string,
+  ) =>
+    invoke<Task>("import_external_session", {
+      workspaceId,
+      path,
+      profileId,
+      model,
+    }),
+  providerDiagnostics: () =>
+    invoke<ProviderDiagnostic[]>("provider_diagnostics"),
+  hostDiagnostics: () => invoke<HostDiagnostics>("host_diagnostics"),
+  storageReport: () => invoke<StorageReport>("storage_report"),
+  cleanupStorage: (options: CleanupOptions) =>
+    invoke<CleanupResult>("cleanup_storage", { options }),
+  vacuumDatabase: () =>
+    invoke<DatabaseMaintenanceResult>("vacuum_database"),
+  checkUpdates: () => invoke<UpdateCheckReport>("check_updates"),
+  exportDiagnosticsReport: () =>
+    invoke<DiagnosticsExport>("export_diagnostics_report"),
   terminalWrite: (terminalId: string, data: string) =>
     invoke<void>("terminal_write", { terminalId, data }),
   terminalResize: (terminalId: string, cols: number, rows: number) =>

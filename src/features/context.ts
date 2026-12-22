@@ -20,7 +20,7 @@ export type View =
   | "usage"
   | "settings"
   | "onboarding";
-export type InspectorTab = "changes" | "checkpoints" | "history";
+export type InspectorTab = "changes" | "checkpoints" | "history" | "prs";
 export type SettingsTab =
   | "general"
   | "chat"
@@ -53,10 +53,16 @@ export interface ViewProps {
   inspector: InspectorTab | null;
   settingsTab: SettingsTab;
   codePath: string | null;
+  codeLine?: number | null;
   reviewPath: string | null;
   reviewTurnId?: string | null;
   terminalOpen: boolean;
-  script: { name: ProjectScript; id: string; taskId: string } | null;
+  script: {
+    name: ProjectScript;
+    id: string;
+    taskId: string;
+    command?: string;
+  } | null;
   navigate: (view: View, tab?: SettingsTab) => void;
   openTask: (id: string, view?: View) => void;
   newTask: () => Promise<void>;
@@ -72,8 +78,12 @@ export interface ViewProps {
   loadEarlier?: (id:string)=>Promise<void>;
   showInspector: (tab: InspectorTab | null) => void;
   showReview: (path?: string, turnId?: string) => void;
-  showCode: (path: string | null) => void;
-  showTerminal: (open: boolean, script?: ProjectScript) => void;
+  showCode: (path: string | null, line?: number | null) => void;
+  showTerminal: (
+    open: boolean,
+    script?: ProjectScript,
+    command?: string,
+  ) => void;
   scriptConsumed: (id: string) => void;
   taskMenu: (anchor: HTMLElement, task: Task) => void;
   menu: (anchor: HTMLElement, entries: MenuEntry[]) => void;

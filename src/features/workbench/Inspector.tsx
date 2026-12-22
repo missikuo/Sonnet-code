@@ -1,4 +1,5 @@
-import {quote} from "../../ipc/excerpts";
+import { quote } from "../../ipc/excerpts";
+import { isTauri } from "@tauri-apps/api/core";
 import {
   useCallback,
   useEffect,
@@ -8,8 +9,15 @@ import {
   type MouseEvent,
 } from "react";
 import { Icon, Loader, stepAnimKind } from "../../components/visual";
-import type { Commit, FileChange, Task } from "../../ipc";
+import {
+  desktop,
+  type Commit,
+  type FileChange,
+  type GitBranchRef,
+  type Task,
+} from "../../ipc";
 import { live, type InspectorTab, type MenuEntry } from "../context";
+import { PrPanel } from "./PrPanel";
 import type { WorkbenchProps } from "./types";
 import {
   asBoolOrVoid,
@@ -47,6 +55,8 @@ export function Inspector(props: WorkbenchProps) {
   const [peek, setPeek] = useState<PeekState | null>(null);
   const [committing, setCommitting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [gitBusy, setGitBusy] = useState<"fetch" | "pull" | "push" | "branch" | "restore" | null>(null);
+  const [branchRefs, setBranchRefs] = useState<GitBranchRef[]>([]);
 
   const peekTokenRef = useRef(0);
   const commitDraftTimerRef = useRef<number | null>(null);
@@ -92,10 +102,27 @@ export function Inspector(props: WorkbenchProps) {
     }
     setSelectedPaths(set);
     setSelectedCommit(null);
+    setBranchRefs([]);
     peekTokenRef.current += 1;
     setPeek(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task?.id]);
+
+  const loadGitRefs = useCallback(async (taskId: string) => {
+    if (!isTauri()) return [];
+    try {
+      const refs = await desktop.gitRefs(taskId);
+      setBranchRefs(refs);
+      return refs;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!inspector || !task?.id || !isTauri()) return;
+    void loadGitRefs(task.id);
+  }, [inspector, task?.id, loadGitRefs]);
 
   // Keep selectedPaths synced with added/removed files
   useEffect(() => {
@@ -249,11 +276,179 @@ export function Inspector(props: WorkbenchProps) {
     setRefreshing(true);
     try {
       await props.onRefreshGit(activeTask.id);
+      await loadGitRefs(activeTask.id);
     } catch (err) {
       props.reportError(err);
     } finally {
       setRefreshing(false);
     }
+  };
+
+  const currentRef = branchRefs.find((r) => r.current) ?? null;
+
+  const handleGitFetch = async () => {
+    if (!isTauri() || gitBusy) return;
+    setGitBusy("fetch");
+    try {
+      const msg = await desktop.gitFetch(activeTask.id);
+      await loadGitRefs(activeTask.id);
+      props.notify(msg?.trim() ? `Fetch 完成：${msg.trim().slice(0, 60)}` : "已完成 Fetch");
+    } catch (err) {
+      props.reportError(err);
+    } finally {
+      setGitBusy(null);
+    }
+  };
+
+  const handleGitPull = async () => {
+    if (!isTauri() || gitBusy || isRunning) return;
+    setGitBusy("pull");
+    try {
+      const msg = await desktop.gitPull(activeTask.id);
+      await props.refreshTask(activeTask.id);
+      await loadGitRefs(activeTask.id);
+      props.notify(msg?.trim() ? `Pull 完成：${msg.trim().slice(0, 60)}` : "已完成 Pull");
+    } catch (err) {
+      props.reportError(err);
+    } finally {
+      setGitBusy(null);
+    }
+  };
+
+  const handleGitPush = async () => {
+    if (!isTauri() || gitBusy) return;
+    const setUpstream = currentRef ? !currentRef.upstream : true;
+    setGitBusy("push");
+    try {
+      const msg = await desktop.gitPush(activeTask.id, setUpstream);
+      await loadGitRefs(activeTask.id);
+      props.notify(msg?.trim() ? `Push 完成：${msg.trim().slice(0, 60)}` : "已推送到远端");
+    } catch (err) {
+      props.reportError(err);
+    } finally {
+      setGitBusy(null);
+    }
+  };
+
+  const handleRestoreWorktree = async () => {
+    if (!isTauri() || gitBusy || isRunning) return;
+    const ok = await props.confirm(
+      "恢复独立工作树",
+      `将重新关联或恢复分支「${activeTask.branch || "当前会话"}」对应的工作树目录。是否继续？`,
+      "恢复工作树",
+    );
+    if (!ok) return;
+    setGitBusy("restore");
+    try {
+      const path = await desktop.gitRestoreWorktree(activeTask.id);
+      await props.refreshTask(activeTask.id);
+      await loadGitRefs(activeTask.id);
+      props.notify(`已恢复工作树：${path}`);
+    } catch (err) {
+      props.reportError(err);
+    } finally {
+      setGitBusy(null);
+    }
+  };
+
+  const openBranchMenu = async (anchor: HTMLElement) => {
+    if (!isTauri()) {
+      props.notify("浏览器预览不支持切换分支");
+      return;
+    }
+    const refs = branchRefs.length > 0 ? branchRefs : await loadGitRefs(activeTask.id);
+    const localRefs = refs.filter((r) => !r.remote);
+    const remoteRefs = refs.filter((r) => r.remote);
+    const entries: MenuEntry[] = [
+      {
+        label: "新建分支并切换…",
+        icon: <Icon name="plus" />,
+        disabled: isRunning || Boolean(gitBusy),
+        run: async () => {
+          const name = await props.prompt("新建分支名称", "", "创建并切换");
+          const trimmed = name?.trim();
+          if (!trimmed) return;
+          setGitBusy("branch");
+          try {
+            const branch = await desktop.gitSwitchBranch(
+              activeTask.id,
+              trimmed,
+              true,
+              currentRef?.name,
+            );
+            await props.refreshTask(activeTask.id);
+            await loadGitRefs(activeTask.id);
+            props.notify(`已创建并切换到分支 ${branch}`);
+          } catch (err) {
+            props.reportError(err);
+          } finally {
+            setGitBusy(null);
+          }
+        },
+      },
+    ];
+    if (localRefs.length > 0) {
+      entries.push({ heading: true, label: "本地分支" });
+      for (const r of localRefs.slice(0, 20)) {
+        const sync =
+          r.ahead || r.behind
+            ? `↑${r.ahead} ↓${r.behind}`
+            : r.last_commit.slice(0, 7);
+        entries.push({
+          label: r.name,
+          hint: sync,
+          checked: r.current,
+          disabled: isRunning || r.current || Boolean(gitBusy),
+          run: async () => {
+            setGitBusy("branch");
+            try {
+              const branch = await desktop.gitSwitchBranch(
+                activeTask.id,
+                r.name,
+                false,
+              );
+              await props.refreshTask(activeTask.id);
+              await loadGitRefs(activeTask.id);
+              props.notify(`已切换到分支 ${branch}`);
+            } catch (err) {
+              props.reportError(err);
+            } finally {
+              setGitBusy(null);
+            }
+          },
+        });
+      }
+    }
+    if (remoteRefs.length > 0) {
+      entries.push({ heading: true, label: "远端分支" });
+      for (const r of remoteRefs.slice(0, 12)) {
+        entries.push({
+          label: r.name,
+          hint: r.last_commit.slice(0, 7),
+          disabled: isRunning || Boolean(gitBusy),
+          run: async () => {
+            const localName = r.name.replace(/^[^/]+\//, "");
+            setGitBusy("branch");
+            try {
+              const branch = await desktop.gitSwitchBranch(
+                activeTask.id,
+                localName,
+                true,
+                r.name,
+              );
+              await props.refreshTask(activeTask.id);
+              await loadGitRefs(activeTask.id);
+              props.notify(`已检出分支 ${branch}`);
+            } catch (err) {
+              props.reportError(err);
+            } finally {
+              setGitBusy(null);
+            }
+          },
+        });
+      }
+    }
+    props.menu(anchor, entries);
   };
 
   const openMoreMenu = (anchor: HTMLElement) => {
@@ -284,6 +479,12 @@ export function Inspector(props: WorkbenchProps) {
     }
     if (activeTask.dir === "tree" && activeTask.state !== "closed") {
       entries.push(
+        {
+          label: "恢复工作树",
+          icon: <Icon name="undo" />,
+          disabled: isRunning || Boolean(gitBusy),
+          run: () => handleRestoreWorktree(),
+        },
         {
           label: "合并到 main",
           icon: <Icon name="branch" />,
@@ -351,7 +552,8 @@ export function Inspector(props: WorkbenchProps) {
   const tabs: ReadonlyArray<{ key: InspectorTab; label: string }> = [
     { key: "changes", label: `变更 ${files.length}` },
     { key: "checkpoints", label: "转折点" },
-    { key: "history", label: "提交历史" },
+    { key: "history", label: "历史" },
+    { key: "prs", label: "PR" },
   ];
 
   const peekParsed = peek ? parseDiffLines(peek.lines).slice(0, 12) : [];
@@ -398,11 +600,61 @@ export function Inspector(props: WorkbenchProps) {
         {tab === "changes" && (
           <>
             <div className="ibr">
-              <Icon name="branch" />
-              <span className="wb-t3-trunc">
-                {activeTask.branch || (activeTask.dir === "tree" ? "未创建分支" : "当前目录")}
-              </span>
+              <button
+                type="button"
+                className="wb-ibr-branch"
+                data-tip="切换或新建分支"
+                onClick={(e) => void openBranchMenu(e.currentTarget)}
+              >
+                <Icon name="branch" />
+                <span className="wb-t3-trunc">
+                  {currentRef?.name ||
+                    activeTask.branch ||
+                    (activeTask.dir === "tree" ? "未创建分支" : "当前目录")}
+                </span>
+                <Icon name="down" className="wb-t3-dd" />
+              </button>
               <span className="sp" style={{ flex: 1 }} />
+              {isTauri() && (
+                <span className="wb-ibr-sync">
+                  <button
+                    type="button"
+                    className="ib"
+                    disabled={Boolean(gitBusy)}
+                    aria-label="Fetch"
+                    data-tip="Fetch 远端更新"
+                    onClick={() => void handleGitFetch()}
+                  >
+                    {gitBusy === "fetch" ? <Loader kind="reading" size={12} /> : <Icon name="retry" size={13} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="ib wb-sync-btn"
+                    disabled={Boolean(gitBusy) || isRunning}
+                    aria-label="Pull"
+                    data-tip={currentRef?.behind ? `Pull (${currentRef.behind} 个待拉取)` : "Pull 拉取"}
+                    onClick={() => void handleGitPull()}
+                  >
+                    {gitBusy === "pull" ? <Loader kind="reading" size={12} /> : <Icon name="download" size={13} />}
+                    {currentRef && currentRef.behind > 0 && (
+                      <em className="wb-sync-cnt">{currentRef.behind}</em>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="ib wb-sync-btn"
+                    disabled={Boolean(gitBusy)}
+                    aria-label="Push"
+                    data-tip={currentRef?.ahead ? `Push (${currentRef.ahead} 个待推送)` : "Push 推送"}
+                    onClick={() => void handleGitPush()}
+                  >
+                    {gitBusy === "push" ? <Loader kind="reading" size={12} /> : <Icon name="upload" size={13} />}
+                    {currentRef && currentRef.ahead > 0 && (
+                      <em className="wb-sync-cnt">{currentRef.ahead}</em>
+                    )}
+                  </button>
+                </span>
+              )}
               <button
                 type="button"
                 className="ib"
@@ -737,6 +989,8 @@ export function Inspector(props: WorkbenchProps) {
             )}
           </>
         )}
+        {/* Pull Requests tab */}
+        {tab === "prs" && <PrPanel wb={props} task={activeTask} />}
       </div>
 
       {/* Hover diff peek popover */}

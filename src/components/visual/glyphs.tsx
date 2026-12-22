@@ -171,4 +171,19 @@ export const glyphs = {
       <circle cx="13" cy="4" r="1.2" fill="currentColor" stroke="none" />
     </>
   ),
+  download: <path d="M8 2.5v7.5M5 7.5 8 10.5 11 7.5M3 13h10" />,
+  upload: <path d="M8 10.5V3M5 5.5 8 2.5 11 5.5M3 13h10" />,
+  pr: (
+    <>
+      <circle cx="4.5" cy="4" r="1.5" />
+      <circle cx="4.5" cy="12" r="1.5" />
+      <circle cx="11.5" cy="12" r="1.5" />
+      <path d="M4.5 5.5v5M7.5 4h2.5a1.5 1.5 0 0 1 1.5 1.5v5M9 2.5 7.5 4 9 5.5" />
+    </>
+  ),
+  external: (
+    <>
+      <path d="M9 3h4v4M13 3 7.5 8.5M12 9.5V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2.5" />
+    </>
+  ),
 }

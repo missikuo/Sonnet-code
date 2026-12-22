@@ -3,14 +3,21 @@ import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import type {
   ApprovalRule,
   LimitWindow,
+  McpServerInfo,
   Preferences,
   Provider,
   ProviderProfile,
+  SkillInfo,
   Theme,
 } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { accountStateLabel, profileModels, useProfileStatuses } from "../../ipc/accounts";
 import { AccountConnection } from "./AccountConnection";
+import {
+  DiagnosticsMaintenanceSection,
+  ExternalSessionImportCard,
+  ProjectConfigCard,
+} from "./P3Sections";
 import { useAutoCollapse } from "../../state/autoCollapse";
 import { defaultPreferences } from "../../state/helpers";
 import { providerNames, type ViewProps } from "../context";
@@ -164,6 +171,12 @@ export function SettingsView(props: SettingsViewProps) {
   const [rulesError, setRulesError] = useState<string | null>(null);
   const [loadingRules, setLoadingRules] = useState(false);
 
+  const [mcpList, setMcpList] = useState<McpServerInfo[]>([]);
+  const [skills, setSkills] = useState<SkillInfo[]>([]);
+  const [loadingTools, setLoadingTools] = useState(false);
+  const [toolsScanNonce, setToolsScanNonce] = useState(0);
+  const scanTaskId = props.task?.id ?? props.workspace?.tasks[0]?.id ?? null;
+
   useEffect(() => {
     if (activeTab !== "workspace" || !isTauriRuntime()) return;
     let current = true;
@@ -175,6 +188,31 @@ export function SettingsView(props: SettingsViewProps) {
     ).finally(() => { if (current) setLoadingRules(false); });
     return () => { current = false; };
   }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== "workspace" || !isTauriRuntime() || !scanTaskId) {
+      setMcpList([]);
+      setSkills([]);
+      return;
+    }
+    let current = true;
+    setLoadingTools(true);
+    Promise.all([
+      desktop.mcpServers(scanTaskId).catch(() => []),
+      desktop.listSkills(scanTaskId).catch(() => []),
+    ])
+      .then(([servers, foundSkills]) => {
+        if (!current) return;
+        setMcpList(servers);
+        setSkills(foundSkills);
+      })
+      .finally(() => {
+        if (current) setLoadingTools(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [activeTab, scanTaskId, toolsScanNonce]);
 
   const removeRule = async (id: string) => {
     try {
@@ -526,7 +564,7 @@ export function SettingsView(props: SettingsViewProps) {
           {quietError && <div className="set-field-err">{quietError}</div>}
         </div>
         <p className="hint">
-          通知偏好已随桌面端配置保存；系统原生弹窗通知将在后续引擎版本中接入。
+          通知偏好已随桌面端配置保存，后台完成或等待审批时会按勿扰时段发送系统通知。
         </p>
 
         <div className="set-danger-zone">
@@ -896,6 +934,8 @@ export function SettingsView(props: SettingsViewProps) {
       <p className="hint">
         每个账号使用独立的配置目录隔离凭据。拿不到官方额度时显示「本地统计」，不阻塞对话流程。
       </p>
+
+      <ExternalSessionImportCard props={props} />
     </>
   );
 
@@ -971,19 +1011,115 @@ export function SettingsView(props: SettingsViewProps) {
         )}
       </div>
 
-      <div className="scard-label">MCP 工具</div>
-      <div className="scard scard-pad">
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-          <Icon name="layers" size={16} />
-          <b style={{ fontWeight: 550 }}>未检测到已连接的 MCP 服务器</b>
-        </div>
-        <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
-          当前工作区尚未配置 <code>.sonnet/mcp.json</code>。配置外部 MCP 服务器后，这里会列出连接状态与工具数量；工具首次调用时按「权限规则」处理。
-        </p>
+      <div className="scard-label">
+        <span>MCP 工具</span>
+        <span className="sp" />
+        {isTauriRuntime() && scanTaskId && (
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={loadingTools}
+            onClick={() => setToolsScanNonce((n) => n + 1)}
+          >
+            {loadingTools ? <Loader kind="searching" size={12} /> : <Icon name="retry" size={12} />}
+            <span>重新扫描</span>
+          </button>
+        )}
       </div>
-      <p className="hint">
-        MCP 服务器管理正在接入中。目前不会展示模拟的已连接服务，避免混淆实际运行状态。
-      </p>
+      <div className="scard scard-pad">
+        {!isTauriRuntime() ? (
+          <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+            MCP 服务器自动扫描需要在桌面端运行，会自动读取工作区 <code>.mcp.json</code>、Codex <code>config.toml</code> 与 Pi <code>mcp.json</code>。
+          </p>
+        ) : !scanTaskId ? (
+          <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+            先打开或新建一个会话，以扫描当前工作区的 MCP 服务器与 Skills。
+          </p>
+        ) : loadingTools && mcpList.length === 0 ? (
+          <div className="wb-code-note">
+            <Loader kind="searching" size={13} />
+            <span>正在扫描 MCP 配置…</span>
+          </div>
+        ) : mcpList.length === 0 ? (
+          <>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+              <Icon name="layers" size={16} />
+              <b style={{ fontWeight: 550 }}>未发现已配置的 MCP 服务器</b>
+            </div>
+            <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+              支持自动发现工作区 <code>.mcp.json</code>、<code>~/.codex/config.toml</code> 与 <code>~/.pi/agent/mcp.json</code>，且不会读取或展示任何环境变量密钥值。
+            </p>
+          </>
+        ) : (
+          <div className="set-tools-list">
+            {mcpList.map((srv) => (
+              <div key={`${srv.source}:${srv.name}`} className="set-tool-row">
+                <span className={`st ${srv.enabled ? "run" : ""}`.trim()} />
+                <div className="set-tool-body">
+                  <div className="set-tool-head">
+                    <b className="mono">{srv.name}</b>
+                    <span className="tag t-queue">{srv.transport}</span>
+                    {!srv.enabled && <span className="tag t-pause">已禁用</span>}
+                  </div>
+                  <div className="set-tool-meta">
+                    <span>{srv.source}</span>
+                    {srv.env_keys.length > 0 && (
+                      <span className="mono">
+                        env: {srv.env_keys.join(", ")}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="scard-label">已发现的 Skills</div>
+      <div className="scard scard-pad">
+        {!isTauriRuntime() ? (
+          <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+            Skills 扫描需要在桌面端运行，会自动汇总工作区与各提供方目录中的 <code>SKILL.md</code>。
+          </p>
+        ) : !scanTaskId ? (
+          <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+            先打开或新建一个会话以扫描 Skills。
+          </p>
+        ) : loadingTools && skills.length === 0 ? (
+          <div className="wb-code-note">
+            <Loader kind="searching" size={13} />
+            <span>正在扫描 Skills…</span>
+          </div>
+        ) : skills.length === 0 ? (
+          <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+            未在工作区 <code>.agents/skills</code> 或本地提供方目录中发现 Skills。
+          </p>
+        ) : (
+          <div className="set-tools-list">
+            {skills.map((skill) => (
+              <div
+                key={`${skill.source}:${skill.path}`}
+                className="set-tool-row"
+                title={skill.path}
+              >
+                <Icon name="spark" size={14} />
+                <div className="set-tool-body">
+                  <div className="set-tool-head">
+                    <b className="mono">/{skill.name}</b>
+                    <span className="tag t-queue">{skill.source}</span>
+                  </div>
+                  {skill.description && (
+                    <div className="set-tool-meta">{skill.description}</div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <ProjectConfigCard props={props} />
     </>
   );
 
@@ -1003,46 +1139,50 @@ export function SettingsView(props: SettingsViewProps) {
   );
 
   const renderAbout = () => (
-    <div className="scard">
-      <div className="scrow">
-        <div className="scrow-l">
-          <b>版本</b>
-          <small>Sonnet 桌面工作台</small>
+    <>
+      <div className="scard">
+        <div className="scrow">
+          <div className="scrow-l">
+            <b>版本</b>
+            <small>Sonnet 桌面工作台</small>
+          </div>
+          <div className="scrow-r">
+            <span className="skey">v0.1.0</span>
+          </div>
         </div>
-        <div className="scrow-r">
-          <span className="skey">v0.1.0</span>
+        <div className="scrow">
+          <div className="scrow-l">
+            <b>表面系统</b>
+            <small>孔雀石明暗双主题 · 浅纸 / 深煤</small>
+          </div>
+          <div className="scrow-r">
+            <span className="skey">Malachite</span>
+          </div>
+        </div>
+        <div className="scrow">
+          <div className="scrow-l">
+            <b>状态动效</b>
+            <small>统一笔画描边 Loader · 共享时钟与后台暂停</small>
+          </div>
+          <div className="scrow-r">
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>已内置</span>
+          </div>
+        </div>
+        <div className="scrow">
+          <div className="scrow-l">
+            <b>品牌标识</b>
+            <small>保留真实模型提供方标识</small>
+          </div>
+          <div className="scrow-r">
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>
+              Codex · Antigravity · Pi
+            </span>
+          </div>
         </div>
       </div>
-      <div className="scrow">
-        <div className="scrow-l">
-          <b>表面系统</b>
-          <small>孔雀石明暗双主题 · 浅纸 / 深煤</small>
-        </div>
-        <div className="scrow-r">
-          <span className="skey">Malachite</span>
-        </div>
-      </div>
-      <div className="scrow">
-        <div className="scrow-l">
-          <b>状态动效</b>
-          <small>统一笔画描边 Loader · 共享时钟与后台暂停</small>
-        </div>
-        <div className="scrow-r">
-          <span style={{ fontSize: 12, color: "var(--muted)" }}>已内置</span>
-        </div>
-      </div>
-      <div className="scrow">
-        <div className="scrow-l">
-          <b>品牌标识</b>
-          <small>保留真实模型提供方标识</small>
-        </div>
-        <div className="scrow-r">
-          <span style={{ fontSize: 12, color: "var(--muted)" }}>
-            Codex · Antigravity · Pi
-          </span>
-        </div>
-      </div>
-    </div>
+
+      <DiagnosticsMaintenanceSection props={props} />
+    </>
   );
 
   const renderBody = () => {

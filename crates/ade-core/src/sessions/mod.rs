@@ -719,6 +719,124 @@ impl SessionStore {
         }
         Ok(out)
     }
+
+    pub async fn import_task(&self, workspace: Uuid, task: Task) -> Result<Task> {
+        let mut tx = self.write().await?;
+        let _ = metadata(&mut tx, workspace).await?;
+        insert(&mut tx, workspace, &task).await?;
+        tx.commit().await?;
+        Ok(task)
+    }
+
+    pub async fn referenced_snapshots(&self) -> Result<std::collections::HashSet<String>> {
+        let mut refs = std::collections::HashSet::new();
+        let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM session_snapshots")
+            .fetch_all(&self.pool)
+            .await?;
+        for raw in rows {
+            if let Ok(val) = from_str::<Value>(&raw) {
+                if let Some(r) = val["reference"].as_str() {
+                    refs.insert(r.to_owned());
+                } else if let Some(r) = val.as_str() {
+                    refs.insert(r.to_owned());
+                }
+            }
+        }
+        Ok(refs)
+    }
+
+    pub async fn attachment_stats(&self) -> Result<(usize, u64, Vec<(Uuid, u64)>)> {
+        let rows: Vec<(Uuid, i64, String)> =
+            sqlx::query_as("SELECT id, length(content), created FROM session_attachments")
+                .fetch_all(&self.pool)
+                .await?;
+        let count = rows.len();
+        let mut total_bytes = 0u64;
+        let mut items = Vec::with_capacity(count);
+        let cutoff = Utc::now() - chrono::Duration::hours(1);
+        for (id, len, created) in rows {
+            let size = len.max(0) as u64;
+            total_bytes = total_bytes.saturating_add(size);
+            let is_old = DateTime::parse_from_rfc3339(&created)
+                .map(|dt| dt.with_timezone(&Utc) < cutoff)
+                .unwrap_or(false);
+            if is_old {
+                items.push((id, size));
+            }
+        }
+        Ok((count, total_bytes, items))
+    }
+
+    pub async fn referenced_attachment_ids(&self) -> Result<std::collections::HashSet<Uuid>> {
+        let mut ids = std::collections::HashSet::new();
+        let collect = |refs: &[Reference], out: &mut std::collections::HashSet<Uuid>| {
+            for r in refs {
+                if let Reference::Attachment { id, .. } = r {
+                    out.insert(*id);
+                }
+            }
+        };
+        let task_rows: Vec<String> = sqlx::query_scalar("SELECT data FROM session_tasks")
+            .fetch_all(&self.pool)
+            .await?;
+        for raw in task_rows {
+            if let Ok(task) = from_str::<Task>(&raw) {
+                collect(&task.refs, &mut ids);
+                for q in &task.queue {
+                    collect(&q.refs, &mut ids);
+                }
+                for t in &task.turns {
+                    collect(&t.refs, &mut ids);
+                }
+            }
+        }
+        let turn_rows: Vec<String> = sqlx::query_scalar("SELECT data FROM session_turns")
+            .fetch_all(&self.pool)
+            .await?;
+        for raw in turn_rows {
+            if let Ok(t) = from_str::<Turn>(&raw) {
+                collect(&t.refs, &mut ids);
+            }
+        }
+        Ok(ids)
+    }
+
+    pub async fn delete_attachments(&self, ids: &[Uuid]) -> Result<(usize, u64)> {
+        if ids.is_empty() {
+            return Ok((0, 0));
+        }
+        let mut tx = self.write().await?;
+        let mut removed = 0usize;
+        let mut reclaimed = 0u64;
+        for id in ids {
+            let size: Option<i64> =
+                sqlx::query_scalar("SELECT length(content) FROM session_attachments WHERE id=?")
+                    .bind(id)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            if let Some(bytes) = size {
+                sqlx::query("DELETE FROM session_attachments WHERE id=?")
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
+                removed += 1;
+                reclaimed = reclaimed.saturating_add(bytes.max(0) as u64);
+            }
+        }
+        tx.commit().await?;
+        Ok((removed, reclaimed))
+    }
+
+    pub async fn vacuum_and_check(&self) -> Result<(bool, String)> {
+        let check: String = sqlx::query_scalar("PRAGMA integrity_check")
+            .fetch_one(&self.pool)
+            .await?;
+        let ok = check.eq_ignore_ascii_case("ok");
+        if ok {
+            sqlx::query("VACUUM").execute(&self.pool).await?;
+        }
+        Ok((ok, check))
+    }
 }
 
 async fn check_inactive(db: &mut Db, id: Uuid) -> Result<()> {

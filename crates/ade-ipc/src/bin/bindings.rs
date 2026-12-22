@@ -1,10 +1,14 @@
 use ade_core::*;
 use ade_ipc::{
-    ContentMatch, DesktopSnapshot, DiscardStatus, FileEntry, FileRange, GitBranchRef, GitChange,
-    GitCommit, GitFileAction, GitReviewScope, McpServerInfo, MergePreview, Preferences,
-    ProjectScriptInfo, PullRequestCheck, PullRequestDetail, PullRequestSummary, ReviewReceipt,
-    RollbackPreview, RuntimeInfo, SendMode, SendResult, SkillInfo, SlashCommandInfo, TaskEdit,
-    TerminalOutputEvent, Theme, WorkspaceEdit, EVENT_NAME, TERMINAL_EVENT_NAME,
+    CleanupOptions, CleanupResult, ContentMatch, DatabaseMaintenanceResult, DesktopSnapshot,
+    DevServerInfo, DiagnosticsExport, DiscardStatus, ExternalSessionDetail, ExternalSessionMessage,
+    ExternalSessionSummary, FileEntry, FileRange, GitBranchRef, GitChange, GitCommit,
+    GitFileAction, GitReviewScope, HostDiagnostics, McpServerInfo, MergePreview, Preferences,
+    ProjectScriptInfo, ProviderDiagnostic, PullRequestCheck, PullRequestDetail, PullRequestSummary,
+    ResolvedWorkspaceDefaults, ReviewReceipt, RollbackPreview, RuntimeInfo, SendMode, SendResult,
+    SkillInfo, SlashCommandInfo, StorageReport, TaskEdit, TerminalOutputEvent, Theme,
+    UpdateCheckReport, WorkspaceConfig, WorkspaceConfigInput, WorkspaceEdit, WorkspaceStorageItem,
+    EVENT_NAME, TERMINAL_EVENT_NAME,
 };
 use std::{env, fs, path::Path};
 use ts_rs::TS;
@@ -81,6 +85,22 @@ fn main() -> std::io::Result<()> {
         McpServerInfo,
         SkillInfo,
         SlashCommandInfo,
+        WorkspaceConfig,
+        WorkspaceConfigInput,
+        ResolvedWorkspaceDefaults,
+        DevServerInfo,
+        ExternalSessionSummary,
+        ExternalSessionMessage,
+        ExternalSessionDetail,
+        ProviderDiagnostic,
+        HostDiagnostics,
+        WorkspaceStorageItem,
+        StorageReport,
+        CleanupOptions,
+        CleanupResult,
+        DatabaseMaintenanceResult,
+        UpdateCheckReport,
+        DiagnosticsExport,
         TerminalOutputEvent,
         CoreEvent,
     );

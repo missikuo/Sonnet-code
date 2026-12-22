@@ -82,6 +82,24 @@ button.mi:disabled {
 .pal {
   max-width: calc(100vw - 32px);
 }
+.pal .mi {
+  min-width: 0;
+  overflow: hidden;
+}
+.pal .mi > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pal .mi small {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .dlg {
   max-width: calc(100vw - 32px);

@@ -1,15 +1,26 @@
 mod contracts;
+mod dev_server;
+mod diagnostics;
 mod files;
 mod github;
+mod imports;
 mod notify;
+mod project_config;
 mod scripts;
 mod service;
 mod tools;
 
 use ade_core::CoreEvent;
 pub use contracts::*;
+pub use dev_server::DevServerInfo;
+pub use diagnostics::{
+    CleanupOptions, CleanupResult, DatabaseMaintenanceResult, DiagnosticsExport, HostDiagnostics,
+    ProviderDiagnostic, StorageReport, UpdateCheckReport, WorkspaceStorageItem,
+};
 pub use files::{ContentMatch, FileEntry, FileRange};
 pub use github::{PullRequestCheck, PullRequestDetail, PullRequestSummary};
+pub use imports::{ExternalSessionDetail, ExternalSessionMessage, ExternalSessionSummary};
+pub use project_config::{ResolvedWorkspaceDefaults, WorkspaceConfig, WorkspaceConfigInput};
 pub use scripts::ProjectScriptInfo;
 use serde::Serialize;
 pub use service::accounts;
@@ -752,6 +763,138 @@ pub mod commands {
         task_id: Uuid,
     ) -> Result<Vec<SlashCommandInfo>, String> {
         service.slash_commands(task_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn workspace_config(
+        service: State<'_, DesktopService>,
+        workspace_id: Uuid,
+    ) -> Result<crate::WorkspaceConfig, String> {
+        service.workspace_config(workspace_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn save_workspace_config(
+        service: State<'_, DesktopService>,
+        workspace_id: Uuid,
+        input: crate::WorkspaceConfigInput,
+    ) -> Result<crate::WorkspaceConfig, String> {
+        service
+            .save_workspace_config(workspace_id, input)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn resolved_workspace_defaults(
+        service: State<'_, DesktopService>,
+        workspace_id: Uuid,
+        task_id: Option<Uuid>,
+    ) -> Result<crate::ResolvedWorkspaceDefaults, String> {
+        service
+            .resolved_workspace_defaults(workspace_id, task_id)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn detect_dev_servers(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+    ) -> Result<Vec<crate::DevServerInfo>, String> {
+        service.detect_dev_servers(task_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn scan_external_sessions(
+        service: State<'_, DesktopService>,
+        workspace_id: Option<Uuid>,
+        limit: Option<usize>,
+    ) -> Result<Vec<crate::ExternalSessionSummary>, String> {
+        service
+            .scan_external_sessions(workspace_id, limit.unwrap_or(60))
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn preview_external_session(
+        service: State<'_, DesktopService>,
+        path: String,
+    ) -> Result<crate::ExternalSessionDetail, String> {
+        service.preview_external_session(path).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn import_external_session(
+        service: State<'_, DesktopService>,
+        workspace_id: Uuid,
+        path: String,
+        profile_id: Uuid,
+        model: String,
+    ) -> Result<Task, String> {
+        service
+            .import_external_session(workspace_id, path, profile_id, model)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn provider_diagnostics(
+        service: State<'_, DesktopService>,
+    ) -> Result<Vec<crate::ProviderDiagnostic>, String> {
+        service.provider_diagnostics().await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn host_diagnostics(
+        service: State<'_, DesktopService>,
+    ) -> Result<crate::HostDiagnostics, String> {
+        service.host_diagnostics().await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn storage_report(
+        service: State<'_, DesktopService>,
+    ) -> Result<crate::StorageReport, String> {
+        service.storage_report().await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn cleanup_storage(
+        service: State<'_, DesktopService>,
+        options: crate::CleanupOptions,
+    ) -> Result<crate::CleanupResult, String> {
+        service.cleanup_storage(options).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn vacuum_database(
+        service: State<'_, DesktopService>,
+    ) -> Result<crate::DatabaseMaintenanceResult, String> {
+        service.vacuum_database().await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn check_updates(
+        app: AppHandle,
+        service: State<'_, DesktopService>,
+    ) -> Result<crate::UpdateCheckReport, String> {
+        service
+            .check_updates(app.package_info().version.to_string())
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn export_diagnostics_report(
+        app: AppHandle,
+        service: State<'_, DesktopService>,
+    ) -> Result<crate::DiagnosticsExport, String> {
+        service
+            .export_diagnostics_report(app.package_info().version.to_string())
+            .await
+            .map_err(err)
     }
 }
 

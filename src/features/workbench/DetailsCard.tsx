@@ -1,6 +1,15 @@
-import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon, Loader, stepAnimKind } from "../../components/visual";
-import type { Task, Workspace } from "../../ipc";
+import { durationMs } from "../../styles/tokens";
+import {
+  desktop,
+  type DevServerInfo,
+  type HostDiagnostics,
+  type ProjectScriptInfo,
+  type Task,
+  type Workspace,
+} from "../../ipc";
 import { providerNames, type MenuEntry, type ProjectScript } from "../context";
 import type { WorkbenchProps } from "./types";
 import {
@@ -27,7 +36,6 @@ interface DetailsCardProps {
 }
 
 const SCRIPTS: ProjectScript[] = ["dev", "test", "build"];
-const UNBACKED_DETAIL_KEYS = new Set(["server", "load"]);
 
 function handleRowKey(e: KeyboardEvent<HTMLDivElement>, run: () => void) {
   if (e.key === "Enter" || e.key === " ") {
@@ -46,6 +54,63 @@ export function DetailsCard({
 }: DetailsCardProps) {
   const hidden = new Set(wb.snapshot.preferences.hidden_details);
   const show = (key: string) => !hidden.has(key);
+  const [detectedScripts, setDetectedScripts] = useState<ProjectScriptInfo[]>([]);
+  const [devServers, setDevServers] = useState<DevServerInfo[]>([]);
+  const [hostLoad, setHostLoad] = useState<HostDiagnostics | null>(null);
+  const showServer = show("server");
+  const showLoad = show("load");
+
+  useEffect(() => {
+    if (!isTauri()) {
+      setDetectedScripts([]);
+      setDevServers([]);
+      return;
+    }
+    let alive = true;
+    desktop.projectScripts(task.id).then(
+      (items) => {
+        if (alive) setDetectedScripts(items);
+      },
+      () => {
+        if (alive) setDetectedScripts([]);
+      },
+    );
+    if (showServer) {
+      desktop.detectDevServers(task.id).then(
+        (items) => {
+          if (alive) setDevServers(items);
+        },
+        () => {
+          if (alive) setDevServers([]);
+        },
+      );
+    }
+    return () => {
+      alive = false;
+    };
+  }, [task.id, showServer]);
+
+  useEffect(() => {
+    if (!isTauri() || !showLoad) return;
+    let alive = true;
+    const poll = () => {
+      if (document.hidden) return;
+      desktop.hostDiagnostics().then(
+        (diag) => {
+          if (alive) setHostLoad(diag);
+        },
+        () => {
+          if (alive) setHostLoad(null);
+        },
+      );
+    };
+    poll();
+    const timer = window.setInterval(poll, durationMs.hostLoadRefresh);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [showLoad]);
 
   const toggleItem = async (key: string) => {
     const next = new Set(wb.snapshot.preferences.hidden_details);
@@ -58,9 +123,7 @@ export function DetailsCard({
     }
   };
 
-  const configurableItems = DETAIL_ITEMS.filter(
-    (item) => !UNBACKED_DETAIL_KEYS.has(item.key),
-  );
+  const configurableItems = DETAIL_ITEMS;
 
   const openConfigMenu = (anchor: HTMLElement) => {
     const entries: MenuEntry[] = [
@@ -255,22 +318,33 @@ export function DetailsCard({
         <Icon name="term" />
         <span className="t3l">项目脚本</span>
         <span className="t3chips">
-          {SCRIPTS.map((name) => (
-            <button
-              key={name}
-              type="button"
-              onClick={() => wb.showTerminal(true, name)}
-            >
-              {name}
-            </button>
-          ))}
+          {detectedScripts.length > 0
+            ? detectedScripts.slice(0, 6).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  title={`${item.command} (${item.source})`}
+                  onClick={() => wb.showTerminal(true, "dev", item.command)}
+                >
+                  {item.label}
+                </button>
+              ))
+            : SCRIPTS.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => wb.showTerminal(true, name)}
+                >
+                  {name}
+                </button>
+              ))}
         </span>
       </div>,
     );
   }
 
   if (show("branch")) {
-    const run = () => wb.showInspector("history");
+    const run = () => wb.showInspector("prs");
     card2.push(
       <div
         key="branch"
@@ -362,6 +436,54 @@ export function DetailsCard({
         <Icon name="clock" />
         <span className="t3l">自动化</span>
         <span className="t3v">{enabledAutos} 个启用</span>
+      </div>,
+    );
+  }
+
+  if (showServer) {
+    const primary = devServers[0] ?? null;
+    const copyUrl = () => {
+      if (!primary) return;
+      void navigator.clipboard
+        .writeText(primary.url)
+        .then(() => wb.notify(`已复制开发地址 ${primary.url}`))
+        .catch(() => {});
+    };
+    card3.push(
+      <div
+        key="server"
+        className={primary ? "t3r wb-clickable" : "t3r"}
+        role={primary ? "button" : undefined}
+        tabIndex={primary ? 0 : undefined}
+        title={primary ? `点击复制 ${primary.url}` : "从终端输出自动识别本地开发服务器"}
+        onClick={primary ? copyUrl : undefined}
+        onKeyDown={primary ? (e) => handleRowKey(e, copyUrl) : undefined}
+      >
+        <Icon name="term" />
+        <span className="t3l">服务器</span>
+        <span className="t3v mono">
+          {primary ? (
+            devServers.length > 1 ? `:${primary.port} (+${devServers.length - 1})` : `:${primary.port}`
+          ) : (
+            <span className="mut">未检测</span>
+          )}
+        </span>
+      </div>,
+    );
+  }
+
+  if (showLoad) {
+    card4.push(
+      <div key="load" className="t3r">
+        <Icon name="gauge" />
+        <span className="t3l">机器负载</span>
+        <span className="t3v mono">
+          {hostLoad ? (
+            `${hostLoad.memory_load_pct}% RAM · ${Math.round(hostLoad.process_working_set_bytes / (1024 * 1024))} MB`
+          ) : (
+            <span className="mut">未采集</span>
+          )}
+        </span>
       </div>,
     );
   }

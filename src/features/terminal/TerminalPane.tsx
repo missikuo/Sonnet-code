@@ -1,6 +1,11 @@
 import {quote} from "../../ipc/excerpts";
 import { isTauri } from "@tauri-apps/api/core";
-import { desktop, type ProjectScriptInfo, type Task } from "../../ipc";
+import {
+  desktop,
+  type DevServerInfo,
+  type ProjectScriptInfo,
+  type Task,
+} from "../../ipc";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -24,6 +29,7 @@ export interface TerminalExtras {
     cwd: string,
     size: { cols: number; rows: number },
     onData: (chunk: string) => void,
+    shell?: string,
   ) => Promise<(() => void) | void> | (() => void) | void;
   onWrite?: (taskId: string, data: string) => Promise<void> | void;
   onResize?: (taskId: string, cols: number, rows: number) => Promise<void> | void;
@@ -186,20 +192,52 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
     id: string;
     taskId: string;
     name: ProjectScript;
+    command?: string;
   } | null>(null);
   const [detectedScripts, setDetectedScripts] = useState<ProjectScriptInfo[]>([]);
+  const [devServers, setDevServers] = useState<DevServerInfo[]>([]);
   const detectedScriptsRef = useRef<ProjectScriptInfo[]>([]);
   detectedScriptsRef.current = detectedScripts;
+  const [shells, setShells] = useState<string[]>([]);
+  const [selectedShell, setSelectedShell] = useState<string | null>(null);
+  const [shellSwitchKey, setShellSwitchKey] = useState(0);
+  const selectedShellRef = useRef<string | null>(null);
+  selectedShellRef.current = selectedShell;
+
+  useEffect(() => {
+    if (!isTauri()) {
+      setShells([]);
+      return;
+    }
+    let alive = true;
+    desktop.terminalShells().then(
+      (items) => {
+        if (!alive) return;
+        setShells(items);
+      },
+      () => {
+        if (alive) setShells([]);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isTauri() || !taskId) {
       setDetectedScripts([]);
+      setDevServers([]);
       return;
     }
     let alive = true;
     desktop.projectScripts(taskId).then(
       (items) => { if (alive) setDetectedScripts(items); },
       () => { if (alive) setDetectedScripts([]); },
+    );
+    desktop.detectDevServers(taskId).then(
+      (items) => { if (alive) setDevServers(items); },
+      () => { if (alive) setDevServers([]); },
     );
     return () => { alive = false; };
   }, [taskId]);
@@ -375,7 +413,7 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
       const match = detectedScriptsRef.current.find(
         (item) => item.label === pending.name || item.label.endsWith(` ${pending.name}`),
       );
-      const cmd = match?.command ?? SCRIPT_COMMANDS[pending.name];
+      const cmd = pending.command ?? match?.command ?? SCRIPT_COMMANDS[pending.name];
       if (ptyActiveRef.current) {
         if (!ptyReadyRef.current || !onWriteRef.current) return;
         pendingScriptRef.current = null;
@@ -571,16 +609,39 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
         cols: activeTerm.cols || 80,
         rows: activeTerm.rows || 12,
       };
-      void Promise.resolve(
-        onOpen(taskId, cwd, size, (chunk) => {
-          if (!disposed) {
-            try {
-              activeTerm.write(chunk);
-            } catch {
-              // Ignore write failures during teardown
+      let wroteChunk = false;
+      const shellOverride = selectedShellRef.current ?? undefined;
+      if (isTauri() && taskId !== "__workspace__" && shellSwitchKey === 0) {
+        void desktop
+          .terminalHistory(taskId)
+          .then((hist) => {
+            if (!disposed && !wroteChunk && hist) {
+              try {
+                activeTerm.write(hist);
+              } catch {
+                // Ignore history replay failures
+              }
             }
-          }
-        }),
+          })
+          .catch(() => {});
+      }
+      void Promise.resolve(
+        onOpen(
+          taskId,
+          cwd,
+          size,
+          (chunk) => {
+            if (!disposed) {
+              wroteChunk = true;
+              try {
+                activeTerm.write(chunk);
+              } catch {
+                // Ignore write failures during teardown
+              }
+            }
+          },
+          shellOverride,
+        ),
       )
         .then((cleanup) => {
           if (disposed) {
@@ -627,9 +688,9 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
       termRef.current = null;
       fitRef.current = null;
     };
-    // We intentionally key terminal lifecycle on taskId + cwd + PTY callbacks
+    // We intentionally key terminal lifecycle on taskId + cwd + PTY callbacks + explicit shell switch
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taskId, cwd, onOpen]);
+  }, [taskId, cwd, onOpen, shellSwitchKey]);
 
   // Queue requested project script (dev / test / build) and run only on matching task once ready
   useEffect(() => {
@@ -640,6 +701,7 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
       id: script.id,
       taskId: script.taskId,
       name: script.name,
+      command: script.command,
     };
     flushPendingScript(taskId);
   }, [flushPendingScript, script, taskId]);
@@ -691,12 +753,51 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
       <div className="th">
         <Icon name="term" />
         <b>终端</b>
-        <span>{shellName}</span>
+        {shells.length > 1 && onOpen ? (
+          <button
+            type="button"
+            className="btn ghost sn-term-shell"
+            data-tip="切换终端 Shell"
+            onClick={(e) => {
+              props.menu(
+                e.currentTarget,
+                shells.map((sh) => ({
+                  label: sh,
+                  checked: (selectedShell ?? shellName) === sh || selectedShell === sh,
+                  run: () => {
+                    setSelectedShell(sh);
+                    setShellSwitchKey((k) => k + 1);
+                  },
+                })),
+              );
+            }}
+          >
+            <span>{selectedShell ?? shellName}</span>
+            <Icon name="down" size={11} />
+          </button>
+        ) : (
+          <span>{selectedShell ?? shellName}</span>
+        )}
         {!onOpen ? <span className="tag t-queue">预览终端</span> : null}
         {task?.branch ? (
           <span className="sn-term-branch">{task.branch}</span>
         ) : null}
         <span className="sp" />
+        {devServers.length > 0 && (
+          <button
+            type="button"
+            className="btn ghost sn-term-shell"
+            data-tip={`点击复制 ${devServers[0].url}`}
+            onClick={() => {
+              void navigator.clipboard
+                .writeText(devServers[0].url)
+                .then(() => props.notify(`已复制开发地址 ${devServers[0].url}`))
+                .catch(() => {});
+            }}
+          >
+            <span className="mono">:{devServers[0].port}</span>
+          </button>
+        )}
         {detectedScripts.length > 0 && (
           <button
             type="button"
