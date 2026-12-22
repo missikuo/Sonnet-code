@@ -622,9 +622,14 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                       </span>
                     </div>
                     <div className="t2">
-                      {item.branch}
-                      {profile ? ` · ${profile.label}` : ""} ·{" "}
-                      {formatTime(item.updated_at, nowMs)}
+                      <span className="t2-main">
+                        {item.branch}
+                        {profile ? ` · ${profile.label}` : ""}
+                      </span>
+                      <span className="t2-time">
+                        {" · "}
+                        {formatTime(item.updated_at, nowMs)}
+                      </span>
                     </div>
                     <div className="inbox-snippet">{snippet}</div>
                   </div>

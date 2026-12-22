@@ -576,10 +576,17 @@ export function DetailsCard({
       <div key="ctx-head" className="t3r t3col">
         <Icon name="layers" />
         <span className="t3l">上下文窗口</span>
-        <span className="t3v mono">
+        <span
+          className="t3v mono"
+          title={
+            contextUsage.used == null || contextUsage.window == null
+              ? undefined
+              : `${contextUsage.used.toLocaleString()} / ${contextUsage.window.toLocaleString()} Token`
+          }
+        >
           {contextUsage.used == null || contextUsage.window == null
             ? "未知"
-            : `${contextUsage.estimated ? "约 " : ""}${contextUsage.used.toLocaleString()} / ${contextUsage.window.toLocaleString()} Token`}
+            : `${contextUsage.estimated ? "约 " : ""}${compactTokens(contextUsage.used)} / ${compactTokens(contextUsage.window)}`}
         </span>
       </div>,
       <div key="ctx-bar" className="t3bars">
@@ -702,4 +709,14 @@ export function DetailsCard({
       )}
     </div>
   );
+}
+
+/** 卡片空间有限：46,820 → 46.8K，200,000 → 200K；完整数字放在悬停提示里。 */
+function compactTokens(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) {
+    const k = n / 1000;
+    return `${k >= 100 ? Math.round(k) : Number(k.toFixed(1))}K`;
+  }
+  return `${Number((n / 1_000_000).toFixed(1))}M`;
 }
