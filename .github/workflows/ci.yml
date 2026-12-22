@@ -54,6 +54,5 @@ jobs:
         run: cargo test --workspace --locked
       - name: TS bindings up to date
         run: pnpm bindings:check
-      - name: cargo clippy (report only for now)
-        continue-on-error: true
+      - name: cargo clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
