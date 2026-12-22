@@ -274,7 +274,7 @@ impl DesktopService {
                         }
                         ade_core::providers::Effect::Approval { id, kind, detail } => {
                             let mut request = format_approval(&id, &kind, &detail);
-                            let rule = approval_fingerprint(provider_kind, &kind, &detail, &cwd)
+                            let rule = approval_fingerprint(provider_kind, &kind, &detail, cwd)
                                 .map(|fingerprint| {
                                     (
                                         ApprovalRule {
@@ -410,8 +410,7 @@ impl DesktopService {
                         }
                         ade_core::providers::Effect::CodexUsage { total, last } => {
                             if let Some(thread) = &run.usage_thread_id {
-                                let sample =
-                                    usage::usage_sample(task_id, &turn, Default::default());
+                                let sample = usage::usage_sample(task_id, turn, Default::default());
                                 let stored = self
                                     .inner
                                     .store
@@ -509,7 +508,7 @@ impl DesktopService {
                             self.record_notice(task_id, turn_id, msg).await;
                         }
                         ade_core::providers::Effect::Quota(value) => {
-                            self.note_provider_quota(&profile, &value).await;
+                            self.note_provider_quota(profile, &value).await;
                         }
                         ade_core::providers::Effect::Failed(reason) => {
                             run.finished = Some(Finish::Failed(reason.into()));
