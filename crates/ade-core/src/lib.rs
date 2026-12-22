@@ -5,6 +5,7 @@ pub mod runtime;
 pub mod sessions;
 
 pub use model::*;
+pub use sessions::SearchHit;
 
 pub fn strip_verbatim(path: std::path::PathBuf) -> std::path::PathBuf {
     #[cfg(windows)]

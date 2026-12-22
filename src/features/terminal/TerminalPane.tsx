@@ -1,4 +1,6 @@
 import {quote} from "../../ipc/excerpts";
+import { isTauri } from "@tauri-apps/api/core";
+import { desktop, type ProjectScriptInfo, type Task } from "../../ipc";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -13,7 +15,6 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { Icon } from "../../components/visual";
-import type { Task } from "../../ipc";
 import type { ProjectScript, ViewProps } from "../context";
 import "./terminal.css";
 
@@ -186,6 +187,22 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
     taskId: string;
     name: ProjectScript;
   } | null>(null);
+  const [detectedScripts, setDetectedScripts] = useState<ProjectScriptInfo[]>([]);
+  const detectedScriptsRef = useRef<ProjectScriptInfo[]>([]);
+  detectedScriptsRef.current = detectedScripts;
+
+  useEffect(() => {
+    if (!isTauri() || !taskId) {
+      setDetectedScripts([]);
+      return;
+    }
+    let alive = true;
+    desktop.projectScripts(taskId).then(
+      (items) => { if (alive) setDetectedScripts(items); },
+      () => { if (alive) setDetectedScripts([]); },
+    );
+    return () => { alive = false; };
+  }, [taskId]);
   const ptyActiveRef = useRef<boolean>(false);
   const ptyReadyRef = useRef<boolean>(false);
   const onWriteRef = useRef(onWrite);
@@ -355,7 +372,10 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
     (activeTaskId: string) => {
       const pending = pendingScriptRef.current;
       if (!pending || pending.taskId !== activeTaskId) return;
-      const cmd = SCRIPT_COMMANDS[pending.name];
+      const match = detectedScriptsRef.current.find(
+        (item) => item.label === pending.name || item.label.endsWith(` ${pending.name}`),
+      );
+      const cmd = match?.command ?? SCRIPT_COMMANDS[pending.name];
       if (ptyActiveRef.current) {
         if (!ptyReadyRef.current || !onWriteRef.current) return;
         pendingScriptRef.current = null;
@@ -677,6 +697,30 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
           <span className="sn-term-branch">{task.branch}</span>
         ) : null}
         <span className="sp" />
+        {detectedScripts.length > 0 && (
+          <button
+            type="button"
+            className="ib"
+            aria-label="运行项目脚本"
+            data-tip="运行项目脚本"
+            onClick={(e) => {
+              props.menu(
+                e.currentTarget,
+                detectedScripts.map((item) => ({
+                  label: `${item.label}`,
+                  hint: item.command,
+                  run: () => {
+                    if (ptyActiveRef.current && ptyReadyRef.current && onWriteRef.current) {
+                      void Promise.resolve(onWriteRef.current(taskId, `${item.command}\r`)).catch(() => {});
+                    }
+                  },
+                })),
+              );
+            }}
+          >
+            <Icon name="spark" />
+          </button>
+        )}
         {task&&<button type="button" className="ib" aria-label="引用终端选区" data-tip="引用终端选区" onMouseDown={e=>e.preventDefault()} onClick={()=>{
           const text=termRef.current?.getSelection()||window.getSelection()?.toString()||"";
           void quote(props,task,"终端 · "+shellName,text).catch(props.reportError);

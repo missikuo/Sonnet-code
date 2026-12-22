@@ -16,7 +16,7 @@ use std::{
 use tokio::{fs::File, io::AsyncWriteExt, sync::oneshot};
 
 pub use portable_pty::PtySize;
-pub use terminal::Terminal;
+pub use terminal::{available_shells, Terminal};
 
 #[derive(Clone)]
 pub struct CommandSpec {

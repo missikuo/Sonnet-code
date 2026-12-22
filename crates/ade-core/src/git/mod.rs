@@ -17,7 +17,7 @@ pub use snapshot::{
 };
 pub use worktree::{
     create_worktree, default_branch, discard, fork_worktree, merge, prepare_merge, queued_branch,
-    remove_merged, Discard, MergePlan, Worktree,
+    remove_merged, restore_worktree, Discard, MergePlan, Worktree,
 };
 #[cfg(test)]
 mod tests;
@@ -563,6 +563,139 @@ pub struct Commit {
     pub id: String,
     pub timestamp: i64,
     pub subject: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BranchRef {
+    pub name: String,
+    pub remote: bool,
+    pub current: bool,
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+    pub last_commit: String,
+}
+
+fn parse_track(track: &str) -> (u32, u32) {
+    let mut ahead = 0u32;
+    let mut behind = 0u32;
+    let inner = track
+        .trim()
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or("");
+    for part in inner.split(',') {
+        let part = part.trim();
+        if let Some(n) = part.strip_prefix("ahead ") {
+            ahead = n.trim().parse().unwrap_or(0);
+        } else if let Some(n) = part.strip_prefix("behind ") {
+            behind = n.trim().parse().unwrap_or(0);
+        }
+    }
+    (ahead, behind)
+}
+
+pub fn list_refs(root: &Path) -> Result<Vec<BranchRef>> {
+    repo(root)?;
+    let out = git(
+        root,
+        &[
+            "for-each-ref",
+            "--sort=-committerdate",
+            "--format=%(refname)%09%(HEAD)%09%(upstream:short)%09%(upstream:track)%09%(objectname:short)",
+            "refs/heads",
+            "refs/remotes",
+        ],
+    )?;
+    let mut refs = Vec::new();
+    for line in out.lines() {
+        let mut fields = line.splitn(5, '\t');
+        let Some(refname) = fields.next() else {
+            continue;
+        };
+        if refname.ends_with("/HEAD") {
+            continue;
+        }
+        let (name, remote) = if let Some(local) = refname.strip_prefix("refs/heads/") {
+            (local.to_owned(), false)
+        } else if let Some(rem) = refname.strip_prefix("refs/remotes/") {
+            (rem.to_owned(), true)
+        } else {
+            continue;
+        };
+        let current = fields.next() == Some("*");
+        let upstream = fields.next().filter(|s| !s.is_empty()).map(str::to_owned);
+        let (ahead, behind) = parse_track(fields.next().unwrap_or(""));
+        let last_commit = fields.next().unwrap_or("").to_owned();
+        refs.push(BranchRef {
+            name,
+            remote,
+            current,
+            upstream,
+            ahead,
+            behind,
+            last_commit,
+        });
+    }
+    Ok(refs)
+}
+
+pub fn switch_branch(root: &Path, name: &str, create: bool, base: Option<&str>) -> Result<String> {
+    let name = name.trim();
+    ensure!(
+        !name.is_empty() && !name.starts_with('-') && !name.contains(char::is_control),
+        "分支名无效"
+    );
+    git(root, &["check-ref-format", "--branch", name]).context("分支名不符合 Git 规范")?;
+    repo(root)?;
+    ensure!(
+        changes(root)?.is_empty(),
+        "工作区有未提交更改，请先提交或暂存"
+    );
+    if create {
+        let mut args = vec!["checkout", "-b", name];
+        if let Some(base_ref) = base.map(str::trim).filter(|s| !s.is_empty()) {
+            ensure!(!base_ref.starts_with('-'), "基准分支名无效");
+            args.push(base_ref);
+        }
+        git(root, &args)?;
+    } else {
+        git(root, &["checkout", "--", name]).or_else(|_| git(root, &["checkout", name]))?;
+    }
+    git(root, &["symbolic-ref", "--short", "HEAD"])
+}
+
+pub fn fetch_remote(root: &Path, remote: Option<&str>) -> Result<String> {
+    repo(root)?;
+    let target = remote
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("origin");
+    ensure!(
+        !target.starts_with('-') && !target.contains(char::is_control),
+        "远程仓库名无效"
+    );
+    git(root, &["fetch", "--prune", target])
+}
+
+pub fn pull_branch(root: &Path) -> Result<String> {
+    let r = repo(root)?;
+    ensure!(r.branch.is_some(), "当前为分离 HEAD，无法拉取");
+    ensure!(
+        changes(root)?.is_empty(),
+        "工作区有未提交更改，请先提交或暂存"
+    );
+    git(root, &["pull", "--ff-only"])
+}
+
+pub fn push_branch(root: &Path, set_upstream: bool) -> Result<String> {
+    let r = repo(root)?;
+    let branch = r.branch.context("当前为分离 HEAD，无法推送")?;
+    if set_upstream {
+        git(root, &["push", "--set-upstream", "origin", &branch])
+    } else {
+        git(root, &["push"])
+    }
 }
 
 pub fn history(root: &Path, limit: usize) -> Result<Vec<Commit>> {

@@ -1,8 +1,10 @@
 use ade_core::*;
 use ade_ipc::{
-    DesktopSnapshot, DiscardStatus, GitChange, GitCommit, GitFileAction, GitReviewScope,
-    MergePreview, Preferences, ReviewReceipt, RollbackPreview, RuntimeInfo, SendMode, SendResult,
-    TaskEdit, TerminalOutputEvent, Theme, WorkspaceEdit, EVENT_NAME, TERMINAL_EVENT_NAME,
+    ContentMatch, DesktopSnapshot, DiscardStatus, FileEntry, FileRange, GitBranchRef, GitChange,
+    GitCommit, GitFileAction, GitReviewScope, McpServerInfo, MergePreview, Preferences,
+    ProjectScriptInfo, PullRequestCheck, PullRequestDetail, PullRequestSummary, ReviewReceipt,
+    RollbackPreview, RuntimeInfo, SendMode, SendResult, SkillInfo, SlashCommandInfo, TaskEdit,
+    TerminalOutputEvent, Theme, WorkspaceEdit, EVENT_NAME, TERMINAL_EVENT_NAME,
 };
 use std::{env, fs, path::Path};
 use ts_rs::TS;
@@ -61,12 +63,24 @@ fn main() -> std::io::Result<()> {
         ReviewReceipt,
         WorkspaceEdit,
         GitChange,
+        GitBranchRef,
         GitCommit,
         GitReviewScope,
         GitFileAction,
         RollbackPreview,
         MergePreview,
         DiscardStatus,
+        ProjectScriptInfo,
+        SearchHit,
+        PullRequestSummary,
+        PullRequestCheck,
+        PullRequestDetail,
+        FileEntry,
+        ContentMatch,
+        FileRange,
+        McpServerInfo,
+        SkillInfo,
+        SlashCommandInfo,
         TerminalOutputEvent,
         CoreEvent,
     );

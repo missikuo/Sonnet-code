@@ -218,3 +218,14 @@ pub struct TerminalOutputEvent {
     pub data: String,
     pub closed: bool,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct GitBranchRef {
+    pub name: String,
+    pub remote: bool,
+    pub current: bool,
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+    pub last_commit: String,
+}

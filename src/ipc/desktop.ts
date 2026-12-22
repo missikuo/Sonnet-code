@@ -4,21 +4,32 @@ import {
   TERMINAL_EVENT_NAME,
   type ApprovalDecision,
   type ApprovalRule,
+  type ContentMatch,
   type DesktopSnapshot,
   type DiscardStatus,
+  type FileEntry,
+  type FileRange,
+  type GitBranchRef,
   type GitChange,
   type GitCommit,
   type GitReviewScope,
   type GitFileAction,
   type FileChange,
+  type McpServerInfo,
   type MergePreview,
   type Preferences,
+  type ProjectScriptInfo,
   type Provider,
   type ProviderProfile,
+  type PullRequestDetail,
+  type PullRequestSummary,
   type Reference,
   type RollbackPreview,
+  type SearchHit,
   type SendInput,
   type SendResult,
+  type SkillInfo,
+  type SlashCommandInfo,
   type Task,
   type TaskEdit,
   type TaskKind,
@@ -77,8 +88,8 @@ export const desktop = {
     invoke<string[]>("list_files", { taskId, query }),
   readFile: (taskId: string, path: string) =>
     invoke<string>("read_file", { taskId, path }),
-  openExternal: (taskId: string, target: "editor" | "folder") =>
-    invoke<void>("open_external", { taskId, target }),
+  openExternal: (taskId: string, target: "editor" | "folder", path?: string, line?: number) =>
+    invoke<void>("open_external", { taskId, target, path: path ?? null, line: line ?? null }),
   gitChanges: (taskId: string) =>
     invoke<GitChange[]>("git_changes", { taskId }),
   gitDiff: (taskId: string, path: string, turnId?: string) =>
@@ -101,8 +112,61 @@ export const desktop = {
     invoke<void>("git_undo_discard", { taskId }),
   gitHistory: (taskId: string, limit?: number) =>
     invoke<GitCommit[]>("git_history", { taskId, limit: limit ?? null }),
-  terminalOpen: (taskId: string, cols: number, rows: number) =>
-    invoke<string>("terminal_open", { taskId, cols, rows }),
+  gitRefs: (taskId: string) => invoke<GitBranchRef[]>("git_refs", { taskId }),
+  gitSwitchBranch: (taskId: string, name: string, create: boolean, base?: string) =>
+    invoke<string>("git_switch_branch", { taskId, name, create, base: base ?? null }),
+  gitFetch: (taskId: string, remote?: string) =>
+    invoke<string>("git_fetch", { taskId, remote: remote ?? null }),
+  gitPull: (taskId: string) => invoke<string>("git_pull", { taskId }),
+  gitPush: (taskId: string, setUpstream: boolean) =>
+    invoke<string>("git_push", { taskId, setUpstream }),
+  gitRestoreWorktree: (taskId: string) =>
+    invoke<string>("git_restore_worktree", { taskId }),
+  projectScripts: (taskId: string) =>
+    invoke<ProjectScriptInfo[]>("project_scripts", { taskId }),
+  globalSearch: (query: string, workspaceId?: string, includeSettled?: boolean, limit?: number) =>
+    invoke<SearchHit[]>("global_search", {
+      query,
+      workspaceId: workspaceId ?? null,
+      includeSettled: includeSettled ?? false,
+      limit: limit ?? 40,
+    }),
+  terminalOpen: (taskId: string, cols: number, rows: number, shell?: string) =>
+    invoke<string>("terminal_open", { taskId, cols, rows, shell: shell ?? null }),
+  terminalShells: () => invoke<string[]>("terminal_shells"),
+  terminalHistory: (taskId: string) =>
+    invoke<string>("terminal_history", { taskId }),
+  ghListPrs: (taskId: string, state?: string, limit?: number) =>
+    invoke<PullRequestSummary[]>("gh_list_prs", {
+      taskId,
+      state: state ?? "open",
+      limit: limit ?? 30,
+    }),
+  ghPrDetail: (taskId: string, number: number) =>
+    invoke<PullRequestDetail>("gh_pr_detail", { taskId, number }),
+  ghPrDiff: (taskId: string, number: number) =>
+    invoke<string>("gh_pr_diff", { taskId, number }),
+  ghCreatePr: (taskId: string, title: string, body: string, base?: string, draft?: boolean) =>
+    invoke<string>("gh_create_pr", {
+      taskId,
+      title,
+      body,
+      base: base ?? null,
+      draft: draft ?? false,
+    }),
+  ghPrComment: (taskId: string, number: number, body: string) =>
+    invoke<void>("gh_pr_comment", { taskId, number, body }),
+  listDirEntries: (taskId: string, relDir: string) =>
+    invoke<FileEntry[]>("list_dir_entries", { taskId, relDir }),
+  searchFileContents: (taskId: string, query: string, limit?: number) =>
+    invoke<ContentMatch[]>("search_file_contents", { taskId, query, limit: limit ?? 80 }),
+  readFileRange: (taskId: string, path: string, startLine: number, lineCount: number) =>
+    invoke<FileRange>("read_file_range", { taskId, path, startLine, lineCount }),
+  mcpServers: (taskId: string) =>
+    invoke<McpServerInfo[]>("mcp_servers", { taskId }),
+  listSkills: (taskId: string) => invoke<SkillInfo[]>("list_skills", { taskId }),
+  slashCommands: (taskId: string) =>
+    invoke<SlashCommandInfo[]>("slash_commands", { taskId }),
   terminalWrite: (terminalId: string, data: string) =>
     invoke<void>("terminal_write", { terminalId, data }),
   terminalResize: (terminalId: string, cols: number, rows: number) =>

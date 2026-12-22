@@ -318,3 +318,56 @@ fn merge_supports_master_default_branch() -> Result<()> {
     assert!(!wt.path.exists());
     Ok(())
 }
+
+#[test]
+fn refs_sync_and_worktree_restore() -> Result<()> {
+    let bare_dir = tempdir()?;
+    git(bare_dir.path(), &["init", "--bare", "-b", "main"])?;
+    let local = fixture()?;
+    let p = local.path();
+    git(
+        p,
+        &[
+            "remote",
+            "add",
+            "origin",
+            &bare_dir.path().to_string_lossy(),
+        ],
+    )?;
+    push_branch(p, true)?;
+    fetch_remote(p, Some("origin"))?;
+
+    let refs = list_refs(p)?;
+    assert!(refs.iter().any(|r| !r.remote
+        && r.current
+        && r.name == "main"
+        && r.upstream.as_deref() == Some("origin/main")
+        && r.ahead == 0
+        && r.behind == 0));
+    assert!(refs.iter().any(|r| r.remote && r.name == "origin/main"));
+
+    fs::write(p.join("ahead.txt"), "one\n")?;
+    git(p, &["add", "ahead.txt"])?;
+    git(p, &["commit", "-m", "ahead commit"])?;
+    let refs = list_refs(p)?;
+    assert!(refs
+        .iter()
+        .any(|r| r.current && r.ahead == 1 && r.behind == 0));
+    push_branch(p, false)?;
+    assert_eq!(
+        switch_branch(p, "feat/demo", true, Some("main"))?,
+        "feat/demo"
+    );
+    assert_eq!(switch_branch(p, "main", false, None)?, "main");
+    pull_branch(p)?;
+
+    let wt = create_worktree(p, "restore-case", false)?;
+    let branch = wt.branch.clone();
+    let wt_path = wt.path.clone();
+    fs::remove_dir_all(&wt_path)?;
+    assert!(!wt_path.exists());
+    let restored = restore_worktree(p, &branch)?;
+    assert_eq!(restored.branch, branch);
+    assert!(restored.path.is_dir());
+    Ok(())
+}

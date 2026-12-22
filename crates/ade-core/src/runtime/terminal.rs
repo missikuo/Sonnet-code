@@ -19,13 +19,43 @@ pub struct Terminal {
     master: Weak<Console>,
 }
 
-fn powershell_program() -> &'static str {
-    let found_pwsh = std::env::var_os("PATH").is_some_and(|path_var| {
+fn find_on_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os("PATH").and_then(|path_var| {
         std::env::split_paths(&path_var)
             .filter(|dir| dir.is_absolute())
-            .any(|dir| dir.join("pwsh.exe").is_file())
-    });
-    if found_pwsh {
+            .map(|dir| dir.join(name))
+            .find(|p| p.is_file())
+    })
+}
+
+fn git_bash_path() -> Option<PathBuf> {
+    for candidate in [
+        r"C:\Program Files\Git\bin\bash.exe",
+        r"C:\Program Files\Git\usr\bin\bash.exe",
+    ] {
+        let p = PathBuf::from(candidate);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    find_on_path("bash.exe")
+}
+
+pub fn available_shells() -> Vec<String> {
+    let mut out = Vec::new();
+    if find_on_path("pwsh.exe").is_some() {
+        out.push("pwsh".into());
+    }
+    out.push("powershell".into());
+    out.push("cmd".into());
+    if git_bash_path().is_some() {
+        out.push("git-bash".into());
+    }
+    out
+}
+
+fn powershell_program() -> &'static str {
+    if find_on_path("pwsh.exe").is_some() {
         "pwsh.exe"
     } else {
         "powershell.exe"
@@ -34,8 +64,38 @@ fn powershell_program() -> &'static str {
 
 impl Terminal {
     pub fn powershell(cwd: impl Into<PathBuf>, size: PtySize) -> Result<Self> {
-        let mut spec = CommandSpec::new(powershell_program(), cwd);
-        spec.args = vec!["-NoLogo".into(), "-NoProfile".into()];
+        Self::spawn_shell(None, cwd, size)
+    }
+
+    pub fn spawn_shell(
+        shell: Option<&str>,
+        cwd: impl Into<PathBuf>,
+        size: PtySize,
+    ) -> Result<Self> {
+        let spec = match shell.unwrap_or("default") {
+            "pwsh" => {
+                let mut s = CommandSpec::new("pwsh.exe", cwd);
+                s.args = vec!["-NoLogo".into(), "-NoProfile".into()];
+                s
+            }
+            "powershell" => {
+                let mut s = CommandSpec::new("powershell.exe", cwd);
+                s.args = vec!["-NoLogo".into(), "-NoProfile".into()];
+                s
+            }
+            "cmd" => CommandSpec::new("cmd.exe", cwd),
+            "git-bash" => {
+                let exe = git_bash_path().context("未检测到 Git Bash")?;
+                let mut s = CommandSpec::new(exe, cwd);
+                s.args = vec!["--login".into(), "-i".into()];
+                s
+            }
+            _ => {
+                let mut s = CommandSpec::new(powershell_program(), cwd);
+                s.args = vec!["-NoLogo".into(), "-NoProfile".into()];
+                s
+            }
+        };
         Self::spawn(&spec, size)
     }
 

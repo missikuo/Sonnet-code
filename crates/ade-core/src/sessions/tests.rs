@@ -826,3 +826,51 @@ async fn idle_compaction_requires_unchanged_empty_session() -> Result<()> {
     assert!(db.task(id).await?.queue.is_empty());
     Ok(())
 }
+
+#[tokio::test]
+async fn fts5_global_search_supports_cjk_and_settled_filter() -> Result<()> {
+    let (_dir, db, ws, profile) = setup().await?;
+    let active = db.create_task(ws).await?.id;
+    let t = start(
+        db.send(send(active, profile, "实现中文全文检索功能"))
+            .await?,
+    );
+    db.finish(active, t.turns[0].id, done(), false).await?;
+    db.rename(active, "数据库索引优化".into()).await?;
+
+    let settled = db.create_task(ws).await?.id;
+    db.rename(settled, "已归档中文会话".into()).await?;
+    db.set_settled(settled, true, Some(false)).await?;
+
+    db.save_note(
+        ws,
+        Note {
+            id: Uuid::new_v4(),
+            title: "架构备忘".into(),
+            body_md: "使用 SQLite trigram 加速 SearchPipeline".into(),
+            edited_at: Utc::now(),
+        },
+    )
+    .await?;
+
+    db.rebuild_search_index().await?;
+
+    let cjk_long = db.global_search("全文检索", Some(ws), false, 20).await?;
+    assert!(cjk_long
+        .iter()
+        .any(|h| h.kind == "message" && h.task_id == Some(active)));
+
+    let cjk_short = db.global_search("索引", Some(ws), false, 20).await?;
+    assert!(cjk_short
+        .iter()
+        .any(|h| h.kind == "task" && h.task_id == Some(active)));
+
+    let ascii = db.global_search("SearchPipeline", None, false, 20).await?;
+    assert!(ascii.iter().any(|h| h.kind == "note"));
+
+    let without_settled = db.global_search("已归档", Some(ws), false, 20).await?;
+    assert!(without_settled.is_empty());
+    let with_settled = db.global_search("已归档", Some(ws), true, 20).await?;
+    assert!(with_settled.iter().any(|h| h.task_id == Some(settled)));
+    Ok(())
+}

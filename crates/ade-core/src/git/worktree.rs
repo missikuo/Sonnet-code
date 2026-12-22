@@ -87,6 +87,52 @@ fn create(project: &Path, id: &str, prefix: &str, base: Option<&str>) -> Result<
     Ok(tree)
 }
 
+pub fn restore_worktree(project: &Path, branch: &str) -> Result<Worktree> {
+    let id = branch
+        .strip_prefix("auto/")
+        .or_else(|| branch.strip_prefix("sonnet/task-"))
+        .context("非 Sonnet 托管分支")?;
+    identifier(id)?;
+    let r = repo(project)?;
+    ensure!(
+        command(project)
+            .args([
+                "show-ref",
+                "--verify",
+                "-q",
+                &format!("refs/heads/{branch}")
+            ])
+            .status()?
+            .success(),
+        "保留分支不存在"
+    );
+    let _ = git(project, &["worktree", "prune"]);
+    let dir = r.root.join(TREES);
+    if !dir.try_exists()? {
+        fs::create_dir(&dir)?;
+    }
+    let path = container(&r.root)?.join(branch.replace('/', "-"));
+    ensure!(
+        fs::symlink_metadata(&path).is_err() && !path.try_exists()?,
+        "工作树路径已存在"
+    );
+    run(command(project)
+        .args(["worktree", "add"])
+        .arg(&path)
+        .arg(branch))?;
+    let owner = Uuid::new_v4().to_string();
+    let tree = Worktree {
+        project: r.root,
+        path,
+        branch: branch.to_owned(),
+        owner,
+    };
+    let admin = tree.check_registration()?;
+    let marker = admin.join("sonnet-owner");
+    fs::write(marker, tree.marker().as_bytes())?;
+    Ok(tree)
+}
+
 pub fn fork_worktree(
     project: &Path,
     id: &str,

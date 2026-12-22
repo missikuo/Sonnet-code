@@ -1,7 +1,7 @@
 use crate::{
-    DesktopSnapshot, DiscardStatus, GitChange, GitCommit, GitFileAction, GitReviewScope,
-    MergePreview, Preferences, RollbackPreview, SendResult, TaskEdit, TerminalOutputEvent,
-    WorkspaceEdit, EVENT_NAME, TERMINAL_EVENT_NAME,
+    DesktopSnapshot, DiscardStatus, GitBranchRef, GitChange, GitCommit, GitFileAction,
+    GitReviewScope, MergePreview, Preferences, RollbackPreview, SendResult, TaskEdit,
+    TerminalOutputEvent, WorkspaceEdit, EVENT_NAME, TERMINAL_EVENT_NAME,
 };
 use ade_core::{
     git::{self, MergePlan, Worktree},
@@ -38,6 +38,8 @@ pub mod accounts;
 
 #[path = "context.rs"]
 mod context;
+#[path = "scheduler.rs"]
+mod scheduler;
 #[path = "usage.rs"]
 mod usage;
 const PREFERENCES_KEY: &str = "preferences";
@@ -326,7 +328,23 @@ fn validate_relative_path(rel: &str) -> Result<PathBuf> {
     Ok(normalized)
 }
 
-fn resolve_safe_file(root: &Path, rel: &str) -> Result<PathBuf> {
+pub(crate) fn resolve_safe_dir(root: &Path, rel: &str) -> Result<PathBuf> {
+    let base = root.canonicalize().context("工作区目录不可访问")?;
+    let safe_rel = validate_relative_path(rel)?;
+    let mut cur = base.clone();
+    for part in safe_rel.components() {
+        cur.push(part);
+        let meta = fs::symlink_metadata(&cur).context("目录不存在")?;
+        ensure!(!is_reparse_point(&meta), "禁止访问符号链接或重解析点");
+    }
+    let meta = fs::symlink_metadata(&cur).context("目录不存在")?;
+    ensure!(meta.is_dir(), "目标不是目录");
+    let canonical = cur.canonicalize().context("目录不可访问")?;
+    ensure!(canonical.starts_with(&base), "禁止访问工作区之外的路径");
+    Ok(canonical)
+}
+
+pub(crate) fn resolve_safe_file(root: &Path, rel: &str) -> Result<PathBuf> {
     let base = root.canonicalize().context("工作区目录不可访问")?;
     let safe_rel = validate_relative_path(rel)?;
     let mut cur = base.clone();
@@ -876,7 +894,8 @@ impl DesktopService {
             .await?
             .and_then(|v| serde_json::from_value(v).ok())
             .unwrap_or_default();
-        Ok(Self {
+        let has_app = app.is_some();
+        let service = Self {
             inner: Arc::new(Inner {
                 #[cfg(test)]
                 native_cli: std::sync::atomic::AtomicBool::new(false),
@@ -898,7 +917,11 @@ impl DesktopService {
                 usage_refresh: Mutex::default(),
                 child_slots: tokio::sync::Semaphore::new(4),
             }),
-        })
+        };
+        if has_app {
+            service.spawn_scheduler();
+        }
+        Ok(service)
     }
 
     pub async fn open_default(app: AppHandle) -> Result<Self> {
@@ -2526,6 +2549,30 @@ impl DesktopService {
             workspace_id: ws_id,
             task_id,
         });
+        if self.inner.app.is_some() && matches!(final_state, TaskState::Done | TaskState::Failed) {
+            let viewing = !self.is_unread(task_id).await;
+            let prefs = self.compaction_settings().await.unwrap_or_default();
+            let now = chrono::Local::now();
+            use chrono::Timelike;
+            let kind = if final_state == TaskState::Done {
+                "done"
+            } else {
+                "failed"
+            };
+            if crate::notify::should_notify(
+                &prefs,
+                (now.hour() as u8, now.minute() as u8),
+                kind,
+                viewing,
+            ) {
+                let body = if final_state == TaskState::Done {
+                    "会话已完成"
+                } else {
+                    "会话执行失败，请检查详情"
+                };
+                crate::notify::send_windows_toast(&transition.task.title, body);
+            }
+        }
         if let Some(next) = transition.start {
             self.emit_delta(CoreEvent::StateChanged {
                 task_id: next.id,
@@ -2938,12 +2985,31 @@ impl DesktopService {
     }
 
     pub async fn open_external(&self, task_id: Uuid, target: String) -> Result<()> {
+        self.open_external_at(task_id, target, None, None).await
+    }
+
+    pub async fn open_external_at(
+        &self,
+        task_id: Uuid,
+        target: String,
+        path: Option<String>,
+        line: Option<u32>,
+    ) -> Result<()> {
         let (_, _, root) = self.task_root(task_id).await?;
         let canonical = strip_verbatim(root.canonicalize().context("工作区目录不可访问")?);
+        let file_target = path
+            .as_deref()
+            .filter(|p| !p.trim().is_empty())
+            .map(|rel| resolve_safe_file(&canonical, rel).map(strip_verbatim))
+            .transpose()?;
         match target.as_str() {
             "folder" => {
                 let mut cmd = Command::new("explorer.exe");
-                cmd.arg(&canonical);
+                if let Some(file) = file_target {
+                    cmd.arg("/select,").arg(file);
+                } else {
+                    cmd.arg(&canonical);
+                }
                 cmd.spawn().context("无法打开文件夹")?;
             }
             "editor" => {
@@ -2955,7 +3021,8 @@ impl DesktopService {
                     .and_then(|v| serde_json::from_value::<Preferences>(v).ok())
                     .map(|p| p.editor)
                     .unwrap_or_else(|| "VS Code".into());
-                let candidates: &[&str] = match editor.trim().to_ascii_lowercase().as_str() {
+                let key = editor.trim().to_ascii_lowercase();
+                let candidates: &[&str] = match key.as_str() {
                     "cursor" => &["cursor.cmd", "cursor.exe"],
                     "windsurf" => &["windsurf.cmd", "windsurf.exe"],
                     "zed" => &["zed.exe", "zed.cmd"],
@@ -2973,7 +3040,32 @@ impl DesktopService {
                     use std::os::windows::process::CommandExt;
                     cmd.creation_flags(0x08000000);
                 }
-                cmd.arg(&canonical).spawn().context("无法打开编辑器")?;
+                if let Some(file) = file_target {
+                    if matches!(
+                        key.as_str(),
+                        "vs code" | "vscode" | "code" | "cursor" | "windsurf"
+                    ) {
+                        let loc = match line {
+                            Some(n) if n > 0 => format!("{}:{n}", file.display()),
+                            _ => file.display().to_string(),
+                        };
+                        cmd.args(["-g", &loc]);
+                    } else if matches!(key.as_str(), "neovim" | "nvim") {
+                        if let Some(n) = line.filter(|&n| n > 0) {
+                            cmd.arg(format!("+{n}"));
+                        }
+                        cmd.arg(&file);
+                    } else {
+                        let loc = match line {
+                            Some(n) if n > 0 => format!("{}:{n}", file.display()),
+                            _ => file.display().to_string(),
+                        };
+                        cmd.arg(loc);
+                    }
+                } else {
+                    cmd.arg(&canonical);
+                }
+                cmd.spawn().context("无法打开编辑器")?;
             }
             _ => bail!("不支持的外部打开目标: {target}"),
         }
@@ -3275,6 +3367,13 @@ impl DesktopService {
             workspace_id: ws.id,
             task_id,
         });
+        if self.inner.app.is_some() {
+            let service = self.clone();
+            let ws_id = ws.id;
+            tokio::spawn(async move {
+                let _ = service.trigger_commit_automations(ws_id).await;
+            });
+        }
         Ok(sha)
     }
 
@@ -3477,7 +3576,225 @@ impl DesktopService {
         .await?
     }
 
+    pub async fn git_refs(&self, task_id: Uuid) -> Result<Vec<GitBranchRef>> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        tokio::task::spawn_blocking(move || {
+            Ok(git::list_refs(&root)?
+                .into_iter()
+                .map(|r| GitBranchRef {
+                    name: r.name,
+                    remote: r.remote,
+                    current: r.current,
+                    upstream: r.upstream,
+                    ahead: r.ahead,
+                    behind: r.behind,
+                    last_commit: r.last_commit,
+                })
+                .collect())
+        })
+        .await?
+    }
+
+    pub async fn git_switch_branch(
+        &self,
+        task_id: Uuid,
+        name: String,
+        create: bool,
+        base: Option<String>,
+    ) -> Result<String> {
+        let _guard = self.inner.git_mutations.lock().await;
+        self.ensure_idle_worktree(task_id).await?;
+        let (ws, _, root) = self.task_root(task_id).await?;
+        let branch = tokio::task::spawn_blocking(move || {
+            git::switch_branch(&root, &name, create, base.as_deref())
+        })
+        .await??;
+        self.inner
+            .store
+            .update_task(task_id, |t| {
+                t.branch = branch.clone();
+                Ok(())
+            })
+            .await?;
+        self.emit_delta(CoreEvent::TaskChanged {
+            workspace_id: ws.id,
+            task_id,
+        });
+        Ok(branch)
+    }
+
+    pub async fn git_fetch(&self, task_id: Uuid, remote: Option<String>) -> Result<String> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        tokio::task::spawn_blocking(move || git::fetch_remote(&root, remote.as_deref())).await?
+    }
+
+    pub async fn git_pull(&self, task_id: Uuid) -> Result<String> {
+        let _guard = self.inner.git_mutations.lock().await;
+        self.ensure_idle_worktree(task_id).await?;
+        let (_, _, root) = self.task_root(task_id).await?;
+        tokio::task::spawn_blocking(move || git::pull_branch(&root)).await?
+    }
+
+    pub async fn git_push(&self, task_id: Uuid, set_upstream: bool) -> Result<String> {
+        let _guard = self.inner.git_mutations.lock().await;
+        let (_, _, root) = self.task_root(task_id).await?;
+        tokio::task::spawn_blocking(move || git::push_branch(&root, set_upstream)).await?
+    }
+
+    pub async fn git_restore_worktree(&self, task_id: Uuid) -> Result<String> {
+        let _guard = self.inner.git_mutations.lock().await;
+        let (ws, task, _) = self.resolve_task_root(task_id, false).await?;
+        ensure!(task.dir == TaskDir::Tree, "当前会话未使用独立工作树");
+        let project = ws.path.clone();
+        let branch = task.branch.clone();
+        let restored =
+            tokio::task::spawn_blocking(move || git::restore_worktree(&project, &branch)).await??;
+        let path = restored.path.display().to_string();
+        self.inner.worktrees.lock().await.insert(task_id, restored);
+        self.persist_worktrees().await?;
+        Ok(path)
+    }
+
+    pub async fn project_scripts(&self, task_id: Uuid) -> Result<Vec<crate::ProjectScriptInfo>> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        Ok(tokio::task::spawn_blocking(move || crate::scripts::detect_scripts(&root)).await?)
+    }
+
+    pub async fn global_search(
+        &self,
+        query: String,
+        workspace_id: Option<Uuid>,
+        include_settled: bool,
+        limit: usize,
+    ) -> Result<Vec<ade_core::SearchHit>> {
+        self.inner.store.rebuild_search_index().await?;
+        self.inner
+            .store
+            .global_search(&query, workspace_id, include_settled, limit)
+            .await
+    }
+
+    pub async fn gh_list_prs(
+        &self,
+        task_id: Uuid,
+        state: String,
+        limit: usize,
+    ) -> Result<Vec<crate::PullRequestSummary>> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        tokio::task::spawn_blocking(move || crate::github::list_prs(&root, &state, limit)).await?
+    }
+
+    pub async fn gh_pr_detail(
+        &self,
+        task_id: Uuid,
+        number: u32,
+    ) -> Result<crate::PullRequestDetail> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        tokio::task::spawn_blocking(move || crate::github::pr_detail(&root, number)).await?
+    }
+
+    pub async fn gh_pr_diff(&self, task_id: Uuid, number: u32) -> Result<String> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        tokio::task::spawn_blocking(move || crate::github::pr_diff(&root, number)).await?
+    }
+
+    pub async fn gh_create_pr(
+        &self,
+        task_id: Uuid,
+        title: String,
+        body: String,
+        base: Option<String>,
+        draft: bool,
+    ) -> Result<String> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        tokio::task::spawn_blocking(move || {
+            crate::github::create_pr(&root, &title, &body, base.as_deref(), draft)
+        })
+        .await?
+    }
+
+    pub async fn gh_pr_comment(&self, task_id: Uuid, number: u32, body: String) -> Result<()> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        tokio::task::spawn_blocking(move || crate::github::comment_pr(&root, number, &body)).await?
+    }
+
+    pub async fn list_dir_entries(
+        &self,
+        task_id: Uuid,
+        rel_dir: String,
+    ) -> Result<Vec<crate::FileEntry>> {
+        let (_, _, root) = self.resolve_task_root(task_id, true).await?;
+        tokio::task::spawn_blocking(move || crate::files::list_dir(&root, &rel_dir)).await?
+    }
+
+    pub async fn search_file_contents(
+        &self,
+        task_id: Uuid,
+        query: String,
+        limit: usize,
+    ) -> Result<Vec<crate::ContentMatch>> {
+        let (_, _, root) = self.resolve_task_root(task_id, true).await?;
+        Ok(
+            tokio::task::spawn_blocking(move || {
+                crate::files::search_contents(&root, &query, limit)
+            })
+            .await?,
+        )
+    }
+
+    pub async fn read_file_range(
+        &self,
+        task_id: Uuid,
+        path: String,
+        start_line: usize,
+        line_count: usize,
+    ) -> Result<crate::FileRange> {
+        let (_, _, root) = self.resolve_task_root(task_id, true).await?;
+        tokio::task::spawn_blocking(move || {
+            crate::files::read_range(&root, &path, start_line, line_count)
+        })
+        .await?
+    }
+
+    pub async fn terminal_history(&self, task_id: Uuid) -> Result<String> {
+        Ok(self
+            .inner
+            .store
+            .setting(&format!("terminal_hist:{task_id}"))
+            .await?
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_default())
+    }
+
+    pub async fn mcp_servers(&self, task_id: Uuid) -> Result<Vec<crate::McpServerInfo>> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        Ok(tokio::task::spawn_blocking(move || crate::tools::discover_mcp_servers(&root)).await?)
+    }
+
+    pub async fn list_skills(&self, task_id: Uuid) -> Result<Vec<crate::SkillInfo>> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        Ok(tokio::task::spawn_blocking(move || crate::tools::discover_skills(&root)).await?)
+    }
+
+    pub async fn slash_commands(&self, task_id: Uuid) -> Result<Vec<crate::SlashCommandInfo>> {
+        let (_, _, root) = self.task_root(task_id).await?;
+        Ok(
+            tokio::task::spawn_blocking(move || crate::tools::discover_slash_commands(&root))
+                .await?,
+        )
+    }
+
     pub async fn terminal_open(&self, task_id: Uuid, cols: u16, rows: u16) -> Result<Uuid> {
+        self.terminal_open_shell(task_id, cols, rows, None).await
+    }
+
+    pub async fn terminal_open_shell(
+        &self,
+        task_id: Uuid,
+        cols: u16,
+        rows: u16,
+        shell: Option<String>,
+    ) -> Result<Uuid> {
         ensure!(cols > 0 && rows > 0, "终端尺寸必须大于 0");
         let (_, _, root) = self.task_root(task_id).await?;
         let size = PtySize {
@@ -3485,7 +3802,7 @@ impl DesktopService {
             rows,
             ..Default::default()
         };
-        let mut terminal = Terminal::powershell(root, size)?;
+        let mut terminal = Terminal::spawn_shell(shell.as_deref(), root, size)?;
         let mut reader = terminal.take_reader()?;
         let writer = std::mem::replace(&mut terminal.writer, Box::new(std::io::sink()));
         let writer = Arc::new(StdMutex::new(writer));
@@ -3507,6 +3824,8 @@ impl DesktopService {
             .spawn(move || {
                 let mut buf = [0u8; 4096];
                 let mut pending_utf8 = Vec::new();
+                let mut history = String::new();
+                const MAX_HIST: usize = 64 * 1024;
                 loop {
                     let result = reader.read(&mut buf);
                     let Some(inner) = weak.upgrade() else { return };
@@ -3521,6 +3840,7 @@ impl DesktopService {
                                     format!("{tail}\u{FFFD}")
                                 };
                                 if !data.is_empty() {
+                                    history.push_str(&data);
                                     service.emit_terminal(TerminalOutputEvent {
                                         terminal_id,
                                         task_id,
@@ -3540,6 +3860,12 @@ impl DesktopService {
                         Ok(n) => {
                             let data = decode_utf8_chunk(&mut pending_utf8, &buf[..n]);
                             if !data.is_empty() {
+                                history.push_str(&data);
+                                if history.len() > MAX_HIST {
+                                    let drop_to =
+                                        history.ceil_char_boundary(history.len() - MAX_HIST);
+                                    history.drain(..drop_to);
+                                }
                                 service.emit_terminal(TerminalOutputEvent {
                                     terminal_id,
                                     task_id,
@@ -3562,6 +3888,15 @@ impl DesktopService {
                 handle.spawn(async move {
                     if let Some(inner) = weak.upgrade() {
                         inner.terminals.lock().await.remove(&terminal_id);
+                        if !history.is_empty() {
+                            let _ = inner
+                                .store
+                                .save_setting(
+                                    &format!("terminal_hist:{task_id}"),
+                                    &serde_json::json!(history),
+                                )
+                                .await;
+                        }
                     }
                 });
             })

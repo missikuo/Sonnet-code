@@ -11,7 +11,9 @@ use uuid::Uuid;
 
 mod engine;
 mod ledger;
+mod search;
 pub use engine::*;
+pub use search::SearchHit;
 #[cfg(test)]
 mod tests;
 
@@ -71,6 +73,7 @@ impl SessionStore {
             CREATE TABLE IF NOT EXISTS session_usage_watermarks(profile BLOB NOT NULL, thread TEXT NOT NULL, counts TEXT NOT NULL, PRIMARY KEY(profile,thread));
         ").execute(&mut *tx).await?;
         ledger::migrate(&mut tx).await?;
+        search::migrate(&mut tx).await?;
         Self::recover(&mut tx).await?;
         tx.commit().await?;
         Ok(store)

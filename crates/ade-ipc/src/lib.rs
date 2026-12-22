@@ -1,12 +1,21 @@
 mod contracts;
+mod files;
+mod github;
+mod notify;
+mod scripts;
 mod service;
+mod tools;
 
 use ade_core::CoreEvent;
 pub use contracts::*;
+pub use files::{ContentMatch, FileEntry, FileRange};
+pub use github::{PullRequestCheck, PullRequestDetail, PullRequestSummary};
+pub use scripts::ProjectScriptInfo;
 use serde::Serialize;
 pub use service::accounts;
 pub use service::{default_data_dir, DesktopService};
 use tauri::{AppHandle, Emitter};
+pub use tools::{McpServerInfo, SkillInfo, SlashCommandInfo};
 use ts_rs::TS;
 
 pub const EVENT_NAME: &str = "ade:delta";
@@ -25,12 +34,14 @@ fn err(error: anyhow::Error) -> String {
 
 pub mod commands {
     use super::{
-        err, DesktopService, DesktopSnapshot, DiscardStatus, GitChange, GitCommit, MergePreview,
-        Preferences, RuntimeInfo, SendResult, TaskEdit, WorkspaceEdit,
+        err, ContentMatch, DesktopService, DesktopSnapshot, DiscardStatus, FileEntry, FileRange,
+        GitBranchRef, GitChange, GitCommit, McpServerInfo, MergePreview, Preferences,
+        ProjectScriptInfo, PullRequestDetail, PullRequestSummary, RuntimeInfo, SendResult,
+        SkillInfo, SlashCommandInfo, TaskEdit, WorkspaceEdit,
     };
     use ade_core::{
-        ApprovalDecision, ApprovalRule, LimitWindow, Provider, ProviderProfile, SendInput, Task,
-        TaskKind, UsageSample, Workspace,
+        ApprovalDecision, ApprovalRule, LimitWindow, Provider, ProviderProfile, SearchHit,
+        SendInput, Task, TaskKind, UsageSample, Workspace,
     };
     use tauri::{AppHandle, State};
     use uuid::Uuid;
@@ -351,8 +362,13 @@ pub mod commands {
         service: State<'_, DesktopService>,
         task_id: Uuid,
         target: String,
+        path: Option<String>,
+        line: Option<u32>,
     ) -> Result<(), String> {
-        service.open_external(task_id, target).await.map_err(err)
+        service
+            .open_external_at(task_id, target, path, line)
+            .await
+            .map_err(err)
     }
 
     #[tauri::command]
@@ -478,9 +494,10 @@ pub mod commands {
         task_id: Uuid,
         cols: u16,
         rows: u16,
+        shell: Option<String>,
     ) -> Result<Uuid, String> {
         service
-            .terminal_open(task_id, cols, rows)
+            .terminal_open_shell(task_id, cols, rows, shell)
             .await
             .map_err(err)
     }
@@ -513,6 +530,228 @@ pub mod commands {
         terminal_id: Uuid,
     ) -> Result<(), String> {
         service.terminal_close(terminal_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn git_refs(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+    ) -> Result<Vec<GitBranchRef>, String> {
+        service.git_refs(task_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn git_switch_branch(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        name: String,
+        create: bool,
+        base: Option<String>,
+    ) -> Result<String, String> {
+        service
+            .git_switch_branch(task_id, name, create, base)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn git_fetch(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        remote: Option<String>,
+    ) -> Result<String, String> {
+        service.git_fetch(task_id, remote).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn git_pull(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+    ) -> Result<String, String> {
+        service.git_pull(task_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn git_push(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        set_upstream: bool,
+    ) -> Result<String, String> {
+        service.git_push(task_id, set_upstream).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn git_restore_worktree(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+    ) -> Result<String, String> {
+        service.git_restore_worktree(task_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn project_scripts(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+    ) -> Result<Vec<ProjectScriptInfo>, String> {
+        service.project_scripts(task_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn global_search(
+        service: State<'_, DesktopService>,
+        query: String,
+        workspace_id: Option<Uuid>,
+        include_settled: Option<bool>,
+        limit: Option<usize>,
+    ) -> Result<Vec<SearchHit>, String> {
+        service
+            .global_search(
+                query,
+                workspace_id,
+                include_settled.unwrap_or(false),
+                limit.unwrap_or(40),
+            )
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn gh_list_prs(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        state: Option<String>,
+        limit: Option<usize>,
+    ) -> Result<Vec<PullRequestSummary>, String> {
+        service
+            .gh_list_prs(
+                task_id,
+                state.unwrap_or_else(|| "open".into()),
+                limit.unwrap_or(30),
+            )
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn gh_pr_detail(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        number: u32,
+    ) -> Result<PullRequestDetail, String> {
+        service.gh_pr_detail(task_id, number).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn gh_pr_diff(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        number: u32,
+    ) -> Result<String, String> {
+        service.gh_pr_diff(task_id, number).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn gh_create_pr(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        title: String,
+        body: String,
+        base: Option<String>,
+        draft: Option<bool>,
+    ) -> Result<String, String> {
+        service
+            .gh_create_pr(task_id, title, body, base, draft.unwrap_or(false))
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn gh_pr_comment(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        number: u32,
+        body: String,
+    ) -> Result<(), String> {
+        service
+            .gh_pr_comment(task_id, number, body)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn list_dir_entries(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        rel_dir: String,
+    ) -> Result<Vec<FileEntry>, String> {
+        service
+            .list_dir_entries(task_id, rel_dir)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn search_file_contents(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        query: String,
+        limit: Option<usize>,
+    ) -> Result<Vec<ContentMatch>, String> {
+        service
+            .search_file_contents(task_id, query, limit.unwrap_or(80))
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn read_file_range(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        path: String,
+        start_line: usize,
+        line_count: usize,
+    ) -> Result<FileRange, String> {
+        service
+            .read_file_range(task_id, path, start_line, line_count)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub fn terminal_shells() -> Vec<String> {
+        ade_core::runtime::available_shells()
+    }
+
+    #[tauri::command]
+    pub async fn terminal_history(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+    ) -> Result<String, String> {
+        service.terminal_history(task_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn mcp_servers(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+    ) -> Result<Vec<McpServerInfo>, String> {
+        service.mcp_servers(task_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn list_skills(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+    ) -> Result<Vec<SkillInfo>, String> {
+        service.list_skills(task_id).await.map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn slash_commands(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+    ) -> Result<Vec<SlashCommandInfo>, String> {
+        service.slash_commands(task_id).await.map_err(err)
     }
 }
 
