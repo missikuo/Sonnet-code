@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { ModelPickerData } from "../components/ui/ModelPicker";
 import type {
   DesktopSnapshot,
   Preferences,
@@ -46,8 +47,8 @@ export interface MenuEntry {
   danger?: boolean;
   heading?: boolean;
   searchPlaceholder?: string;
-  providerGroup?: { id: string; name: string; active: boolean };
-  modelKey?: string;
+  /** 首项带上它时，Menu 渲染 Codex 式模型选择器（components/ui/ModelPicker） */
+  modelPicker?: ModelPickerData;
   account?: boolean;
   run?: () => void | Promise<unknown>;
 }

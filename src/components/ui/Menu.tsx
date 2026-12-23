@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from '../visual'
 import { Picker } from './Picker'
+import { ModelPicker } from './ModelPicker'
 import { overlayPosition } from './overlayPosition'
 import './picker.css'
 import type { MenuEntry, ViewProps } from '../../features/context'
@@ -22,7 +23,8 @@ interface MenuProps {
 export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   const entries = typeof state?.entries === 'function' ? state.entries(snapshot) : state?.entries ?? []
-  const picker = entries[0]?.searchPlaceholder
+  const modelPicker = entries[0]?.modelPicker
+  const picker = modelPicker ? 'model' : entries[0]?.searchPlaceholder
   const close = useRef(onClose)
   close.current = onClose
   const returnFocusRef = useRef<HTMLElement | null>(null)
@@ -85,6 +87,8 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
 
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return
+      // 模型选择器自己处理 ↑/↓/Enter（焦点留在搜索框，aria-activedescendant 指向高亮行）；这里只管 Esc / Tab
+      if (picker === 'model' && !['Escape', 'Tab'].includes(event.key)) return
       if (event.target instanceof HTMLInputElement) {
         if (event.key === 'Enter') {
           event.preventDefault()
@@ -162,15 +166,17 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
       else console.error('菜单操作失败', error)
     })
   }
+  const chooseRun = (run: () => void | Promise<unknown>) => choose({ label: '', run })
   return (
     <div
       ref={ref}
       className="pop show"
       data-placement={pos.placement}
-      role="menu"
+      role={modelPicker ? 'dialog' : 'menu'}
+      aria-label={modelPicker ? '选择模型' : undefined}
       style={{ left: pos.left, top: pos.top, '--pop-room': pos.maxHeight === undefined ? undefined : `${pos.maxHeight}px` } as CSSProperties}
     >
-      {picker ? <Picker key={picker} entries={entries} choose={choose} onError={onError} /> : entries.map((entry, idx) =>
+      {modelPicker ? <ModelPicker data={modelPicker} choose={chooseRun} onError={onError} /> : picker ? <Picker key={picker} entries={entries} choose={choose} onError={onError} /> : entries.map((entry, idx) =>
         entry.heading ? (
           <div key={`h-${idx}`} className={idx > 0 ? 'mh mgap' : 'mh'} role="presentation">
             {entry.label}

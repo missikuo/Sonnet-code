@@ -1692,7 +1692,25 @@ button.lk {
 }
 
 .wb-model {
-  max-width: 220px;
+  max-width: 240px;
+}
+/* 「模型 · 档位」：模型名末尾省略，档位始终完整可见 */
+.wb-model .wb-model-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.wb-model-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-model-sep,
+.wb-model-effort {
+  flex: none;
+  color: var(--text-3);
 }
 .branch-picker {
   display: inline-flex;

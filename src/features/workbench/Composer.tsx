@@ -12,14 +12,24 @@ import {
   type RefObject,
 } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
+import {
+  type ModelPickerData,
+  type ModelPickerEffort,
+  type ModelPickerItem,
+  type ModelPickerSection,
+} from "../../components/ui";
 import type { ApprovalMode, Reference, SlashCommandInfo, Task, TaskDir } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { accountStateLabel, accountStatus, profileModels, useProfileStatuses } from "../../ipc/accounts";
 import { live, providerNames, type MenuEntry } from "../context";
 import {
+  EFFORT_ORDER,
   effortLabel,
+  effortShortLabel,
   normalizeEffortForModel,
+  splitEffortVariant,
   supportedEfforts,
+  type ReasoningEffort,
 } from "../../state/reasoningEffort";
 import type { WorkbenchProps } from "./types";
 import {
@@ -28,7 +38,9 @@ import {
   SLASH_COMMANDS,
   asBoolOrVoid,
   collectKnownFiles,
+  findLimitsForProfile,
   findProfile,
+  limitLevelClass,
   nextApprovalMode,
   profileRemainingPct,
   refLabel,
@@ -71,110 +83,154 @@ interface ComposerProps {
   }) => void;
 }
 
-export function openModelPickerMenu(
+type PickModel = (profileId: string, model: string, opts?: { quiet?: boolean }) => void | Promise<unknown>;
+
+/**
+ * 打开 Codex 式模型选择器（components/ui/ModelPicker）。
+ * 每个基础模型一行：推理档位写在模型名里的提供方（Antigravity「Gemini Helium (High)」）合并成一行，
+ * 档位交给底部「推理强度」分段控件；其余提供方的档位来自 reasoningEffort.supportedEfforts。
+ */
+function openModelPickerMenu(
   wb: WorkbenchProps,
   task: Task | null,
   anchor: HTMLElement,
-  opts?: {
-    activeProfileId?: string | null;
-    activeModel?: string | null;
-    onPick?: (profileId: string, model: string) => void | Promise<unknown>;
-    mode?: ApprovalMode;
+  opts: {
+    activeProfileId: string | null;
+    activeModel: string | null;
+    activeEffort: string | null;
+    mode: ApprovalMode;
+    onPick: PickModel;
+    onEffort: (effort: string | null) => void | Promise<unknown>;
   },
 ) {
-  wb.menu(anchor, snapshot => buildModelEntries(wb, snapshot, task, opts));
+  wb.menu(anchor, (snapshot) => [
+    { label: "选择模型", modelPicker: buildModelPicker(wb, snapshot, task, opts) },
+  ]);
 }
 
-function buildModelEntries(
+const RECENT_KEY = "sonnet.recentModels";
+const RECENT_MAX = 3;
+function readRecent(): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function pushRecent(key: string) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([key, ...readRecent().filter((id) => id !== key)].slice(0, RECENT_MAX)));
+  } catch {
+    /* 存储不可用时只是没有「最近使用」 */
+  }
+}
+
+const toPickerEfforts = (levels: { value: string }[]): ModelPickerEffort[] =>
+  levels.map(({ value }) => ({ value, label: effortShortLabel(value), title: effortLabel(value) }));
+
+function buildModelPicker(
   wb: WorkbenchProps,
   snapshot: WorkbenchProps["snapshot"],
   task: Task | null,
   opts: Parameters<typeof openModelPickerMenu>[3],
-) {
-  const activeProfileId =
-    opts?.activeProfileId ?? task?.profile_id ?? null;
-  const activeModel =
-    opts?.activeModel ?? task?.model ?? null;
-
-  const entries: MenuEntry[] = [];
+): ModelPickerData {
+  const { activeProfileId, activeModel, activeEffort, mode } = opts;
+  const all = new Map<string, ModelPickerItem>();
+  const sections: ModelPickerSection[] = [];
   for (const profile of snapshot.profiles) {
-    const remaining = profileRemainingPct(snapshot, profile.id, profile.id === activeProfileId ? activeModel : undefined);
-    const quotaText = remaining === null ? "额度未知" : `剩余 ${remaining}%`;
-    entries.push({
-      providerGroup: { id: profile.id, name: `${providerNames[profile.provider]} · ${profile.label}`, active: profile.id === activeProfileId },
-      icon: <ProviderLogo provider={profile.provider} size={16} />,
-      heading: true,
-      label: `${providerNames[profile.provider]} · ${profile.label}  ${quotaText}`,
-    });
+    const isActive = profile.id === activeProfileId;
+    const quota = profileRemainingPct(snapshot, profile.id, isActive ? activeModel : undefined);
     const status = accountStatus(profile.id);
     const blocked = isTauri() && status?.state !== "connected";
-    const compatible = supportsMode(profile, opts?.mode ?? task?.mode ?? snapshot.preferences.default_mode);
-    const models = profileModels(profile);
-    if (!models.length) {
-      entries.push({ heading: true, label: blocked ? accountStateLabel(status) : "没有可用模型" });
+    const compatible = supportsMode(profile, mode);
+    const resetsAt = findLimitsForProfile(snapshot, profile.id).session?.resets_at ?? null;
+    const exhaustedReason = resetsAt
+      ? `额度已用完，${new Date(resetsAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 恢复`
+      : "额度已用完";
+    const accountReason = blocked ? accountStateLabel(status) : !compatible ? unsupportedModeHint(mode) : quota === 0 ? exhaustedReason : undefined;
+
+    // 按基础模型合并：档位写在模型名里的变体并成一行
+    const groups = new Map<string, { label: string; variants: { id: string; effort: ReasoningEffort | null }[]; known: { value: string }[] }>();
+    for (const { id, label } of profileModels(profile)) {
+      const known = supportedEfforts(profile.provider, id, status?.models?.find((item) => item.id === id)?.efforts);
+      const variant = known.length ? null : splitEffortVariant(label);
+      const key = variant ? `~${variant.base}` : id;
+      const group = groups.get(key) ?? { label: variant?.base ?? label, variants: [], known };
+      group.variants.push({ id, effort: variant?.effort ?? null });
+      groups.set(key, group);
     }
-    for (const { id: model, label } of models) {
-      // 右侧标签只放真实数据：上下文窗口（若提供方报告了）。
-      // 模型一行说明与倍率（Qoder 的 Auto 1× / Efficient 0.3×）不在计划内，有意不做。
-      const ctx = status?.models?.find((item) => item.id === model)?.context_window ?? null;
-      const modelQuota = profile.provider === "antigravity" ? profileRemainingPct(snapshot, profile.id, model) : null;
-      entries.push({
-        label,
-        modelKey: `${profile.id}:${model}`,
-        icon: <ProviderLogo provider={profile.provider} size={13} />,
-        hint: blocked
-          ? accountStateLabel(status)
-          : !compatible
-            ? "当前账号不支持只读"
-            : [modelQuota === null ? null : `剩余 ${modelQuota}%`, ctx ? fmtContextWindow(ctx) : null].filter(Boolean).join(" · "),
-        disabled: blocked || !compatible,
-        checked: profile.id === activeProfileId && model === activeModel,
-        run: async () => {
-          if(task?.turns.length && task.profile_id!==profile.id && !await wb.confirm(
-            "切换账号并交接上下文？",
-            "下次发送时，将向 "+profile.label+" 提供任务目标、相关历史消息、工具结果、变更路径和引用的文本摘要。历史图片仅传递名称。",
-            "确认切换",
-          ))return;
-          if (opts?.onPick) {
-            await opts.onPick(profile.id, model);
+
+    const items: ModelPickerItem[] = [];
+    for (const [base, group] of groups) {
+      const variantBased = group.variants[0].effort !== null;
+      const current = isActive ? group.variants.find((v) => v.id === activeModel) : undefined;
+      const selected = current !== undefined;
+      const first = group.variants[0].id;
+      const caps = status?.models?.find((item) => item.id === (current?.id ?? first));
+      const modelQuota = profile.provider === "antigravity" ? profileRemainingPct(snapshot, profile.id, first) : null;
+      const sorted = [...group.variants].sort((a, b) => EFFORT_ORDER.indexOf(a.effort!) - EFFORT_ORDER.indexOf(b.effort!));
+      const key = `${profile.id}:${base}`;
+      // 切到这个模型时用哪个变体：沿用当前档位（若该模型有这一档），否则用提供方列出的第一个
+      const wanted = current?.effort ?? splitEffortVariant(activeModel ?? "")?.effort ?? activeEffort;
+      const target = variantBased ? (group.variants.find((v) => v.effort === wanted)?.id ?? first) : first;
+      const item: ModelPickerItem = {
+        key,
+        label: group.label,
+        logo: <ProviderLogo provider={profile.provider} size={14} />,
+        description: caps?.context_window ? `上下文 ${fmtContextWindow(caps.context_window)}` : undefined,
+        disabled: accountReason !== undefined || modelQuota === 0,
+        reason: accountReason ?? (modelQuota === 0 ? exhaustedReason : undefined),
+        selected,
+        efforts: variantBased ? toPickerEfforts(sorted.map((v) => ({ value: v.effort! }))) : toPickerEfforts(group.known),
+        effort: selected ? (variantBased ? current!.effort : activeEffort) : null,
+        allowDefault: !variantBased,
+        pick: async () => {
+          if (
+            task?.turns.length &&
+            task.profile_id !== profile.id &&
+            !(await wb.confirm(
+              "切换账号并交接上下文？",
+              "下次发送时，将向 " + profile.label + " 提供任务目标、相关历史消息、工具结果、变更路径和引用的文本摘要。历史图片仅传递名称。",
+              "确认切换",
+            ))
+          )
             return;
-          }
-          if (!task) {
-            wb.notify("请先选择一个项目或新建会话");
-            return;
-          }
-          try {
-            const nextEffort = normalizeEffortForModel(
-              profile.provider,
-              model,
-              task.effort,
-              status?.models?.find((item) => item.id === model)?.efforts,
-            );
-            await wb.editTask(task.id, {
-              kind: "options",
-              profile_id: profile.id,
-              model,
-              effort: nextEffort,
-              mode: task.mode,
-              dir: task.dir,
-            });
-            if (task.turns.length > 0 && (task.profile_id !== profile.id || task.model !== model)) {
-              wb.notify(`已切换至 ${model}，下次发送将自动交接上下文`);
-            }
-          } catch (err) {
-            wb.reportError(err);
-          }
+          pushRecent(key);
+          await opts.onPick(profile.id, target);
         },
-      });
+        setEffort: variantBased
+          ? (effort) => {
+              const id = group.variants.find((v) => v.effort === effort)?.id;
+              return id ? opts.onPick(profile.id, id, { quiet: true }) : undefined;
+            }
+          : (effort) => opts.onEffort(effort),
+      };
+      items.push(item);
+      all.set(key, item);
     }
+    sections.push({
+      id: profile.id,
+      label: `${providerNames[profile.provider]} · ${profile.label}`,
+      quota,
+      quotaLevel: limitLevelClass(quota),
+      reason: accountReason,
+      items,
+      empty: items.length ? undefined : blocked ? accountStateLabel(status) : "没有可用模型",
+    });
   }
-  entries.push({
-    label: "管理智能体提供方…",
-    icon: <Icon name="gear" />,
-    run: () => wb.navigate("settings", "accounts"),
-  });
-  entries[0].searchPlaceholder = "搜索模型或账号";
-  return entries;
+  // 最近使用不含当前模型（它在自己的分组里已打勾），没有别的就不显示这一组
+  const recent = readRecent()
+    .map((key) => all.get(key))
+    .filter((item): item is ModelPickerItem => item !== undefined && !item.selected)
+    .slice(0, RECENT_MAX);
+  return {
+    placeholder: "搜索模型或账号",
+    sections,
+    recent,
+    manageLabel: "管理提供方…",
+    manage: () => wb.navigate("settings", "accounts"),
+  };
 }
 
 function fmtContextWindow(tokens: number): string {
@@ -273,6 +329,13 @@ export function Composer({
   const rawEffort =
     selectedEffort !== undefined ? selectedEffort : (task?.effort ?? null);
   const effort = normalizeEffortForModel(profile?.provider, model, rawEffort, modelEfforts);
+  // 触发器文字「模型 · 档位」：档位写在模型名里的（Gemini Helium (High)）拆开显示
+  const modelLabel = (profile && profileModels(profile).find((item) => item.id === model)?.label) || model;
+  const modelVariant = effortOptions.length ? null : splitEffortVariant(modelLabel);
+  const triggerModel = modelVariant?.base ?? modelLabel;
+  const triggerEffortValue = modelVariant?.effort ?? effort;
+  const triggerEffort = effortShortLabel(triggerEffortValue);
+  const triggerEffortTitle = effortLabel(triggerEffortValue);
   const mode: ApprovalMode =
     selectedMode ?? task?.mode ?? wb.snapshot.preferences.default_mode;
   const dir: TaskDir =
@@ -536,7 +599,7 @@ export function Composer({
   );
 
   const applyModelChoice = useCallback(
-    async (profileId: string, nextModel: string) => {
+    async (profileId: string, nextModel: string, pickOpts?: { quiet?: boolean }) => {
       const nextProf = findProfile(wb.snapshot, profileId);
       if (!nextProf || !supportsMode(nextProf, mode)) return;
       const available = statuses[profileId]?.models?.find((item) => item.id === nextModel);
@@ -569,7 +632,8 @@ export function Composer({
           mode: task.mode,
           dir: task.dir,
         });
-        if (task.turns.length > 0 && (task.profile_id !== profileId || task.model !== nextModel)) {
+        // 只换推理档位（档位写在模型名里的同一基础模型）时不提示交接
+        if (!pickOpts?.quiet && task.turns.length > 0 && (task.profile_id !== profileId || task.model !== nextModel)) {
           wb.notify(`已切换至 ${nextModel}，下次发送将自动交接上下文`);
         }
       } catch (err) {
@@ -605,25 +669,6 @@ export function Composer({
     },
     [mode, model, onOptionsChange, profile?.id, task, wb],
   );
-
-  const handleEffortMenu = (anchor: HTMLElement) => {
-    const entries: MenuEntry[] = [
-      { heading: true, label: `${model || "模型"} 支持的推理力度` },
-      {
-        label: "默认",
-        hint: "使用 CLI/模型默认力度",
-        checked: effort === null,
-        run: () => void applyEffortChoice(null),
-      },
-      ...effortOptions.map((opt) => ({
-        label: opt.label,
-        hint: opt.value,
-        checked: effort === opt.value,
-        run: () => void applyEffortChoice(opt.value),
-      })),
-    ];
-    wb.menu(anchor, entries);
-  };
 
   const applyModeChoice = useCallback(
     async (nextMode: ApprovalMode) => {
@@ -1151,38 +1196,34 @@ export function Composer({
           className="wb-pill wb-model"
           disabled={isRunning}
           aria-label="选择模型"
-          data-tip={isRunning ? "运行中不能切换模型" : `${profile?.label ?? "选择账号"} · ${model || "切换模型"}`}
+          data-tip={isRunning ? "运行中不能切换模型" : `${profile?.label ?? "选择账号"} · ${triggerModel || "切换模型"}${triggerEffort ? ` · 推理 ${triggerEffortTitle}` : ""}`}
           onClick={(e) => {
             if (onOpenModelMenu) {
               onOpenModelMenu(e.currentTarget);
             } else {
               openModelPickerMenu(wb, task, e.currentTarget, {
                 activeProfileId: profile?.id ?? null,
-                mode,
                 activeModel: model || null,
+                activeEffort: effort,
+                mode,
                 onPick: applyModelChoice,
+                onEffort: applyEffortChoice,
               });
             }
           }}
         >
           {profile ? <ProviderLogo provider={profile.provider} size={13} /> : <Icon name="spark" size={13} />}
-          <span>{(profile && profileModels(profile).find(item => item.id === model)?.label) || model || "选择模型"}</span>
+          <span className="wb-model-label">
+            <span className="wb-model-name">{triggerModel || "选择模型"}</span>
+            {triggerEffort ? (
+              <>
+                <span className="wb-model-sep" aria-hidden="true">·</span>
+                <span className="wb-model-effort">{triggerEffort}</span>
+              </>
+            ) : null}
+          </span>
           <Icon name="down" className="wb-nopts-dd" />
         </button>
-        {effortOptions.length > 0 && (
-          <button
-            type="button"
-            className="wb-pill"
-            disabled={isRunning}
-            aria-label="推理力度"
-            data-tip="按当前模型实际支持的参数调节推理力度"
-            onClick={(e) => handleEffortMenu(e.currentTarget)}
-          >
-            <Icon name="gauge" size={13} />
-            <span>{effortLabel(effort)}</span>
-            <Icon name="down" className="wb-nopts-dd" />
-          </button>
-        )}
         {(!isRunning || hasDraft) && (
           <button
             type="button"

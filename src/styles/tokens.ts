@@ -506,6 +506,9 @@ export function componentVars(): Vars {
     // 外圆角由「内层圆角 + 内边距」推导：菜单 6 + 6 = 12
     "r-popover": "calc(var(--r-sm) + var(--menu-inset))",
     "r-menu-item": inner("var(--r-popover)", "var(--menu-inset)"),
+    // 模型选择器（Codex 式紧凑浮层）：宽 320，限高 440，超出时只有列表区滚动
+    "model-picker-w": "320px",
+    "model-picker-h": "440px",
     // 分组卡（会话详情卡等）：内边距 6，行圆角 6 → 外圆角 12
     "r-group": "calc(var(--r-sm) + var(--inset-group))",
     "r-group-inner": inner("var(--r-group)", "var(--inset-group)"),
