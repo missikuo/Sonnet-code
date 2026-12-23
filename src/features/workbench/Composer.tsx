@@ -105,7 +105,7 @@ export function openModelPickerMenu(
     }
     for (const { id: model, label } of models) {
       // 右侧标签只放真实数据：上下文窗口（若提供方报告了）。
-      // TODO(qoder): 一行说明 + 倍率（Auto 1× / Efficient 0.3× …）——ModelCapability 没有这两个字段，Menu 也只有单行 hint。
+      // 模型一行说明与倍率（Qoder 的 Auto 1× / Efficient 0.3×）不在计划内，有意不做。
       const ctx = status?.models?.find((item) => item.id === model)?.context_window ?? null;
       entries.push({
         label,
