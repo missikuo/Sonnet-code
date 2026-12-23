@@ -835,7 +835,7 @@ export function AutomationsView(props: ViewProps) {
                             {lastTurn.error}
                           </span>
                         ) : matchedTask.branch ? (
-                          <MiddleEllipsis className="auto-run-meta" kind="branch" text={matchedTask.branch} />
+                          <MiddleEllipsis className="auto-run-meta mid-trunc-block" kind="branch" text={matchedTask.branch} />
                         ) : null}
                       </td>
                       <td>

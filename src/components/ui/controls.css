@@ -746,12 +746,17 @@ span.mid-trunc {
   display: inline-flex;
   gap: 0;
 }
+/* 独占一行的场景（原来是 display: block 的说明行） */
+span.mid-trunc.mid-trunc-block {
+  display: flex;
+}
 .mid-trunc {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
-  vertical-align: bottom;
+  /* 基线对齐：与原来的纯文字行同高，不改变所在行的高度 */
+  vertical-align: baseline;
 }
 .mid-trunc-head {
   flex: 0 1 auto;
