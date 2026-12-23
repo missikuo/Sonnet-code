@@ -4,6 +4,7 @@ import type { ApprovalMode, Automation, Trigger } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { accountStateLabel, profileModels, useProfileStatuses } from "../../ipc/accounts";
 import { providerNames, stateNames, type ViewProps } from "../context";
+import "../../styles/pages.css";
 import "./automations.css";
 
 const TRIGGER_OPTIONS: Array<{ value: Trigger; label: string }> = [
@@ -98,6 +99,8 @@ export function AutomationsView(props: ViewProps) {
   const profiles = snapshot.profiles;
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [statusTab, setStatusTab] = useState<"all" | "on" | "off">("all");
+  const [triggerFilter, setTriggerFilter] = useState<Trigger | null>(null);
   const [form, setForm] = useState<FormDraft | null>(null);
   const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
@@ -404,6 +407,12 @@ export function AutomationsView(props: ViewProps) {
   const enabledCount = automations.filter((item) => item.enabled).length;
   const pausedCount = automations.length - enabledCount;
 
+  const visibleAutomations = automations.filter(
+    (item) =>
+      (statusTab === "all" || (statusTab === "on") === item.enabled) &&
+      (!triggerFilter || item.trigger === triggerFilter),
+  );
+
   const header = (
     <div className="vhead">
       <h1>自动化</h1>
@@ -459,13 +468,54 @@ export function AutomationsView(props: ViewProps) {
   return (
     <section className="view split show" id="v-auto">
       {header}
+      <div className="pbar">
+        <div className="ptabs" role="tablist" aria-label="自动化状态">
+          {(
+            [
+              { value: "all", label: "全部", count: automations.length },
+              { value: "on", label: "已启用", count: enabledCount },
+              { value: "off", label: "已暂停", count: pausedCount },
+            ] as const
+          ).map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={statusTab === option.value}
+              className={statusTab === option.value ? "on" : ""}
+              onClick={() => setStatusTab(option.value)}
+            >
+              {option.label}
+              <em>{option.count}</em>
+            </button>
+          ))}
+        </div>
+        <div className="pchips" aria-label="按触发条件筛选">
+          {TRIGGER_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={triggerFilter === option.value}
+              onClick={() =>
+                setTriggerFilter((prev) => (prev === option.value ? null : option.value))
+              }
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="list rowl" role="list" aria-label="自动化列表">
         {automations.length === 0 ? (
           <div className="blank" style={{ textAlign: "left" }}>
             还没有自动化
           </div>
+        ) : visibleAutomations.length === 0 ? (
+          <div className="blank" style={{ textAlign: "left" }}>
+            当前筛选下没有自动化
+          </div>
         ) : (
-          automations.map((item) => {
+          visibleAutomations.map((item) => {
             const isSelected = !form && activeAuto?.id === item.id;
             return (
               <div
@@ -479,14 +529,15 @@ export function AutomationsView(props: ViewProps) {
                   aria-current={isSelected ? "true" : undefined}
                   onClick={() => void selectItem(item.id)}
                 >
-                  <span className="vg">
+                  <span className="picon">
+                    <Icon name={item.trigger === "after_commit" ? "commit" : "clock"} />
                     <span className={`st ${item.enabled ? "run" : ""}`} />
                   </span>
                   <div className="auto-row-body">
-                    <div className="auto-row-title" title={item.title}>
+                    <div className="prow-title" title={item.title}>
                       {item.title}
                     </div>
-                    <div className="auto-row-sub">
+                    <div className="prow-sub">
                       {triggerLabel(item.trigger)} · {item.enabled ? "已启用" : "已暂停"}
                       {item.last_run ? ` · 上次 ${formatTime(item.last_run)}` : ""}
                     </div>
@@ -510,7 +561,7 @@ export function AutomationsView(props: ViewProps) {
         <form className="detail" onSubmit={(event) => void handleSave(event)}>
           <h2>
             {form.id ? "编辑自动化" : "新建自动化"}
-            {isDirty ? <span style={{ color: "var(--muted)", fontSize: 12, fontWeight: 400, marginLeft: 8 }}>未保存</span> : null}
+            {isDirty ? <span className="auto-dirty">未保存</span> : null}
           </h2>
           <div className="meta">配置会随工作区保存；桌面端后台调度器每 30 秒检查一次定时任务，并在提交后自动触发相应规则。</div>
           <dl className="dl2">
@@ -684,7 +735,7 @@ export function AutomationsView(props: ViewProps) {
             <dt>审批模式</dt>
             <dd>{modeLabel(activeAuto.mode)}</dd>
             <dt>工作目录</dt>
-            <dd style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
+            <dd className="mono txt-xs">
               新建工作树 auto/…
             </dd>
             <dt>完成后</dt>
@@ -725,7 +776,7 @@ export function AutomationsView(props: ViewProps) {
 
           <div className="shead">最近运行</div>
           {activeAuto.runs.length === 0 ? (
-            <p style={{ color: "var(--muted)", fontSize: 12.5 }}>还没有运行过</p>
+            <p className="txt-note">还没有运行过</p>
           ) : (
             <table className="grid auto-run-table">
               <thead>
@@ -810,7 +861,7 @@ export function AutomationsView(props: ViewProps) {
         </div>
       ) : (
         <div className="detail">
-          <div style={{ color: "var(--muted)", fontSize: 13, paddingTop: 12 }}>
+          <div className="txt-note auto-empty-detail">
             点击右上角「新建自动化」，配置定时或提交事件任务规则。
           </div>
         </div>

@@ -470,12 +470,13 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
     ptyReadyRef.current = false;
 
     try {
-      const fontFamily = getComputedStyle(document.documentElement)
-        .getPropertyValue("--mono")
-        .trim();
+      const rootStyle = getComputedStyle(document.documentElement);
+      // 终端：13px JetBrains Mono，字号取自 --fs-sm token（xterm 只接受数字）
+      const fontFamily = rootStyle.getPropertyValue("--mono").trim();
+      const fontSize = Number.parseFloat(rootStyle.getPropertyValue("--fs-sm")) || 13;
       term = new Terminal({
         fontFamily,
-        fontSize: 12,
+        fontSize,
         lineHeight: 1.5,
         cursorBlink: true,
         cursorStyle: "bar",

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import type {
   ApprovalRule,
@@ -20,6 +20,13 @@ import {
 } from "./P3Sections";
 import { useAutoCollapse } from "../../state/autoCollapse";
 import { useAsciiBackground } from "../../state/asciiBackground";
+import {
+  useAppearance,
+  type ChatFont,
+  type ChatSize,
+  type ChatWidth,
+  type Palette,
+} from "../../state/appearance";
 import { TimeField } from "./TimeField";
 import { defaultPreferences } from "../../state/helpers";
 import { providerNames, type ViewProps } from "../context";
@@ -30,9 +37,12 @@ import {
   DETAIL_ITEMS,
   EDITOR_OPTIONS,
   KEYBINDINGS,
+  SETTINGS_GROUPS,
   SETTINGS_NAV,
   normalizeSettingsTab,
+  type SettingsNavIconName,
 } from "./constants";
+import "../../styles/pages.css";
 import "./settings.css";
 
 export interface SettingsViewProps extends ViewProps {
@@ -140,7 +150,61 @@ function SwitchRow({
   );
 }
 
-function SettingsNavIcon({ name }: { name: (typeof SETTINGS_NAV)[number]["icon"] }) {
+function SegRow<T extends string | number>({
+  title,
+  description,
+  value,
+  options,
+  onChange,
+}: {
+  title: string;
+  description: string;
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="scrow">
+      <div className="scrow-l">
+        <b>{title}</b>
+        <small>{description}</small>
+      </div>
+      <div className="scrow-r">
+        <div className="sseg" role="radiogroup" aria-label={title}>
+          {options.map((option) => (
+            <button
+              key={String(option.value)}
+              type="button"
+              role="radio"
+              aria-checked={value === option.value}
+              className={value === option.value ? "on" : ""}
+              onClick={() => onChange(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PaletteSwatch({ palette }: { palette: Palette }) {
+  // 色块取自各配色的 shell / content / primary（仅示意，不读 CSS 变量，避免随当前配色变化）
+  const colors =
+    palette === "forest"
+      ? ["#f6f6f6", "#ffffff", "#4b6f5a"]
+      : ["#f3f1ec", "#ffffff", "#c96442"];
+  return (
+    <span className="set-swatch" aria-hidden="true">
+      {colors.map((color) => (
+        <i key={color} style={{ background: color }} />
+      ))}
+    </span>
+  );
+}
+
+function SettingsNavIcon({ name }: { name: SettingsNavIconName }) {
   if (name === "gear") {
     return (
       <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
@@ -159,6 +223,8 @@ export function SettingsView(props: SettingsViewProps) {
   const prefs = snapshot.preferences;
   const [autoCollapse, setAutoCollapse] = useAutoCollapse();
   const [asciiBackground, setAsciiBackground] = useAsciiBackground();
+  const [appearance, setAppearance] = useAppearance();
+  const [navQuery, setNavQuery] = useState("");
 
   const [addingAccount, setAddingAccount] = useState(false);
   const [newProvider, setNewProvider] = useState<Provider>("codex");
@@ -410,47 +476,122 @@ export function SettingsView(props: SettingsViewProps) {
 
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const renderGeneral = () => {
-    const themeOptions: Array<{ value: Theme; label: string }> = [
-      { value: "light", label: "浅色" },
-      { value: "dark", label: "深色" },
-      { value: "system", label: "跟随系统" },
-    ];
+  const themeOptions: Array<{ value: Theme; label: string }> = [
+    { value: "light", label: "亮色" },
+    { value: "dark", label: "暗色" },
+    { value: "system", label: "跟随系统" },
+  ];
 
-    return (
-      <>
-        <div className="scard-label">外观</div>
-        <div className="scard">
-          <div className="scrow">
-            <div className="scrow-l">
-              <b>界面主题</b>
-              <small>青瓷浅色、墨绿深色，或跟随系统外观</small>
-            </div>
-            <div className="scrow-r">
-              <div className="sseg" role="radiogroup" aria-label="主题">
-                {themeOptions.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={prefs.theme === option.value}
-                    className={prefs.theme === option.value ? "on" : ""}
-                    onClick={() => void patchPrefs({ theme: option.value })}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+  const renderAppearance = () => (
+    <>
+      <div className="scard-label">主题</div>
+      <div className="scard">
+        <SegRow
+          title="主题亮暗"
+          description="亮色、暗色，或跟随系统外观"
+          value={prefs.theme}
+          options={themeOptions}
+          onChange={(theme) => void patchPrefs({ theme })}
+        />
+        <div className="scrow">
+          <div className="scrow-l">
+            <b>配色</b>
+            <small>森林（墨绿）或羊皮纸（暖米 + 赭石），各有亮暗版本</small>
+          </div>
+          <div className="scrow-r">
+            <div className="sseg" role="radiogroup" aria-label="配色">
+              {(
+                [
+                  { value: "forest", label: "森林" },
+                  { value: "parchment", label: "羊皮纸" },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={appearance.palette === option.value}
+                  className={appearance.palette === option.value ? "on" : ""}
+                  onClick={() => setAppearance({ palette: option.value })}
+                >
+                  <PaletteSwatch palette={option.value} />
+                  {option.label}
+                </button>
+              ))}
             </div>
           </div>
+        </div>
+        <SwitchRow
+          title="玻璃外壳（透出动态背景）"
+          description="侧栏与外壳半透明，透出背后的 ASCII 草地；正文卡片始终不透明。关闭后外壳为实色、背景隐藏"
+          checked={appearance.glass}
+          onToggle={() => setAppearance({ glass: !appearance.glass })}
+        />
+        <SwitchRow
+          title="ASCII 草地背景"
+          description={
+            appearance.glass
+              ? "外壳后方显示缓慢摆动的 ASCII 草地；切到别的窗口时自动暂停，减少动效时显示静态画面"
+              : "需先打开「玻璃外壳」才能看到；切到别的窗口时自动暂停"
+          }
+          checked={asciiBackground}
+          onToggle={() => setAsciiBackground(!asciiBackground)}
+        />
+        <SwitchRow
+          title="视觉效果"
+          description="入场、扫光、呼吸点等装饰性动效。关闭后与「减少动效」效果相同，状态信息不受影响"
+          checked={appearance.visualEffects}
+          onToggle={() => setAppearance({ visualEffects: !appearance.visualEffects })}
+        />
+      </div>
 
-          <SwitchRow
-            title="ASCII 草地背景"
-            description="画布区域显示缓慢摆动的 ASCII 草地；切到别的窗口时自动暂停，减少动效时显示静态画面"
-            checked={asciiBackground}
-            onToggle={() => setAsciiBackground(!asciiBackground)}
-          />
+      <div className="scard-label">对话</div>
+      <div className="scard">
+        <SegRow<ChatFont>
+          title="对话字体"
+          description="对话内容使用无衬线或衬线字体（Crimson Pro + 宋体回退）"
+          value={appearance.chatFont}
+          options={[
+            { value: "sans", label: "无衬线" },
+            { value: "serif", label: "衬线" },
+          ]}
+          onChange={(chatFont) => setAppearance({ chatFont })}
+        />
+        <SegRow<ChatSize>
+          title="对话字号"
+          description="调整对话中的文字大小（13 / 14 / 16）"
+          value={appearance.chatSize}
+          options={[
+            { value: "sm", label: "小" },
+            { value: "md", label: "中" },
+            { value: "lg", label: "大" },
+          ]}
+          onChange={(chatSize) => setAppearance({ chatSize })}
+        />
+        <SegRow<ChatWidth>
+          title="对话宽度"
+          description="对话区与输入框的最大宽度（768 / 968）"
+          value={appearance.chatWidth}
+          options={[
+            { value: "default", label: "默认" },
+            { value: "wide", label: "加宽" },
+          ]}
+          onChange={(chatWidth) => setAppearance({ chatWidth })}
+        />
+        <div className={`set-chat-preview${appearance.chatFont === "serif" ? " serif" : ""}`}>
+          <span className="set-chat-preview-label">预览</span>
+          <p>把侧栏宽度改成 280，并让输入框跟随对话宽度居中。</p>
+        </div>
+      </div>
+      <p className="hint">外观偏好只保存在这台设备上。</p>
+    </>
+  );
 
+  const renderGeneral = () => {
+    return (
+      <>
+        <div className="scard-label">界面</div>
+        <div className="scard">
           <div className="scrow">
             <div className="scrow-l">
               <b>会话详情卡片</b>
@@ -841,7 +982,7 @@ export function SettingsView(props: SettingsViewProps) {
       )}
 
       {snapshot.profiles.length === 0 ? (
-        <div className="scard scard-pad" style={{ color: "var(--muted)", fontSize: 13 }}>
+        <div className="scard scard-pad txt-note">
           还没有添加账号。点击上方「添加账号」创建隔离的 CLI 配置。
         </div>
       ) : (
@@ -858,7 +999,7 @@ export function SettingsView(props: SettingsViewProps) {
               <div style={{ minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <ProviderLogo provider={profile.provider} size={15} />
-                  <b style={{ fontWeight: 550 }}>
+                  <b className="set-account-name">
                     {providerNames[profile.provider]} · {profile.label}
                   </b>
                   <span className="tag t-queue">{accountStateLabel(accountStatuses[profile.id])}</span>
@@ -866,18 +1007,7 @@ export function SettingsView(props: SettingsViewProps) {
                     <span className="tag t-queue">{profile.plan}</span>
                   )}
                 </div>
-                <div
-                  style={{
-                    color: "var(--muted)",
-                    fontSize: 12,
-                    fontFamily: "var(--mono)",
-                    marginTop: 3,
-                    paddingLeft: 23,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
+                <div className="set-account-models">
                   {profileModels(profile).map((model) => model.label).join(" / ") || "未指定模型"}
                 </div>
                 {profile.isolated_home && (
@@ -1030,11 +1160,11 @@ export function SettingsView(props: SettingsViewProps) {
       </div>
       <div className="scard scard-pad">
         {!isTauriRuntime() ? (
-          <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+          <p className="txt-note">
             MCP 服务器自动扫描需要在桌面端运行，会自动读取工作区 <code>.mcp.json</code>、Codex <code>config.toml</code> 与 Pi <code>mcp.json</code>。
           </p>
         ) : !scanTaskId ? (
-          <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+          <p className="txt-note">
             先打开或新建一个会话，以扫描当前工作区的 MCP 服务器与 Skills。
           </p>
         ) : loadingTools && mcpList.length === 0 ? (
@@ -1046,9 +1176,9 @@ export function SettingsView(props: SettingsViewProps) {
           <>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
               <Icon name="layers" size={16} />
-              <b style={{ fontWeight: 550 }}>未发现已配置的 MCP 服务器</b>
+              <b className="set-account-name">未发现已配置的 MCP 服务器</b>
             </div>
-            <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+            <p className="txt-note">
               支持自动发现工作区 <code>.mcp.json</code>、<code>~/.codex/config.toml</code> 与 <code>~/.pi/agent/mcp.json</code>，且不会读取或展示任何环境变量密钥值。
             </p>
           </>
@@ -1081,11 +1211,11 @@ export function SettingsView(props: SettingsViewProps) {
       <div className="scard-label">已发现的 Skills</div>
       <div className="scard scard-pad">
         {!isTauriRuntime() ? (
-          <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+          <p className="txt-note">
             Skills 扫描需要在桌面端运行，会自动汇总工作区与各提供方目录中的 <code>SKILL.md</code>。
           </p>
         ) : !scanTaskId ? (
-          <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+          <p className="txt-note">
             先打开或新建一个会话以扫描 Skills。
           </p>
         ) : loadingTools && skills.length === 0 ? (
@@ -1094,7 +1224,7 @@ export function SettingsView(props: SettingsViewProps) {
             <span>正在扫描 Skills…</span>
           </div>
         ) : skills.length === 0 ? (
-          <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.7 }}>
+          <p className="txt-note">
             未在工作区 <code>.agents/skills</code> 或本地提供方目录中发现 Skills。
           </p>
         ) : (
@@ -1155,19 +1285,19 @@ export function SettingsView(props: SettingsViewProps) {
         <div className="scrow">
           <div className="scrow-l">
             <b>表面系统</b>
-            <small>青瓷明暗双主题</small>
+            <small>森林 / 羊皮纸两套配色，各有亮暗版本；可选玻璃外壳</small>
           </div>
           <div className="scrow-r">
-            <span className="skey">Celadon 青瓷</span>
+            <span className="skey">Forest · Parchment</span>
           </div>
         </div>
         <div className="scrow">
           <div className="scrow-l">
             <b>状态动效</b>
-            <small>统一笔画描边 Loader · 共享时钟与后台暂停</small>
+            <small>墨点阵 Loader · 共享时钟与后台暂停</small>
           </div>
           <div className="scrow-r">
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>已内置</span>
+            <span className="txt-xs txt-muted">已内置</span>
           </div>
         </div>
         <div className="scrow">
@@ -1176,7 +1306,7 @@ export function SettingsView(props: SettingsViewProps) {
             <small>保留真实模型提供方标识</small>
           </div>
           <div className="scrow-r">
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>
+            <span className="txt-xs txt-muted">
               Codex · Antigravity · Pi
             </span>
           </div>
@@ -1189,6 +1319,8 @@ export function SettingsView(props: SettingsViewProps) {
 
   const renderBody = () => {
     switch (activeTab) {
+      case "appearance":
+        return renderAppearance();
       case "general":
         return renderGeneral();
       case "chat":
@@ -1207,25 +1339,82 @@ export function SettingsView(props: SettingsViewProps) {
   const navMeta =
     SETTINGS_NAV.find((item) => item.id === activeTab) ?? SETTINGS_NAV[0];
 
+  const navMatches = useMemo(() => {
+    const q = navQuery.trim().toLowerCase();
+    if (!q) return null;
+    return new Set(
+      SETTINGS_NAV.filter((item) =>
+        [item.label, item.subtitle, ...item.keywords].some((text) =>
+          text.toLowerCase().includes(q),
+        ),
+      ).map((item) => item.id),
+    );
+  }, [navQuery]);
+
+  const goBack = () => {
+    if (props.task) props.openTask(props.task.id, "work");
+    else props.navigate("work");
+  };
+
   return (
     <section className="view show" id="v-settings">
       <div className="set-shell">
         <aside className="set-side">
-          <div className="set-side-title">设置</div>
-          <div role="tablist" aria-label="设置分类">
-            {SETTINGS_NAV.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === item.id}
-                className={`set-nav-item${activeTab === item.id ? " act" : ""}`}
-                onClick={() => props.navigate("settings", item.id)}
-              >
-                <SettingsNavIcon name={item.icon} />
-                <span>{item.label}</span>
-              </button>
-            ))}
+          <button type="button" className="set-back" onClick={goBack}>
+            <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19 12H5M11 18l-6-6 6-6" />
+            </svg>
+            <span>返回</span>
+          </button>
+          <div className="set-search">
+            <Icon name="search" size={13} />
+            <input
+              type="search"
+              aria-label="搜索设置"
+              placeholder="搜索设置"
+              value={navQuery}
+              onChange={(event) => setNavQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && navMatches && navMatches.size > 0) {
+                  const first = SETTINGS_NAV.find((item) => navMatches.has(item.id));
+                  if (first) props.navigate("settings", first.id);
+                } else if (event.key === "Escape" && navQuery) {
+                  event.stopPropagation();
+                  setNavQuery("");
+                }
+              }}
+            />
+          </div>
+          <div role="tablist" aria-label="设置分类" aria-orientation="vertical">
+            {SETTINGS_GROUPS.map((group) => {
+              const items = SETTINGS_NAV.filter(
+                (item) =>
+                  group.items.includes(item.id) &&
+                  (!navMatches || navMatches.has(item.id)),
+              );
+              if (items.length === 0) return null;
+              return (
+                <div key={group.label} className="set-nav-group">
+                  <div className="set-nav-group-label">{group.label}</div>
+                  {items.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === item.id}
+                      className={`set-nav-item${activeTab === item.id ? " act" : ""}`}
+                      onClick={() => props.navigate("settings", item.id)}
+                    >
+                      <SettingsNavIcon name={item.icon} />
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+            {navMatches && navMatches.size === 0 && (
+              <div className="set-nav-empty">没有匹配的设置</div>
+            )}
           </div>
         </aside>
         <main className="set-main" role="tabpanel">

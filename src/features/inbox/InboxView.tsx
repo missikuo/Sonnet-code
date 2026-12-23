@@ -5,9 +5,11 @@ import {
   ProviderLogo,
   useDocumentVisible,
 } from "../../components/visual";
-import type { ApprovalDecision, Task, TaskState, Turn } from "../../ipc";
+import type { ApprovalDecision, InputQuestion, Task, TaskState, Turn } from "../../ipc";
+import { desktop } from "../../ipc/desktop";
 import { providerNames, stateNames, type MenuEntry, type ViewProps } from "../context";
 import { durationMs } from "../../styles/tokens";
+import "../../styles/pages.css";
 import "./inbox.css";
 
 export interface InboxViewProps extends ViewProps {
@@ -59,6 +61,199 @@ const saveTriage = (workspaceId: string | undefined, state: TriageState) => {
     // Ignore storage quota errors in restricted environments
   }
 };
+
+// 「今日已处理」：只记录用户在收件箱里真实做过的操作（审批、答题、标为已读、移出、稍后提醒），
+// 保存在本机，不从任务状态推测。
+type HandledAction = "allow" | "deny" | "answer" | "read" | "dismiss" | "snooze";
+
+interface HandledEntry {
+  id: string;
+  title: string;
+  action: HandledAction;
+  at: number;
+}
+
+const HANDLED_LABEL: Record<HandledAction, string> = {
+  allow: "已允许",
+  deny: "已拒绝",
+  answer: "已回答",
+  read: "已读",
+  dismiss: "已移出",
+  snooze: "稍后提醒",
+};
+
+const handledKey = (workspaceId: string) => `sonnet:inbox-handled:${workspaceId}`;
+const HANDLED_KEEP_MS = 7 * 86_400_000;
+
+const loadHandled = (workspaceId: string | undefined): HandledEntry[] => {
+  if (!workspaceId) return [];
+  try {
+    const raw = localStorage.getItem(handledKey(workspaceId));
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (entry): entry is HandledEntry =>
+        Boolean(entry) &&
+        typeof entry.id === "string" &&
+        typeof entry.title === "string" &&
+        typeof entry.at === "number" &&
+        entry.action in HANDLED_LABEL,
+    );
+  } catch {
+    return [];
+  }
+};
+
+const saveHandled = (workspaceId: string | undefined, entries: HandledEntry[]) => {
+  if (!workspaceId) return;
+  try {
+    localStorage.setItem(handledKey(workspaceId), JSON.stringify(entries));
+  } catch {
+    // Ignore storage quota errors in restricted environments
+  }
+};
+
+const startOfToday = (nowMs: number): number => {
+  const d = new Date(nowMs);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+
+const isTauriRuntime = () =>
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/** 收件箱里就地答题：数字键 1–9 直选当前题，↵ 提交。 */
+function InboxQuestionForm({
+  questions,
+  message,
+  disabled,
+  autoFocus,
+  onSubmit,
+}: {
+  questions: InputQuestion[];
+  message: string;
+  disabled: boolean;
+  autoFocus?: boolean;
+  onSubmit: (answers: Record<string, string[]> | null) => Promise<void>;
+}) {
+  const [choices, setChoices] = useState<Record<string, string[]>>({});
+  const [custom, setCustom] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const answers = Object.fromEntries(
+    questions.map(({ id, multiple }) => {
+      const text = (custom[id] ?? "").trim();
+      const selected = choices[id] ?? [];
+      return [
+        id,
+        text ? (multiple ? [...new Set([...selected, text])] : [text]) : selected,
+      ];
+    }),
+  );
+  const ready = questions.every(({ id, required }) => !required || answers[id].length > 0);
+  const busy = disabled || submitting;
+
+  const pick = (question: InputQuestion, label: string, checked: boolean) => {
+    const selected = choices[question.id] ?? [];
+    const next = question.multiple
+      ? checked
+        ? [...selected, label]
+        : selected.filter((item) => item !== label)
+      : [label];
+    setChoices((prev) => ({ ...prev, [question.id]: next }));
+    if (!question.multiple) setCustom((prev) => ({ ...prev, [question.id]: "" }));
+  };
+
+  const run = async (value: Record<string, string[]> | null) => {
+    if (busy) return;
+    setSubmitting(true);
+    try {
+      await onSubmit(value);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (autoFocus) formRef.current?.focus({ preventScroll: true });
+  }, [autoFocus]);
+
+  return (
+    <form
+      ref={formRef}
+      className="inbox-qform"
+      tabIndex={-1}
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        const target = event.target as HTMLElement;
+        if (target.tagName === "INPUT" && (target as HTMLInputElement).type === "text") return;
+        const first = questions[0];
+        const n = Number(event.key);
+        if (first && questions.length === 1 && n >= 1 && n <= Math.min(9, first.options.length)) {
+          event.preventDefault();
+          const label = first.options[n - 1].label;
+          const on = (choices[first.id] ?? []).includes(label);
+          pick(first, label, !on);
+        }
+      }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready) void run(answers);
+      }}
+    >
+      {message && <pre className="inbox-detail-pre">{message}</pre>}
+      {questions.map((question, qi) => (
+        <fieldset key={question.id} className="inbox-q" disabled={busy}>
+          <legend>
+            {questions.length > 1 && <span className="inbox-q-tag">Q{qi + 1}</span>}
+            {question.question}
+          </legend>
+          {question.options.map((option, oi) => {
+            const checked = (choices[question.id] ?? []).includes(option.label);
+            return (
+              <label key={option.label} className={`inbox-q-opt${checked ? " on" : ""}`}>
+                <input
+                  name={`${question.id}`}
+                  type={question.multiple ? "checkbox" : "radio"}
+                  checked={checked}
+                  onChange={(event) => pick(question, option.label, event.target.checked)}
+                />
+                <em>{oi + 1}</em>
+                <span>
+                  {option.label}
+                  {option.description && <small>{option.description}</small>}
+                </span>
+              </label>
+            );
+          })}
+          {question.accepts_text && (
+            <input
+              type="text"
+              className="tinput sm"
+              value={custom[question.id] ?? ""}
+              aria-label={`${question.header || question.question}的其他答案`}
+              placeholder="其他答案"
+              onChange={(event) => {
+                setCustom((prev) => ({ ...prev, [question.id]: event.target.value }));
+                if (!question.multiple) setChoices((prev) => ({ ...prev, [question.id]: [] }));
+              }}
+            />
+          )}
+        </fieldset>
+      ))}
+      <div className="inline-acts">
+        <button type="submit" className="btn pri" disabled={!ready || busy}>
+          {submitting && <Loader kind="planning" size={13} />}
+          {questions.length ? "提交答案" : "继续"} <kbd>↵</kbd>
+        </button>
+        <button type="button" className="btn ghost" disabled={busy} onClick={() => void run(null)}>
+          跳过
+        </button>
+      </div>
+    </form>
+  );
+}
 
 const hasOpenOverlay = (): boolean =>
   Boolean(
@@ -134,6 +329,8 @@ export function InboxView(props: InboxViewProps): JSX.Element {
   );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+  const [handled, setHandled] = useState<HandledEntry[]>(() => loadHandled(workspace?.id));
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const busyRef = useRef<string | null>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -145,6 +342,8 @@ export function InboxView(props: InboxViewProps): JSX.Element {
 
   useEffect(() => {
     setTriage(loadTriage(workspace?.id));
+    setHandled(loadHandled(workspace?.id));
+    setExpandedId(null);
     setFilter("all");
   }, [workspace?.id]);
 
@@ -155,6 +354,26 @@ export function InboxView(props: InboxViewProps): JSX.Element {
     const id = window.setInterval(() => setNowMs(Date.now()), durationMs.relativeTimeRefresh);
     return () => window.clearInterval(id);
   }, [pageVisible]);
+
+  const recordHandled = useCallback(
+    (task: Task, action: HandledAction) => {
+      const wsId = workspace?.id;
+      if (!wsId) return;
+      const now = Date.now();
+      const next = [
+        { id: task.id, title: task.title, action, at: now },
+        ...loadHandled(wsId).filter((entry) => now - entry.at < HANDLED_KEEP_MS),
+      ].slice(0, 200);
+      saveHandled(wsId, next);
+      setHandled(next);
+    },
+    [workspace?.id],
+  );
+
+  const handledToday = useMemo(() => {
+    const start = startOfToday(nowMs);
+    return handled.filter((entry) => entry.at >= start);
+  }, [handled, nowMs]);
 
   const updateTriage = useCallback(
     (wsId: string | undefined, next: TriageState) => {
@@ -271,6 +490,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
           decision,
         );
         if (result === false) return;
+        recordHandled(task, decision === "deny" ? "deny" : "allow");
         notify(
           decision === "allow_once"
             ? "已允许本次操作"
@@ -284,7 +504,32 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         setBusy(null);
       }
     },
-    [notify, onApprove, reportError, setBusy],
+    [notify, onApprove, recordHandled, reportError, setBusy],
+  );
+
+  const handleAnswer = useCallback(
+    async (task: Task, turn: Turn, answers: Record<string, string[]> | null) => {
+      if (!turn.approval) return;
+      if (!isTauriRuntime()) {
+        // 浏览器预览没有后端，不伪造答题结果
+        notify("浏览器预览无法提交答案，请在桌面端处理");
+        return;
+      }
+      if (busyRef.current === task.id) return;
+      setBusy(task.id);
+      try {
+        await desktop.answerInput(task.id, turn.id, turn.approval.id, answers);
+        await props.refreshTask(task.id);
+        recordHandled(task, "answer");
+        setExpandedId(null);
+        notify(answers ? "已提交答案" : "已跳过提问");
+      } catch (err) {
+        reportError(err);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [notify, props.refreshTask, recordHandled, reportError, setBusy],
   );
 
   const handleMarkRead = useCallback(
@@ -293,6 +538,8 @@ export function InboxView(props: InboxViewProps): JSX.Element {
       setBusy(taskId);
       try {
         await editTask(taskId, { kind: "read" });
+        const task = allItems.find((t) => t.id === taskId);
+        if (task) recordHandled(task, "read");
         notify("已标为已读");
       } catch (err) {
         reportError(err);
@@ -300,7 +547,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         setBusy(null);
       }
     },
-    [editTask, notify, reportError, setBusy],
+    [allItems, editTask, notify, recordHandled, reportError, setBusy],
   );
 
   const handleMarkAllRead = useCallback(async () => {
@@ -342,6 +589,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         };
         updateTriage(wsId, next);
         setNowMs(Date.now());
+        recordHandled(task, "snooze");
         notify(`已将「${task.title}」稍后提醒（${label}）`, () => {
           updateTriage(wsId, prev);
           setSelectedId(task.id);
@@ -358,7 +606,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
       ];
       menu(anchor, entries);
     },
-    [menu, notify, updateTriage, workspace?.id],
+    [menu, notify, recordHandled, updateTriage, workspace?.id],
   );
 
   const handleDismiss = useCallback(
@@ -371,12 +619,30 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         dismissed: { ...prev.dismissed, [task.id]: task.updated_at },
       };
       updateTriage(wsId, next);
+      recordHandled(task, "dismiss");
       notify(`已将「${task.title}」移出收件箱`, () => {
         updateTriage(wsId, prev);
         setSelectedId(task.id);
       });
     },
-    [notify, updateTriage, workspace?.id],
+    [notify, recordHandled, updateTriage, workspace?.id],
+  );
+
+  const showHandledToday = useCallback(
+    (anchor: HTMLElement) => {
+      if (handledToday.length === 0) return;
+      const entries: MenuEntry[] = handledToday.slice(0, 20).map((entry) => {
+        const d = new Date(entry.at);
+        const hhmm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+        return {
+          label: `${HANDLED_LABEL[entry.action]} · ${entry.title}`,
+          hint: hhmm,
+          run: () => openTask(entry.id, "work"),
+        };
+      });
+      menu(anchor, entries);
+    },
+    [handledToday, menu, openTask],
   );
 
   const handleRestoreHidden = useCallback(() => {
@@ -469,6 +735,55 @@ export function InboxView(props: InboxViewProps): JSX.Element {
     : undefined;
   const trulyEmpty = allItems.length === 0 && hiddenCount === 0;
 
+  /** 待处理请求的就地操作：提问 → 答题表单；审批 → 允许 / 本会话允许 / 拒绝。 */
+  const renderPendingActions = (task: Task, turn: Turn, inline: boolean) => {
+    const approval = turn.approval;
+    if (!approval) return null;
+    const busy = busyId === task.id;
+    if (approval.questions) {
+      return (
+        <InboxQuestionForm
+          key={approval.id}
+          questions={approval.questions}
+          message={inline ? "" : approval.details}
+          disabled={busy}
+          autoFocus={inline}
+          onSubmit={(answers) => handleAnswer(task, turn, answers)}
+        />
+      );
+    }
+    return (
+      <div className="inline-acts" onClick={(event) => event.stopPropagation()}>
+        <button
+          type="button"
+          className="btn pri"
+          disabled={!onApprove || busy}
+          onClick={() => void handleDecision(task, turn, "allow_once")}
+        >
+          允许本次 <kbd className="inbox-kbd-on-pri">Y</kbd>
+        </button>
+        {approval.can_remember && (
+          <button
+            type="button"
+            className="btn sec act-a"
+            disabled={!onApprove || busy}
+            onClick={() => void handleDecision(task, turn, "allow_session")}
+          >
+            本会话允许 <kbd>A</kbd>
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn ghost act-n"
+          disabled={!onApprove || busy}
+          onClick={() => void handleDecision(task, turn, "deny")}
+        >
+          拒绝 <kbd>N</kbd>
+        </button>
+      </div>
+    );
+  };
+
   return (
     <section
       className={`view split show${trulyEmpty ? " isempty" : ""}`}
@@ -477,11 +792,21 @@ export function InboxView(props: InboxViewProps): JSX.Element {
       <div className="vhead">
         <h1>收件箱</h1>
         <p>
-          待审批 {counts.ask} · 未读 {counts.unread}
+          待处理 {counts.ask} · 未读 {counts.unread}
           {counts.failed > 0 ? ` · 异常 ${counts.failed}` : ""}
         </p>
         <span className="sp" />
         <div className="acts">
+          <button
+            type="button"
+            className="inbox-handled"
+            disabled={handledToday.length === 0}
+            title={handledToday.length > 0 ? "查看今日已处理" : "今天还没有在收件箱处理过通知"}
+            onClick={(e) => showHandledToday(e.currentTarget)}
+          >
+            <Icon name="check" size={12} />
+            今日已处理 <b>{handledToday.length}</b>
+          </button>
           <button
             type="button"
             className="btn sec"
@@ -496,43 +821,27 @@ export function InboxView(props: InboxViewProps): JSX.Element {
 
       <div className="inbox-list-col">
         <div className="inbox-filters">
-          <div className="seg2" role="tablist" aria-label="收件箱筛选">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === "all"}
-              className={filter === "all" ? "on" : ""}
-              onClick={() => setFilter("all")}
-            >
-              全部
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === "ask"}
-              className={filter === "ask" ? "on" : ""}
-              onClick={() => setFilter("ask")}
-            >
-              待审批{counts.ask > 0 ? ` ${counts.ask}` : ""}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === "unread"}
-              className={filter === "unread" ? "on" : ""}
-              onClick={() => setFilter("unread")}
-            >
-              未读{counts.unread > 0 ? ` ${counts.unread}` : ""}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === "failed"}
-              className={filter === "failed" ? "on" : ""}
-              onClick={() => setFilter("failed")}
-            >
-              失败{counts.failed > 0 ? ` ${counts.failed}` : ""}
-            </button>
+          <div className="pchips" role="tablist" aria-label="收件箱筛选">
+            {(
+              [
+                { value: "all", label: "全部", count: 0 },
+                { value: "ask", label: "待处理", count: counts.ask },
+                { value: "unread", label: "未读", count: counts.unread },
+                { value: "failed", label: "失败", count: counts.failed },
+              ] as const
+            ).map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={filter === option.value}
+                className={filter === option.value ? "on" : ""}
+                onClick={() => setFilter(option.value)}
+              >
+                {option.label}
+                {option.count > 0 && <em>{option.count}</em>}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -575,6 +884,8 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                 item.profile_id ?? turn?.profile_id ?? "",
               );
               const isAct = selected?.id === item.id;
+              const pending = item.state === "ask" && turn?.approval ? turn : undefined;
+              const expanded = Boolean(pending) && expandedId === item.id;
               const snippet =
                 item.state === "ask" && turn?.approval
                   ? turn.approval.title
@@ -589,7 +900,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                     if (el) rowRefs.current.set(item.id, el);
                     else rowRefs.current.delete(item.id);
                   }}
-                  className={`li${isAct ? " act" : ""}`}
+                  className={`li${isAct ? " act" : ""}${expanded ? " open" : ""}`}
                   role="option"
                   aria-selected={isAct}
                   tabIndex={0}
@@ -632,7 +943,33 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                       </span>
                     </div>
                     <div className="inbox-snippet">{snippet}</div>
+                    {expanded && pending && (
+                      <div className="inbox-inline">
+                        {pending.approval && !pending.approval.questions && (
+                          <pre className="inbox-detail-pre">
+                            {pending.approval.details || pending.command || "无额外详情"}
+                          </pre>
+                        )}
+                        {renderPendingActions(item, pending, true)}
+                      </div>
+                    )}
                   </div>
+                  {pending && (
+                    <button
+                      type="button"
+                      className={`ib inbox-expand${expanded ? " on" : ""}`}
+                      aria-expanded={expanded}
+                      aria-label={expanded ? "收起" : pending.approval?.questions ? "展开答题" : "展开审批"}
+                      title={expanded ? "收起" : pending.approval?.questions ? "就地答题" : "就地审批"}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedId(item.id);
+                        setExpandedId(expanded ? null : item.id);
+                      }}
+                    >
+                      <Icon name="down" size={14} />
+                    </button>
+                  )}
                 </div>
               );
             })
@@ -693,9 +1030,11 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                   <Icon name="shield" size={14} />
                   <span>{selectedTurn.approval.title}</span>
                 </div>
-                <pre className="inbox-detail-pre">
-                  {selectedTurn.approval.details || "无额外详情"}
-                </pre>
+                {!selectedTurn.approval.questions && (
+                  <pre className="inbox-detail-pre">
+                    {selectedTurn.approval.details || "无额外详情"}
+                  </pre>
+                )}
                 {selectedTurn.command &&
                   !selectedTurn.approval.details.includes(
                     selectedTurn.command,
@@ -712,49 +1051,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                       {selectedTurn.planned_file}
                     </pre>
                   )}
-                <div className="inline-acts">
-                  {selectedTurn.approval.questions ? (
-                    <button type="button" className="btn pri" onClick={() => openTask(selected.id, "work")}>
-                      打开会话回答
-                    </button>
-                  ) : <>
-                  <button
-                    type="button"
-                    className="btn pri"
-                    disabled={!onApprove || busyId === selected.id}
-                    onClick={() =>
-                      void handleDecision(selected, selectedTurn, "allow_once")
-                    }
-                  >
-                    允许本次{" "}
-                    <kbd style={{ color: "inherit", opacity: 0.72 }}>Y</kbd>
-                  </button>
-                  {selectedTurn.approval.can_remember && <button
-                    type="button"
-                    className="btn sec act-a"
-                    disabled={!onApprove || busyId === selected.id}
-                    onClick={() =>
-                      void handleDecision(
-                        selected,
-                        selectedTurn,
-                        "allow_session",
-                      )
-                    }
-                  >
-                    本会话允许 <kbd>A</kbd>
-                  </button>}
-                  <button
-                    type="button"
-                    className="btn ghost act-n"
-                    disabled={!onApprove || busyId === selected.id}
-                    onClick={() =>
-                      void handleDecision(selected, selectedTurn, "deny")
-                    }
-                  >
-                    拒绝 <kbd>N</kbd>
-                  </button>
-                  </>}
-                </div>
+                {renderPendingActions(selected, selectedTurn, false)}
               </div>
             )}
 

@@ -892,39 +892,110 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
   }, [activeFile, files.length, selectByDelta, setFileReviewed, task]);
 
   const checkpoints = task?.turns.filter((turn) => turn.snapshot_ref) ?? [];
-  const scopeControls = task && isTauri() ? (
+  // 「最后一轮」= 最近一个有文件改动的轮次，直接复用按轮次审阅（turn.changed_files / turn 范围 diff），不另造数据
+  const lastChangedTurn = task
+    ? [...task.turns].reverse().find((turn) => turn.changed_files.length > 0)
+    : undefined;
+  const lastChangedIndex = lastChangedTurn && task ? task.turns.indexOf(lastChangedTurn) : -1;
+  type SourceKey = "default" | "last" | "session" | "other";
+  const source: SourceKey =
+    rangeKind === "session"
+      ? "session"
+      : rangeKind !== "default"
+        ? "other"
+        : reviewTurnId
+          ? reviewTurnId === lastChangedTurn?.id
+            ? "last"
+            : "other"
+          : "default";
+  const pickSource = (next: SourceKey) => {
+    if (!task) return;
+    if (next === "default") {
+      setRangeKind("default");
+      if (reviewTurnId) props.showReview();
+    } else if (next === "last") {
+      if (!lastChangedTurn) return;
+      setRangeKind("default");
+      props.showReview(undefined, lastChangedTurn.id);
+    } else if (next === "session") {
+      if (reviewTurnId) props.showReview();
+      setRangeKind("session");
+    }
+  };
+  const sourceOptions: Array<{ key: SourceKey; label: string; title: string; disabled?: boolean }> = [
+    { key: "default", label: "未提交", title: "工作区相对 HEAD 的未提交改动" },
+    {
+      key: "last",
+      label: "最后一轮",
+      title: lastChangedTurn
+        ? `第 ${lastChangedIndex + 1} 轮 · ${lastChangedTurn.changed_files.length} 个文件`
+        : "还没有产生文件改动的轮次",
+      disabled: !lastChangedTurn,
+    },
+  ];
+  if (isTauri()) {
+    sourceOptions.push({ key: "session", label: "全会话", title: "本会话开始以来的全部改动" });
+  }
+  const scopeControls = task ? (
     <div className="rv-scope-controls">
-      <select aria-label="差异范围" value={rangeKind === "default" && reviewTurnId ? "turn" : rangeKind} onChange={(event) => {
-        const next = event.target.value as typeof rangeKind;
-        if (next === "default" && reviewTurnId) props.showReview();
-        setRangeKind(next);
-        if (next === "checkpoints") {
-          setFromTurn(checkpoints[0]?.id ?? "");
-          setToTurn(checkpoints.at(-1)?.id ?? "");
-        } else if (next === "turn") {
-          setFromTurn(reviewTurnId ?? task.turns.at(-1)?.id ?? "");
-        }
-      }}>
-        <option value="default">HEAD 未提交</option>
-        <option value="turn">指定轮次</option>
-        <option value="session">全会话</option>
-        <option value="commit">指定提交</option>
-        <option value="checkpoints">两个转折点</option>
-      </select>
-      {(rangeKind === "turn" || (rangeKind === "default" && reviewTurnId)) && (
+      <div className="rv-source" role="radiogroup" aria-label="变更来源">
+        {sourceOptions.map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            role="radio"
+            aria-checked={source === option.key}
+            className={source === option.key ? "on" : ""}
+            disabled={option.disabled}
+            title={option.title}
+            onClick={() => pickSource(option.key)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {isTauri() && (
+        <select
+          aria-label="其他差异范围"
+          className={source === "other" ? "on" : ""}
+          value={source === "other" ? (rangeKind === "default" ? "turn" : rangeKind) : ""}
+          onChange={(event) => {
+            const next = event.target.value as typeof rangeKind;
+            setRangeKind(next);
+            if (next === "checkpoints") {
+              setFromTurn(checkpoints[0]?.id ?? "");
+              setToTurn(checkpoints.at(-1)?.id ?? "");
+            } else if (next === "turn") {
+              setFromTurn(reviewTurnId ?? task.turns.at(-1)?.id ?? "");
+            }
+          }}
+        >
+          <option value="" disabled>
+            更多范围…
+          </option>
+          <option value="turn">指定轮次</option>
+          <option value="commit">指定提交</option>
+          <option value="checkpoints">两个转折点</option>
+        </select>
+      )}
+      {source === "other" && (rangeKind === "turn" || (rangeKind === "default" && reviewTurnId)) && (
         <select aria-label="对话轮次" value={rangeKind === "turn" ? fromTurn : reviewTurnId ?? ""} onChange={(event) => {
-          setRangeKind("turn");
-          setFromTurn(event.target.value);
+          if (isTauri()) {
+            setRangeKind("turn");
+            setFromTurn(event.target.value);
+          } else {
+            props.showReview(undefined, event.target.value);
+          }
         }}>
           <option value="" disabled>选择轮次</option>
           {task.turns.map((turn, index) => <option value={turn.id} key={turn.id}>第 {index + 1} 轮 · {turn.prompt.slice(0, 28)}</option>)}
         </select>
       )}
-      {rangeKind === "commit" && <select aria-label="提交" value={commit} onChange={(event) => setCommit(event.target.value)}>
+      {isTauri() && rangeKind === "commit" && <select aria-label="提交" value={commit} onChange={(event) => setCommit(event.target.value)}>
         <option value="">选择提交</option>
         {commits.map((item) => <option value={item.id} key={item.id}>{item.id.slice(0, 7)} · {item.subject}</option>)}
       </select>}
-      {rangeKind === "checkpoints" && [
+      {isTauri() && rangeKind === "checkpoints" && [
         { label: "起始转折点", value: fromTurn, set: setFromTurn },
         { label: "结束转折点", value: toTurn, set: setToTurn },
       ].map(({ label, value, set }) => (

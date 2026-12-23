@@ -83,7 +83,7 @@
 }
 
 .usage-axis-label {
-  font: 10px var(--mono);
+  font: var(--fs-2xs) var(--mono);
   fill: var(--faint);
 }
 
