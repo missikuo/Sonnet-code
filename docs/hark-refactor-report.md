@@ -35,6 +35,7 @@
 | 26 | 模态框打开时背后界面原样清晰，注意力不集中（015） | 确认框 / 设置打开时 `.app` 缩到 0.985、模糊 2px、降饱和，关闭同一过渡回位；命令面板不后退；减少动效时不缩放只模糊 | `controls.css`、`tokens.ts` |
 | 27 | Esc 关闭设置后立即按 Ctrl+N 没反应（loader 测试超时的真正原因） | 全局快捷键把**正在退场**的 `.set-modal[data-state=closing]` 也当成打开的模态框；改为只拦截未退场的。Ctrl+N 新建会话在 SPEC §7 有列出、本来已实现，测试无需改动 | `useGlobalShortcuts.ts` |
 | 28 | prototype.css 里块级容器仍是「上下 9 / 左右 12」 | 空状态、关联条、错误块、评论、用量提示改为四边 `--inset-card`；横幅内边距与 gap 统一；`.quota` 修正 `calc(100% + 16px)` 与 2×9px 外扩不一致 | `prototype.css` |
+| 29 | 模型选择器笨重：左侧图标筛选栏、搜索框套在另一个框里且下划线错位、每个推理档位各占一行（Gemini Helium (High)/(Low)…）、每行都有星标、组标题吵、滚动条被圆角裁掉；推理力度另开一个按钮 | 新增 Codex 式 `ModelPicker`：约 320px 紧凑浮层，放不下时向上展开；无边框搜索贴着浮层内边距、下方一条细分隔线，↑/↓/Enter/Esc 且焦点始终在搜索框（`aria-activedescendant`）；每个基础模型一行（档位变体合并，`splitEffortVariant`），提供方图标 + 名称 + 可选一行说明 + 选中打勾；按账号分组，组标题右侧只显示一次剩余额度（低额度停顿色 / 0% 错误色），0%、未登录、不支持当前审批模式的账号置灰并提示原因；底部「推理强度」Segmented 只列模型支持的档位，切档不关浮层、选模型关浮层；「最近使用」最多 3 个；底栏「管理提供方…」。触发器显示「模型 · 档位」（如 `GPT-5.4 · High`，模型名末尾省略）。圆角同心：浮层 `--r-popover` = 行 `--r-menu-item` + `--menu-inset`；列表左右内边距对称，滚动条只在列表区。删除旧选择器的图标栏、星标收藏（`sonnet.favoriteModels`）、`providerGroup` / `modelKey` 与对应 CSS，以及单独的推理力度按钮 | `ui/ModelPicker.tsx`、`Menu.tsx`、`Picker.tsx`、`picker.css`、`Composer.tsx`、`state/reasoningEffort.ts`、`tokens.ts`（`--model-picker-w/h`）、`SPEC.md` §3.4 |
 
 ## 2. 令牌架构
 
@@ -105,7 +106,8 @@ padding(container) = gap(children) = --inset-<level>
 | `TabList` | 手写 tablist 统一使用；新增 `className`，←/→/Home/End |
 | `Checkbox` | 新增。随提交生效的选项 |
 | `Switch` | 仅用于立即生效的开关 |
-| `Menu` / `Picker` | 浮层定位不再处理 visualViewport；放不下时限高内部滚动；新增 `data-placement` 驱动入场方向 |
+| `Menu` / `Picker` | 浮层定位不再处理 visualViewport；放不下时限高内部滚动；新增 `data-placement` 驱动入场方向。第三轮：`Picker` 只剩通用搜索选择（分支选择），模型相关逻辑全部移出；`Menu` 首项带 `modelPicker` 时渲染 `ModelPicker`（role=dialog，↑/↓/Enter 交给选择器） |
+| `ModelPicker` | 新增（第三轮）。Codex 式模型选择器，数据由 Composer 构造，自身只负责呈现与键盘交互 |
 | `overlayPosition` | 菜单 / 选择器 / tooltip 共用定位；新增返回 `placement`（below / above） |
 | `overlayState.hasOpenOverlay()` | 合并 8 份「是否有浮层打开」判断 |
 | `Tooltip`（TooltipHost） | 首次 500ms / 同组暖启动 / 按下抑制；截断全文提示；识别中间省略 `.mid-trunc` |
@@ -139,10 +141,12 @@ padding(container) = gap(children) = --inset-<level>
 | `responsive`（PW_CHANNEL=chromium） | ✅ 800 / 960 / 1100 / 1280 / 1440 全部通过 |
 | `conversation`（PW_CHANNEL=chromium） | ✅ 通过 |
 | `settle`（PW_CHANNEL=chromium） | ✅ 通过（选中态背景改为探针解析 `--raised` / `--clear` 后比对，不再写死 rgb） |
-| `loader`（PW_CHANNEL=chromium） | ✅ 通过（Ctrl+N 一步已修复）。偶发一次「后台恢复后晚挂载字形同步」计时断言超差（66ms，阈值更小），连续重跑 2 次均通过，属沙箱负载下的计时抖动，与本轮改动无关 |
+| `loader`（PW_CHANNEL=chromium） | ✅ 通过（Ctrl+N 一步已修复；第三轮首跑一次计时断言失败，重跑通过）。偶发一次「后台恢复后晚挂载字形同步」计时断言超差（66ms，阈值更小），连续重跑 2 次均通过，属沙箱负载下的计时抖动，与本轮改动无关 |
 
 ## 7. 未完成 / 后续
 
+- 已完成（第三轮）：分支名恢复末尾省略；Codex 式模型选择器（第 29 项）。
+- 模型选择器：列表需要滚动时滚动条占用内边距外侧的宽度，搜索过滤导致「出现 / 消失滚动条」时行宽会变化几像素（换来不滚动时左右对称、额度与推理强度右缘对齐）。模型一行说明目前只有上下文窗口（提供方报告时才有），没有编造描述。
 - 已完成（第二轮）：loader 的 Ctrl+N、settle 配色断言、测试浏览器通道、029 中间省略与边缘渐隐、030 匀速输出与 Markdown 预处理、027 内容错开、015 背后后退、prototype.css 块级内边距。
 - **029 数字紧凑简写**（1.2k / 3.4M）未做：用量页数字目前是完整千分位，需要先确认产品上是否要简写。
 - **027 列表前 8 项错开入场**只做在菜单里；侧栏会话列表 / 收件箱列表首屏错开未做（列表会频繁重渲染，需要只在首次挂载时触发）。
