@@ -154,3 +154,25 @@ padding(container) = gap(children) = --inset-<level>
 - 中间省略目前用固定尾长（路径 28 字符，超长时保留最后 14 个字符），没有按实际宽度测量；极窄空间下尾部本身也会被末尾省略。
 - 详情卡头部（`.t3h` / `.t3bars`）与检查器分节（`.isec-b`）的不等距内边距刻意保留（与同级行左对齐），如需改要连同行一起调整。
 - 未使用的旧动效令牌（`--dur-spin`、`--dur-answer-dot`、`--dur-dot-stagger`、`--spin-track`）暂留，因为主题对照测试会比对原型里的变量集合。
+
+## 8. 第四轮打磨
+
+| 项 | 改动 | 提交 |
+| --- | --- | --- |
+| 模型选择器 · 推理强度 | 分段按内容定宽，多余空间平分（6 档时每格左右留白 7.9px，原「Medium」为 −0.6px）；`Segmented` 新增 `slide`，选中块滑动（`--dur-seg-thumb` / `--ease-seg-thumb`，减少动效时不滑） | 8d0410f |
+| 模型选择器 · 滚动槽 | `scrollbar-gutter: stable both-edges` + `--mp-scrollbar`（= 列表内边距），行宽恒为 308，滚动条出现不再跳动 | 8d0410f |
+| 模型选择器 · 高亮 | 单一高亮来源；坐标不变的指针事件不抢键盘高亮；键盘 / 打开 / 过滤时滚入可视区（nearest） | 8d0410f |
+| 模型选择器 · 其他 | 无结果提示、命中加粗；触发器借 `aria-expanded` 显示打开态，再点收起；「模型 · 档位」间距 `--space-2`；删除 `onOpenModelMenu` | 8d0410f |
+| 焦点环 | `--focus-ring-*` 令牌，outline 跟随圆角，不再改 border-radius | 08e47d2 |
+| 图标按钮 | 命中区收敛为 `--ib-size` 28 / `--ib-size-sm` 24，`--ib-optical` 光学对齐 | 08e47d2 |
+| 详情卡 / 检查器 | `.t3h` `.t3r` `.t3bars` `.isec-b` `.isec-h` 共用 `--row-inset-x`，四边等距且左缘对齐 | 08e47d2 |
+| 不可用态 | 统一 `--opacity-disabled` 0.45 | 08e47d2 |
+| 状态栏 | 分隔点两侧等距，补齐缺失分隔点 | 08e47d2 |
+| 列表首屏入场 | `useFirstMountStagger`：侧栏会话、收件箱，仅首次挂载、最多 8 项、减少动效不播 | 7ead7a0 |
+| 流式表格 | `|` 开头表头先扣住，分隔行成形后整表出现；渲染与预处理共用 `isTableSeparator` | 64ff259 |
+
+已解决：§7 中 027 列表错开、030 流式表格、模型选择器滚动条行宽跳动、推理强度 6 档拥挤。
+
+仍未做：部分布局写死的 px 高度（30 / 34 / 36）未全部令牌化；命令面板输入框外框样式；搜索图标视觉偏大（图标库本身）。
+
+测试（PW_CHANNEL=chromium）：typecheck、vite build、tokens:check、responsive、conversation、settle、loader 全部通过。
