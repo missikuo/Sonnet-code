@@ -349,6 +349,10 @@
   --illus-bg-mask: linear-gradient(to right, var(--clear) 0%, var(--mask-ink) 55%), linear-gradient(to bottom, var(--clear) 0%, var(--mask-ink) 22%);
   --illus-print-w: clamp(220px, 24cqw, 340px);
   --illus-mat: var(--space-4);
+  --illus-chip-light-bg: #f6f1e8;
+  --illus-chip-light-fg: #3b3a36;
+  --illus-chip-dark-bg: #1c2a2c;
+  --illus-chip-dark-fg: #d9e2e0;
 }
 
 :root[data-chat-font='serif'] {
@@ -628,6 +632,8 @@
   --illus-bg-strength: 1;
   --illus-bg-wash: 0.1;
   --illus-print-filter: none;
+  --illus-dim-blend: var(--illus-blend);
+  --illus-dim-filter: none;
   --illus-mat-bg: color-mix(in srgb, var(--content) 40%, #f6f1e8);
   --illus-bevel: color-mix(in srgb, var(--text) 10%, transparent);
   --shadow-print: var(--shadow-border), 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent), 0 24px 48px -24px color-mix(in srgb, var(--text) 38%, transparent);
@@ -639,12 +645,14 @@
   --composer-bg: var(--elevated);
   --run-ink: var(--run-fg);
   --run-shine: color-mix(in srgb, var(--run-fg) 35%, white);
-  --illus-blend: lighten;
-  --illus-filter: invert(1) hue-rotate(180deg) brightness(0.9) saturate(0.8);
-  --illus-side-opacity: 0.65;
-  --illus-bg-strength: 0.85;
-  --illus-bg-wash: 0.09;
-  --illus-print-filter: brightness(0.7) saturate(0.9);
+  --illus-blend: normal;
+  --illus-filter: none;
+  --illus-side-opacity: 0.8;
+  --illus-bg-strength: 0.9;
+  --illus-bg-wash: 0.12;
+  --illus-print-filter: none;
+  --illus-dim-blend: normal;
+  --illus-dim-filter: brightness(0.55) saturate(0.85);
   --illus-mat-bg: var(--elevated);
   --illus-bevel: color-mix(in srgb, white 8%, transparent);
   --shadow-print: var(--shadow-border), 0 1px 2px color-mix(in srgb, black 30%, transparent), 0 24px 48px -20px color-mix(in srgb, black 70%, transparent);

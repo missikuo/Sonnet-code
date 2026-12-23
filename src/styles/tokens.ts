@@ -632,6 +632,11 @@ export function componentVars(): Vars {
     "illus-print-w": "clamp(220px, 24cqw, 340px)",
     /** 卡纸（画与外框之间的一圈纸边） */
     "illus-mat": "var(--space-4)",
+    /** 设置网格里的明暗小标签：两种主题下都用固定的「纸色 / 夜色」，一眼看出这张图是哪一组 */
+    "illus-chip-light-bg": "#f6f1e8",
+    "illus-chip-light-fg": "#3b3a36",
+    "illus-chip-dark-bg": "#1c2a2c",
+    "illus-chip-dark-fg": "#d9e2e0",
   };
 }
 
@@ -675,13 +680,16 @@ export const themedDerived: Vars = {
   "review-ln-add-bg": "color-mix(in srgb, var(--success-border) 55%, var(--success-bg))",
   "review-ln-del-bg": "color-mix(in srgb, var(--error-border) 55%, var(--error-bg))",
   "ulim-fill-mid": "color-mix(in srgb, var(--warning-text) 84%, var(--text-3))",
-  // 导入插画 · 浅色：正片叠底（multiply），画纸的米白和应用底色融在一起，只留下颜料和墨线
+  // 导入插画 · 浅色主题只用浅色图：正片叠底（multiply），画纸的米白和应用底色融在一起，只留下颜料和墨线
   "illus-blend": "multiply",
   "illus-filter": "none",
   "illus-side-opacity": "0.7",
   "illus-bg-strength": "1",
   "illus-bg-wash": "0.1",
   "illus-print-filter": "none",
+  // 借用浅色图的压暗处理只在深色主题出现；浅色主题下保持原样
+  "illus-dim-blend": "var(--illus-blend)",
+  "illus-dim-filter": "none",
   "illus-mat-bg": "color-mix(in srgb, var(--content) 40%, #f6f1e8)",
   "illus-bevel": "color-mix(in srgb, var(--text) 10%, transparent)",
   "shadow-print":
@@ -696,15 +704,17 @@ export const themedDerivedDark: Vars = {
   "composer-bg": "var(--elevated)",
   "run-ink": "var(--run-fg)",
   "run-shine": "color-mix(in srgb, var(--run-fg) 35%, white)",
-  // 导入插画 · 深色：米白画纸在深色底上会发亮。侧栏和背景把画「反相 + 色相转回」成夜景版
-  // （纸变深、墨线变浅、颜色基本保持），再用 lighten 混合，纸色比底色暗的地方直接消失；
-  // 装裱画保留原作颜色，只整体压暗，卡纸用深色面。
-  "illus-blend": "lighten",
-  "illus-filter": "invert(1) hue-rotate(180deg) brightness(0.9) saturate(0.8)",
-  "illus-side-opacity": "0.65",
-  "illus-bg-strength": "0.85",
-  "illus-bg-wash": "0.09",
-  "illus-print-filter": "brightness(0.7) saturate(0.9)",
+  // 导入插画 · 深色主题用标为「深色」的夜景图，不做任何反相：深青色画纸本来就接近应用底色，
+  // 按原色正常混合，靠渐隐遮罩和透明度让纸边消失；
+  // 某个用途还没有深色图时借用浅色图，整体压暗到约 55% 亮度、正常混合（data-dim）。卡纸用深色面。
+  "illus-blend": "normal",
+  "illus-filter": "none",
+  "illus-side-opacity": "0.8",
+  "illus-bg-strength": "0.9",
+  "illus-bg-wash": "0.12",
+  "illus-print-filter": "none",
+  "illus-dim-blend": "normal",
+  "illus-dim-filter": "brightness(0.55) saturate(0.85)",
   "illus-mat-bg": "var(--elevated)",
   "illus-bevel": "color-mix(in srgb, white 8%, transparent)",
   "shadow-print":

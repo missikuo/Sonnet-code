@@ -1,9 +1,9 @@
 /* 导入插画（SPEC §5.5）。所有颜色、混合方式、时长都来自 tokens.ts 的语义 / 组件令牌，按明暗主题切换。
  *
- * 明暗处理的思路：
- * - 浅色：mix-blend-mode: multiply（正片叠底）。画纸是米白，乘上应用底色后几乎看不出纸，只剩颜料和墨线；
- * - 深色：画纸会在深色底上发亮，所以侧栏和背景先把画反相再把色相转回来（夜景版：纸变深、墨线变浅），
- *   再用 lighten 混合，纸比底色暗的部分直接消失。装裱画是「挂在墙上的原作」，保留原色只整体压暗。
+ * 明暗处理的思路：每张图自己标了浅色 / 深色，各主题只用自己那一组，不再对画做任何反相。
+ * - 浅色主题 + 浅色图：mix-blend-mode: multiply（正片叠底）。米白画纸乘上应用底色后几乎看不出纸；
+ * - 深色主题 + 深色图：按原色显示（深青色画纸本来就接近应用底色），靠渐隐遮罩和透明度让纸边消失；
+ * - 深色主题但这个用途还没有深色图（容器带 data-dim）：借用浅色图，整体压暗、正常混合，不反相。
  * 混合和透明度放在外层容器上：容器作为一个整体和背后的底色混合；渐隐遮罩可以放在里面的 img 上。 */
 
 .illus-img {
@@ -29,6 +29,10 @@
   mix-blend-mode: var(--illus-blend);
   filter: var(--illus-filter);
   opacity: var(--illus-side-opacity);
+}
+.side-art[data-dim] {
+  mix-blend-mode: var(--illus-dim-blend);
+  filter: var(--illus-dim-filter);
 }
 /* 这些画的树和小马都在画面底部，所以贴底裁切 */
 .side-art .illus-img {
@@ -74,6 +78,9 @@
   outline-offset: calc(-1 * var(--hairline));
   filter: var(--illus-print-filter);
 }
+.home-print[data-dim] .illus-img {
+  filter: var(--illus-dim-filter);
+}
 /* 正文卡变窄时去掉装裱画，把空间还给输入框（720 输入框 + 间距 + 最小画宽 + 两侧留白） */
 @container workspace (max-width: 1080px) {
   #v-new.show:has(> .home-print) {
@@ -107,6 +114,10 @@
   opacity: var(--illus-bg-wash);
   transition: opacity var(--dur-illus-fade) var(--ease-in-out);
 }
+.illus-bg[data-dim] {
+  mix-blend-mode: var(--illus-dim-blend);
+  filter: var(--illus-dim-filter);
+}
 .illus-bg .illus-img {
   position: absolute;
   right: 0;
@@ -115,10 +126,15 @@
   width: auto;
   max-width: 100%;
   object-fit: cover;
-  object-position: center bottom;
+  object-position: right bottom;
   /* 渐隐按图片自己的边算（而不是按整张正文卡），画纸的左边和上边才不会留下一道硬边 */
   mask-image: var(--illus-bg-mask);
   mask-composite: intersect;
+}
+/* 横图（3:2）：铺满正文卡、锚在右下角——画块落在右侧，左侧被裁掉的部分本来也会被渐隐，留给文字 */
+.illus-bg[data-shape="landscape"] .illus-img {
+  width: 100%;
+  max-width: none;
 }
 .mainc:has(#v-new.show, .view.show .emptyblock) > .illus-bg {
   opacity: var(--illus-bg-strength);

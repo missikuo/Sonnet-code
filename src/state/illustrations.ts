@@ -4,11 +4,13 @@
 // 所以图片绝不能进仓库、也不能进安装包。应用只提供「导入」入口，图片由用户自己放进来。
 //
 // 这个模块负责四件事：
-// 1. 导入：把图片缩到长边最多 1600px，转成 webp（质量约 0.82），再生成一张小缩略图，一起存进 IndexedDB；
+// 1. 导入：把图片缩到长边最多 1600px，转成 webp（质量约 0.82），再生成一张小缩略图，按平均亮度猜明暗，一起存进 IndexedDB；
 // 2. 读取：启动后只在需要时（开关打开、或打开了设置）才去读数据库；
 // 3. 图片地址：每张图的 object URL 只创建一次、反复复用，删除图片时立刻回收，避免内存泄漏；
-// 4. 选图：每张图有一个「用途」（侧栏 / 背景 / 装裱），三个位置各自只在自己那一组里
-//    按日期每天轮换一张（同一天里不管刷新多少次都是同一张），可选「打乱顺序」。
+// 4. 选图：每张图有一个「用途」（侧栏 / 背景 / 装裱）和一个「明暗」（浅色 / 深色）。
+//    三个位置各自只在「用途相同、明暗和当前主题一致」的那一组里按日期每天轮换一张
+//    （同一天里不管刷新多少次都是同一张），可选「打乱顺序」。
+//    深色主题下某个用途还没有深色图时，退回用浅色图并整体压暗（不再反相）；浅色主题从不用深色图。
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 /* ───────────────────────── 设置（localStorage） ───────────────────────── */
@@ -120,6 +122,27 @@ function asRole(value: unknown): IllustrationRole {
     : DEFAULT_ROLE;
 }
 
+/** 一张图是给浅色主题还是深色主题用的：浅色 = 米白画纸，深色 = 夜景（深青色画纸）。 */
+export type IllustrationTone = "light" | "dark";
+
+export const ILLUSTRATION_TONES: readonly {
+  value: IllustrationTone;
+  label: string;
+}[] = [
+  { value: "light", label: "浅色" },
+  { value: "dark", label: "深色" },
+];
+
+function asTone(value: unknown): IllustrationTone {
+  return value === "dark" ? "dark" : "light";
+}
+
+/**
+ * 导入时按平均亮度猜明暗：平均亮度（0–255）低于这个值的当作深色图。
+ * 米白画纸的图平均亮度在 160 以上，夜景图在 50 以下，取中间偏下的值留足余量。
+ */
+export const DARK_LUMA_THRESHOLD = 100;
+
 export interface IllustrationMeta {
   id: string;
   name: string;
@@ -127,6 +150,7 @@ export interface IllustrationMeta {
   width: number;
   height: number;
   role: IllustrationRole;
+  tone: IllustrationTone;
 }
 
 interface IllustrationRecord extends IllustrationMeta {
@@ -136,7 +160,8 @@ interface IllustrationRecord extends IllustrationMeta {
 
 const DB_NAME = "sonnet-illustrations";
 // 版本 2：每条记录加了 role（用途）。升级时把旧记录补成「背景」。
-const DB_VERSION = 2;
+// 版本 3：每条记录加了 tone（明暗）。升级时把旧记录补成「浅色」（之前导入的都是米白画纸）。
+const DB_VERSION = 3;
 const STORE = "images";
 
 /** 导入时的尺寸与压缩参数：长边 1600 足够铺满侧栏和新任务页，又能把每张图控制在几百 KB。 */
@@ -159,8 +184,9 @@ function openDb(): Promise<IDBDatabase> {
           db.createObjectStore(STORE, { keyPath: "id" });
           return;
         }
-        // 从版本 1 升级：在同一个升级事务里给每条旧记录补上默认用途
-        if (event.oldVersion < 2 && request.transaction) {
+        // 从旧版本升级：在同一个升级事务里给每条旧记录补上缺的字段
+        // （版本 1 → 补用途「背景」；版本 1 / 2 → 补明暗「浅色」）
+        if (event.oldVersion < 3 && request.transaction) {
           const cursorRequest = request.transaction
             .objectStore(STORE)
             .openCursor();
@@ -168,7 +194,12 @@ function openDb(): Promise<IDBDatabase> {
             const cursor = cursorRequest.result;
             if (!cursor) return;
             const record = cursor.value as Partial<IllustrationRecord>;
-            if (!record.role) cursor.update({ ...record, role: DEFAULT_ROLE });
+            if (!record.role || !record.tone)
+              cursor.update({
+                ...record,
+                role: record.role ?? DEFAULT_ROLE,
+                tone: record.tone ?? "light",
+              });
             cursor.continue();
           };
         }
@@ -250,6 +281,8 @@ function toMeta(record: IllustrationRecord): IllustrationMeta {
     height: record.height,
     // 升级迁移之外再兜一次底：读到没有用途的记录也按「背景」处理
     role: asRole(record.role),
+    // 同上：没有明暗的记录按「浅色」处理
+    tone: asTone(record.tone),
   };
 }
 
@@ -331,8 +364,35 @@ async function encode(
   return { blob, width, height };
 }
 
+/** 图片的平均亮度（0–255，按 Rec. 709 加权）：缩到 32×32 再取平均，足够区分米白纸和夜景。 */
+function averageLuma(bitmap: ImageBitmap): number {
+  const size = 32;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return 255;
+  ctx.drawImage(bitmap, 0, 0, size, size);
+  const data = ctx.getImageData(0, 0, size, size).data;
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 4)
+    sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+  canvas.width = 0;
+  canvas.height = 0;
+  return sum / (data.length / 4);
+}
+
+/** 按平均亮度猜一张图是浅色还是深色。读不出像素时当作浅色。 */
+export function guessTone(bitmap: ImageBitmap): IllustrationTone {
+  try {
+    return averageLuma(bitmap) < DARK_LUMA_THRESHOLD ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
 /**
- * 导入一批图片。逐张处理（不并发），避免一次解码 8 张大图把内存顶上去。
+ * 导入一批图片。明暗按平均亮度自动猜（暗图 → 深色），之后可以在设置里改。逐张处理（不并发），避免一次解码 8 张大图把内存顶上去。
  * 返回成功和失败的数量；失败的通常是不支持的格式或损坏的文件。
  */
 export async function importIllustrations(
@@ -367,6 +427,7 @@ export async function importIllustrations(
           width: full.width,
           height: full.height,
           role: DEFAULT_ROLE,
+          tone: guessTone(bitmap),
           full: full.blob,
           thumb: thumb.blob,
         };
@@ -410,6 +471,41 @@ export async function setIllustrationRole(
   const record: IllustrationRecord = { ...current, role, ...entry };
   await run("readwrite", (store) => store.put(record));
   setItems(items.map((item) => (item.id === id ? { ...item, role } : item)));
+}
+
+/** 改一张图的明暗（浅色 / 深色）。只改元数据，图片本身不动。 */
+export async function setIllustrationTone(
+  id: string,
+  tone: IllustrationTone,
+): Promise<void> {
+  const current = items.find((item) => item.id === id);
+  if (!current || current.tone === tone) return;
+  const entry = blobs.get(id);
+  if (!entry) return;
+  const record: IllustrationRecord = { ...current, tone, ...entry };
+  await run("readwrite", (store) => store.put(record));
+  setItems(items.map((item) => (item.id === id ? { ...item, tone } : item)));
+}
+
+/* ───────────────────────── 当前主题 ───────────────────────── */
+
+// 应用把实际生效的主题写在 <html data-theme="light|dark">（跟随系统时也是解析后的值）。
+function readTheme(): IllustrationTone {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function subscribeTheme(listener: () => void) {
+  const observer = new MutationObserver(listener);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  return () => observer.disconnect();
+}
+
+/** 当前实际生效的明暗主题（data-theme 变化时更新）。 */
+export function useThemeTone(): IllustrationTone {
+  return useSyncExternalStore(subscribeTheme, readTheme, () => "light");
 }
 
 /* ───────────────────────── 每日轮换 ───────────────────────── */
@@ -472,12 +568,13 @@ export function pickIndex(
   return order[position];
 }
 
-/** 某个用途的图（按导入顺序）。 */
+/** 某个用途、某种明暗的图（按导入顺序）。 */
 export function illustrationsFor(
   list: readonly IllustrationMeta[],
   role: IllustrationRole,
+  tone: IllustrationTone,
 ): IllustrationMeta[] {
-  return list.filter((item) => item.role === role);
+  return list.filter((item) => item.role === role && item.tone === tone);
 }
 
 /** 打乱时每个用途用不同的种子，三个位置不会「同步」换图。 */
@@ -485,16 +582,27 @@ function roleSalt(role: IllustrationRole): number {
   return ILLUSTRATION_ROLES.findIndex((r) => r.value === role) + 1;
 }
 
-/** 某个用途今天该显示的那张（在该用途的图里选）；这一组为空时返回 null。 */
+/**
+ * 某个用途在当前主题下今天该显示的那张。
+ * - 先在「同用途 + 同明暗」的图里选；
+ * - 深色主题下这一组没有图时，退回浅色图，并标记 dimmed（由 CSS 整体压暗，不反相）；
+ * - 浅色主题从不用深色图。都没有时返回 null。
+ */
 export function pickToday(
   list: readonly IllustrationMeta[],
   role: IllustrationRole,
+  theme: IllustrationTone,
   day: number,
   shuffle: boolean,
-): IllustrationMeta | null {
-  const set = illustrationsFor(list, role);
+): { meta: IllustrationMeta; dimmed: boolean } | null {
+  let set = illustrationsFor(list, role, theme);
+  let dimmed = false;
+  if (set.length === 0 && theme === "dark") {
+    set = illustrationsFor(list, role, "light");
+    dimmed = true;
+  }
   const index = pickIndex(set.length, day, shuffle, roleSalt(role));
-  return index >= 0 ? set[index] : null;
+  return index >= 0 ? { meta: set[index], dimmed } : null;
 }
 
 /**
@@ -504,12 +612,15 @@ export function pickToday(
 export function useTodayIllustration(role: IllustrationRole): {
   meta: IllustrationMeta;
   url: string;
+  /** 深色主题下没有深色图、借用浅色图时为 true：调用方据此整体压暗 */
+  dimmed: boolean;
 } | null {
   const [settings] = useIllustrationSettings();
   const { items: list } = useIllustrations(settings.enabled);
   const day = useToday();
+  const theme = useThemeTone();
   if (!settings.enabled) return null;
-  const meta = pickToday(list, role, day, settings.shuffle);
-  const url = meta ? illustrationUrl(meta.id, "full") : null;
-  return meta && url ? { meta, url } : null;
+  const pick = pickToday(list, role, theme, day, settings.shuffle);
+  const url = pick ? illustrationUrl(pick.meta.id, "full") : null;
+  return pick && url ? { ...pick, url } : null;
 }

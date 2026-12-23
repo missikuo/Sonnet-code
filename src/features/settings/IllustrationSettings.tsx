@@ -1,5 +1,5 @@
-// 设置 → 外观 →「插画」：导入、预览、删除自己的插画，给每张图选用途（侧栏 / 背景 / 装裱），
-// 以及各个展示位置的开关。
+// 设置 → 外观 →「插画」：导入、预览、删除自己的插画，给每张图选用途（侧栏 / 背景 / 装裱）
+// 和明暗（浅色 / 深色，缩略图左上角的小标签，点一下切换），以及各个展示位置的开关。
 // 图片只存在这台电脑上（IndexedDB），不会上传，也不会进仓库或安装包。
 import { useRef, useState } from "react";
 import { Segmented, Switch } from "../../components/ui";
@@ -7,12 +7,15 @@ import { Icon } from "../../components/visual";
 import {
   deleteIllustration,
   ILLUSTRATION_ROLES,
+  ILLUSTRATION_TONES,
   illustrationUrl,
   importIllustrations,
   pickToday,
   setIllustrationRole,
+  setIllustrationTone,
   useIllustrations,
   useIllustrationSettings,
+  useThemeTone,
   useToday,
 } from "../../state/illustrations";
 
@@ -48,14 +51,16 @@ export function IllustrationSettings() {
   // 打开设置时就读库，这样即使总开关关着也能看到、管理已导入的图
   const { items, loaded } = useIllustrations(true);
   const day = useToday();
+  const theme = useThemeTone();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  // 每个用途各有一张「今天」的图
+  // 每个用途在当前主题下各有一张「今天」的图
   const todayIds = new Set(
     settings.enabled
       ? ILLUSTRATION_ROLES.map(
-          (role) => pickToday(items, role.value, day, settings.shuffle)?.id,
+          (role) =>
+            pickToday(items, role.value, theme, day, settings.shuffle)?.meta.id,
         ).filter(Boolean)
       : [],
   );
@@ -87,7 +92,7 @@ export function IllustrationSettings() {
       <div className="scard">
         <Row
           title="显示导入的插画"
-          description="在侧栏底部、新任务页和背景里展示你自己导入的插画。每张图下面选用途，三个位置各自在自己那组里每天轮换一张"
+          description="在侧栏底部、新任务页和背景里展示你自己导入的插画。每张图下面选用途、左上角标浅色或深色，三个位置各自在「用途相同、明暗和当前主题一致」的那组里每天轮换一张"
           checked={settings.enabled}
           onToggle={() => setSettings({ enabled: !settings.enabled })}
         />
@@ -95,8 +100,8 @@ export function IllustrationSettings() {
           <div className="scrow-l">
             <b>导入插画</b>
             <small>
-              可一次选多张。导入时缩到长边 1600
-              像素并压缩，只保存在这台电脑上，不会上传，也不会打包进应用
+              可一次选多张。导入时缩到长边 1600 像素并压缩，按亮度自动标浅色 /
+              深色；只保存在这台电脑上，不会上传，也不会打包进应用
             </small>
           </div>
           <div className="scrow-r">
@@ -127,6 +132,12 @@ export function IllustrationSettings() {
                 {items.map((item) => {
                   const url = illustrationUrl(item.id, "thumb");
                   const isToday = todayIds.has(item.id);
+                  const tone = ILLUSTRATION_TONES.find(
+                    (t) => t.value === item.tone,
+                  );
+                  const otherTone = ILLUSTRATION_TONES.find(
+                    (t) => t.value !== item.tone,
+                  );
                   return (
                     <li
                       key={item.id}
@@ -142,6 +153,19 @@ export function IllustrationSettings() {
                           />
                         )}
                         {isToday && <span className="illus-today">今天</span>}
+                        {tone && otherTone && (
+                          <button
+                            type="button"
+                            className={`illus-tone illus-tone-${tone.value}`}
+                            aria-label={`${item.name} 的明暗：${tone.label}，点按改成${otherTone.label}`}
+                            data-tip={`改成${otherTone.label}`}
+                            onClick={() =>
+                              void setIllustrationTone(item.id, otherTone.value)
+                            }
+                          >
+                            {tone.label}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="illus-del"
@@ -182,7 +206,7 @@ export function IllustrationSettings() {
           <div className="scrow">
             <div className="scrow-l">
               <small>
-                还没有导入插画。新导入的图默认用作背景；某个位置没有分到图时，那里不显示任何内容。
+                还没有导入插画。新导入的图默认用作背景，明暗按亮度自动判断；某个位置没有分到图时，那里不显示任何内容。深色主题下某个位置没有深色图时，会借用浅色图并压暗。
               </small>
             </div>
           </div>

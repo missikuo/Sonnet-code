@@ -937,6 +937,28 @@
   color: var(--text-2);
   font: var(--fw-medium) var(--fs-2xs) / var(--lh-small) var(--font);
 }
+/* 明暗小标签（左上角）：浅色 = 亮底深字，深色 = 深底浅字，点一下切换 */
+.illus-tone {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--r-xs);
+  font: var(--fw-medium) var(--fs-2xs) / var(--lh-small) var(--font);
+  box-shadow: var(--shadow-control);
+  cursor: pointer;
+}
+.illus-tone-light {
+  background: var(--illus-chip-light-bg);
+  color: var(--illus-chip-light-fg);
+}
+.illus-tone-dark {
+  background: var(--illus-chip-dark-bg);
+  color: var(--illus-chip-dark-fg);
+}
+.illus-tone:focus-visible {
+  box-shadow: var(--shadow-focus);
+}
 .illus-del {
   position: absolute;
   top: var(--space-1);
