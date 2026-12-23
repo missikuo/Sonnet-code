@@ -21,7 +21,7 @@ const hasOverlayAbove = () =>
 type Phase = "open" | "closing" | "closed";
 
 /**
- * 设置对话框（参照 Qoder / Claude 桌面端）：居中弹出，底下的视图保持可见。
+ * 设置对话框：居中弹出，底下的视图保持可见。
  * - 遮罩点击 / Esc / 右上角关闭；焦点锁在对话框内，关闭后还给打开它的元素。
  * - 入场 / 退场：opacity + scale .98→1 + 4px 位移（--dur-3 / --ease-out）；
  *   .nomotion 与系统「减少动效」下动画被全局关掉，此时直接卸载。

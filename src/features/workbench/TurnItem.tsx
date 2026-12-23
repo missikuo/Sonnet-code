@@ -35,7 +35,7 @@ interface TurnItemProps {
 }
 
 /**
- * 问题卡（Qoder 风格）：编号选项，数字键 1–9 直选，↵ 提交 / 下一题，Esc 跳过；
+ * 问题卡：编号选项，数字键 1–9 直选，↵ 提交 / 下一题，Esc 跳过；
  * 最后一行是「其他答案」输入（仅当问题接受自由文本）+「跳过」。多题时顶部用 Q1 · Q2 小标签逐题切换。
  * 「跳过」= 以 null 回答，后端按拒绝处理整组追问。
  */
@@ -1166,7 +1166,7 @@ export function TurnItem({
         </div>
       )}
 
-      {/* Honest 2-line couplet */}
+      {/* 2-line couplet */}
       {couplet && (
         <div className="couplet">
           {couplet[0]}

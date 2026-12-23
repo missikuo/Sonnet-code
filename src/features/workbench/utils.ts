@@ -375,7 +375,7 @@ export const reconstructFileFromHunks = (file: FileChange): string => {
     .join("\n");
 };
 
-/** Honest 2-line couplet derived strictly from real turn state & file counts. */
+/** 2-line couplet derived strictly from real turn state & file counts. */
 export const deriveCouplet = (turn: Turn): [string, string] | null => {
   if (turn.state !== "done" || turn.error) return null;
   const count = turn.changed_files.length;

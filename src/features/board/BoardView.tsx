@@ -52,7 +52,7 @@ interface PendingApprovalModal {
   request: ApprovalRequest;
 }
 
-/** 空列的提示：用对应状态的笔画动效 + 一句引导，而不是干巴巴的「暂无会话」。 */
+/** 空列的提示：对应状态的字形 + 一句引导。 */
 const LANE_EMPTY: Record<string, { kind: LoaderKind; text: string }> = {
   running: { kind: "thinking", text: "没有在跑的会话，Ctrl N 开一个" },
   attention: { kind: "done", text: "没有需要你处理的事" },

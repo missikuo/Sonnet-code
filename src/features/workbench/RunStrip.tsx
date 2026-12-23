@@ -33,7 +33,7 @@ function useTenthsClock(task: Task): number {
 }
 
 /**
- * 输入框正上方的运行状态条（Qoder「推理中… 3.5s」）：
+ * 输入框正上方的运行状态条：
  * - run：墨点 Loader（kind 由 stepAnimKind 推断）+ 扫光状态词 + 当前步骤 + 等宽计时
  * - ask / wait：主色 6px 呼吸点 + 「等你回应」/「排队中」
  */
