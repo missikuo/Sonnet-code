@@ -71,18 +71,34 @@ async function main() {
       });
       assert.equal(radii[0], radii[1]);
       await page.getByRole("menuitem", { name: "重命名" }).click();
-      await page.locator(".dlg .tinput:focus").waitFor();
-      await bounds(".dlg, .dlg .tinput, .dlg .btn");
-      await page
-        .locator(".dlg .tinput")
-        .dispatchEvent("keydown", {
+      if (width >= 960) {
+        // 侧栏可见：原地重命名（全选），Esc 放弃，组合输入中的 Esc 不算
+        const inline = page.locator("#side .sess input.tt-edit:focus");
+        await inline.waitFor();
+        await bounds("#side .sess input.tt-edit");
+        await inline.dispatchEvent("keydown", {
           key: "Escape",
           isComposing: true,
           bubbles: true,
         });
-      assert.equal(await page.locator(".dlg").isVisible(), true);
-      await page.keyboard.press("Escape");
-      await page.locator(".task-options:focus").waitFor();
+        assert.equal(await inline.count(), 1);
+        await page.keyboard.press("Escape");
+        await page.locator("#side .sess input.tt-edit").waitFor({ state: "detached" });
+      } else {
+        // 侧栏收起：退回重命名对话框
+        await page.locator(".dlg .tinput:focus").waitFor();
+        await bounds(".dlg, .dlg .tinput, .dlg .btn");
+        await page
+          .locator(".dlg .tinput")
+          .dispatchEvent("keydown", {
+            key: "Escape",
+            isComposing: true,
+            bubbles: true,
+          });
+        assert.equal(await page.locator(".dlg").isVisible(), true);
+        await page.keyboard.press("Escape");
+        await page.locator(".task-options:focus").waitFor();
+      }
       const open = async () => {
         if (width < 960) await click("展开侧边栏");
         await page.locator("#side .sess").first().waitFor();

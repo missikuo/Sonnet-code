@@ -301,6 +301,9 @@
   --r-card: var(--r-lg);
   --r-card-inner: max(var(--r-floor), calc(var(--r-card) - var(--card-inset)));
   --r-comp-mini: var(--r-lg);
+  --r-sess: var(--r-md);
+  --settle-inset: var(--inset-tight);
+  --r-settle: calc(var(--r-sess) + var(--settle-inset));
   --seg-inset: var(--inset-tight);
   --r-seg: var(--r-md);
   --r-seg-item: max(var(--r-floor), calc(var(--r-seg) - var(--seg-inset)));

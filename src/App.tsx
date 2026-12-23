@@ -207,6 +207,10 @@ export default function App() {
   const [detailsMode, setDetailsMode] = useState<"auto" | "on" | "off">("auto");
   const [sideFilter, setSideFilter] = useState<SideFilter>("all");
   const [settledOpen, setSettledOpen] = useState(false);
+  /** 正在侧栏里原地重命名的会话 */
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const renamingIdRef = useRef(renamingId);
+  renamingIdRef.current = renamingId;
   const [collapsedParents, setCollapsedParents] = useState<Set<string>>(
     () => new Set(),
   );
@@ -357,6 +361,8 @@ export default function App() {
   useFirstMountStagger(slistRef, ".sess", sidebarPartition.active.length > 0);
   const sidebarOrderRef = useRef<Task[]>([]);
   sidebarOrderRef.current = sidebarPartition.visibleOrder;
+  const sidebarPartitionRef = useRef(sidebarPartition);
+  sidebarPartitionRef.current = sidebarPartition;
   const lastLookRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -985,6 +991,8 @@ export default function App() {
                 return { ...t, group: edit.pinned ? "已置顶" : "今天" };
               case "read":
                 return { ...t, unread: false };
+              case "unread":
+                return { ...t, unread: true };
               case "settle":
                 return {
                   ...t,
@@ -1473,15 +1481,309 @@ export default function App() {
     );
   }, []);
 
-  const taskMenu = useCallback(
-    (anchor: HTMLElement, target: Task) => {
+  // —— 会话行动作：右键菜单、行内按钮、快捷键、命令面板共用 ——
+
+  /** 改一条会话的沉淀 / 未读标记（只动本地快照） */
+  const patchTaskLocal = useCallback(
+    (targetId: string, patch: Partial<Pick<Task, "settled" | "unread">>) => {
+      setSnapshot((snap) => ({
+        ...snap,
+        workspaces: snap.workspaces.map((ws) => ({
+          ...ws,
+          tasks: ws.tasks.map((t) =>
+            t.id === targetId ? { ...t, ...patch } : t,
+          ),
+        })),
+      }));
+    },
+    [],
+  );
+
+  const writeSettle = useCallback(
+    async (targetId: string, settled: boolean, unread: boolean | null) => {
+      if (!isTauri()) return;
+      await desktop.editTask(targetId, { kind: "settle", settled, unread });
+      await refreshTask(targetId);
+    },
+    [refreshTask],
+  );
+
+  /** 沉淀只由用户手动触发（拖入沉淀区 / 行内按钮 / 右键菜单 / Ctrl Shift S）。 */
+  const settleTask = useCallback(
+    async (targetId: string): Promise<boolean> => {
+      const ownerWs = snapshotRef.current.workspaces.find((ws) =>
+        ws.tasks.some((t) => t.id === targetId),
+      );
+      const prev = ownerWs?.tasks.find((t) => t.id === targetId);
+      if (!prev || prev.settled || prev.parent_id) return false;
+      const prevUnread = prev.unread;
+      const prevTitle = prev.title || "新会话";
+
+      // 沉淀的是当前打开的会话：选中跳到列表里的下一条（没有下一条就上一条）
+      const wasOpen = snapshotRef.current.active_task === targetId;
+      const roots = sidebarPartitionRef.current.active;
+      const idx = roots.findIndex((t) => t.id === targetId);
+      const advanceTo = wasOpen
+        ? (roots[idx + 1] ?? roots[idx - 1] ?? null)
+        : null;
+
+      patchTaskLocal(targetId, { settled: true, unread: false });
+      try {
+        await writeSettle(targetId, true, false);
+      } catch (err) {
+        patchTaskLocal(targetId, { settled: false, unread: prevUnread });
+        reportError(err);
+        return false;
+      }
+      if (advanceTo) openTask(advanceTo.id, "work");
+
+      notify(`已沉淀「${prevTitle}」`, async () => {
+        patchTaskLocal(targetId, { settled: false, unread: prevUnread });
+        try {
+          await writeSettle(targetId, false, prevUnread);
+        } catch (err) {
+          patchTaskLocal(targetId, { settled: true, unread: false });
+          throw err;
+        }
+        if (advanceTo && snapshotRef.current.active_task === advanceTo.id) {
+          openTask(targetId, "work");
+        }
+      });
+      return true;
+    },
+    [notify, openTask, patchTaskLocal, reportError, writeSettle],
+  );
+
+  /** 移回进行中：只清沉淀标记，未读状态保持原样。 */
+  const restoreTask = useCallback(
+    async (targetId: string): Promise<boolean> => {
+      const ownerWs = snapshotRef.current.workspaces.find((ws) =>
+        ws.tasks.some((t) => t.id === targetId),
+      );
+      const prev = ownerWs?.tasks.find((t) => t.id === targetId);
+      if (!prev || !prev.settled || prev.state === "closed") return false;
+      const prevTitle = prev.title || "新会话";
+
+      patchTaskLocal(targetId, { settled: false });
+      try {
+        await writeSettle(targetId, false, null);
+      } catch (err) {
+        patchTaskLocal(targetId, { settled: true });
+        reportError(err);
+        return false;
+      }
+
+      notify(`已移回进行中「${prevTitle}」`, async () => {
+        patchTaskLocal(targetId, { settled: true });
+        try {
+          await writeSettle(targetId, true, null);
+        } catch (err) {
+          patchTaskLocal(targetId, { settled: false });
+          throw err;
+        }
+      });
+      return true;
+    },
+    [notify, patchTaskLocal, reportError, writeSettle],
+  );
+
+  const toggleSettle = useCallback(
+    (target: Task) =>
+      target.settled ? restoreTask(target.id) : settleTask(target.id),
+    [restoreTask, settleTask],
+  );
+
+  const togglePin = useCallback(
+    (target: Task) =>
+      editTask(target.id, {
+        kind: "pin",
+        pinned: target.group !== "已置顶",
+      }),
+    [editTask],
+  );
+
+  const toggleUnread = useCallback(
+    (target: Task) =>
+      editTask(target.id, { kind: target.unread ? "read" : "unread" }),
+    [editTask],
+  );
+
+  const copyTaskId = useCallback(
+    async (target: Task) => {
+      await navigator.clipboard.writeText(target.id);
+      notify("已复制会话 ID");
+    },
+    [notify],
+  );
+
+  /** 重命名：侧栏里看得见这一行就原地改，否则退回对话框。 */
+  const startRename = useCallback(
+    async (target: Task) => {
+      const visibleRow = () =>
+        Array.from(
+          document.querySelectorAll<HTMLElement>(
+            `.side .sess[data-task-id="${target.id}"]`,
+          ),
+        ).some((row) => row.getClientRects().length > 0);
+      if (
+        !visibleRow() &&
+        sidebarPartitionRef.current.settled.some((t) => t.id === target.id)
+      ) {
+        setSettledOpen(true);
+        setRenamingId(target.id);
+        return;
+      }
+      if (visibleRow()) {
+        setRenamingId(target.id);
+        return;
+      }
+      const next = await prompt("重命名会话", target.title, "保存");
+      if (next) await editTask(target.id, { kind: "rename", title: next });
+    },
+    [editTask, prompt],
+  );
+
+  const commitRename = useCallback(
+    (target: Task, value: string) => {
+      setRenamingId(null);
+      const title = value.trim();
+      if (!title || title === target.title) return;
+      void editTask(target.id, { kind: "rename", title }).catch(reportError);
+    },
+    [editTask, reportError],
+  );
+
+  /** 删除：先确认（默认焦点在「取消」），删除后仍可在提示条里撤销。 */
+  const deleteTaskFlow = useCallback(
+    async (target: Task) => {
+      if (live(target)) return;
+      const ok = await confirm(
+        `删除会话「${target.title || "新会话"}」？`,
+        "对话记录会从列表移除，这个会话的赞踩评价会立即清除。删除后可在提示条里撤销恢复会话。",
+        "删除",
+        true,
+      );
+      if (!ok) return;
       const ownerWsId =
         snapshotRef.current.workspaces.find((ws) =>
           ws.tasks.some((t) => t.id === target.id),
         )?.id ?? workspaceRef.current?.id;
+      if (!ownerWsId) return;
+      const wasActive = snapshotRef.current.active_task === target.id;
+      deletedTaskMetaRef.current.set(target.id, {
+        workspaceId: ownerWsId,
+        wasActive,
+      });
+      killTerminal(target.id);
+      if (isTauri()) {
+        await desktop.deleteTask(target.id);
+        forgetTurnFeedback(target.id);
+        setSnapshot((prev) => ({
+          ...prev,
+          workspaces: prev.workspaces.map((ws) => ({
+            ...ws,
+            tasks: ws.tasks.filter((t) => t.id !== target.id),
+          })),
+          active_task: prev.active_task === target.id ? null : prev.active_task,
+        }));
+        notify(`已删除「${target.title}」`, async () => {
+          const meta = deletedTaskMetaRef.current.get(target.id);
+          deletedTaskMetaRef.current.delete(target.id);
+          const restored = await desktop.undoDelete(target.id);
+          const destWsId = meta?.workspaceId ?? ownerWsId;
+          setSnapshot((prev) => ({
+            ...prev,
+            workspaces: prev.workspaces.map((ws) =>
+              ws.id === destWsId
+                ? { ...ws, tasks: [restored, ...ws.tasks] }
+                : ws,
+            ),
+            active_task:
+              meta?.wasActive ||
+              (prev.active_task === null && prev.active_workspace === destWsId)
+                ? restored.id
+                : prev.active_task,
+          }));
+        });
+      } else {
+        const saved = target;
+        setSnapshot((prev) => ({
+          ...prev,
+          workspaces: prev.workspaces.map((ws) => ({
+            ...ws,
+            tasks: ws.tasks.filter((t) => t.id !== target.id),
+          })),
+          active_task: prev.active_task === target.id ? null : prev.active_task,
+        }));
+        notify(`已删除「${target.title}」`, () => {
+          const meta = deletedTaskMetaRef.current.get(saved.id);
+          deletedTaskMetaRef.current.delete(saved.id);
+          const destWsId = meta?.workspaceId ?? ownerWsId;
+          setSnapshot((prev) => ({
+            ...prev,
+            workspaces: prev.workspaces.map((ws) =>
+              ws.id === destWsId ? { ...ws, tasks: [saved, ...ws.tasks] } : ws,
+            ),
+            active_task:
+              meta?.wasActive ||
+              (prev.active_task === null && prev.active_workspace === destWsId)
+                ? saved.id
+                : prev.active_task,
+          }));
+        });
+      }
+    },
+    [confirm, killTerminal, notify],
+  );
+
+  const taskMenu = useCallback(
+    (anchor: HTMLElement, target: Task) => {
+      const isRoot = !target.parent_id;
+      const canSettle =
+        isRoot && !isNewTask(target) && target.state !== "closed";
       const entries: MenuEntry[] = [
-        ...(!target.parent_id
+        {
+          label: target.group === "已置顶" ? "取消置顶" : "置顶",
+          icon: <Icon name="pin" size={14} />,
+          run: () => togglePin(target),
+        },
+        ...(canSettle
           ? [
+              target.settled
+                ? {
+                    label: "移回进行中",
+                    hint: "Ctrl Shift S",
+                    icon: <Icon name="undo" size={14} />,
+                    run: () => void restoreTask(target.id),
+                  }
+                : {
+                    label: "沉淀",
+                    hint: "Ctrl Shift S",
+                    icon: <Icon name="check" size={14} />,
+                    run: () => void settleTask(target.id),
+                  },
+            ]
+          : []),
+        {
+          label: target.unread ? "标为已读" : "标为未读",
+          icon: <Icon name="inbox" size={14} />,
+          run: () => toggleUnread(target),
+        },
+        { label: "", separator: true },
+        {
+          label: "重命名…",
+          hint: "F2",
+          icon: <Icon name="edit" size={14} />,
+          run: () => startRename(target),
+        },
+        {
+          label: "复制会话 ID",
+          icon: <Icon name="copy" size={14} />,
+          run: () => copyTaskId(target),
+        },
+        ...(isRoot
+          ? [
+              { label: "", separator: true },
               {
                 label: "新建旁聊",
                 icon: <Icon name="comment" size={14} />,
@@ -1494,25 +1796,6 @@ export default function App() {
               },
             ]
           : []),
-        {
-          label: target.group === "已置顶" ? "取消置顶" : "置顶",
-          icon: <Icon name="pin" size={14} />,
-          run: () =>
-            editTask(target.id, {
-              kind: "pin",
-              pinned: target.group !== "已置顶",
-            }),
-        },
-        {
-          label: "重命名",
-          hint: "F2",
-          icon: <Icon name="edit" size={14} />,
-          run: async () => {
-            const next = await prompt("重命名会话", target.title, "保存");
-            if (next)
-              await editTask(target.id, { kind: "rename", title: next });
-          },
-        },
         { label: "查看", heading: true },
         {
           label: "转折点记录",
@@ -1543,97 +1826,30 @@ export default function App() {
             openTask(target.id, "review");
           },
         },
-        { label: "管理", heading: true },
+        { label: "", separator: true },
         {
-          label: "删除会话",
+          label: "删除…",
           icon: <Icon name="trash" size={14} />,
           danger: true,
           disabled: live(target),
-          run: async () => {
-            if (!ownerWsId) return;
-            const wasActive = snapshotRef.current.active_task === target.id;
-            deletedTaskMetaRef.current.set(target.id, {
-              workspaceId: ownerWsId,
-              wasActive,
-            });
-            killTerminal(target.id);
-            if (isTauri()) {
-              await desktop.deleteTask(target.id);
-              forgetTurnFeedback(target.id);
-              setSnapshot((prev) => ({
-                ...prev,
-                workspaces: prev.workspaces.map((ws) => ({
-                  ...ws,
-                  tasks: ws.tasks.filter((t) => t.id !== target.id),
-                })),
-                active_task:
-                  prev.active_task === target.id ? null : prev.active_task,
-              }));
-              notify(`已删除「${target.title}」`, async () => {
-                const meta = deletedTaskMetaRef.current.get(target.id);
-                deletedTaskMetaRef.current.delete(target.id);
-                const restored = await desktop.undoDelete(target.id);
-                const destWsId = meta?.workspaceId ?? ownerWsId;
-                setSnapshot((prev) => ({
-                  ...prev,
-                  workspaces: prev.workspaces.map((ws) =>
-                    ws.id === destWsId
-                      ? { ...ws, tasks: [restored, ...ws.tasks] }
-                      : ws,
-                  ),
-                  active_task:
-                    meta?.wasActive ||
-                    (prev.active_task === null &&
-                      prev.active_workspace === destWsId)
-                      ? restored.id
-                      : prev.active_task,
-                }));
-              });
-            } else {
-              const saved = target;
-              setSnapshot((prev) => ({
-                ...prev,
-                workspaces: prev.workspaces.map((ws) => ({
-                  ...ws,
-                  tasks: ws.tasks.filter((t) => t.id !== target.id),
-                })),
-                active_task:
-                  prev.active_task === target.id ? null : prev.active_task,
-              }));
-              notify(`已删除「${target.title}」`, () => {
-                const meta = deletedTaskMetaRef.current.get(saved.id);
-                deletedTaskMetaRef.current.delete(saved.id);
-                const destWsId = meta?.workspaceId ?? ownerWsId;
-                setSnapshot((prev) => ({
-                  ...prev,
-                  workspaces: prev.workspaces.map((ws) =>
-                    ws.id === destWsId
-                      ? { ...ws, tasks: [saved, ...ws.tasks] }
-                      : ws,
-                  ),
-                  active_task:
-                    meta?.wasActive ||
-                    (prev.active_task === null &&
-                      prev.active_workspace === destWsId)
-                      ? saved.id
-                      : prev.active_task,
-                }));
-              });
-            }
-          },
+          run: () => deleteTaskFlow(target),
         },
       ];
       menu(anchor, entries);
     },
     [
-      editTask,
-      killTerminal,
+      copyTaskId,
+      createChildTask,
+      deleteTaskFlow,
       menu,
       navigate,
-      notify,
       openTask,
-      prompt,
+      restoreTask,
+      settleTask,
       showInspector,
+      startRename,
+      togglePin,
+      toggleUnread,
     ],
   );
 
@@ -1706,6 +1922,8 @@ export default function App() {
     prompt,
     reportError,
     handleStop,
+    toggleSettle,
+    startRename,
   });
   const viewProps: ViewProps = {
     snapshot,
@@ -1749,6 +1967,24 @@ export default function App() {
     reportError,
   };
 
+  const paletteTaskActions = useMemo(
+    () => ({
+      toggleSettle,
+      togglePin,
+      toggleUnread,
+      startRename,
+      copyTaskId,
+      deleteTask: deleteTaskFlow,
+    }),
+    [
+      copyTaskId,
+      deleteTaskFlow,
+      startRename,
+      toggleSettle,
+      togglePin,
+      toggleUnread,
+    ],
+  );
   const paletteItems = usePaletteItems({
     workspace,
     themePreference: snapshot.preferences.theme,
@@ -1759,6 +1995,8 @@ export default function App() {
     openTask,
     pickWorkspace,
     updatePreferences,
+    task: task && !isNewTask(task) ? task : null,
+    taskActions: paletteTaskActions,
   });
 
   const paletteSearch = useCallback(
@@ -1933,128 +2171,6 @@ export default function App() {
     view === "work" && Boolean(task) && !isNewTask(task);
   const contextUsage = task ? estimateContextPct(task) : null;
 
-  const settleTask = useCallback(
-    async (targetId: string): Promise<boolean> => {
-      const ownerWs = snapshotRef.current.workspaces.find((ws) =>
-        ws.tasks.some((t) => t.id === targetId),
-      );
-      const prev = ownerWs?.tasks.find((t) => t.id === targetId);
-      if (!prev || prev.settled) return false;
-      const prevSettled = prev.settled;
-      const prevUnread = prev.unread;
-      const prevTitle = prev.title || "新会话";
-
-      const applyLocal = (settled: boolean, unread: boolean) => {
-        setSnapshot((snap) => ({
-          ...snap,
-          workspaces: snap.workspaces.map((ws) => ({
-            ...ws,
-            tasks: ws.tasks.map((t) =>
-              t.id === targetId ? { ...t, settled, unread } : t,
-            ),
-          })),
-        }));
-      };
-
-      applyLocal(true, false);
-      try {
-        if (isTauri()) {
-          await desktop.editTask(targetId, {
-            kind: "settle",
-            settled: true,
-            unread: false,
-          });
-          await refreshTask(targetId);
-        }
-      } catch (err) {
-        applyLocal(prevSettled, prevUnread);
-        reportError(err);
-        return false;
-      }
-
-      notify(`已沉淀「${prevTitle}」`, async () => {
-        applyLocal(prevSettled, prevUnread);
-        try {
-          if (isTauri()) {
-            await desktop.editTask(targetId, {
-              kind: "settle",
-              settled: prevSettled,
-              unread: prevUnread,
-            });
-            await refreshTask(targetId);
-          }
-        } catch (err) {
-          applyLocal(true, false);
-          throw err;
-        }
-      });
-      return true;
-    },
-    [notify, refreshTask, reportError],
-  );
-
-  const restoreTask = useCallback(
-    async (targetId: string): Promise<boolean> => {
-      const ownerWs = snapshotRef.current.workspaces.find((ws) =>
-        ws.tasks.some((t) => t.id === targetId),
-      );
-      const prev = ownerWs?.tasks.find((t) => t.id === targetId);
-      if (!prev || prev.state === "closed") return false;
-      const prevSettled = prev.settled;
-      const prevUnread = prev.unread;
-      const nextUnread = prev.state === "done" ? true : prev.unread;
-      if (!prevSettled && nextUnread === prevUnread) return false;
-      const prevTitle = prev.title || "新会话";
-
-      const applyLocal = (settled: boolean, unread: boolean) => {
-        setSnapshot((snap) => ({
-          ...snap,
-          workspaces: snap.workspaces.map((ws) => ({
-            ...ws,
-            tasks: ws.tasks.map((t) =>
-              t.id === targetId ? { ...t, settled, unread } : t,
-            ),
-          })),
-        }));
-      };
-
-      applyLocal(false, nextUnread);
-      try {
-        if (isTauri()) {
-          await desktop.editTask(targetId, {
-            kind: "settle",
-            settled: false,
-            unread: nextUnread,
-          });
-          await refreshTask(targetId);
-        }
-      } catch (err) {
-        applyLocal(prevSettled, prevUnread);
-        reportError(err);
-        return false;
-      }
-
-      notify(`已移回进行中「${prevTitle}」`, async () => {
-        applyLocal(prevSettled, prevUnread);
-        try {
-          if (isTauri()) {
-            await desktop.editTask(targetId, {
-              kind: "settle",
-              settled: prevSettled,
-              unread: prevUnread,
-            });
-            await refreshTask(targetId);
-          }
-        } catch (err) {
-          applyLocal(false, nextUnread);
-          throw err;
-        }
-      });
-      return true;
-    },
-    [notify, refreshTask, reportError],
-  );
-
   const settleDrag = useSettleDrag({
     zoneRef: szoneRef,
     listRef: slistRef,
@@ -2128,6 +2244,15 @@ export default function App() {
       : (sidebarPartition.childrenByParent.get(item.id) ?? []);
     const hasChildren = children.length > 0;
     const isCollapsed = collapsedParents.has(item.id);
+    const isRenaming = renamingId === item.id;
+    const quickAct =
+      isChild || isNewTask(item)
+        ? null
+        : dragMode === "settle"
+          ? "settle"
+          : dragMode === "restore"
+            ? "restore"
+            : null;
     const lead =
       item.state === "run" ||
       item.state === "ask" ||
@@ -2183,9 +2308,11 @@ export default function App() {
         data-settle-drag-back={
           !isChild && dragMode === "restore" ? "true" : undefined
         }
-        className={`sess${isChild ? " child" : ""}${isActive ? " act" : ""}${item.unread ? " unread" : ""}`}
+        className={`sess${isChild ? " child" : ""}${isActive ? " act" : ""}${item.unread ? " unread" : ""}${isRenaming ? " renaming" : ""}`}
         data-tip={`${item.title || "新会话"} · ${item.branch || stateNames[item.state]}`}
-        onClick={() => openTask(item.id, "work")}
+        onClick={() => {
+          if (!isRenaming) openTask(item.id, "work");
+        }}
         onKeyDown={(event) => {
           if (
             event.target !== event.currentTarget ||
@@ -2240,9 +2367,62 @@ export default function App() {
             {item.kind === "side" ? "旁聊" : "子代理"}
           </span>
         )}
-        <span className="tt">{item.title || "新会话"}</span>
+        {isRenaming ? (
+          <input
+            className="tt-edit"
+            aria-label="会话名称"
+            defaultValue={item.title || "新会话"}
+            autoFocus
+            spellCheck={false}
+            onFocus={(event) => event.currentTarget.select()}
+            onClick={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.nativeEvent.isComposing) return;
+              if (event.key !== "Enter" && event.key !== "Escape") return;
+              event.preventDefault();
+              // 结束编辑后把焦点还给这一行，键盘可以继续 ↑/↓
+              const row = event.currentTarget.closest<HTMLElement>(".sess");
+              if (event.key === "Enter")
+                commitRename(item, event.currentTarget.value);
+              else setRenamingId(null);
+              requestAnimationFrame(() => {
+                const active = document.activeElement;
+                if (!active || active === document.body) row?.focus();
+              });
+            }}
+            onBlur={(event) => {
+              if (renamingIdRef.current === item.id)
+                commitRename(item, event.currentTarget.value);
+            }}
+          />
+        ) : (
+          <span className="tt">{item.title || "新会话"}</span>
+        )}
         {isPinnedTask(item) && <Icon name="pin" className="pin-ic" />}
         {item.unread && item.state !== "ask" && <span className="udot" />}
+        {quickAct && !isRenaming && (
+          <button
+            type="button"
+            className="s-act"
+            aria-label={quickAct === "settle" ? "沉淀" : "移回进行中"}
+            data-tip={
+              quickAct === "settle"
+                ? "沉淀 · Ctrl Shift S"
+                : "移回进行中 · Ctrl Shift S"
+            }
+            onClick={(event) => {
+              event.stopPropagation();
+              void (quickAct === "settle"
+                ? settleTask(item.id)
+                : restoreTask(item.id));
+            }}
+          >
+            <Icon name={quickAct === "settle" ? "check" : "undo"} size={12} />
+            <span>{quickAct === "settle" ? "沉淀" : "移回"}</span>
+          </button>
+        )}
         {meta}
       </div>
     );
@@ -2970,7 +3150,7 @@ export default function App() {
                     )
                   ) : (
                     <div className="sz-empty">
-                      长按进行中的会话，拖到这里沉淀
+                      把进行中的会话拖到这里，或悬停点「沉淀」
                     </div>
                   )}
                 </div>

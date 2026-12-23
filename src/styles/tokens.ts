@@ -562,6 +562,10 @@ export function componentVars(): Vars {
     "r-card": "var(--r-lg)",
     "r-card-inner": inner("var(--r-card)", "var(--card-inset)"),
     "r-comp-mini": "var(--r-lg)",
+    // 侧栏会话行与沉淀区：行圆角 9；沉淀区 / 进行中列表的拖放高亮框左右各留 3 → 外圆角 12（同心），两处同一形状
+    "r-sess": "var(--r-md)",
+    "settle-inset": "var(--inset-tight)",
+    "r-settle": "calc(var(--r-sess) + var(--settle-inset))",
     // 分段控件：外圆角 9，内边距 3 → 按钮 6
     "seg-inset": "var(--inset-tight)",
     "r-seg": "var(--r-md)",
