@@ -45,6 +45,11 @@ pub struct ExternalSessionMessage {
     pub role: String,
     pub text: String,
     pub timestamp: Option<DateTime<Utc>>,
+    /// 这条助手消息所在推理段的可读推理文本（Codex reasoning 摘要 / Pi thinking 块）。
+    /// 只在后端导入时使用：不进 JSON，也不进 TS 绑定，预览界面不展示。
+    #[serde(skip)]
+    #[ts(skip)]
+    pub reasoning: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -96,6 +101,132 @@ fn extract_text_array(content: &Value) -> String {
     parts.join("\n")
 }
 
+/// Pi 助手消息里的 thinking 块（`{"type":"thinking","thinking":"…"}`），按出现顺序拼接；
+/// 被提供方加密 / 隐去的块（没有可读文本）跳过。
+fn extract_thinking_array(content: &Value) -> String {
+    let Some(arr) = content.as_array() else {
+        return String::new();
+    };
+    let mut parts = Vec::new();
+    for item in arr {
+        if item["type"].as_str() != Some("thinking") || item["redacted"].as_bool() == Some(true) {
+            continue;
+        }
+        if let Some(t) = item["thinking"].as_str() {
+            if !t.trim().is_empty() {
+                parts.push(t.trim());
+            }
+        }
+    }
+    parts.join("\n\n")
+}
+
+/// Codex rollout 的 `response_item` / `reasoning`：优先取 `summary[].text`（summary_text），
+/// 没有摘要时退回明文 `content[].text`（reasoning_text）；只有 encrypted_content 时为空。
+fn extract_codex_reasoning(payload: &Value) -> String {
+    let collect = |value: &Value| -> Vec<String> {
+        value
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|item| item["text"].as_str())
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let summary = collect(&payload["summary"]);
+    if !summary.is_empty() {
+        return summary.join("\n\n");
+    }
+    collect(&payload["content"]).join("\n\n")
+}
+
+/// 按出现顺序收集对话消息，并把推理文本挂到同一轮的助手消息上：
+/// 推理先暂存，下一条有正文的助手消息带走它；一轮里只有工具调用、没有正文时，
+/// 在下一条用户消息（或文件结束）前挂到本轮最后一条助手消息上，没有就补一条空正文的助手消息。
+#[derive(Default)]
+struct MessageCollector {
+    messages: Vec<ExternalSessionMessage>,
+    pending_reasoning: Vec<String>,
+}
+
+impl MessageCollector {
+    fn reasoning(&mut self, text: &str) {
+        let text = text.trim();
+        if !text.is_empty() {
+            self.pending_reasoning.push(text.to_owned());
+        }
+    }
+
+    fn take_reasoning(&mut self) -> Option<String> {
+        if self.pending_reasoning.is_empty() {
+            return None;
+        }
+        let joined = self.pending_reasoning.join("\n\n");
+        self.pending_reasoning.clear();
+        Some(truncate_chars(&joined, MAX_MESSAGE_CHARS))
+    }
+
+    fn flush_reasoning(&mut self, ts: Option<DateTime<Utc>>) {
+        let Some(reasoning) = self.take_reasoning() else {
+            return;
+        };
+        match self.messages.last_mut() {
+            Some(last) if last.role == "assistant" => {
+                last.reasoning = Some(match last.reasoning.take() {
+                    Some(prev) => {
+                        truncate_chars(&format!("{prev}\n\n{reasoning}"), MAX_MESSAGE_CHARS)
+                    }
+                    None => reasoning,
+                });
+            }
+            _ => self.messages.push(ExternalSessionMessage {
+                role: "assistant".into(),
+                text: String::new(),
+                timestamp: ts,
+                reasoning: Some(reasoning),
+            }),
+        }
+    }
+
+    fn user(&mut self, text: &str, ts: Option<DateTime<Utc>>) {
+        self.flush_reasoning(ts);
+        self.messages.push(ExternalSessionMessage {
+            role: "user".into(),
+            text: truncate_chars(text.trim(), MAX_MESSAGE_CHARS),
+            timestamp: ts,
+            reasoning: None,
+        });
+    }
+
+    fn assistant(&mut self, text: &str, ts: Option<DateTime<Utc>>) {
+        if text.trim().is_empty() {
+            return;
+        }
+        let reasoning = self.take_reasoning();
+        self.messages.push(ExternalSessionMessage {
+            role: "assistant".into(),
+            text: truncate_chars(text.trim(), MAX_MESSAGE_CHARS),
+            timestamp: ts,
+            reasoning,
+        });
+    }
+
+    fn finish(mut self) -> Vec<ExternalSessionMessage> {
+        let ts = self.messages.last().and_then(|m| m.timestamp);
+        self.flush_reasoning(ts);
+        self.messages
+    }
+}
+
+/// 有正文的消息数（只带推理、没有正文的占位助手消息不计）。
+fn visible_message_count(messages: &[ExternalSessionMessage]) -> usize {
+    messages.iter().filter(|m| !m.text.is_empty()).count()
+}
+
 fn parse_ts(value: Option<&str>) -> Option<DateTime<Utc>> {
     value
         .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
@@ -115,7 +246,7 @@ fn parse_codex_file(
     let mut model: Option<String> = None;
     let mut started_at: Option<DateTime<Utc>> = None;
     let mut updated_at: Option<DateTime<Utc>> = None;
-    let mut messages: Vec<ExternalSessionMessage> = Vec::new();
+    let mut collector = MessageCollector::default();
 
     for line in reader.lines().map_while(Result::ok) {
         if line.trim().is_empty() {
@@ -158,34 +289,35 @@ fn parse_codex_file(
             }
             Some("response_item") => {
                 let p = &val["payload"];
-                if p["type"].as_str() != Some("message") {
-                    continue;
+                match p["type"].as_str() {
+                    // 推理条目：只用 response_item 里的摘要；event_msg/agent_reasoning 是同一内容的流式副本，忽略。
+                    Some("reasoning") => collector.reasoning(&extract_codex_reasoning(p)),
+                    Some("message") => {
+                        let text = extract_text_array(&p["content"]);
+                        match p["role"].as_str() {
+                            Some("user") => {
+                                if !text.trim().is_empty() && !is_system_wrapper(&text) {
+                                    collector.user(&text, ts);
+                                }
+                            }
+                            Some("assistant") => collector.assistant(&text, ts),
+                            _ => {}
+                        }
+                    }
+                    _ => {}
                 }
-                let role = match p["role"].as_str() {
-                    Some("user") => "user",
-                    Some("assistant") => "assistant",
-                    _ => continue,
-                };
-                let text = extract_text_array(&p["content"]);
-                if text.trim().is_empty() || (role == "user" && is_system_wrapper(&text)) {
-                    continue;
-                }
-                messages.push(ExternalSessionMessage {
-                    role: role.into(),
-                    text: truncate_chars(text.trim(), MAX_MESSAGE_CHARS),
-                    timestamp: ts,
-                });
             }
             _ => {}
         }
     }
 
+    let messages = collector.finish();
     let native_session_id = native_id.or_else(|| {
         path.file_stem()
             .and_then(|s| s.to_str())
             .map(|s| s.to_owned())
     })?;
-    if messages.is_empty() {
+    if visible_message_count(&messages) == 0 {
         return None;
     }
     let source_id = format!("codex:{native_session_id}");
@@ -210,7 +342,7 @@ fn parse_codex_file(
             model,
             started_at,
             updated_at: updated_at.or(started_at),
-            message_count: messages.len(),
+            message_count: visible_message_count(&messages),
             preview,
             path: path.display().to_string(),
             profile_id,
@@ -233,7 +365,7 @@ fn parse_pi_file(
     let mut session_name: Option<String> = None;
     let mut started_at: Option<DateTime<Utc>> = None;
     let mut updated_at: Option<DateTime<Utc>> = None;
-    let mut messages: Vec<ExternalSessionMessage> = Vec::new();
+    let mut collector = MessageCollector::default();
 
     for line in reader.lines().map_while(Result::ok) {
         if line.trim().is_empty() {
@@ -273,27 +405,27 @@ fn parse_pi_file(
             }
             Some("message") => {
                 let msg = &val["message"];
-                let role = match msg["role"].as_str() {
-                    Some("user") => "user",
-                    Some("assistant") => "assistant",
-                    _ => continue,
-                };
                 let text = extract_text_array(&msg["content"]);
-                if text.trim().is_empty() {
-                    continue;
+                match msg["role"].as_str() {
+                    Some("user") => {
+                        if !text.trim().is_empty() {
+                            collector.user(&text, ts);
+                        }
+                    }
+                    Some("assistant") => {
+                        collector.reasoning(&extract_thinking_array(&msg["content"]));
+                        collector.assistant(&text, ts);
+                    }
+                    _ => {}
                 }
-                messages.push(ExternalSessionMessage {
-                    role: role.into(),
-                    text: truncate_chars(text.trim(), MAX_MESSAGE_CHARS),
-                    timestamp: ts,
-                });
             }
             _ => {}
         }
     }
 
+    let messages = collector.finish();
     let native_session_id = native_id?;
-    if messages.is_empty() {
+    if visible_message_count(&messages) == 0 {
         return None;
     }
     let source_id = format!("pi:{native_session_id}");
@@ -318,7 +450,7 @@ fn parse_pi_file(
             model,
             started_at,
             updated_at: updated_at.or(started_at),
-            message_count: messages.len(),
+            message_count: visible_message_count(&messages),
             preview,
             path: path.display().to_string(),
             profile_id,
@@ -466,7 +598,8 @@ pub(super) fn scan_external_sessions(
     results
 }
 
-pub(super) fn preview_external_session(
+/// 完整读取一个外部会话（导入用）：保留全部消息与推理。
+pub(super) fn load_external_session(
     path: &Path,
     profiles: &[ProviderProfile],
     imported: &HashMap<String, Uuid>,
@@ -479,13 +612,30 @@ pub(super) fn preview_external_session(
         Provider::Antigravity => bail!("暂不支持直接解析 Antigravity 二进制会话库"),
     }
     .context("无法解析该会话文件或会话不含有效对话")?;
-    let mut messages = parsed.messages;
+    Ok(ExternalSessionDetail {
+        summary: parsed.summary,
+        messages: parsed.messages,
+    })
+}
+
+/// 预览：只返回有正文的最近 MAX_MESSAGES_PREVIEW 条消息。
+pub(super) fn preview_external_session(
+    path: &Path,
+    profiles: &[ProviderProfile],
+    imported: &HashMap<String, Uuid>,
+) -> Result<ExternalSessionDetail> {
+    let detail = load_external_session(path, profiles, imported)?;
+    let mut messages: Vec<_> = detail
+        .messages
+        .into_iter()
+        .filter(|m| !m.text.is_empty())
+        .collect();
     if messages.len() > MAX_MESSAGES_PREVIEW {
         let drop = messages.len() - MAX_MESSAGES_PREVIEW;
         messages.drain(..drop);
     }
     Ok(ExternalSessionDetail {
-        summary: parsed.summary,
+        summary: detail.summary,
         messages,
     })
 }
@@ -498,13 +648,18 @@ pub(super) fn build_imported_turns(
     let mut turns: Vec<Turn> = Vec::new();
     let mut pending_prompt: Option<(String, Option<DateTime<Utc>>)> = None;
     let mut pending_reply: Vec<String> = Vec::new();
+    let mut pending_reasoning: Vec<String> = Vec::new();
 
     let flush = |turns: &mut Vec<Turn>,
                  pending_prompt: &mut Option<(String, Option<DateTime<Utc>>)>,
-                 pending_reply: &mut Vec<String>| {
+                 pending_reply: &mut Vec<String>,
+                 pending_reasoning: &mut Vec<String>| {
         if let Some((prompt, ts)) = pending_prompt.take() {
             let reply = pending_reply.join("\n\n");
             pending_reply.clear();
+            // 外部会话没有推理计时，reasoning_ms 留空（界面不显示用时）。
+            let reasoning = (!pending_reasoning.is_empty()).then(|| pending_reasoning.join("\n\n"));
+            pending_reasoning.clear();
             turns.push(Turn {
                 id: Uuid::new_v4(),
                 prompt,
@@ -515,7 +670,7 @@ pub(super) fn build_imported_turns(
                 time: ts.unwrap_or_else(Utc::now),
                 state: TaskState::Done,
                 steps: Vec::new(),
-                reasoning: None,
+                reasoning,
                 reasoning_ms: None,
                 reply,
                 command: None,
@@ -536,16 +691,31 @@ pub(super) fn build_imported_turns(
 
     for msg in &parsed.messages {
         if msg.role == "user" {
-            flush(&mut turns, &mut pending_prompt, &mut pending_reply);
+            flush(
+                &mut turns,
+                &mut pending_prompt,
+                &mut pending_reply,
+                &mut pending_reasoning,
+            );
             pending_prompt = Some((msg.text.clone(), msg.timestamp));
         } else if msg.role == "assistant" {
             if pending_prompt.is_none() {
                 pending_prompt = Some(("[外部会话上下文]".into(), msg.timestamp));
             }
-            pending_reply.push(msg.text.clone());
+            if !msg.text.is_empty() {
+                pending_reply.push(msg.text.clone());
+            }
+            if let Some(r) = msg.reasoning.as_ref().filter(|r| !r.is_empty()) {
+                pending_reasoning.push(r.clone());
+            }
         }
     }
-    flush(&mut turns, &mut pending_prompt, &mut pending_reply);
+    flush(
+        &mut turns,
+        &mut pending_prompt,
+        &mut pending_reply,
+        &mut pending_reasoning,
+    );
 
     if parsed.summary.can_resume_native && parsed.summary.profile_id == Some(profile_id) {
         if let Some(last) = turns.last_mut() {
@@ -652,5 +822,86 @@ mod tests {
             Some("openai-codex/gpt-6.3")
         );
         assert_eq!(pi_parsed.messages[1].text, "Done.");
+    }
+
+    #[test]
+    fn codex_reasoning_summaries_become_turn_reasoning() {
+        let dir = TempDir::new().unwrap();
+        let file = dir.path().join("rollout-2.jsonl");
+        let raw = [
+            r#"{"timestamp":"2026-12-22T01:00:00Z","type":"session_meta","payload":{"id":"cx-2","cwd":"C:\\repo"}}"#,
+            r#"{"timestamp":"2026-12-22T01:00:01Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Rename the crate"}]}}"#,
+            r#"{"timestamp":"2026-12-22T01:00:02Z","type":"event_msg","payload":{"type":"agent_reasoning","text":"**Planning rename** duplicate stream copy"}}"#,
+            r#"{"timestamp":"2026-12-22T01:00:02Z","type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"**Planning rename**\n\nFind every Cargo.toml first."}],"content":null,"encrypted_content":"gAAA"}}"#,
+            r#"{"timestamp":"2026-12-22T01:00:03Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{}","call_id":"c1"}}"#,
+            r#"{"timestamp":"2026-12-22T01:00:04Z","type":"response_item","payload":{"type":"reasoning","summary":[],"content":null,"encrypted_content":"gAAB"}}"#,
+            r#"{"timestamp":"2026-12-22T01:00:05Z","type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"Two manifests to update."}]}}"#,
+            r#"{"timestamp":"2026-12-22T01:00:06Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Renamed."}]}}"#,
+            r#"{"timestamp":"2026-12-22T01:01:00Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Run tests"}]}}"#,
+            r#"{"timestamp":"2026-12-22T01:01:01Z","type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"Only a tool call this time."}]}}"#,
+            r#"{"timestamp":"2026-12-22T01:01:02Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{}","call_id":"c2"}}"#,
+            r#"{"timestamp":"2026-12-22T01:02:00Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Thanks"}]}}"#,
+            r#"{"timestamp":"2026-12-22T01:02:01Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Welcome."}]}}"#,
+        ]
+        .join("\n");
+        fs::write(&file, raw).unwrap();
+
+        let parsed = parse_codex_file(&file, None, &HashSet::new()).unwrap();
+        // 只带推理的占位助手消息不计入条数
+        assert_eq!(parsed.summary.message_count, 5);
+        let detail = ExternalSessionDetail {
+            summary: parsed.summary,
+            messages: parsed.messages,
+        };
+        let turns = build_imported_turns(&detail, Uuid::new_v4(), "gpt-6");
+        assert_eq!(turns.len(), 3);
+        assert_eq!(
+            turns[0].reasoning.as_deref(),
+            Some("**Planning rename**\n\nFind every Cargo.toml first.\n\nTwo manifests to update.")
+        );
+        assert_eq!(turns[0].reply, "Renamed.");
+        assert!(turns[0].reasoning_ms.is_none());
+        assert_eq!(
+            turns[1].reasoning.as_deref(),
+            Some("Only a tool call this time.")
+        );
+        assert_eq!(turns[1].reply, "");
+        assert!(turns[2].reasoning.is_none());
+
+        // 推理只在后端使用：不进 JSON（预览接口返回的结构不变）
+        let json = serde_json::to_value(&detail.messages[1]).unwrap();
+        assert!(json.get("reasoning").is_none());
+    }
+
+    #[test]
+    fn pi_thinking_blocks_become_turn_reasoning() {
+        let dir = TempDir::new().unwrap();
+        let file = dir.path().join("pi-2.jsonl");
+        let raw = [
+            r#"{"type":"session","id":"pi-2","timestamp":"2026-12-22T02:00:00Z","cwd":"C:\\repo"}"#,
+            r#"{"type":"message","timestamp":"2026-12-22T02:00:01Z","message":{"role":"user","content":[{"type":"text","text":"Fix spacing"}]}}"#,
+            r#"{"type":"message","timestamp":"2026-12-22T02:00:02Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Check tokens.css first."},{"type":"toolCall","id":"t1","name":"read","arguments":{}}]}}"#,
+            r#"{"type":"message","timestamp":"2026-12-22T02:00:03Z","message":{"role":"toolResult","toolCallId":"t1","content":[{"type":"text","text":"file body"}]}}"#,
+            r#"{"type":"message","timestamp":"2026-12-22T02:00:04Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"","redacted":true},{"type":"thinking","thinking":"Gap should be 8px."},{"type":"text","text":"Done."}]}}"#,
+            r#"{"type":"message","timestamp":"2026-12-22T02:01:00Z","message":{"role":"user","content":[{"type":"text","text":"Thanks"}]}}"#,
+            r#"{"type":"message","timestamp":"2026-12-22T02:01:01Z","message":{"role":"assistant","content":[{"type":"text","text":"Welcome."}]}}"#,
+        ]
+        .join("\n");
+        fs::write(&file, raw).unwrap();
+
+        let parsed = parse_pi_file(&file, None, &HashSet::new()).unwrap();
+        assert_eq!(parsed.summary.message_count, 4);
+        let detail = ExternalSessionDetail {
+            summary: parsed.summary,
+            messages: parsed.messages,
+        };
+        let turns = build_imported_turns(&detail, Uuid::new_v4(), "pi");
+        assert_eq!(turns.len(), 2);
+        assert_eq!(
+            turns[0].reasoning.as_deref(),
+            Some("Check tokens.css first.\n\nGap should be 8px.")
+        );
+        assert_eq!(turns[0].reply, "Done.");
+        assert!(turns[1].reasoning.is_none());
     }
 }

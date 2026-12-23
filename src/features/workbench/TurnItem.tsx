@@ -618,28 +618,68 @@ function fmtSecs(seconds: number): string {
 /**
  * 深度思考块：「深度思考 ⌄」，与工具组同一套卡片（白底细边、左侧 1px 引导线、上下 mask 渐隐）。
  * 内容只来自提供方真实下发的推理文本（turn.reasoning）；思考中默认展开并跟随到底部，
- * 思考结束（正文开始或本轮结束）后自动折叠，右侧显示推理流实际持续的时长（turn.reasoning_ms）。
+ * 推理段一结束就自动折叠，右侧显示推理流实际持续的时长（turn.reasoning_ms）。
+ *
+ * 后端只有累计的 reasoning_ms，没有「推理段结束」事件，所以在前端按本轮的先后顺序推断：
+ * 记下推理文本最后一次增长时「之后才会出现的内容」（工具步骤、审批、计划、正文）的签名，
+ * 签名一变（第一个工具步骤 / 审批 / 计划 / 正文到达）即视为推理段结束；推理再次增长则重新进入思考。
+ * 用户手动展开或折叠过之后，不再自动改动。
  */
+function afterReasoningSignature(turn: Turn): string {
+  return [
+    turn.steps.length,
+    turn.reply.length > 0 ? 1 : 0,
+    turn.approval?.id ?? "",
+    turn.pending_approvals.length,
+    turn.proposed_plan ? 1 : 0,
+  ].join("|");
+}
+
+function hasContentAfterReasoning(turn: Turn): boolean {
+  return (
+    turn.steps.length > 0 ||
+    turn.reply.length > 0 ||
+    Boolean(turn.approval) ||
+    turn.pending_approvals.length > 0 ||
+    Boolean(turn.proposed_plan)
+  );
+}
+
 function ThinkingBlock({
   turn,
-  live,
+  running,
   onOpenFile,
   onCopyCode,
 }: {
   turn: Turn;
-  live: boolean;
+  running: boolean;
   onOpenFile: (path: string) => void;
   onCopyCode: (code: string) => void;
 }) {
+  const text = turn.reasoning ?? "";
+  const signature = afterReasoningSignature(turn);
+  // 推理文本最后一次增长时的签名；挂载时若后续内容已经出现，说明推理段早已结束（null）。
+  const [segment, setSegment] = useState(() => ({
+    len: text.length,
+    sig: hasContentAfterReasoning(turn) ? null : signature,
+  }));
+  if (text.length !== segment.len) {
+    // 渲染期派生状态：推理增长（新的推理段或继续流式）时记下当下签名。
+    setSegment({ len: text.length, sig: signature });
+  }
+  const live = running && segment.sig === signature;
+
   const [open, setOpen] = useState(live);
+  const manual = useRef(false);
   const wasLive = useRef(live);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (wasLive.current && !live) setOpen(false);
-    if (!wasLive.current && live) setOpen(true);
+    if (!manual.current) {
+      if (wasLive.current && !live) setOpen(false);
+      if (!wasLive.current && live) setOpen(true);
+    }
     wasLive.current = live;
   }, [live]);
-  const text = turn.reasoning ?? "";
   useEffect(() => {
     const el = scrollRef.current;
     if (live && open && el) el.scrollTop = el.scrollHeight;
@@ -652,7 +692,10 @@ function ThinkingBlock({
         type="button"
         className="wb-act-head"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          manual.current = true;
+          setOpen((v) => !v);
+        }}
       >
         <Icon name="think" size={13} />
         <span>深度思考</span>
@@ -924,7 +967,7 @@ export function TurnItem({
       {turn.reasoning && (
         <ThinkingBlock
           turn={turn}
-          live={running && !turn.reply}
+          running={running}
           onOpenFile={(p) => wb.showCode(p)}
           onCopyCode={handleCopyCode}
         />

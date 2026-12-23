@@ -146,7 +146,13 @@ impl DesktopService {
     ) -> Result<Task> {
         let _ = self.inner.store.workspace(workspace_id).await?;
         let _ = self.inner.store.profile(profile_id).await?;
-        let detail = self.preview_external_session(path).await?;
+        // 导入读取完整会话（含推理），不受预览条数上限影响。
+        let profiles = self.inner.store.profiles().await?;
+        let imported_now = self.imported_sessions_map().await?;
+        let detail = tokio::task::spawn_blocking(move || {
+            crate::imports::load_external_session(Path::new(&path), &profiles, &imported_now)
+        })
+        .await??;
         let mut imported = self.imported_sessions_map().await?;
         ensure!(
             !imported.contains_key(&detail.summary.source_id),
