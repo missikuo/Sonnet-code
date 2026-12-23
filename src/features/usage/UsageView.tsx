@@ -20,6 +20,7 @@ import {
   type UsageRange,
 } from "./format";
 import { durationMs } from "../../styles/tokens";
+import "../../styles/pages.css";
 import "./usage.css";
 
 export interface UsageViewProps extends ViewProps {
@@ -854,52 +855,35 @@ export function UsageView(props: UsageViewProps): JSX.Element {
 
   return (
     <section className="view show" id="v-usage">
-      <div className="uhead">
-        <div className="ucrumb">
-          <b>用量</b>
-          <i>/</i>
+      <div className="vhead uhead">
+        <h1>用量</h1>
+        <p>{tab === "limits" ? "各提供方的额度窗口" : "Sonnet 本机记录的 token 用量"}</p>
+        <span className="sp" />
+        <div className="acts">
           <button
             type="button"
-            aria-label={`筛选环境，当前：${selectedWorkspaceName}`}
-            onClick={(e) => handleOpenWorkspaceMenu(e.currentTarget)}
+            className="ib"
+            title="刷新用量"
+            aria-label="刷新用量"
+            disabled={refreshing}
+            onClick={handleRefresh}
           >
-            <span>{selectedWorkspaceName}</span>
-            <Icon name="down" size={12} />
+            <Icon name="retry" size={14} />
           </button>
-          <i>/</i>
           <button
             type="button"
-            aria-label={`筛选提供方，当前：${selectedProviderName}`}
-            onClick={(e) => handleOpenProviderMenu(e.currentTarget)}
+            className="ib"
+            title="关闭 (Esc)"
+            aria-label="关闭"
+            onClick={() => navigate("work")}
           >
-            <span>{selectedProviderName}</span>
-            <Icon name="down" size={12} />
+            <Icon name="x" size={14} />
           </button>
         </div>
+      </div>
 
-        <span className="sp" />
-
-        {tab !== "limits" && (
-          <div className="seg2" role="tablist" aria-label="时间范围">
-            {(["24h", "7d", "30d", "90d"] as UsageRange[]).map((r) => (
-              <button
-                key={r}
-                type="button"
-                role="tab"
-                aria-selected={range === r}
-                className={range === r ? "on" : ""}
-                onClick={() => {
-                  setRange(r);
-                  setHoverIdx(null);
-                }}
-              >
-                {RANGE_LABELS[r]}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="seg2" role="tablist" aria-label="用量页签">
+      <div className="pbar upbar">
+        <div className="ptabs" role="tablist" aria-label="用量页签">
           <button
             type="button"
             role="tab"
@@ -923,25 +907,50 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           </button>
         </div>
 
-        <button
-          type="button"
-          className="ib"
-          title="刷新用量"
-          aria-label="刷新用量"
-          disabled={refreshing}
-          onClick={handleRefresh}
-        >
-          <Icon name="retry" size={14} />
-        </button>
-        <button
-          type="button"
-          className="ib"
-          title="关闭 (Esc)"
-          aria-label="关闭"
-          onClick={() => navigate("work")}
-        >
-          <Icon name="x" size={14} />
-        </button>
+        {tab !== "limits" && (
+          <div className="pchips" role="group" aria-label="时间范围">
+            {(["24h", "7d", "30d", "90d"] as UsageRange[]).map((r) => (
+              <button
+                key={r}
+                type="button"
+                aria-pressed={range === r}
+                onClick={() => {
+                  setRange(r);
+                  setHoverIdx(null);
+                }}
+              >
+                {RANGE_LABELS[r]}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <span className="sp" />
+
+        <div className="pchips ufilters" aria-label="筛选">
+          <button
+            type="button"
+            aria-haspopup="menu"
+            className={workspaceFilter !== null ? "on" : ""}
+            aria-label={`筛选环境，当前：${selectedWorkspaceName}`}
+            onClick={(e) => handleOpenWorkspaceMenu(e.currentTarget)}
+          >
+            <span className="k">环境</span>
+            <span className="v">{workspaceFilter === null ? "全部" : selectedWorkspaceName}</span>
+            <Icon name="down" size={12} />
+          </button>
+          <button
+            type="button"
+            aria-haspopup="menu"
+            className={providerFilter !== null ? "on" : ""}
+            aria-label={`筛选提供方，当前：${selectedProviderName}`}
+            onClick={(e) => handleOpenProviderMenu(e.currentTarget)}
+          >
+            <span className="k">提供方</span>
+            <span className="v">{providerFilter === null ? "全部" : selectedProviderName}</span>
+            <Icon name="down" size={12} />
+          </button>
+        </div>
       </div>
 
       <div className="ubody">

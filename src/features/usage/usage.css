@@ -3,9 +3,48 @@
   container-name: usage;
 }
 
+/* 头部与筛选行沿用列表页样式（.vhead + .pbar/.ptabs/.pchips），与下方内容同宽居中 */
+#v-usage {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+#v-usage .uhead,
+#v-usage .upbar {
+  width: 100%;
+  max-width: 980px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
 #v-usage .uhead {
-  flex-wrap: wrap;
-  row-gap: 8px;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 14px 0 18px;
+}
+
+#v-usage .uhead .acts {
+  gap: 2px;
+}
+
+#v-usage .upbar {
+  margin-top: -6px;
+  margin-bottom: var(--sp-3);
+}
+
+#v-usage .ufilters button .k {
+  color: var(--text-3);
+}
+
+#v-usage .ufilters button .v {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#v-usage .ufilters button .i {
+  color: var(--text-3);
+  margin-right: -2px;
 }
 
 #v-usage .ubody {
