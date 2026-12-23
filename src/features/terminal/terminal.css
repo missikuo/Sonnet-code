@@ -1,6 +1,6 @@
 .sn-term {
   display: flex;
-  z-index: 8;
+  z-index: var(--z-terminal);
 }
 
 .sn-term-host {
@@ -18,7 +18,7 @@
 .sn-term-host .xterm-viewport {
   background-color: var(--clear) !important;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) var(--clear);
+  scrollbar-color: var(--fill-1) var(--clear);
 }
 
 .sn-term-host .xterm-viewport::-webkit-scrollbar {
@@ -26,7 +26,7 @@
 }
 
 .sn-term-host .xterm-viewport::-webkit-scrollbar-thumb {
-  background: var(--fill2);
+  background: var(--fill-1);
   border-radius: var(--r-xs);
 }
 
@@ -41,6 +41,6 @@
   height: 22px;
   padding: 0 var(--space-2);
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
   gap: var(--space-1);
 }

@@ -4,19 +4,19 @@
 }
 
 .app {
-  background: var(--canvas);
+  background: var(--shell);
 }
 
 
 .onboard {
-  background: var(--bg);
+  background: var(--content);
 }
 
 /* ASCII 草地背景：位于 .app 的层叠上下文最底层，只在画布区域露出 */
 .ascii-bg {
   position: fixed;
   inset: 0;
-  z-index: -1;
+  z-index: var(--z-below);
   pointer-events: none;
   overflow: hidden;
 }

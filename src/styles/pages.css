@@ -70,6 +70,7 @@
     background var(--dur-1) var(--ease-std),
     border-color var(--dur-1) var(--ease-std),
     color var(--dur-1) var(--ease-std);
+  corner-shape: round;
 }
 
 @media (hover: hover) {

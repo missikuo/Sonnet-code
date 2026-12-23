@@ -9,8 +9,8 @@
   height: 30px;
   padding: 0 var(--space-3);
   border-radius: var(--r);
-  background: var(--fill);
-  color: var(--muted);
+  background: var(--fill-2);
+  color: var(--text-3);
 }
 
 .notes-search input {
@@ -18,13 +18,13 @@
   min-width: 0;
   border: 0;
   background: var(--clear);
-  color: var(--fg);
+  color: var(--text);
   font: var(--fs-sm) var(--font);
   outline: none;
 }
 
 .notes-search input::placeholder {
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .notes-search:focus-within {
@@ -66,7 +66,7 @@
 
 .notes-row-title {
   font-size: var(--fs-sm);
-  color: var(--fg);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -74,7 +74,7 @@
 
 .notes-row-preview {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -102,7 +102,7 @@
 .notes-split-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-5);
+  gap: var(--space-4);
   max-width: 900px;
 }
 
@@ -113,9 +113,9 @@
 }
 
 .notes-preview-box {
-  background: var(--tier1);
+  background: var(--content);
   border-radius: var(--r);
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-4);
   min-height: 260px;
   overflow: auto;
 }
@@ -134,14 +134,14 @@
 }
 
 .notes-no-match {
-  color: var(--muted);
+  color: var(--text-3);
   font-size: var(--fs-sm);
   padding: var(--space-6) 0;
   text-align: center;
 }
 
 .md-code-block {
-  background: var(--fill);
+  background: var(--fill-2);
   border-radius: var(--r);
   margin: var(--space-3) 0;
   overflow: hidden;
@@ -152,9 +152,9 @@
   align-items: center;
   justify-content: space-between;
   padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4);
-  background: var(--tier2);
+  background: var(--fill-3);
   font: var(--fs-2xs) var(--mono);
-  color: var(--faint);
+  color: var(--text-4);
 }
 
 .md-code-head .btn {
@@ -167,31 +167,31 @@
   padding: var(--space-3) var(--space-4);
   margin: 0;
   font: var(--fs-xs)/1.75 var(--mono);
-  color: var(--fg2);
+  color: var(--text-2);
   overflow-x: auto;
 }
 
 .md-blockquote {
   margin: var(--space-3) 0;
   padding: var(--space-1) 0 var(--space-1) var(--space-4);
-  border-left: 2px solid var(--accent);
-  color: var(--muted);
+  border-left: 2px solid var(--primary);
+  color: var(--text-3);
 }
 
 .md-hr {
   border: 0;
   height: 1px;
-  background: var(--fill2);
-  margin: var(--space-5) 0;
+  background: var(--fill-1);
+  margin: var(--space-4) 0;
 }
 
 .md-del {
   text-decoration: line-through;
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .md-link {
-  color: var(--accent);
+  color: var(--primary);
   text-decoration: none;
 }
 
@@ -220,12 +220,12 @@
 
 .md-table th {
   font-weight: 600;
-  color: var(--fg);
-  background: var(--tier2);
+  color: var(--text);
+  background: var(--fill-3);
 }
 
 .md-table tr:nth-child(even) td {
-  background: var(--tier1);
+  background: var(--content);
 }
 
 .md-task-item {
@@ -248,7 +248,7 @@
 }
 
 .md-task-box.checked {
-  background: var(--accent);
+  background: var(--primary);
   box-shadow: none;
 }
 
@@ -259,7 +259,7 @@
   top: 1.5px;
   width: 3px;
   height: 6px;
-  border: solid var(--onaccent);
+  border: solid var(--on-primary);
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }
@@ -295,7 +295,7 @@
   font-size: var(--fs-xl);
   font-weight: var(--fw-semibold);
   letter-spacing: var(--ls-display);
-  margin: var(--space-7) 0 var(--space-3);
+  margin: var(--space-6) 0 var(--space-3);
 }
 
 .note .md-h2 {
@@ -307,14 +307,14 @@
 .note .md-h3 {
   font-size: var(--fs-md);
   font-weight: var(--fw-semibold);
-  margin: var(--space-5) 0 var(--space-1);
+  margin: var(--space-4) 0 var(--space-1);
 }
 
 .note .md-h4 {
   font-size: var(--fs-sm);
   font-weight: var(--fw-semibold);
   color: var(--text-2);
-  margin: var(--space-5) 0 var(--space-1);
+  margin: var(--space-4) 0 var(--space-1);
 }
 
 .note code,

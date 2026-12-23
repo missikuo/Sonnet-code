@@ -343,7 +343,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             )}
             {pathError && <div className="ob-inline-err">{pathError}</div>}
             <div className="obrow" style={{ marginTop: "var(--space-3)", height: 30 }}>
-              <span style={{ color: "var(--fg2)" }}>每个会话使用独立工作树</span>
+              <span style={{ color: "var(--text-2)" }}>每个会话使用独立工作树</span>
               <Switch
                 checked={preferences.worktree}
                 label="每个会话使用独立工作树"

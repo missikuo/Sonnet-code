@@ -56,7 +56,7 @@ header:not(:has(.win)) {
 .drawer-shade {
   position: absolute;
   inset: 0;
-  z-index: 10;
+  z-index: var(--z-drawer-scrim);
   background: var(--scrim);
 }
 .app .side[role="dialog"] {
@@ -66,7 +66,7 @@ header:not(:has(.win)) {
   width: var(--side-w);
   background: var(--content);
   box-shadow: var(--shadow-pop);
-  z-index: 11;
+  z-index: var(--z-drawer);
 }
 .side[role="dialog"] .sl {
   mask-image: none;
@@ -93,12 +93,12 @@ header:not(:has(.win)) {
     padding-inline: var(--space-2);
   }
   .mainc .views {
-    padding-inline: var(--space-5);
+    padding-inline: var(--space-4);
   }
   .mainc .split,
   .mainc #v-inbox.split {
     grid-template-columns: minmax(210px, 40%) minmax(0, 1fr);
-    column-gap: var(--space-5);
+    column-gap: var(--space-4);
   }
   .mainc #v-review {
     grid-template-columns: minmax(180px, 34%) minmax(0, 1fr);
@@ -224,7 +224,7 @@ header:not(:has(.win)) {
 }
 #codecol .drag:is(:hover, :focus-visible, .dragging)::after {
   width: 2px;
-  background: var(--accent);
+  background: var(--primary);
 }
 #codecol .drag:focus-visible {
   box-shadow: none;
@@ -328,7 +328,7 @@ header:not(:has(.win)) {
   }
   #v-new h1 {
     font-size: var(--fs-2xl);
-    margin: 0 0 var(--space-5);
+    margin: 0 0 var(--space-4);
   }
   .app.tm {
     --terminal-height: 162px;

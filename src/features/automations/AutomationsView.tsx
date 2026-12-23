@@ -729,7 +729,7 @@ export function AutomationsView(props: ViewProps) {
                   </span>
                 </>
               ) : (
-                <span style={{ color: "var(--warn)" }}>
+                <span style={{ color: "var(--warning-text)" }}>
                   原绑定账号不存在{activeAuto.model ? `（${activeAuto.model}）` : ""}
                 </span>
               )}
@@ -797,7 +797,7 @@ export function AutomationsView(props: ViewProps) {
                   if (!matchedTask) {
                     return (
                       <tr className="row" key={runId}>
-                        <td style={{ color: "var(--muted)" }}>
+                        <td style={{ color: "var(--text-3)" }}>
                           已移除会话（{runId.slice(0, 8)}）
                         </td>
                         <td>—</td>
@@ -812,14 +812,14 @@ export function AutomationsView(props: ViewProps) {
                       : null;
                   const stateColor =
                     matchedTask.state === "done"
-                      ? "var(--ok)"
+                      ? "var(--success)"
                       : matchedTask.state === "failed"
-                        ? "var(--bad)"
+                        ? "var(--error)"
                         : matchedTask.state === "ask"
-                          ? "var(--warn)"
+                          ? "var(--warning-text)"
                           : matchedTask.state === "run"
-                            ? "var(--accent)"
-                            : "var(--muted)";
+                            ? "var(--primary)"
+                            : "var(--text-3)";
                   const duration = formatDuration(matchedTask.elapsed);
                   return (
                     <tr

@@ -68,7 +68,7 @@
   font: inherit;
 }
 .choice-panel label:focus-within {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .choice-list {
   overflow-y: auto;
@@ -116,7 +116,7 @@
   white-space: nowrap;
 }
 .choice-star[aria-pressed="true"] {
-  color: var(--warn);
+  color: var(--warning-text);
 }
 .choice-footer {
   border-top: 1px solid var(--border-4);
@@ -135,7 +135,7 @@
 }
 .pop .mi:has(.account-option) .r {
   width: 100%;
-  padding-left: var(--space-7);
+  padding-left: var(--space-6);
   white-space: normal;
   line-height: 1.5;
   font-family: inherit;

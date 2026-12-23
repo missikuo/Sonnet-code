@@ -9,6 +9,8 @@
     "tauri": "tauri",
     "build": "pnpm typecheck && vite build",
     "typecheck": "tsc --noEmit",
+    "tokens": "node scripts/tokens.mjs",
+    "tokens:check": "node scripts/tokens.mjs --check",
     "test:prototype": "node tests/visual/prototype.cjs",
     "test:desktop": "node tests/desktop/harness.cjs",
     "test:responsive": "node tests/visual/responsive.cjs",

@@ -99,7 +99,7 @@ function QuotaLine({
         <span
           style={{
             gridColumn: "2 / 4",
-            color: "var(--muted)",
+            color: "var(--text-3)",
             textAlign: "right",
           }}
         >
@@ -624,7 +624,7 @@ export function SettingsView(props: SettingsViewProps) {
                     <div key={item.key} className="set-detail-item">
                       <span
                         style={{
-                          color: visible ? "var(--fg)" : "var(--muted)",
+                          color: visible ? "var(--text)" : "var(--text-3)",
                         }}
                       >
                         {item.label}
@@ -692,7 +692,7 @@ export function SettingsView(props: SettingsViewProps) {
                 value={quietStart}
                 onCommit={(next) => void patchPrefs({ quiet_start: next })}
               />
-              <span style={{ color: "var(--faint)" }}>–</span>
+              <span style={{ color: "var(--text-4)" }}>–</span>
               <TimeField
                 label="勿扰结束时间"
                 placeholder="08:00"
@@ -1066,7 +1066,7 @@ export function SettingsView(props: SettingsViewProps) {
         </div>
       )}
 
-      <div className="inline-acts" style={{ marginTop: "var(--space-5)" }}>
+      <div className="inline-acts" style={{ marginTop: "var(--space-4)" }}>
         <button
           type="button"
           className="btn ghost"

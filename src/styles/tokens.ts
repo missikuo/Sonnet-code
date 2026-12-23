@@ -1,24 +1,576 @@
-const durations = new Map<string, number>();
+/**
+ * Sonnet 设计令牌 —— 唯一来源（single source of truth）
+ *
+ * 本文件是所有视觉数值的唯一出处：
+ * - `pnpm tokens` 由本文件生成 `src/styles/tokens.css`（勿手改生成物）；
+ * - `pnpm tokens:check` 校验生成物与本文件一致；
+ * - 运行时 JS 计时（tooltip 延迟、toast 时长、拖拽动画……）也直接读这里，不再回读 CSS。
+ *
+ * 分三层：
+ *   1. primitive  原始刻度：3px 网格、圆角刻度、字号、时长、缓动、层级、主题色表（Qoder 四列）。
+ *                 CSS 里以 `--p-*` 输出，业务样式禁止直接引用。
+ *   2. semantic   语义令牌：--space-*、--r-*、--inset-*、--dur-*、--ease-*、--z-*、--text / --surface …
+ *                 业务样式只用这一层或组件层。
+ *   3. component  组件令牌：--btn-h、--menu-inset、--r-dialog、--seg-*、--toast-* …，由语义层推导。
+ *
+ * 只允许可擦除的 TS 语法（Node 直接 strip types 运行生成脚本）。
+ */
 
-function milliseconds(name: string): number {
-  const cached = durations.get(name);
-  if (cached !== undefined) return cached;
-  const raw = getComputedStyle(document.documentElement)
-    .getPropertyValue(name)
-    .trim();
-  const value = Number.parseFloat(raw) * (raw.endsWith("ms") ? 1 : 1000);
-  if (!/^\d*\.?\d+m?s$/.test(raw) || !Number.isFinite(value)) {
-    throw new Error(`无效的动效时长 ${name}: ${raw}`);
-  }
-  durations.set(name, value);
-  return value;
+/* ───────────────────────── 1. primitive ───────────────────────── */
+
+/** 3px 基础网格；主步长 6px。 */
+export const UNIT = 3;
+/** 允许的间距倍数（×3px）：3 · 6 · 9 · 12 · 18 · 24 · 30 · 36 · 48 · 60 · 72 · 90。
+ *  除 1、3 两个细调档外，全部是 6px 的整数倍。 */
+export const SPACE_STEPS = [1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 30] as const;
+
+/** 圆角刻度（px）。嵌套圆角一律由「外圆角 − 内边距」推导，见 component 层。 */
+export const RADIUS = {
+  none: 0,
+  line: 1,
+  track: 2,
+  xs: 3,
+  sm: 6,
+  md: 9,
+  lg: 12,
+  xl: 18,
+} as const;
+
+export const FONT = {
+  sans: "'Instrument Sans Variable', 'Instrument Sans', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif",
+  mono: "'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Mono', Consolas, 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', monospace",
+  serif: "'Crimson Pro Variable', 'Crimson Pro', 'Noto Serif SC', 'Source Han Serif SC', 'Source Han Serif', 'Songti SC', 'SimSun', serif",
+  brand: "'Source Serif 4', 'Georgia', serif",
+} as const;
+
+export const FONT_SIZE = { "2xs": 11, xs: 12, sm: 13, md: 14, "row-title": 15, lg: 16, xl: 20, "2xl": 24 } as const;
+
+/** 时长（ms）。JS 与 CSS 共用同一份数值。 */
+export const DURATION = {
+  instant: 0,
+  fast: 120, // hover / press / 弹层入场
+  base: 160, // 视图切换、主题切换、折叠箭头
+  medium: 200, // 小块展开
+  slow: 220,
+  stream: 180, // 对话流新块淡入
+  chev: 150,
+  expand: 260,
+  press: 320,
+  nudge: 820,
+  spin: 900,
+  shine: 1000,
+  answerDot: 1100,
+  pulse: 1400,
+  skeleton: 1500,
+  dotStagger: 120,
+  skelStagger: 50,
+  settleBump: 500,
+  settleNod: 700,
+  settleTook: 600,
+  glyphFrame: 180,
+  glyphFrameSlow: 540,
+} as const;
+
+/** 缓动：进入用 out，离开用 in，在屏幕上移动 / 改尺寸用 in-out；回弹只给小于 64px 的小确认。 */
+export const EASING = {
+  out: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  "out-strong": "cubic-bezier(0.16, 1, 0.3, 1)",
+  in: "cubic-bezier(0.4, 0, 1, 1)",
+  "in-out": "cubic-bezier(0.4, 0, 0.2, 1)",
+  overshoot: "cubic-bezier(0.3, 1.4, 0.4, 1)",
+  "settle-bump": "cubic-bezier(0.3, 1.6, 0.4, 1)",
+  "settle-out": "cubic-bezier(0.3, 0.9, 0.3, 1)",
+  "settle-fly": "cubic-bezier(0.5, 0, 0.25, 1)",
+} as const;
+
+/** 层级刻度：从下到上，所有 z-index 只能取这里的值。 */
+export const Z = {
+  below: -1,
+  raised: 1,
+  sticky: 2,
+  float: 3,
+  resizer: 6,
+  terminal: 8,
+  "drawer-scrim": 10,
+  drawer: 11,
+  modal: 18, // 设置对话框
+  popover: 20, // 菜单 / 选择器
+  scrim: 25,
+  dialog: 26, // 确认框（可叠在设置对话框之上）
+  palette: 30, // 命令面板 / 文件预览
+  toast: 40,
+  tooltip: 45, // 提示永远在最上层的浮层
+  onboard: 50,
+  chrome: 60, // 窗口拖拽条 / 最小化窗口提示
+  drag: 100, // 拖拽中的幽灵行
+} as const;
+
+/** 品牌朱红（只用于 Volta 字标的转折笔）。 */
+export const BRAND = { voltaDeep: "#b84635", voltaLight: "#d98268" } as const;
+
+/** 主题色表：Qoder 主题表 forest-light / forest-dark / light-parchment / parchment-dark 四列。
+ *  这是颜色的 primitive 层：语义色名（--text、--primary …）按主题直接取这里的值。 */
+export const themeColors = {
+  forest: {
+    light: {
+      "window": "#ffffff",
+      "shell-solid": "#f6f6f6",
+      "content": "#ffffff",
+      "layout": "#ffffff",
+      "elevated": "#f9f9f9",
+      "spotlight": "#fafafa",
+      "raised": "#ffffff",
+      "fill-1": "#dfdfdf",
+      "fill-2": "#00000012",
+      "fill-3": "#f6f6f6",
+      "fill-4": "#fcfcfc",
+      "fill-glass": "#7c7c7c14",
+      "sidebar-active": "#00000012",
+      "sidebar-hover": "#00000012",
+      "switch-off": "#00000012",
+      "text": "#141414",
+      "text-2": "#636261",
+      "text-3": "#797876",
+      "text-4": "#9e9d9c",
+      "border-1": "#bcbbba",
+      "border-2": "#dddddd",
+      "border-3": "#e6e6e6",
+      "border-4": "#eeeeee",
+      "primary": "#4b6f5a",
+      "primary-hover": "#436651",
+      "primary-active": "#3a5747",
+      "primary-bg": "#f2f4f2",
+      "primary-bg-hover": "#e8ecea",
+      "primary-border": "#d5dbd8",
+      "on-primary": "#fdfdfd",
+      "link": "#4d9868",
+      "success": "#579b6e",
+      "success-bg": "#ebf7f0",
+      "success-border": "#b3ddc2",
+      "error": "#ec5b56",
+      "error-bg": "#fdf2f0",
+      "error-border": "#f7cec9",
+      "warning": "#efb041",
+      "warning-bg": "#fefbe8",
+      "warning-border": "#fbe6c3",
+      "warning-text": "color-mix(in srgb, var(--warning) 62%, #5a3a00)",
+      "info": "#3b81e9",
+      "info-bg": "#e9f6fe",
+      "info-border": "#bae2fc",
+      "run-fg": "#67ca8c",
+      "run-bg": "#eff9f2",
+      "run-stop": "#8ee4a2",
+      "shadow-border": "0 0 0 1px #0000000f, 0 1px 2px -1px #0000000f, 0 2px 4px 0 #0000000a",
+      "shadow-raised": "0 1px 3px #0000000a, inset 0 0 0 1px #0000000f, inset 0 -1px 0 #0000001a, inset 0 1px 0 #ffffff26",
+      "shadow-float": "0 8px 24px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04)",
+      "dither": "rgba(20, 20, 20, 0.06)",
+      "scrim": "rgba(12, 14, 13, 0.32)",
+    },
+    dark: {
+      "window": "#242624",
+      "shell-solid": "#242624",
+      "content": "#191b1a",
+      "layout": "#191b1a",
+      "elevated": "#252825",
+      "spotlight": "#292e2a",
+      "raised": "#2d332e",
+      "fill-1": "#363d37",
+      "fill-2": "#2d332e",
+      "fill-3": "#252b26",
+      "fill-4": "#212622",
+      "fill-glass": "#7c7c7c14",
+      "sidebar-active": "color-mix(in srgb, #2d332e 88%, white)",
+      "sidebar-hover": "color-mix(in srgb, #2d332e 92%, white)",
+      "switch-off": "color-mix(in srgb, #363d37 72%, white)",
+      "text": "#d9dcd9",
+      "text-2": "#b3bab4",
+      "text-3": "#949d96",
+      "text-4": "#8a948c",
+      "border-1": "#4b554d",
+      "border-2": "#404842",
+      "border-3": "#363c37",
+      "border-4": "#2b302c",
+      "primary": "#4d9c61",
+      "primary-hover": "#62ad78",
+      "primary-active": "#428955",
+      "primary-bg": "#14261c",
+      "primary-bg-hover": "#1a2e21",
+      "primary-border": "#335942",
+      "on-primary": "#080807",
+      "link": "#8ee5a1",
+      "success": "#73cd94",
+      "success-bg": "#14261c",
+      "success-border": "#335942",
+      "error": "#ff4d4f",
+      "error-bg": "#4a1a1b",
+      "error-border": "#663338",
+      "warning": "#faad14",
+      "warning-bg": "#4a4019",
+      "warning-border": "#664d19",
+      "warning-text": "var(--warning)",
+      "info": "#0b83f1",
+      "info-bg": "#1a2838",
+      "info-border": "#2a4050",
+      "run-fg": "#73cd94",
+      "run-bg": "#14261c",
+      "run-stop": "#62ad78",
+      "shadow-border": "0 0 0 1px #ffffff14",
+      "shadow-raised": "0 1px 1px color-mix(in srgb, #0000004d 80%, transparent), inset 0 0 0 1px color-mix(in srgb, #ffffff26 33%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff26 47%, transparent)",
+      "shadow-float": "0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3)",
+      "dither": "rgba(217, 220, 217, 0.045)",
+      "scrim": "rgba(0, 0, 0, 0.55)",
+    },
+  },
+  parchment: {
+    // 羊皮纸只覆盖与森林不同的角色；未列出的（数据可视化色、阴影等）沿用森林同明暗的值
+    light: {
+      "window": "#fdfcfa",
+      "shell-solid": "#f3f1ec",
+      "content": "#ffffff",
+      "layout": "#fbfbfa",
+      "elevated": "#f6f5f3",
+      "spotlight": "#ffffff",
+      "raised": "#ffffff",
+      "fill-1": "#f1f0ed",
+      "fill-2": "#e9e8e5",
+      "fill-3": "#f5f4f1",
+      "fill-4": "#faf9f7",
+      "sidebar-active": "#00000012",
+      "sidebar-hover": "#0000000a",
+      "switch-off": "#e9e8e5",
+      "text": "#202116",
+      "text-2": "#4a463c",
+      "text-3": "#6b665c",
+      "text-4": "#a7a49b",
+      "border-1": "#d4cfc6",
+      "border-2": "#e5e1d9",
+      "border-3": "#ede9e2",
+      "border-4": "#f3efe8",
+      "primary": "#c96442",
+      "primary-hover": "#b24e32",
+      "primary-active": "#a9432a",
+      "primary-bg": "#f1f0ed",
+      "primary-bg-hover": "#e9e8e5",
+      "primary-border": "#f2c7b6",
+      "on-primary": "#fff9f4",
+      "link": "#c96442",
+      "success": "#5a7a5e",
+      "success-bg": "#eef2ed",
+      "success-border": "#c5d4c4",
+      "error": "#c9363e",
+      "error-bg": "#fff2f0",
+      "error-border": "#ffccc7",
+      "warning": "#8a5a00",
+      "warning-bg": "#fffbe6",
+      "warning-border": "#ffe5bf",
+      "warning-text": "var(--warning)",
+      "info": "#3b81e9",
+      "info-bg": "#e9f6fe",
+      "info-border": "#bae2fc",
+    },
+    dark: {
+      "window": "#151310",
+      "shell-solid": "#292017",
+      "content": "#1b1815",
+      "layout": "#151310",
+      "elevated": "#26221d",
+      "spotlight": "#2c251f",
+      "raised": "#302b26",
+      "fill-1": "#3b352f",
+      "fill-2": "#302b26",
+      "fill-3": "#26221d",
+      "fill-4": "#201c18",
+      "sidebar-active": "color-mix(in srgb, #302b26 88%, white)",
+      "sidebar-hover": "color-mix(in srgb, #302b26 92%, white)",
+      "switch-off": "color-mix(in srgb, #3b352f 72%, white)",
+      "text": "#f1ece5",
+      "text-2": "#c2b7ac",
+      "text-3": "#8e8175",
+      "text-4": "#665b52",
+      "border-1": "#4b433b",
+      "border-2": "#413a33",
+      "border-3": "#352f2a",
+      "border-4": "#292520",
+      "primary": "#e08a68",
+      "primary-hover": "#eea184",
+      "primary-active": "#e79576",
+      "primary-bg": "#321f19",
+      "primary-bg-hover": "#43271f",
+      "primary-border": "#704233",
+      "on-primary": "#1b0e09",
+      "link": "#e79576",
+      "success": "#73cd94",
+      "success-bg": "#14261c",
+      "success-border": "#335942",
+      "error": "#ff4d4f",
+      "error-bg": "#4a1a1b",
+      "error-border": "#663338",
+      "warning": "#faad14",
+      "warning-bg": "#4a4019",
+      "warning-border": "#664d19",
+      "warning-text": "var(--warning)",
+      "info": "#0b83f1",
+      "info-bg": "#1a2838",
+      "info-border": "#2a4050",
+    },
+  },
+} as const;
+
+/** 两套配色共用的数据可视化色（按明暗）。 */
+export const dataColors = {
+  light: { "u-pi": "#aa4520", "u-codex": "#3e53b5", "u-antigravity": "#10694f", ck: "#7a3fc4", cs: "#2f7a3e", ct: "#1f6aa3", cf: "#8a5d00" },
+  dark: { "u-pi": "#f49a73", "u-codex": "#9daeff", "u-antigravity": "#73cd94", ck: "#c39bff", cs: "#9fd3a8", ct: "#7cc4f0", cf: "#f0d08a" },
+} as const;
+
+/* ───────────────────────── 2. semantic ───────────────────────── */
+
+type Vars = Record<string, string>;
+const px = (n: number) => `${n}px`;
+const ms = (n: number) => `${n}ms`;
+
+/** primitive → CSS（--p-*）。业务样式不直接引用。 */
+export function primitiveVars(): Vars {
+  const out: Vars = { "p-unit": px(UNIT) };
+  for (const n of SPACE_STEPS) out[`p-space-${n * UNIT}`] = px(n * UNIT);
+  for (const [k, v] of Object.entries(RADIUS)) out[`p-radius-${k}`] = px(v);
+  for (const [k, v] of Object.entries(FONT_SIZE)) out[`p-fs-${k}`] = px(v);
+  for (const [k, v] of Object.entries(DURATION)) out[`p-dur-${kebab(k)}`] = ms(v);
+  for (const [k, v] of Object.entries(EASING)) out[`p-ease-${k}`] = v;
+  for (const [k, v] of Object.entries(Z)) out[`p-z-${k}`] = String(v);
+  return out;
 }
 
+function kebab(s: string) {
+  return s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+}
+
+/** 主题无关的语义令牌。 */
+export function semanticVars(): Vars {
+  const v: Vars = {
+    font: FONT.sans,
+    mono: FONT.mono,
+    serif: FONT.serif,
+    "brand-font": FONT.brand,
+    "fw-regular": "400",
+    "fw-medium": "500",
+    "fw-semibold": "600",
+    "lh-tight": "1.25",
+    "lh-small": "1.45",
+    "lh-ui": "1.5",
+    "lh-chat": "1.65",
+    "ls-display": "-0.01em",
+    "chat-font": "var(--font)",
+    "chat-fs": "var(--fs-md)",
+    "chat-width": "768px",
+    unit: "var(--p-unit)",
+    hairline: "1px",
+  };
+  for (const k of Object.keys(FONT_SIZE)) v[`fs-${k}`] = `var(--p-fs-${k})`;
+  // 间距：--space-N = N × 3px，只存在 SPACE_STEPS 里的档位
+  for (const n of SPACE_STEPS) v[`space-${n}`] = `var(--p-space-${n * UNIT})`;
+  // 嵌套等距：同一层的容器内边距（四边相等）= 子元素间距；越往里档位越小
+  Object.assign(v, {
+    "inset-surface": "var(--space-6)", // L1 面板 / 对话框 / 视图正文卡   18px
+    "inset-card": "var(--space-4)", //    L2 卡片 / 输入框 / 分组           12px
+    "inset-group": "var(--space-2)", //   L3 菜单 / 工具条 / 分段控件       6px
+    "inset-tight": "var(--space-1)", //   L4 胶囊 / 分段按钮               3px
+    "gap-surface": "var(--inset-surface)",
+    "gap-card": "var(--inset-card)",
+    "gap-group": "var(--inset-group)",
+    "gap-tight": "var(--inset-tight)",
+  });
+  // 圆角
+  for (const k of Object.keys(RADIUS)) v[`r-${k}`] = `var(--p-radius-${k})`;
+  Object.assign(v, { "r-full": "999px", "r-circle": "50%", "r-floor": "0px" });
+  // 动效
+  Object.assign(v, {
+    "dur-1": "var(--p-dur-fast)",
+    "dur-2": "var(--p-dur-base)",
+    "dur-3": "var(--p-dur-medium)",
+    "dur-4": "var(--p-dur-slow)",
+    "dur-theme": "var(--dur-2)",
+    "dur-stream": "var(--p-dur-stream)",
+    "dur-chev": "var(--p-dur-chev)",
+    "dur-nudge": "var(--p-dur-nudge)",
+    "dur-spin": "var(--p-dur-spin)",
+    "dur-shine": "var(--p-dur-shine)",
+    "dur-answer-dot": "var(--p-dur-answer-dot)",
+    "dur-dot-stagger": "var(--p-dur-dot-stagger)",
+    "dur-pulse": "var(--p-dur-pulse)",
+    "dur-skeleton": "var(--p-dur-skeleton)",
+    "dur-skel-stagger": "var(--p-dur-skel-stagger)",
+    "ease-out": "var(--p-ease-out)",
+    "ease-out-strong": "var(--p-ease-out-strong)",
+    "ease-in": "var(--p-ease-in)",
+    "ease-in-out": "var(--p-ease-in-out)",
+    "ease-std": "var(--ease-in-out)",
+    "ease-expo": "var(--ease-out-strong)",
+    "ease-overshoot": "var(--p-ease-overshoot)",
+    "enter-shift": "5px",
+  });
+  for (const k of Object.keys(Z)) v[`z-${k}`] = `var(--p-z-${k})`;
+  Object.assign(v, {
+    clear: "transparent",
+    "mask-ink": "#000",
+    "volta-deep": BRAND.voltaDeep,
+    "volta-light": BRAND.voltaLight,
+    // 设置 › 外观里的配色色块：直接取主题色表，不另写色值
+    "swatch-forest-shell": themeColors.forest.light["shell-solid"],
+    "swatch-forest-content": themeColors.forest.light.content,
+    "swatch-forest-accent": themeColors.forest.light.primary,
+    "swatch-parchment-shell": themeColors.parchment.light["shell-solid"],
+    "swatch-parchment-content": themeColors.parchment.light.content,
+    "swatch-parchment-accent": themeColors.parchment.light.primary,
+  });
+  return v;
+}
+
+/* ───────────────────────── 3. component ───────────────────────── */
+
+/** 内圆角 = max(下限, 外圆角 − 两者之间的内边距)；同心圆角公式。 */
+export const inner = (outer: string, inset: string) =>
+  `max(var(--r-floor), calc(${outer} - ${inset}))`;
+
+export function componentVars(): Vars {
+  return {
+    // 尺寸
+    "control-h": "28px", // 按钮 / 菜单行 / 输入框（SPEC §5.3）
+    "control-h-sm": "24px",
+    "control-h-xs": "20px",
+    "titlebar-h": "40px",
+    "side-w": "280px",
+    "insp-w": "280px",
+    "shell-gap": "var(--space-2)",
+    "terminal-height": "201px",
+    // 浮层：视口留白、菜单
+    "viewport-inset": "var(--space-4)",
+    "overlay-width": "calc(100vw - 2 * var(--viewport-inset))",
+    "overlay-height": "calc(100vh - 2 * var(--viewport-inset))",
+    "menu-inset": "var(--inset-group)",
+    "menu-offset": "var(--space-2)", // 菜单与触发器的距离
+    "r-popover": "var(--r-lg)",
+    "r-menu-item": inner("var(--r-popover)", "var(--menu-inset)"),
+    // 对话框：内边距 18，外圆角 = 子控件圆角(6) + 18
+    "dialog-inset": "var(--inset-surface)",
+    "r-dialog": "calc(var(--r-sm) + var(--dialog-inset))",
+    "r-dialog-inner": inner("var(--r-dialog)", "var(--dialog-inset)"),
+    // 输入框
+    "composer-inset": "var(--inset-card)",
+    "r-composer": "calc(var(--r-md) + var(--composer-inset))",
+    "r-composer-inner": inner("var(--r-composer)", "var(--composer-inset)"),
+    // 卡片
+    "card-inset": "var(--inset-card)",
+    "r-card": "var(--r-lg)",
+    "r-card-inner": inner("var(--r-card)", "var(--card-inset)"),
+    "r-comp-mini": "var(--r-lg)",
+    // 分段控件：外圆角 9，内边距 3 → 按钮 6
+    "seg-inset": "var(--inset-tight)",
+    "r-seg": "var(--r-md)",
+    "r-seg-item": inner("var(--r-seg)", "var(--seg-inset)"),
+    // 工具条里的按钮
+    "toolbar-inset": "var(--inset-tight)",
+    "r-toolbar": "var(--r-md)",
+    "r-toolbar-item": inner("var(--r-toolbar)", "var(--toolbar-inset)"),
+    // 提示 / toast
+    "tooltip-inset": "var(--space-1) var(--space-3)",
+    "toast-inset": "var(--inset-group)",
+    "r-toast": "calc(var(--r-sm) + var(--toast-inset))",
+    // 连续曲率圆角（@supports 内生效）
+    "corner-shape": "squircle",
+    // shoelace 的提示延迟与自绘 tooltip 同源
+    "delay-tooltip": ms(durationMs.tooltipHover),
+    // 旧名（仅保留仍在使用的）
+    r: "var(--r-sm)",
+    rl: "var(--r-md)",
+    "r-pill": "var(--r-full)",
+    // 动效角色
+    "duration-none": "0ms",
+    "duration-pop": "var(--dur-1)",
+    "duration-ui-fast": "var(--dur-1)",
+    "duration-ui-chev": "var(--dur-2)",
+    "duration-view": "var(--dur-2)",
+    "duration-press": "var(--p-dur-press)",
+    "duration-settle-transition": "var(--dur-3)",
+    "duration-settle-expand": "var(--p-dur-expand)",
+    "duration-settle-ghost": "var(--dur-4)",
+    "duration-settle-bump": "var(--p-dur-settle-bump)",
+    "duration-settle-nod": "var(--p-dur-settle-nod)",
+    "duration-settle-took": "var(--p-dur-settle-took)",
+    "duration-glyph-frame": "var(--p-dur-glyph-frame)",
+    "duration-glyph-frame-slow": "var(--p-dur-glyph-frame-slow)",
+    "duration-ms": "1ms",
+    "ease-settle-spring": "var(--ease-overshoot)",
+    "ease-settle-bump": "var(--p-ease-settle-bump)",
+    "ease-settle-out": "var(--p-ease-settle-out)",
+    "ease-settle-fly": "var(--p-ease-settle-fly)",
+    "ease-settle-collapse": "var(--ease-in-out)",
+  };
+}
+
+/** 依赖主题色的派生令牌（所有主题共用的公式）。 */
+export const themedDerived: Vars = {
+  shell: "var(--shell-solid)",
+  "shadow-focus": "0 0 0 1px var(--border-2), 0 0 0 3px var(--border-4)",
+  "shadow-pop": "var(--shadow-border), var(--shadow-float)",
+  "user-bg": "color-mix(in srgb, var(--primary-bg-hover) 55%, var(--primary-bg))",
+  "act-card": "var(--content)",
+  "composer-bg": "var(--content)",
+  "run-ink": "color-mix(in srgb, var(--run-fg) 55%, var(--text))",
+  "run-shine": "var(--run-fg)",
+  "spin-track": "color-mix(in srgb, var(--text-3) 25%, transparent)",
+  "stop-ink": "var(--content)",
+  "scrollbar-thumb": "color-mix(in srgb, var(--text-3) 32%, transparent)",
+  "scrollbar-thumb-hover": "color-mix(in srgb, var(--text-3) 50%, transparent)",
+  // 组件阴影
+  "shadow-control": "inset 0 0 0 1px var(--border-1)",
+  "shadow-checkbox": "inset 0 0 0 1px var(--border-1)",
+  "shadow-composer-focus": "var(--shadow-focus)",
+  "shadow-ring-sb": "inset 0 0 0 1px var(--border-3)",
+  "shadow-ring-tree": "inset 0 0 0 1px var(--border-2)",
+  "shadow-settle-ring": "inset 0 0 0 1.5px var(--clear)",
+  "shadow-settle-over": "inset 0 0 0 1.5px var(--primary)",
+  "shadow-thseg": "var(--shadow-raised)",
+  "shadow-terminal": "0 -20px 40px var(--content)",
+  "shadow-ghost": "var(--shadow-border)",
+  "shadow-ghost-lift": "var(--shadow-border), var(--shadow-float)",
+  "shadow-composer": "var(--shadow-border)",
+  "shadow-comp-mini": "var(--shadow-border), var(--shadow-float)",
+  "shadow-ring-border-4": "inset 0 0 0 1px var(--border-4)",
+  "shadow-ring-content": "0 0 0 2px var(--content)",
+  "shadow-ring-outer-2": "0 0 0 1px var(--border-2)",
+  "shadow-set-divider": "inset -1px 0 0 var(--border-4)",
+  "shadow-set-search-focus": "inset 0 0 0 1px var(--border-2), var(--shadow-focus)",
+  "shadow-todo-dot": "inset 0 0 0 1.25px var(--border-1)",
+  "review-sticky": "color-mix(in srgb, var(--content) 84%, var(--clear))",
+  "review-ln-add-bg": "color-mix(in srgb, var(--success-border) 55%, var(--success-bg))",
+  "review-ln-del-bg": "color-mix(in srgb, var(--error-border) 55%, var(--error-bg))",
+  "ulim-fill-mid": "color-mix(in srgb, var(--warning-text) 84%, var(--text-3))",
+  "ascii-bg-mask":
+    "linear-gradient(180deg, color-mix(in srgb, var(--shell) 35%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--shell) 35%, transparent) 100%), radial-gradient(ellipse 62% 70% at 52% 48%, color-mix(in srgb, var(--shell) 82%, transparent) 0%, color-mix(in srgb, var(--shell) 55%, transparent) 60%, color-mix(in srgb, var(--shell) 18%, transparent) 100%)",
+};
+
+export const themedDerivedDark: Vars = {
+  "user-bg": "color-mix(in srgb, var(--primary-bg) 55%, var(--fill-3))",
+  "act-card": "var(--elevated)",
+  "composer-bg": "var(--elevated)",
+  "run-ink": "var(--run-fg)",
+  "run-shine": "color-mix(in srgb, var(--run-fg) 35%, white)",
+};
+
+export const glassVars: Vars = {
+  "shell-glass": "color-mix(in srgb, var(--shell-solid) 64%, transparent)",
+  "shell-blur": "blur(16px) saturate(1.1)",
+};
+
+/* ───────────────────────── 运行时（JS 计时） ───────────────────────── */
+
+/** JS 侧计时，全部来自上面的 DURATION 或这里的交互时长常量。 */
 export const durationMs = {
-  paletteSearch: 120,
-  get tooltipHover() {
-    return milliseconds("--delay-tooltip");
-  },
+  paletteSearch: DURATION.fast,
+  /** 第一次悬停提示的等待（vibedesign 025：标签类 500ms）。 */
+  tooltipHover: 500,
+  /** 同组内已经出现过提示后，移到邻居时立刻显示的宽限期。 */
+  tooltipGroupGrace: 400,
   tooltipFocus: 250,
   draftSave: 300,
   copied: 1600,
@@ -32,29 +584,21 @@ export const durationMs = {
   loginPoll: 300,
   hostLoadRefresh: 10_000,
   relativeTimeRefresh: 30_000,
-  get glyphFrame() {
-    return milliseconds("--duration-glyph-frame");
-  },
-  get glyphFrameSlow() {
-    return milliseconds("--duration-glyph-frame-slow");
-  },
-  get longPress() {
-    return milliseconds("--duration-press");
-  },
+  glyphFrame: DURATION.glyphFrame,
+  glyphFrameSlow: DURATION.glyphFrameSlow,
   dragFly: 360,
-  dragCollapse: 260,
+  dragCollapse: DURATION.expand,
   dragCollapseDelay: 80,
   dragSnapBack: 240,
-  dragAnimFallback: 120,
+  dragAnimFallback: DURATION.fast,
   settleTook: 900,
   dragClickSuppress: 400,
-  get themeSwitch() {
-    return milliseconds("--dur-theme");
-  },
+  themeSwitch: DURATION.base,
 } as const;
 
-export function settleEasing(phase: "out" | "fly" | "collapse") {
-  return getComputedStyle(document.documentElement)
-    .getPropertyValue(`--ease-settle-${phase}`)
-    .trim();
+/** 鼠标拖拽阈值：按下后移动超过这个距离才开始拖拽（桌面端不用长按）。 */
+export const DRAG_THRESHOLD_PX = 4;
+
+export function settleEasing(phase: "out" | "fly" | "collapse"): string {
+  return phase === "collapse" ? EASING["in-out"] : EASING[`settle-${phase}`];
 }

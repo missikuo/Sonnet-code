@@ -552,7 +552,7 @@ export function ExternalSessionImportCard({ props }: { props: ViewProps }) {
 
   return (
     <>
-      <div className="scard-label" style={{ marginTop: "var(--space-7)" }}>
+      <div className="scard-label" style={{ marginTop: "var(--space-6)" }}>
         <span>导入外部历史会话</span>
         <span className="sp" />
         {isTauriRuntime() && (
@@ -783,7 +783,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
   if (!isTauriRuntime()) {
     return (
       <>
-        <div className="scard-label" style={{ marginTop: "var(--space-7)" }}>
+        <div className="scard-label" style={{ marginTop: "var(--space-6)" }}>
           诊断与数据维护
         </div>
         <div className="scard scard-pad">
@@ -797,7 +797,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
 
   return (
     <>
-      <div className="scard-label" style={{ marginTop: "var(--space-7)" }}>
+      <div className="scard-label" style={{ marginTop: "var(--space-6)" }}>
         <span>诊断、资源与更新</span>
         <span className="sp" />
         <button

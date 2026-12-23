@@ -1,9 +1,9 @@
 .wb-add {
-  color: var(--ok);
+  color: var(--success);
 }
 
 .wb-del {
-  color: var(--bad);
+  color: var(--error);
 }
 
 .wb-clickable {
@@ -30,11 +30,11 @@
   gap: var(--space-3);
   height: 38px;
   padding: 0 var(--space-4);
-  margin: var(--space-3) 0 var(--space-5);
+  margin: var(--space-3) 0 var(--space-4);
   border-radius: var(--r-comp-mini);
-  background: var(--card-bg);
-  border: 1px solid var(--card-bd);
-  color: var(--muted);
+  background: var(--elevated);
+  border: 1px solid var(--border-3);
+  color: var(--text-3);
   font-size: var(--fs-sm);
   cursor: pointer;
   box-shadow: var(--shadow-comp-mini);
@@ -46,8 +46,8 @@
 
 @media (hover: hover) {
   #w-comp .comp-mini:hover {
-  border-color: var(--accent);
-  color: var(--fg);
+  border-color: var(--primary);
+  color: var(--text);
 }
 }
 
@@ -66,9 +66,9 @@
   height: 24px;
   padding: 0 var(--space-3);
   border-radius: var(--r);
-  border: 1px solid var(--line);
-  background: var(--fill);
-  color: var(--fg2);
+  border: 1px solid var(--border-3);
+  background: var(--fill-2);
+  color: var(--text-2);
   font-size: var(--fs-xs);
   font-weight: 500;
   cursor: pointer;
@@ -77,8 +77,8 @@
 
 @media (hover: hover) {
   #w-comp .comp-mini .cm-btn:hover {
-  background: var(--accentbg);
-  color: var(--accent);
+  background: var(--primary-bg);
+  color: var(--primary);
   border-color: var(--clear);
 }
 }
@@ -111,7 +111,7 @@
   transform: none;
   margin: 0;
   pointer-events: auto;
-  box-shadow: var(--popsh);
+  box-shadow: var(--shadow-pop);
 }
 
 .wb-vlist {
@@ -141,7 +141,7 @@
 
 .wb-reply-para {
   margin: var(--space-2) 0;
-  color: var(--fg2);
+  color: var(--text-2);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -175,7 +175,7 @@ button.lk {
 
 .wb-approve-note {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
   margin-top: var(--space-1);
 }
 
@@ -194,14 +194,14 @@ button.lk {
 }
 
 .wb-md {
-  color: var(--fg2);
+  color: var(--text-2);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
 
 .wb-md-h {
-  color: var(--fg);
+  color: var(--text);
   font-weight: 600;
   margin: var(--space-1) 0 0;
   line-height: 1.4;
@@ -222,7 +222,7 @@ button.lk {
 
 .wb-md-list {
   margin: var(--space-1) 0;
-  padding-left: var(--space-7);
+  padding-left: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -231,13 +231,13 @@ button.lk {
 .wb-md-quote {
   margin: var(--space-1) 0;
   padding: var(--space-1) var(--space-3);
-  background: var(--tier2);
+  background: var(--fill-3);
   border-radius: var(--r);
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .wb-md-pre-wrap {
-  background: var(--fill);
+  background: var(--fill-2);
   border-radius: var(--r);
   overflow: hidden;
   margin: var(--space-1) 0;
@@ -249,7 +249,7 @@ button.lk {
   justify-content: space-between;
   padding: var(--space-1) var(--space-3) 0 var(--space-3);
   font: var(--fs-2xs) var(--mono);
-  color: var(--faint);
+  color: var(--text-4);
 }
 
 .wb-md-pre-head .ib {
@@ -261,17 +261,17 @@ button.lk {
   margin: 0;
   padding: var(--space-2) var(--space-3) var(--space-3);
   font: var(--fs-xs)/1.65 var(--mono);
-  color: var(--fg);
+  color: var(--text);
   overflow-x: auto;
   white-space: pre;
 }
 
 .wb-md-code {
   font: var(--fs-xs) var(--mono);
-  background: var(--fill);
+  background: var(--fill-2);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--r-xs);
-  color: var(--fg);
+  color: var(--text);
 }
 
 .wb-md-table-wrap {
@@ -290,12 +290,12 @@ button.lk {
 .wb-md-table td {
   padding: var(--space-1) var(--space-3) var(--space-1) 0;
   text-align: left;
-  color: var(--fg2);
+  color: var(--text-2);
   vertical-align: top;
 }
 
 .wb-md-table th {
-  color: var(--faint);
+  color: var(--text-4);
   font-weight: 500;
 }
 
@@ -313,13 +313,13 @@ button.lk {
 
 @media (hover: hover) {
   .wb-step-btn:hover {
-  background: var(--hover);
-  color: var(--fg2);
+  background: var(--fill-2);
+  color: var(--text-2);
 }
 }
 
 .wb-step-btn .wb-step-mark {
-  color: var(--ok);
+  color: var(--success);
   margin-right: var(--space-3);
   flex: none;
 }
@@ -335,9 +335,9 @@ button.lk {
   margin: var(--space-1) 0 var(--space-2) var(--space-6);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--r);
-  background: var(--tier2);
+  background: var(--fill-3);
   font: var(--fs-xs)/1.6 var(--mono);
-  color: var(--fg2);
+  color: var(--text-2);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 220px;
@@ -345,7 +345,7 @@ button.lk {
 }
 
 .wb-step-detail-label {
-  color: var(--faint);
+  color: var(--text-4);
   font-size: var(--fs-2xs);
   margin-bottom: var(--space-1);
 }
@@ -415,7 +415,7 @@ button.lk {
   align-items: center;
   gap: var(--space-2);
   font: var(--fs-xs) var(--mono);
-  color: var(--faint);
+  color: var(--text-4);
   padding: var(--space-4) 0;
 }
 
@@ -438,7 +438,7 @@ button.lk {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--muted);
+  color: var(--text-3);
   font-size: var(--fs-xs);
   margin-left: calc(-1 * var(--space-2));
 }
@@ -448,20 +448,20 @@ button.lk {
   align-items: center;
   gap: var(--space-3);
   font: var(--fs-xs) var(--mono);
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .wb-commit-msg {
   font-size: var(--fs-md);
   font-weight: 500;
-  color: var(--fg);
+  color: var(--text);
   line-height: 1.5;
   word-break: break-word;
 }
 
 .wb-commit-meta {
   font-size: var(--fs-xs);
-  color: var(--faint);
+  color: var(--text-4);
 }
 
 .wb-commit-files {
@@ -523,7 +523,7 @@ button.lk {
 
 @media (hover: hover) {
   .wb-li-btn:hover {
-  background: var(--hover);
+  background: var(--fill-2);
 }
 }
 
@@ -550,11 +550,11 @@ button.lk {
 }
 
 .wb-btn-warn {
-  color: var(--warn);
+  color: var(--warning-text);
 }
 
 .wb-btn-bad {
-  color: var(--bad);
+  color: var(--error);
 }
 
 .wb-live-reply {
@@ -578,14 +578,14 @@ button.lk {
   padding: 0 var(--space-2);
   margin-left: calc(-1 * var(--space-2));
   border-radius: var(--r);
-  color: var(--fg2);
+  color: var(--text-2);
   font: var(--fs-xs) var(--mono);
 }
 
 @media (hover: hover) {
   .wb-ibr-branch:hover {
-  background: var(--hover);
-  color: var(--fg);
+  background: var(--fill-2);
+  color: var(--text);
 }
 }
 
@@ -608,7 +608,7 @@ button.lk {
   right: 0;
   font: 600 9px/1 var(--mono);
   font-style: normal;
-  color: var(--accent);
+  color: var(--primary);
 }
 
 /* Pull Request panel */
@@ -634,7 +634,7 @@ button.lk {
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) var(--clear);
+  scrollbar-color: var(--fill-1) var(--clear);
 }
 
 .wb-pr-toolbar,
@@ -671,14 +671,14 @@ button.lk {
 }
 
 .wb-pr-num {
-  color: var(--muted);
+  color: var(--text-3);
   font-size: var(--fs-xs);
 }
 
 .wb-pr-title {
   font-size: var(--fs-md);
   font-weight: 600;
-  color: var(--fg);
+  color: var(--text);
 }
 
 .wb-pr-dtitle {
@@ -687,7 +687,7 @@ button.lk {
   align-items: baseline;
   gap: var(--space-2);
   font-size: var(--fs-md);
-  color: var(--fg);
+  color: var(--text);
   line-height: 1.45;
 }
 
@@ -699,16 +699,16 @@ button.lk {
 
 .wb-pr-meta {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
   word-break: break-all;
 }
 
 .wb-pr-body {
   padding: var(--space-3) var(--space-3);
   border-radius: var(--r);
-  background: var(--card-bg);
-  border: 1px solid var(--card-bd);
-  color: var(--fg2);
+  background: var(--elevated);
+  border: 1px solid var(--border-3);
+  color: var(--text-2);
   font-size: var(--fs-sm);
   line-height: 1.6;
   white-space: pre-wrap;
@@ -727,7 +727,7 @@ button.lk {
 .wb-pr-sec-head {
   font-size: var(--fs-xs);
   font-weight: 600;
-  color: var(--faint);
+  color: var(--text-4);
 }
 
 .wb-pr-checks {
@@ -741,34 +741,35 @@ button.lk {
   align-items: center;
   gap: var(--space-2);
   font-size: var(--fs-xs);
-  color: var(--fg2);
+  color: var(--text-2);
 }
 
 .wb-pr-dot {
   width: 6px;
   height: 6px;
   border-radius: var(--r-circle);
-  background: var(--faint);
+  background: var(--text-4);
   flex: none;
+  corner-shape: round;
 }
 
 .wb-pr-dot.ok {
-  background: var(--ok);
+  background: var(--success);
 }
 
 .wb-pr-dot.warn,
 .wb-pr-dot.wait {
-  background: var(--warn);
+  background: var(--warning-text);
 }
 
 .wb-pr-dot.fail {
-  background: var(--bad);
+  background: var(--error);
 }
 
 .wb-pr-check-st {
   margin-left: auto;
   font: var(--fs-2xs) var(--mono);
-  color: var(--faint);
+  color: var(--text-4);
   flex: none;
 }
 
@@ -779,8 +780,8 @@ button.lk {
 
 .wb-pr-diff {
   border-radius: var(--r);
-  background: var(--tier1);
-  border: 1px solid var(--card-bd);
+  background: var(--content);
+  border: 1px solid var(--border-3);
   max-height: 260px;
   overflow: auto;
   padding: var(--space-1) 0;
@@ -791,7 +792,7 @@ button.lk {
   align-items: center;
   gap: var(--space-3);
   font-size: var(--fs-sm);
-  color: var(--fg2);
+  color: var(--text-2);
 }
 
 .wb-pr-error {
@@ -801,8 +802,8 @@ button.lk {
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--r);
-  background: var(--badbg);
-  color: var(--bad);
+  background: var(--error-bg);
+  color: var(--error);
   font-size: var(--fs-xs);
   line-height: 1.5;
   word-break: break-word;
@@ -813,9 +814,9 @@ button.lk {
   flex-direction: column;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-7) var(--space-3);
+  padding: var(--space-6) var(--space-3);
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 /* File browser & content search drawer in CodeSplit */
@@ -826,8 +827,8 @@ button.lk {
   margin-top: var(--space-3);
   padding: var(--space-3);
   border-radius: var(--r-popover);
-  background: var(--card-bg);
-  border: 1px solid var(--card-bd);
+  background: var(--elevated);
+  border: 1px solid var(--border-3);
   max-height: 240px;
   min-height: 0;
   flex: none;
@@ -845,7 +846,7 @@ button.lk {
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) var(--clear);
+  scrollbar-color: var(--fill-1) var(--clear);
 }
 
 .wb-ft-row {
@@ -858,28 +859,28 @@ button.lk {
   border-radius: var(--r-xs);
   text-align: left;
   font: var(--fs-xs) var(--mono);
-  color: var(--fg2);
+  color: var(--text-2);
 }
 
 @media (hover: hover) {
   .wb-ft-row:hover {
-  background: var(--hover);
-  color: var(--fg);
+  background: var(--fill-2);
+  color: var(--text);
 }
 }
 
 .wb-ft-row.act {
-  background: var(--accentbg);
-  color: var(--accent);
+  background: var(--primary-bg);
+  color: var(--primary);
 }
 
 .wb-ft-ic {
-  color: var(--faint);
+  color: var(--text-4);
   flex: none;
 }
 
 .wb-ft-chev {
-  color: var(--faint);
+  color: var(--text-4);
   flex: none;
   transition: transform var(--duration-ui-chev);
 }
@@ -908,7 +909,7 @@ button.lk {
   border: 0;
   outline: 0;
   background: var(--clear);
-  color: var(--fg);
+  color: var(--text);
   font: inherit;
 }
 
@@ -924,7 +925,7 @@ button.lk {
 
 @media (hover: hover) {
   .wb-ft-match:hover {
-  background: var(--hover);
+  background: var(--fill-2);
 }
 }
 
@@ -932,18 +933,18 @@ button.lk {
   display: flex;
   align-items: center;
   font: var(--fs-2xs) var(--mono);
-  color: var(--fg2);
+  color: var(--text-2);
 }
 
 .wb-ft-match-path em {
   font-style: normal;
-  color: var(--accent);
+  color: var(--primary);
   flex: none;
 }
 
 .wb-ft-match-text {
   font: var(--fs-2xs)/1.4 var(--mono);
-  color: var(--muted);
+  color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -955,11 +956,11 @@ button.lk {
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   font-size: var(--fs-xs);
-  color: var(--faint);
+  color: var(--text-4);
 }
 
 .wb-ln-hl {
-  background: var(--accentbg);
+  background: var(--primary-bg);
 }
 
 .wb-code-more {
@@ -1262,7 +1263,7 @@ button.lk {
 }
 
 .wb-act-item .wb-step-detail {
-  margin: var(--space-1) 0 var(--space-2) var(--space-7);
+  margin: var(--space-1) 0 var(--space-2) var(--space-6);
 }
 
 /* 灰色 tertiary 小 spinner：0.9s 一圈 */
@@ -1281,6 +1282,7 @@ button.lk {
   border-top-color: var(--text-3);
   animation: wb-spin var(--dur-spin) linear infinite;
   flex: none;
+  corner-shape: round;
 }
 
 /* 回答前三点跳动 */
@@ -1304,6 +1306,7 @@ button.lk {
   border-radius: var(--r-circle);
   background: currentColor;
   animation: wb-answer-dot var(--dur-answer-dot) ease-in-out infinite;
+  corner-shape: round;
 }
 
 .wb-dots i:nth-child(2) {
@@ -1336,6 +1339,7 @@ button.lk {
   background: var(--primary);
   flex: none;
   animation: wb-pulse var(--dur-pulse) ease-in-out infinite;
+  corner-shape: round;
 }
 
 @keyframes wb-pulse {
@@ -1356,11 +1360,11 @@ button.lk {
 /* 赞 / 踩：选中态用强调色 */
 @media (hover: hover) {
   .wb-fb.on:hover {
-  color: var(--accent);
+  color: var(--primary);
 }
 }
 .wb-fb.on {
-  color: var(--accent);
+  color: var(--primary);
 }
 
 .wb-elapsed {
@@ -1592,7 +1596,7 @@ button.lk {
 
 .wb-runstrip + .composer {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
   margin-top: 0;
 }
 
@@ -1680,6 +1684,7 @@ button.lk {
   border-radius: var(--r-circle);
   box-shadow: var(--shadow-ring-tree);
   color: var(--text-2);
+  corner-shape: round;
 }
 
 @media (hover: hover) {
@@ -1707,6 +1712,7 @@ button.lk {
   font-size: var(--fs-sm);
   color: var(--text-2);
   white-space: nowrap;
+  corner-shape: round;
 }
 
 @media (hover: hover) {
@@ -1789,6 +1795,7 @@ button.lk {
     background var(--dur-1) var(--ease-std),
     opacity var(--dur-1) var(--ease-std),
     transform var(--dur-1) var(--ease-std);
+  corner-shape: round;
 }
 
 .wb-send {
@@ -1842,7 +1849,7 @@ button.lk {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 2;
+  z-index: var(--z-sticky);
   pointer-events: none;
 }
 

@@ -38,7 +38,7 @@ type UsageTab = "tokens" | "limits";
 type UsageProvider = Provider | "unknown";
 
 const usageProviderNames = { ...providerNames, unknown: "未知提供方" };
-const usageProviderColors = { ...PROVIDER_COLOR, unknown: "var(--muted)" };
+const usageProviderColors = { ...PROVIDER_COLOR, unknown: "var(--text-3)" };
 
 interface ChartBucket {
   key: string;
@@ -573,8 +573,8 @@ export function UsageView(props: UsageViewProps): JSX.Element {
 
           {hasChartData && (
             <>
-              <path d={areaPath} fill="var(--accent)" opacity="0.12" />
-              <path className="uln" d={totalPath} stroke="var(--u-total)" />
+              <path d={areaPath} fill="var(--primary)" opacity="0.12" />
+              <path className="uln" d={totalPath} stroke="var(--text-2)" />
               {activeProvidersInChart.length > 1 &&
                 activeProvidersInChart.map((prov) => {
                   const pPath = chartBuckets
@@ -1110,14 +1110,14 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                       <i
                         style={{
                           flex: stats.tokensIn,
-                          background: "var(--faint)",
+                          background: "var(--text-4)",
                           display: stats.tokensIn > 0 ? "block" : "none",
                         }}
                       />
                       <i
                         style={{
                           flex: stats.tokensCached,
-                          background: "var(--accent)",
+                          background: "var(--primary)",
                           display: stats.tokensCached > 0 ? "block" : "none",
                         }}
                       />
@@ -1130,17 +1130,17 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                       />
                     </>
                   ) : (
-                    <i style={{ flex: 1, background: "var(--fill2)" }} />
+                    <i style={{ flex: 1, background: "var(--fill-1)" }} />
                   )}
                 </div>
                 <div className="uleg">
                   <span>
-                    <i style={{ background: "var(--faint)" }} />
+                    <i style={{ background: "var(--text-4)" }} />
                     未缓存输入 <b>{formatTokens(stats.tokensIn)}</b> (
                     {formatPct(stats.tokensIn / typeTotal)})
                   </span>
                   <span>
-                    <i style={{ background: "var(--accent)" }} />
+                    <i style={{ background: "var(--primary)" }} />
                     缓存读取 <b>{formatTokens(stats.tokensCached)}</b> (
                     {formatPct(stats.tokensCached / typeTotal)})
                   </span>

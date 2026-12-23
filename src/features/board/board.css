@@ -1,12 +1,12 @@
 #v-board .lanes {
   min-height: 0;
   overflow: auto;
-  row-gap: var(--space-9);
-  column-gap: var(--space-11);
+  row-gap: var(--space-8);
+  column-gap: var(--space-10);
   align-content: start;
   padding: 0 var(--space-1) var(--space-8) var(--space-1);
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) var(--clear);
+  scrollbar-color: var(--fill-1) var(--clear);
 }
 
 #v-board .lanes.board-lanes-single {
@@ -17,8 +17,8 @@
   margin: 0 0 var(--space-3);
   padding: var(--space-4);
   border-radius: var(--rl);
-  background: var(--card-bg);
-  border: 1px solid var(--card-bd);
+  background: var(--elevated);
+  border: 1px solid var(--border-3);
   cursor: default;
   transition:
     background var(--duration-ui-fast),
@@ -27,14 +27,14 @@
 
 @media (hover: hover) {
   #v-board .item:hover {
-  background: var(--card-bg2);
-  border-color: var(--sb-tree);
+  background: var(--raised);
+  border-color: var(--border-2);
 }
 }
 
 #v-board .item:focus-within {
-  background: var(--card-bg2);
-  border-color: var(--sb-tree);
+  background: var(--raised);
+  border-color: var(--border-2);
 }
 
 .board-card-main {
@@ -96,8 +96,8 @@
   align-items: center;
   gap: var(--space-2);
   font-size: var(--fs-xs);
-  color: var(--muted);
-  padding-left: var(--space-9);
+  color: var(--text-3);
+  padding-left: var(--space-8);
   margin-top: var(--space-1);
   min-width: 0;
   overflow: hidden;
@@ -113,14 +113,14 @@
 }
 
 #v-board .it3 {
-  padding-left: var(--space-9);
+  padding-left: var(--space-8);
   margin-top: var(--space-1);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 #v-board .it4.board-item-actions {
-  padding-left: var(--space-9);
+  padding-left: var(--space-8);
   margin-top: var(--space-2);
   min-width: 0;
   gap: var(--space-2);
@@ -128,7 +128,7 @@
 
 .board-state-time {
   font: var(--fs-2xs) var(--mono);
-  color: var(--faint);
+  color: var(--text-4);
   flex: none;
 }
 
@@ -163,7 +163,7 @@
 }
 
 .board-err {
-  color: var(--bad);
+  color: var(--error);
   font-family: var(--font);
   min-width: 0;
   flex: 1;
@@ -180,15 +180,15 @@
 }
 
 .board-diff .board-add {
-  color: var(--ok);
+  color: var(--success);
 }
 
 .board-diff .board-del {
-  color: var(--bad);
+  color: var(--error);
 }
 
 .board-meta-dir {
-  color: var(--faint);
+  color: var(--text-4);
   font-family: var(--font);
 }
 
@@ -196,7 +196,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  color: var(--faint);
+  color: var(--text-4);
   font-size: var(--fs-xs);
   padding: var(--space-3) 0 var(--space-4);
 }
@@ -217,15 +217,15 @@
 
 .board-modal-meta {
   font: var(--fs-xs) var(--mono);
-  color: var(--muted);
+  color: var(--text-3);
   margin-bottom: var(--space-3);
   overflow-wrap: anywhere;
 }
 
 .board-modal-approve {
-  background: var(--fill);
+  background: var(--fill-2);
   border-radius: var(--rl);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4) var(--space-4);
   margin-top: var(--space-3);
 }
 
@@ -234,13 +234,13 @@
   align-items: center;
   gap: var(--space-3);
   font-size: var(--fs-sm);
-  color: var(--fg);
+  color: var(--text);
   font-weight: 500;
 }
 
 .board-modal-details {
   font: var(--fs-xs)/1.75 var(--mono);
-  color: var(--fg2);
+  color: var(--text-2);
   margin: var(--space-3) 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -254,7 +254,7 @@
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
 }
 
 .board-modal-actions .sp {
@@ -262,7 +262,7 @@
 }
 
 .board-modal-actions .btn.pri {
-  color: var(--onaccent);
+  color: var(--on-primary);
 }
 
 @media (min-width: 1100px) {
