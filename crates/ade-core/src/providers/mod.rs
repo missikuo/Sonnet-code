@@ -83,6 +83,8 @@ pub enum Effect {
     Ready,
     NativeSessionId(String),
     TextDelta(String),
+    /// 推理 / 思考文本增量（只来自提供方真实下发的推理流）。
+    ReasoningDelta(String),
     Step {
         kind: String,
         detail: Value,
@@ -174,6 +176,12 @@ pub struct Protocol {
     compacted: Option<Option<u64>>,
     acp_compact_available: bool,
     acp_reply_prefix: String,
+    /// 本轮是否已经下发过推理文本（用于段落分隔与「未流式时用完整内容补齐」）。
+    reasoning_any: bool,
+    /// Codex：已经收到流式推理摘要的推理条目。
+    reasoning_items: HashSet<String>,
+    /// 下一段推理前需要段落分隔（Pi `thinking_start`）。
+    reasoning_break: bool,
 }
 
 fn text<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
@@ -263,6 +271,21 @@ pub fn failure_reason(raw: &str, default: &'static str) -> &'static str {
     }
 }
 
+impl Protocol {
+    /// 产出一段推理文本；`new_block` 为真且本轮已有推理时，先插入段落分隔。
+    fn reasoning(&mut self, text: &str, new_block: bool, out: &mut Vec<Effect>) {
+        if text.is_empty() {
+            return;
+        }
+        let new_block = new_block || std::mem::take(&mut self.reasoning_break);
+        if new_block && self.reasoning_any {
+            out.push(Effect::ReasoningDelta("\n\n".into()));
+        }
+        self.reasoning_any = true;
+        out.push(Effect::ReasoningDelta(text.into()));
+    }
+}
+
 fn step(kind: &str, detail: &Value) -> Effect {
     Effect::Step {
         kind: kind.into(),
@@ -292,6 +315,9 @@ impl Protocol {
             compacted: None,
             acp_compact_available: false,
             acp_reply_prefix: String::new(),
+            reasoning_any: false,
+            reasoning_items: HashSet::new(),
+            reasoning_break: false,
         })
     }
 
@@ -332,6 +358,9 @@ impl Protocol {
         self.rejected = false;
         self.streamed = false;
         self.acp_reply_prefix.clear();
+        self.reasoning_any = false;
+        self.reasoning_items.clear();
+        self.reasoning_break = false;
         Ok(vec![match self.cfg.provider {
             ProviderKind::Codex => {
                 let mut params = json!({

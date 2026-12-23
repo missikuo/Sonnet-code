@@ -189,7 +189,13 @@ impl Protocol {
             }
             "message_update" if self.active() => {
                 let evt = &msg["assistantMessageEvent"];
-                if evt["type"] == "text_delta" {
+                if evt["type"] == "thinking_start" {
+                    self.reasoning_break = true;
+                } else if evt["type"] == "thinking_delta" {
+                    if let Some(delta) = evt["delta"].as_str() {
+                        self.reasoning(delta, false, out);
+                    }
+                } else if evt["type"] == "text_delta" {
                     if let Some(delta) = evt["delta"].as_str().filter(|s| !s.is_empty()) {
                         self.streamed = true;
                         out.push(Effect::TextDelta(delta.into()));
@@ -201,6 +207,18 @@ impl Protocol {
                 let role = message["role"].as_str().unwrap_or_default();
                 if role != "assistant" {
                     return Ok(());
+                }
+                if !self.reasoning_any {
+                    let thinking = message["content"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|block| block["type"] == "thinking" && block["redacted"] != true)
+                        .filter_map(|block| block["thinking"].as_str())
+                        .filter(|s| !s.trim().is_empty())
+                        .collect::<Vec<_>>()
+                        .join("\n\n");
+                    self.reasoning(&thinking, true, out);
                 }
                 if !self.streamed {
                     let body = Self::pi_extract_text(&message["content"]);

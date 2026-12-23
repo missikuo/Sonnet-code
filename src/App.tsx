@@ -519,6 +519,32 @@ export default function App() {
             })),
           }));
           break;
+        case "reasoning_delta":
+          setSnapshot((prev) => ({
+            ...prev,
+            workspaces: prev.workspaces.map((ws) => ({
+              ...ws,
+              tasks: ws.tasks.map((t) =>
+                t.id !== event.task_id
+                  ? t
+                  : {
+                      ...t,
+                      turns: t.turns.map((turn) => {
+                        if (turn.id !== event.turn_id) return turn;
+                        const current = turn.reasoning ?? "";
+                        return current.length === event.offset
+                          ? {
+                              ...turn,
+                              reasoning: current + event.text,
+                              reasoning_ms: event.reasoning_ms,
+                            }
+                          : turn;
+                      }),
+                    },
+              ),
+            })),
+          }));
+          break;
         case "tool_call":
           setSnapshot((prev) => ({
             ...prev,

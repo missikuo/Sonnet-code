@@ -925,3 +925,27 @@ async fn database_from_newer_version_is_refused() -> Result<()> {
     assert!(err.to_string().contains("高于当前程序支持"), "{err}");
     Ok(())
 }
+
+#[tokio::test]
+async fn reasoning_is_persisted_with_offsets_and_survives_archive() -> Result<()> {
+    let (_dir, db, ws, p) = setup().await?;
+    let a = db.create_task(ws).await?.id;
+    let t = start(db.send(send(a, p, "首轮")).await?).turns[0].id;
+    assert_eq!(db.append_reasoning(a, t, "先读代码", 120).await?, 0);
+    assert_eq!(db.append_reasoning(a, t, "，再改", 480).await?, 4);
+    db.append_text(a, t, "完成").await?;
+    db.finish(a, t, done(), false).await?;
+    // 第二轮把第一轮归档进 session_turns，推理字段要随 JSON 一起保留。
+    let t2 = start(db.send(send(a, p, "第二轮")).await?)
+        .turns
+        .last()
+        .unwrap()
+        .id;
+    let task = db.task(a).await?;
+    let first = task.turns.iter().find(|turn| turn.id == t).unwrap();
+    assert_eq!(first.reasoning.as_deref(), Some("先读代码，再改"));
+    assert_eq!(first.reasoning_ms, Some(480));
+    let second = task.turns.iter().find(|turn| turn.id == t2).unwrap();
+    assert!(second.reasoning.is_none() && second.reasoning_ms.is_none());
+    Ok(())
+}

@@ -190,6 +190,11 @@ impl Protocol {
                         out.push(Effect::TextDelta(s.into()));
                     }
                 }
+                "agent_thought_chunk" if update["content"]["type"] == "text" => {
+                    if let Some(s) = update["content"]["text"].as_str() {
+                        self.reasoning(s, false, out);
+                    }
+                }
                 kind @ ("tool_call" | "tool_call_update" | "plan") => out.push(step(kind, update)),
                 _ => (),
             }

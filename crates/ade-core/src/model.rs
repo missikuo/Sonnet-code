@@ -303,6 +303,15 @@ pub struct Turn {
     pub time: DateTime<Utc>,
     pub state: TaskState,
     pub steps: Vec<ToolCall>,
+    // 模型的推理 / 思考内容（Codex 推理摘要、ACP `agent_thought_chunk`、Pi `thinking_delta`）。
+    // 只保存提供方真实下发的文本；提供方不下发时为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reasoning: Option<String>,
+    // 推理流实际持续的毫秒数：每段连续推理从第一个推理增量计到下一个非推理输出，累加。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reasoning_ms: Option<u32>,
     pub reply: String,
     pub command: Option<String>,
     pub planned_file: Option<PathBuf>,
@@ -426,6 +435,13 @@ pub enum CoreEvent {
         task_id: Uuid,
         turn_id: Uuid,
         text: String,
+    },
+    ReasoningDelta {
+        offset: usize,
+        task_id: Uuid,
+        turn_id: Uuid,
+        text: String,
+        reasoning_ms: u32,
     },
     ToolCall {
         task_id: Uuid,

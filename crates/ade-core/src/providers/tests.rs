@@ -608,3 +608,106 @@ fn acp_quota_notice_does_not_complete_a_prompt_or_compaction() {
         assert!(matches!(&out[..], [Effect::Failed(message)] if message.starts_with("额度已耗尽")));
     }
 }
+
+#[test]
+fn codex_reasoning_summary_streams_and_falls_back() {
+    let mut p = codex_running(Mode::Auto);
+    let r = |d: &str| Effect::ReasoningDelta(d.into());
+    assert_eq!(
+        receive(
+            &mut p,
+            json!({"method":"item/reasoning/summaryTextDelta","params":{"threadId":"th","turnId":"t","itemId":"r1","delta":"先读","summaryIndex":0}})
+        ),
+        [r("先读")]
+    );
+    assert!(receive(
+        &mut p,
+        json!({"method":"item/reasoning/summaryPartAdded","params":{"threadId":"th","turnId":"t","itemId":"r1","summaryIndex":0}})
+    )
+    .is_empty());
+    assert_eq!(
+        receive(
+            &mut p,
+            json!({"method":"item/reasoning/summaryPartAdded","params":{"threadId":"th","turnId":"t","itemId":"r1","summaryIndex":1}})
+        ),
+        [r("\n\n")]
+    );
+    // 已流式的条目完成时不重复；未流式的条目用完成时的摘要补齐，并与前文分段。
+    let done = receive(
+        &mut p,
+        json!({"method":"item/completed","params":{"threadId":"th","turnId":"t","item":{"id":"r1","type":"reasoning","summary":["先读"],"content":[]}}}),
+    );
+    assert!(!done.iter().any(|e| matches!(e, Effect::ReasoningDelta(_))));
+    let done = receive(
+        &mut p,
+        json!({"method":"item/completed","params":{"threadId":"th","turnId":"t","item":{"id":"r2","type":"reasoning","summary":["再改","最后测"],"content":[]}}}),
+    );
+    assert_eq!(&done[..2], [r("\n\n"), r("再改\n\n最后测")]);
+    // 原始推理不接（只在 show_raw_agent_reasoning 打开时下发）。
+    assert!(receive(
+        &mut p,
+        json!({"method":"item/reasoning/textDelta","params":{"threadId":"th","turnId":"t","itemId":"r3","delta":"raw","contentIndex":0}})
+    )
+    .is_empty());
+}
+
+#[test]
+fn acp_agent_thought_chunk_is_reasoning() {
+    let mut p = start(Antigravity, Mode::Ask);
+    receive(&mut p, json!({"id":1,"result":{"protocolVersion":1}}));
+    receive(&mut p, json!({"id":2,"result":{"sessionId":"s"}}));
+    receive(&mut p, json!({"id":3,"result":{}}));
+    assert!(receive(&mut p, json!({"id":4,"result":{}})).contains(&Effect::Ready));
+    p.prompt("hi").unwrap();
+    assert_eq!(
+        receive(
+            &mut p,
+            json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"想一下"}}}})
+        ),
+        [Effect::ReasoningDelta("想一下".into())]
+    );
+}
+
+#[test]
+fn pi_thinking_streams_and_message_end_fallback() {
+    let mut p = pi_running();
+    assert!(receive(
+        &mut p,
+        json!({"type":"message_update","assistantMessageEvent":{"type":"thinking_start","contentIndex":0}})
+    )
+    .is_empty());
+    assert_eq!(
+        receive(
+            &mut p,
+            json!({"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","contentIndex":0,"delta":"嗯"}})
+        ),
+        [Effect::ReasoningDelta("嗯".into())]
+    );
+    receive(
+        &mut p,
+        json!({"type":"message_update","assistantMessageEvent":{"type":"thinking_start","contentIndex":2}}),
+    );
+    assert_eq!(
+        receive(
+            &mut p,
+            json!({"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","contentIndex":2,"delta":"好"}})
+        ),
+        [
+            Effect::ReasoningDelta("\n\n".into()),
+            Effect::ReasoningDelta("好".into())
+        ]
+    );
+    // 已流式推理时，message_end 不再补发。
+    let end = receive(
+        &mut p,
+        json!({"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"嗯"},{"type":"text","text":"ok"}]}}),
+    );
+    assert!(!end.iter().any(|e| matches!(e, Effect::ReasoningDelta(_))));
+
+    let mut p = pi_running();
+    let end = receive(
+        &mut p,
+        json!({"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"secret","redacted":true},{"type":"thinking","thinking":"计划"},{"type":"text","text":"ok"}]}}),
+    );
+    assert_eq!(end[0], Effect::ReasoningDelta("计划".into()));
+}

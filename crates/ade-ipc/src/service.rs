@@ -1844,6 +1844,28 @@ impl DesktopService {
         }
         Ok(())
     }
+    async fn flush_reasoning(
+        &self,
+        task_id: Uuid,
+        turn_id: Uuid,
+        buffer: &mut turn_loop::ReasoningBuffer,
+    ) -> Result<()> {
+        if let Some((text, reasoning_ms)) = buffer.take() {
+            let offset = self
+                .inner
+                .store
+                .append_reasoning(task_id, turn_id, &text, reasoning_ms)
+                .await?;
+            self.emit_delta(CoreEvent::ReasoningDelta {
+                task_id,
+                turn_id,
+                offset,
+                text,
+                reasoning_ms,
+            });
+        }
+        Ok(())
+    }
     async fn complete_steer(
         &self,
         task_id: Uuid,
@@ -2046,6 +2068,7 @@ impl DesktopService {
             steering: None,
             steer_expired: false,
             buffer: String::new(),
+            reasoning: Default::default(),
             ready: false,
             send_deadline: None,
             last_activity: tokio::time::Instant::now(),
@@ -2086,6 +2109,7 @@ impl DesktopService {
         }
         let TurnRun {
             mut buffer,
+            mut reasoning,
             mut steering,
             ready,
             stop_requested,
@@ -2097,6 +2121,9 @@ impl DesktopService {
         } = run;
 
         self.flush_text(task_id, turn_id, &mut buffer).await?;
+        reasoning.close();
+        self.flush_reasoning(task_id, turn_id, &mut reasoning)
+            .await?;
         self.complete_steer(task_id, turn_id, ws_id, &mut steering, "uncertain")
             .await?;
         cancellation.cancel();
@@ -2401,6 +2428,8 @@ diff --git a/x.txt b/x.txt
             time: Utc::now(),
             state: TaskState::Done,
             steps: vec![],
+            reasoning: None,
+            reasoning_ms: None,
             reply: String::new(),
             command: None,
             planned_file: None,
@@ -2527,6 +2556,8 @@ diff --git a/x.txt b/x.txt
                 time: Utc::now(),
                 state: TaskState::Done,
                 steps: vec![],
+                reasoning: None,
+                reasoning_ms: None,
                 reply: reply.into(),
                 command: None,
                 planned_file: None,
