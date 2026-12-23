@@ -129,16 +129,16 @@
 .mp-search input::placeholder {
   color: var(--text-4);
 }
-/* 滚动条只在列表区里，留出稳定的槽位，不压住行、不被浮层圆角裁掉 */
+/* 滚动条只在列表区里（夹在搜索框与推理强度之间，不会被浮层圆角裁掉）；
+   左右内边距对称 = --menu-inset：不滚动时组标题右侧的额度与下方「推理强度」右缘对齐，
+   需要滚动时滚动条落在内边距外侧，和行之间仍隔着一个 inset 的槽。 */
 .mp-list {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-gutter: stable;
   padding: var(--menu-inset);
-  padding-right: 0;
 }
 .mp-group + .mp-group {
   margin-top: var(--space-2);
