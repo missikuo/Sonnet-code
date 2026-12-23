@@ -16,7 +16,7 @@
 
 .rv-search {
   height: 28px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   margin: 0;
   padding: 0 8px;
 }
@@ -29,7 +29,7 @@
 
 .rv-filter-bar button {
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
 }
 
 .rv-list-scroll {
@@ -91,7 +91,7 @@
 }
 
 .rv-list .frow .rv-stats {
-  font: 11px var(--mono);
+  font: var(--fs-2xs) var(--mono);
   color: var(--faint);
   flex: none;
   display: inline-flex;
@@ -100,7 +100,7 @@
 
 .rv-list-empty {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   padding: 18px 6px;
   display: flex;
   flex-direction: column;
@@ -150,7 +150,7 @@
 }
 
 .rv-dpane .dtitle .rv-title-stats {
-  font: 12px var(--mono);
+  font: var(--fs-xs) var(--mono);
   color: var(--muted);
   display: inline-flex;
   gap: 6px;
@@ -162,8 +162,8 @@
   align-items: center;
   height: 18px;
   padding: 0 6px;
-  border-radius: var(--r-sm);
-  font-size: 11px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-2xs);
   background: var(--fill);
   color: var(--muted);
   flex: none;
@@ -176,7 +176,7 @@
   height: 24px;
   padding: 0 8px;
   border-radius: var(--r);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--muted);
   background: var(--tier2);
   flex: none;
@@ -275,7 +275,7 @@
   opacity: 0;
   height: 22px;
   padding: 0 6px;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
 }
 
 .rv-dpane .cmt:hover .ch .rv-cmt-act,
@@ -285,7 +285,7 @@
 
 .rv-cmt-err {
   color: var(--bad);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   margin-top: 4px;
 }
 
@@ -298,7 +298,7 @@
   justify-content: center;
   gap: 8px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   padding: 36px 16px;
   text-align: center;
   background: var(--tier1);
@@ -308,7 +308,7 @@
 
 .rv-error-notice b {
   color: var(--bad);
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .rv-diff-loading {
@@ -330,7 +330,7 @@
 }
 
 .rv-unmatched-head {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   margin-bottom: 6px;
 }
@@ -370,19 +370,68 @@
 }
 .rv-scope-controls {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+  align-self: center;
+}
+
+/* 变更来源分段控件：未提交 / 最后一轮 / 全会话 */
+.rv-source {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--r-md);
+  background: var(--fill-3);
+  box-shadow: inset 0 0 0 1px var(--border-4);
+}
+
+.rv-source button {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--clear);
+  color: var(--text-3);
+  font: var(--fw-medium) var(--fs-xs) / 1 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-std),
+    color var(--dur-1) var(--ease-std);
+}
+
+.rv-source button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.rv-source button.on {
+  background: var(--content);
+  color: var(--text);
+  box-shadow: var(--shadow-border);
+}
+
+.rv-source button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .rv-scope-controls select {
   max-width: 190px;
-  color: inherit;
-  background: var(--fill);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  font: inherit;
-  padding: 3px 6px;
+  height: 28px;
+  color: var(--text-2);
+  background: var(--clear);
+  border: 1px solid var(--border-3);
+  border-radius: var(--r-md);
+  font: var(--fs-xs) / 1 var(--font);
+  padding: 0 6px;
   min-width: 0;
+}
+
+.rv-scope-controls select.on {
+  color: var(--text);
+  border-color: var(--border-2);
+  background: var(--fill-3);
 }
 
 .rv-file-actions, .rv-hunk-actions {
@@ -404,7 +453,7 @@
 }
 
 .rv-list .fhead .btn, .rv-list-controls .rv-file-actions .btn {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   padding-inline: 5px;
 }
 
@@ -416,4 +465,70 @@
 
 .rv-list .fhead .btn[aria-pressed="true"] {
   background: var(--fill2);
+}
+
+/* ---------- 阶段 4：文件头 13/500，diff 12/1.6 等宽，add/del 用 success/error 三档 ---------- */
+.rv-dpane .dtitle {
+  font-size: var(--fs-sm);
+  border: 1px solid var(--border-3);
+  border-radius: var(--r-md);
+}
+
+.rv-dpane .dtitle b {
+  font: var(--fw-medium) var(--fs-sm) / var(--lh-small) var(--mono);
+  color: var(--text);
+}
+
+.rv-dpane .dline,
+.rv-dpane .sc {
+  font: var(--fs-xs) / 1.6 var(--mono);
+  color: var(--text-2);
+}
+
+.rv-dpane .hunk {
+  font: var(--fs-xs) / 1.6 var(--mono);
+  color: var(--text-4);
+}
+
+/* 底：*-bg；行号槽：*-border；标记：前景色 */
+.rv-dpane .dline.add,
+.rv-dpane .sc.add {
+  background: var(--success-bg);
+}
+
+.rv-dpane .dline.del,
+.rv-dpane .sc.del {
+  background: var(--error-bg);
+}
+
+.rv-dpane .dline.add .rv-ln,
+.rv-dpane .sc.add .rv-ln {
+  background: color-mix(in srgb, var(--success-border) 55%, var(--success-bg));
+  color: var(--success);
+}
+
+.rv-dpane .dline.del .rv-ln,
+.rv-dpane .sc.del .rv-ln {
+  background: color-mix(in srgb, var(--error-border) 55%, var(--error-bg));
+  color: var(--error);
+}
+
+.rv-dpane .dline.add b {
+  color: var(--success);
+}
+
+.rv-dpane .dline.del b {
+  color: var(--error);
+}
+
+.rv-dpane .dline.del span {
+  color: var(--text-2);
+}
+
+.rv-ok {
+  color: var(--success);
+}
+
+.rv-bad {
+  color: var(--error);
 }

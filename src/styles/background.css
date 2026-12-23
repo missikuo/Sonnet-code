@@ -7,9 +7,6 @@
   background: var(--canvas);
 }
 
-.side {
-  background: var(--sb-bg);
-}
 
 .onboard {
   background: var(--bg);
@@ -57,8 +54,16 @@
   filter: saturate(0.7);
 }
 
-/* 开启背景时，侧栏轻微透出草地（只对侧栏做模糊，面积小，开销可控） */
-.app:has(> .ascii-bg) .side {
-  background: color-mix(in srgb, var(--sb-bg) 62%, transparent);
-  backdrop-filter: blur(18px) saturate(1.15);
+/* 玻璃外壳（data-glass="on"）：侧栏 / 任务监控 / 外壳缝隙半透明 + 模糊，透出背后的 ASCII 草地；
+   正文卡（.mainc）始终不透明。玻璃关闭时外壳为不透明 --shell。 */
+[data-glass='on'] .app:has(> .ascii-bg) {
+  background: var(--shell-glass);
+}
+[data-glass='on'] .app .side,
+[data-glass='on'] .app .insp {
+  background: var(--shell-glass);
+  backdrop-filter: var(--shell-blur);
+}
+[data-glass='off'] .app:has(> .ascii-bg) .ascii-bg {
+  display: none;
 }

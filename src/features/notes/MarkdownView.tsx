@@ -349,30 +349,21 @@ export function MarkdownView({ text }: { text: string }) {
       const content = renderInline(headingMatch[2], `h-${i}`);
       if (level === 1) {
         blocks.push(
-          <h1
-            key={`h-${i}`}
-            style={{ fontSize: 19, fontWeight: 650, color: "var(--fg)", margin: "18px 0 8px" }}
-          >
+          <h1 key={`h-${i}`} className="md-h1">
             {content}
           </h1>,
         );
       } else if (level === 2) {
         blocks.push(
-          <h2
-            key={`h-${i}`}
-            style={{ fontSize: 16, fontWeight: 600, color: "var(--fg)", margin: "18px 0 6px" }}
-          >
+          <h2 key={`h-${i}`} className="md-h2">
             {content}
           </h2>,
         );
       } else if (level === 3) {
-        blocks.push(<h3 key={`h-${i}`}>{content}</h3>);
+        blocks.push(<h3 key={`h-${i}`} className="md-h3">{content}</h3>);
       } else {
         blocks.push(
-          <h4
-            key={`h-${i}`}
-            style={{ fontSize: 13.5, fontWeight: 600, color: "var(--fg2)", margin: "14px 0 4px" }}
-          >
+          <h4 key={`h-${i}`} className="md-h4">
             {content}
           </h4>,
         );

@@ -832,7 +832,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
                 {host.running_turns} · 活跃终端 {host.active_terminals}
               </small>
             </div>
-            <div className="scrow-r mono" style={{ fontSize: 12 }}>
+            <div className="scrow-r mono txt-xs">
               内存 {host.memory_load_pct}%
             </div>
           </div>
@@ -846,7 +846,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
                 {formatBytes(host.data_disk_total_bytes)}
               </small>
             </div>
-            <div className="scrow-r mono" style={{ fontSize: 12 }}>
+            <div className="scrow-r mono txt-xs">
               进程 {formatBytes(host.process_working_set_bytes)}
             </div>
           </div>
@@ -878,7 +878,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
                   </b>
                   <small className="mono">{p.path ?? p.error ?? "未找到可执行文件"}</small>
                 </div>
-                <div className="scrow-r mono" style={{ fontSize: 12 }}>
+                <div className="scrow-r mono txt-xs">
                   {p.version ?? (p.available ? "未知版本" : "不可用")}
                 </div>
               </div>
@@ -927,7 +927,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
                   {storage.orphan_attachments}）
                 </small>
               </div>
-              <div className="scrow-r mono" style={{ fontSize: 12 }}>
+              <div className="scrow-r mono txt-xs">
                 {formatBytes(storage.db_bytes)} + WAL {formatBytes(storage.wal_bytes)}
               </div>
             </div>
@@ -941,7 +941,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
                     {ws.orphan_checkpoints.length}）
                   </small>
                 </div>
-                <div className="scrow-r mono" style={{ fontSize: 12 }}>
+                <div className="scrow-r mono txt-xs">
                   {formatBytes(ws.worktrees_bytes)}
                 </div>
               </div>

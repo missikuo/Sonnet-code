@@ -3,69 +3,76 @@
   --sl-font-sans: var(--font);
   --sl-font-serif: var(--serif);
   --sl-font-mono: var(--mono);
-  --sl-font-size-x-small: 11px;
-  --sl-font-size-small: 12px;
-  --sl-font-size-medium: 13.5px;
-  --sl-font-size-large: 15px;
-  --sl-color-neutral-0: var(--bg);
-  --sl-color-neutral-50: var(--tier1);
-  --sl-color-neutral-100: var(--tier2);
-  --sl-color-neutral-200: var(--fill);
-  --sl-color-neutral-300: var(--fill2);
-  --sl-color-neutral-400: var(--faint);
-  --sl-color-neutral-500: var(--muted);
-  --sl-color-neutral-600: var(--muted);
-  --sl-color-neutral-700: var(--fg2);
-  --sl-color-neutral-800: var(--fg2);
-  --sl-color-neutral-900: var(--fg);
-  --sl-color-neutral-950: var(--fg);
-  --sl-color-neutral-1000: var(--fg);
-  --sl-color-primary-50: var(--accentbg);
-  --sl-color-primary-100: var(--accentbg);
-  --sl-color-primary-500: var(--accent);
-  --sl-color-primary-600: var(--accent);
-  --sl-color-primary-700: var(--accent);
-  --sl-color-success-600: var(--ok);
-  --sl-color-warning-600: var(--warn);
-  --sl-color-danger-600: var(--bad);
-  --sl-border-radius-small: var(--r-sm);
-  --sl-border-radius-medium: var(--r);
-  --sl-border-radius-large: var(--rl);
-  --sl-panel-background-color: var(--pop);
+  --sl-font-size-x-small: var(--fs-2xs);
+  --sl-font-size-small: var(--fs-xs);
+  --sl-font-size-medium: var(--fs-md);
+  --sl-font-size-large: var(--fs-lg);
+  --sl-color-neutral-0: var(--content);
+  --sl-color-neutral-50: var(--fill-4);
+  --sl-color-neutral-100: var(--fill-3);
+  --sl-color-neutral-200: var(--border-3);
+  --sl-color-neutral-300: var(--border-2);
+  --sl-color-neutral-400: var(--text-4);
+  --sl-color-neutral-500: var(--text-3);
+  --sl-color-neutral-600: var(--text-3);
+  --sl-color-neutral-700: var(--text-2);
+  --sl-color-neutral-800: var(--text-2);
+  --sl-color-neutral-900: var(--text);
+  --sl-color-neutral-950: var(--text);
+  --sl-color-neutral-1000: var(--text);
+  --sl-color-primary-50: var(--primary-bg);
+  --sl-color-primary-100: var(--primary-bg-hover);
+  --sl-color-primary-500: var(--primary);
+  --sl-color-primary-600: var(--primary);
+  --sl-color-primary-700: var(--primary-hover);
+  --sl-color-success-600: var(--success);
+  --sl-color-warning-600: var(--warning);
+  --sl-color-danger-600: var(--error);
+  --sl-border-radius-small: var(--r-xs);
+  --sl-border-radius-medium: var(--r-sm);
+  --sl-border-radius-large: var(--r-md);
+  --sl-panel-background-color: var(--elevated);
   --sl-panel-border-width: 0px;
   --sl-overlay-background-color: var(--scrim);
-  --sl-shadow-large: var(--popsh);
-  --sl-shadow-x-large: var(--popsh);
-  --sl-focus-ring-color: var(--accent);
-  --sl-focus-ring-offset: 1px;
-  --sl-focus-ring-width: 2px;
-  --sl-focus-ring: 2px solid var(--accent);
+  --sl-shadow-large: var(--shadow-pop);
+  --sl-shadow-x-large: var(--shadow-pop);
+  --sl-focus-ring-color: var(--border-2);
+  --sl-focus-ring-offset: 0px;
+  --sl-focus-ring-width: 1px;
+  --sl-focus-ring: 1px solid var(--border-2);
   --sl-input-height-small: 28px;
   --sl-input-height-medium: 30px;
   --sl-input-height-large: 34px;
   --sl-input-font-family: var(--font);
-  --sl-input-font-size-small: 12px;
-  --sl-input-font-size-medium: 13px;
-  --sl-input-font-size-large: 15px;
-  --sl-input-border-width: 0px;
-  --sl-input-background-color: var(--fill);
-  --sl-input-background-color-hover: var(--fill);
-  --sl-input-background-color-focus: var(--fill);
-  --sl-input-color: var(--fg);
-  --sl-input-color-hover: var(--fg);
-  --sl-input-color-focus: var(--fg);
-  --sl-input-placeholder-color: var(--muted);
+  --sl-input-font-size-small: var(--fs-xs);
+  --sl-input-font-size-medium: var(--fs-sm);
+  --sl-input-font-size-large: var(--fs-md);
+  --sl-input-border-width: 1px;
+  --sl-input-background-color: var(--content);
+  --sl-input-background-color-hover: var(--content);
+  --sl-input-background-color-focus: var(--content);
+  --sl-input-color: var(--text);
+  --sl-input-color-hover: var(--text);
+  --sl-input-color-focus: var(--text);
+  --sl-input-placeholder-color: var(--text-4);
   --sl-input-spacing-medium: 10px;
-  --sl-input-focus-ring-color: var(--accent);
-  --sl-button-font-size-medium: 13px;
-  --sl-tooltip-background-color: var(--pop);
-  --sl-tooltip-color: var(--fg2);
-  --sl-tooltip-font-size: 12px;
-  --sl-tooltip-border-radius: var(--r-menu-item);
+  --sl-input-focus-ring-color: var(--border-4);
+  --sl-button-font-size-medium: var(--fs-sm);
+  --sl-tooltip-background-color: var(--elevated);
+  --sl-tooltip-color: var(--text-2);
+  --sl-tooltip-font-size: var(--fs-xs);
+  --sl-tooltip-border-radius: var(--r-sm);
   --sl-tooltip-padding: 4px 8px;
   --sl-tooltip-arrow-size: 0px;
-  --sl-transition-fast: var(--duration-pop);
-  --sl-transition-medium: var(--duration-view);
+  --sl-transition-x-fast: var(--dur-1);
+  --sl-transition-fast: var(--dur-2);
+  --sl-transition-medium: var(--dur-3);
+  --sl-transition-slow: var(--dur-4);
+  --sl-input-border-color: var(--border-2);
+  --sl-input-border-color-hover: var(--border-1);
+  --sl-input-border-color-focus: var(--border-1);
+  --sl-input-border-radius-medium: var(--r-md);
+  --sl-color-neutral-0-on-primary: var(--on-primary);
 }
 
 sl-button {
@@ -76,19 +83,23 @@ sl-button::part(base) {
   border: 0;
 }
 sl-button[variant='primary']::part(base) {
-  background: var(--accent);
-  color: var(--onaccent);
-  font-weight: 550;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 500;
+}
+sl-button[variant='primary']::part(base):hover {
+  background: var(--primary-hover);
 }
 sl-menu {
-  padding: 5px;
-  border-radius: var(--r-popover);
-  box-shadow: var(--popsh);
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: var(--elevated);
+  box-shadow: var(--shadow-pop);
 }
 sl-menu-item::part(base) {
   height: 28px;
   border-radius: var(--r-menu-item);
-  font: 13px/28px var(--font);
+  font: var(--fs-sm)/28px var(--font);
   color: var(--fg2);
 }
 sl-menu-item:is(:hover, :focus-within)::part(base) {
@@ -102,5 +113,15 @@ sl-tooltip {
   --show-delay: var(--delay-tooltip);
 }
 sl-tooltip::part(body) {
-  box-shadow: var(--popsh);
+  box-shadow: var(--shadow-pop);
+}
+sl-input::part(base),
+sl-select::part(combobox),
+sl-textarea::part(base) {
+  box-shadow: none;
+}
+sl-input:focus-within::part(base),
+sl-select[open]::part(combobox),
+sl-textarea:focus-within::part(base) {
+  box-shadow: var(--shadow-focus);
 }

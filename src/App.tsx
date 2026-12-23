@@ -1,5 +1,6 @@
 import { AsciiBackground } from "./components/background/AsciiBackground";
 import { useAsciiBackground } from "./state/asciiBackground";
+import { applyAppearance, useAppearance } from "./state/appearance";
 import {
   accountStateLabel,
   accountStatus,
@@ -19,6 +20,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type SetStateAction,
 } from "react";
 import {
   Dialog,
@@ -168,6 +170,14 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [inspector, setInspector] = useState<InspectorTab | null>(null);
   const [focusMode, setFocusMode] = useState(false);
+  // 任务监控「固定」：只存本机，固定后切换会话 / 回到工作台时保持打开。
+  const [inspectorPinned, setInspectorPinned] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("sonnet:inspector-pinned") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [codePath, setCodePath] = useState<string | null>(null);
   const [codeLine, setCodeLine] = useState<number | null>(null);
   const [detailsMode, setDetailsMode] = useState<"auto" | "on" | "off">("auto");
@@ -266,8 +276,11 @@ export default function App() {
     pushHistory(view, workspace?.id ?? null, task?.id ?? null);
   }, [ready, view, workspace?.id, task?.id, pushHistory]);
 
-  const { theme, reduce_motion: reduceMotion } = snapshot.preferences;
+  const { theme, reduce_motion: prefersReducedMotion } = snapshot.preferences;
   const [asciiBackground] = useAsciiBackground();
+  const [appearance] = useAppearance();
+  // 「视觉效果」关闭时与「减少动效」合并：都落到 .nomotion。
+  const reduceMotion = prefersReducedMotion || !appearance.visualEffects;
   const resolvedTheme = useSyncExternalStore(subscribeToSystemTheme, () =>
     resolveTheme(theme),
   );
@@ -309,12 +322,28 @@ export default function App() {
   );
   const sidebarOrderRef = useRef<Task[]>([]);
   sidebarOrderRef.current = sidebarPartition.visibleOrder;
+  const lastLookRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     const root = document.documentElement;
+    const look = `${resolvedTheme}/${appearance.palette}/${appearance.glass}`;
+    const prev = lastLookRef.current;
+    lastLookRef.current = look;
     root.dataset.theme = resolvedTheme;
     root.dataset.themeMode = theme;
+    applyAppearance(root, appearance);
     root.classList.toggle("nomotion", reduceMotion);
-  }, [theme, resolvedTheme, reduceMotion]);
+    // 主题 / 配色切换时做 160ms 颜色过渡；首帧和减少动效时跳过。
+    if (prev === null || prev === look || reduceMotion) return;
+    root.classList.add("theming");
+    const id = window.setTimeout(
+      () => root.classList.remove("theming"),
+      durationMs.themeSwitch + 40,
+    );
+    return () => {
+      window.clearTimeout(id);
+      root.classList.remove("theming");
+    };
+  }, [theme, resolvedTheme, reduceMotion, appearance]);
 
   useEffect(() => {
     if (!ready) return;
@@ -1227,10 +1256,36 @@ export default function App() {
     [notify, openTask, pushHistory, refreshTask, reportError],
   );
 
-  const showInspector = useCallback((tab: InspectorTab | null) => {
-    setInspector(tab);
-    if (tab) setCodePath(null);
+  const unpinInspector = useCallback(() => {
+    setInspectorPinned(false);
+    try {
+      localStorage.setItem("sonnet:inspector-pinned", "0");
+    } catch {
+      // Ignore storage errors.
+    }
   }, []);
+
+  const showInspector = useCallback(
+    (tab: InspectorTab | null) => {
+      setInspector(tab);
+      if (tab) setCodePath(null);
+      // 用户主动收起任务监控时同时取消固定，否则固定逻辑会立刻再打开它。
+      else unpinInspector();
+    },
+    [unpinInspector],
+  );
+
+  // 快捷键切换任务监控：收起时同样取消固定。
+  const setInspectorByUser = useCallback(
+    (update: SetStateAction<InspectorTab | null>) => {
+      setInspector((prev) => {
+        const next = typeof update === "function" ? update(prev) : update;
+        if (next === null && prev !== null) queueMicrotask(unpinInspector);
+        return next;
+      });
+    },
+    [unpinInspector],
+  );
 
   const showReview = useCallback((path?: string, turnId?: string) => {
     setReviewPath(path ?? null);
@@ -1507,7 +1562,7 @@ export default function App() {
     paletteOpen,
     setPaletteOpen,
     setFocusMode,
-    setInspector,
+    setInspector: setInspectorByUser,
     setTerminalOpen,
     setSnapshot,
     undoRef,
@@ -1728,6 +1783,23 @@ export default function App() {
     inspector && (view === "work" || view === "review"),
   );
   const isOnboarding = view === "onboarding";
+  const toggleInspectorPin = useCallback(() => {
+    setInspectorPinned((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("sonnet:inspector-pinned", next ? "1" : "0");
+      } catch {
+        // Ignore storage errors; the pin then only lasts for this session.
+      }
+      return next;
+    });
+  }, []);
+  const pinnedTaskId = task && !isNewTask(task) ? task.id : null;
+  useEffect(() => {
+    if (!inspectorPinned || inspector !== null || codePath !== null) return;
+    if ((view !== "work" && view !== "review") || !pinnedTaskId) return;
+    setInspector("changes");
+  }, [inspectorPinned, inspector, codePath, view, pinnedTaskId]);
   const isExistingConversation =
     view === "work" && Boolean(task) && !isNewTask(task);
   const detailsOpen =
@@ -2478,6 +2550,67 @@ export default function App() {
     </div>
   ) : null;
 
+  // 原底部状态栏的内容：迁到输入框下方的一行 meta（审阅页则贴在正文卡底部）。
+  // 工作区 · 本地/工作树 · 分支 · 上下文占用%；终端开关迁到标题栏右侧。
+  const statusMeta =
+    (view === "work" || view === "review") && task ? (
+      <div className="cmeta">
+        {workspace && (
+          <>
+            <button
+              type="button"
+              data-tip="切换项目"
+              onClick={(event) => openWorkspaceMenu(event.currentTarget)}
+            >
+              <Icon name="folder" size={13} />
+              <span>{workspace.name}</span>
+            </button>
+            <i aria-hidden="true">·</i>
+          </>
+        )}
+        <button
+          type="button"
+          data-tip="变更与分支"
+          onClick={() => showInspector(showInspectorHere ? null : "changes")}
+        >
+          <Icon name="branch" size={13} />
+          <span>
+            {isNewTask(task)
+              ? "新会话 · 发送后创建工作树"
+              : `${task.dir === "tree" ? "工作树" : "本地"} · ${task.branch || "未创建分支"}`}
+          </span>
+        </button>
+        {!isNewTask(task) && (
+          <>
+            <i aria-hidden="true">·</i>
+            <button
+              type="button"
+              onClick={() => navigate("usage")}
+              data-tip={
+                contextUsage?.used != null && contextUsage.window != null
+                  ? `${contextUsage.estimated ? "估算 " : ""}${contextUsage.used.toLocaleString()} / ${contextUsage.window.toLocaleString()} Token`
+                  : "提供方尚未报告当前模型的上下文用量"
+              }
+            >
+              <span
+                className="ring"
+                aria-hidden="true"
+                style={{
+                  background: `conic-gradient(var(--text-3) 0 ${contextUsage?.percent ?? 0}%, var(--fill-1) 0)`,
+                }}
+              />
+              <span>
+                上下文{" "}
+                {contextUsage?.percent == null
+                  ? "未知"
+                  : `${contextUsage.estimated ? "约 " : ""}${contextUsage.percent}%`}
+              </span>
+            </button>
+          </>
+        )}
+      </div>
+    ) : null;
+
   if (!ready) return null;
 
   return (
@@ -2498,125 +2631,8 @@ export default function App() {
           className={`app ${showInspectorHere ? "withinsp" : ""} ${focusMode ? "focus" : ""} ${terminalOpen ? "tm" : ""}`.trim()}
         >
           {asciiBackground && <AsciiBackground reduceMotion={reduceMotion} />}
-          <header data-tauri-drag-region>
-            <button
-              type="button"
-              className="ib sbopen"
-              data-tip="展开侧边栏 · Ctrl B"
-              aria-label="展开侧边栏"
-              onClick={() => setFocusMode(false)}
-            >
-              <Icon name="side" />
-            </button>
-            <div className="crumb" data-tauri-drag-region>
-              <span>{workspace?.name ?? "未打开项目"}</span>
-              <i>/</i>
-              {view === "work" &&
-                task?.parent_id &&
-                (() => {
-                  const parent = workspace?.tasks.find(
-                    (item) => item.id === task.parent_id,
-                  );
-                  if (!parent) return null;
-                  return (
-                    <>
-                      <button
-                        type="button"
-                        className="crumb-link"
-                        onClick={() => openTask(parent.id, "work")}
-                      >
-                        {parent.title || "新会话"}
-                      </button>
-                      <i>/</i>
-                    </>
-                  );
-                })()}
-              <b>
-                {view === "work"
-                  ? task?.parent_id
-                    ? task.title ||
-                      (task.kind === "side" ? "新旁聊" : "新子代理任务")
-                    : isNewTask(task)
-                      ? "新会话"
-                      : (task?.title ?? "新会话")
-                  : VIEW_LABELS[view]}
-              </b>
-            </div>
-            <div className="tools">
-              {isExistingConversation && task && (
-                <span className="hacts">
-                  <button
-                    type="button"
-                    className={`ib ${detailsOpen && codePath === null && !showInspectorHere ? "on" : ""}`.trim()}
-                    aria-label="会话详情"
-                    aria-pressed={
-                      detailsOpen && codePath === null && !showInspectorHere
-                    }
-                    data-tip="会话详情"
-                    onClick={toggleDetails}
-                  >
-                    <Icon name="info" />
-                  </button>
-                  <button
-                    type="button"
-                    className={`ib ${codePath !== null ? "on" : ""}`.trim()}
-                    aria-label="代码分栏"
-                    aria-pressed={codePath !== null}
-                    data-tip="代码分栏"
-                    onClick={handleToggleCode}
-                  >
-                    <Icon name="insp" />
-                  </button>
-                  <button
-                    type="button"
-                    className="ib"
-                    aria-label="会话选项"
-                    data-tip="会话选项"
-                    onClick={(event) => taskMenu(event.currentTarget, task)}
-                  >
-                    <Icon name="more" />
-                  </button>
-                  <span className="hsep" aria-hidden="true" />
-                </span>
-              )}
-              <button
-                type="button"
-                className="ib"
-                data-tip="全局搜索 · Ctrl K"
-                aria-label="全局搜索"
-                onClick={() => setPaletteOpen(true)}
-              >
-                <Icon name="search" />
-              </button>
-              {totals.count > 0 && (
-                <button
-                  type="button"
-                  className={`chg ${showInspectorHere ? "on" : ""}`.trim()}
-                  data-tip="变更栏 · Ctrl Shift B"
-                  onClick={() =>
-                    showInspector(showInspectorHere ? null : "changes")
-                  }
-                >
-                  <span>变更 {totals.count}</span>
-                  <span className="add">+{totals.plus}</span>
-                  <span className="del">−{totals.minus}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                className={`ib ${focusMode ? "on" : ""}`.trim()}
-                data-tip="专注模式 · Ctrl B"
-                aria-label="切换专注模式"
-                onClick={() => setFocusMode((v) => !v)}
-              >
-                <Icon name="focus" />
-              </button>
-              {windowControls}
-            </div>
-          </header>
-
           <aside className="side" id="side">
-            <div className="sbh">
+            <div className="sbh" data-tauri-drag-region>
               <button
                 type="button"
                 className="n"
@@ -2643,6 +2659,15 @@ export default function App() {
               <button
                 type="button"
                 className="ib"
+                data-tip="搜索与快速操作 · Ctrl K"
+                aria-label="搜索与快速操作"
+                onClick={() => setPaletteOpen(true)}
+              >
+                <Icon name="search" />
+              </button>
+              <button
+                type="button"
+                className="ib"
                 data-tip="收起侧边栏 · Ctrl B"
                 aria-label="收起侧边栏"
                 onClick={() => setFocusMode(true)}
@@ -2652,17 +2677,19 @@ export default function App() {
             </div>
 
             <div className="sbbody">
-              <button
-                type="button"
-                className="field qa"
-                onClick={() => setPaletteOpen(true)}
-              >
-                <Icon name="search" />
-                <span>快速操作</span>
-                <kbd>Ctrl K</kbd>
-              </button>
-
               <nav className="nav" aria-label="主导航">
+                <button
+                  type="button"
+                  className="nav-new"
+                  aria-label="新任务"
+                  data-tip="新任务 · Ctrl N"
+                  onClick={() => void newTask().catch(reportError)}
+                >
+                  <span className="nic">
+                    <Icon name="plus" />
+                  </span>
+                  <span className="nl">新任务</span>
+                </button>
                 <button
                   type="button"
                   className={view === "inbox" ? "act" : ""}
@@ -2877,10 +2904,137 @@ export default function App() {
             </div>
           </aside>
 
+          <div className="mainc">
+          <header data-tauri-drag-region>
+            <button
+              type="button"
+              className="ib sbopen"
+              data-tip="展开侧边栏 · Ctrl B"
+              aria-label="展开侧边栏"
+              onClick={() => setFocusMode(false)}
+            >
+              <Icon name="side" />
+            </button>
+            <div className="crumb" data-tauri-drag-region>
+              {view === "work" &&
+                task?.parent_id &&
+                (() => {
+                  const parent = workspace?.tasks.find(
+                    (item) => item.id === task.parent_id,
+                  );
+                  if (!parent) return null;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        className="crumb-link"
+                        onClick={() => openTask(parent.id, "work")}
+                      >
+                        {parent.title || "新会话"}
+                      </button>
+                      <i>/</i>
+                    </>
+                  );
+                })()}
+              <b>
+                {view === "work"
+                  ? task?.parent_id
+                    ? task.title ||
+                      (task.kind === "side" ? "新旁聊" : "新子代理任务")
+                    : isNewTask(task)
+                      ? "新会话"
+                      : (task?.title ?? "新会话")
+                  : VIEW_LABELS[view]}
+              </b>
+            </div>
+            <div className="tools">
+              {isExistingConversation && task && (
+                <span className="hacts">
+                  <button
+                    type="button"
+                    className={`ib ${detailsOpen && codePath === null && !showInspectorHere ? "on" : ""}`.trim()}
+                    aria-label="会话详情"
+                    aria-pressed={
+                      detailsOpen && codePath === null && !showInspectorHere
+                    }
+                    data-tip="会话详情"
+                    onClick={toggleDetails}
+                  >
+                    <Icon name="info" />
+                  </button>
+                  <button
+                    type="button"
+                    className={`ib ${codePath !== null ? "on" : ""}`.trim()}
+                    aria-label="代码分栏"
+                    aria-pressed={codePath !== null}
+                    data-tip="代码分栏"
+                    onClick={handleToggleCode}
+                  >
+                    <Icon name="insp" />
+                  </button>
+                  <button
+                    type="button"
+                    className="ib"
+                    aria-label="会话选项"
+                    data-tip="会话选项"
+                    onClick={(event) => taskMenu(event.currentTarget, task)}
+                  >
+                    <Icon name="more" />
+                  </button>
+                  <span className="hsep" aria-hidden="true" />
+                </span>
+              )}
+              <button
+                type="button"
+                className="ib hsearch"
+                data-tip="全局搜索 · Ctrl K"
+                aria-label="全局搜索"
+                onClick={() => setPaletteOpen(true)}
+              >
+                <Icon name="search" />
+              </button>
+              {totals.count > 0 && (
+                <button
+                  type="button"
+                  className={`chg ${showInspectorHere ? "on" : ""}`.trim()}
+                  data-tip="变更栏 · Ctrl Shift B"
+                  onClick={() =>
+                    showInspector(showInspectorHere ? null : "changes")
+                  }
+                >
+                  <span>变更 {totals.count}</span>
+                  <span className="add">+{totals.plus}</span>
+                  <span className="del">−{totals.minus}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className={`ib ${focusMode ? "on" : ""}`.trim()}
+                data-tip="专注模式 · Ctrl B"
+                aria-label="切换专注模式"
+                onClick={() => setFocusMode((v) => !v)}
+              >
+                <Icon name="focus" />
+              </button>
+              <button
+                type="button"
+                className={`ib ${terminalOpen ? "on" : ""}`.trim()}
+                data-tip="终端 · Ctrl `"
+                aria-label="切换终端"
+                aria-pressed={terminalOpen}
+                onClick={() => setTerminalOpen((v) => !v)}
+              >
+                <Icon name="term" />
+              </button>
+              {!showInspectorHere && windowControls}
+            </div>
+          </header>
+
           <main className="views">
             {view === "work" && (
               <WorkView
                 {...viewProps}
+                composerMeta={statusMeta}
                 detailsMode={detailsMode}
                 onCloseDetails={() => setDetailsMode("off")}
                 onApprove={handleApprove}
@@ -2958,10 +3112,17 @@ export default function App() {
               </Suspense>
             )}
           </main>
+          {view === "review" && statusMeta && (
+            <div className="cmeta-bar">{statusMeta}</div>
+          )}
+          </div>
 
           {showInspectorHere && (
             <Inspector
               {...viewProps}
+              inspectorPinned={inspectorPinned}
+              onToggleInspectorPin={toggleInspectorPin}
+              windowControls={windowControls}
               onRollback={handleRollback}
               onCommit={handleCommit}
               onMerge={handleMerge}
@@ -2972,61 +3133,6 @@ export default function App() {
             />
           )}
 
-          <footer className="status" id="status">
-            {(view === "work" || view === "review") && task && (
-              <button
-                type="button"
-                onClick={() =>
-                  showInspector(showInspectorHere ? null : "changes")
-                }
-              >
-                <Icon name="branch" size={13} />
-                <span>
-                  {isNewTask(task)
-                    ? "新会话 · 发送后创建工作树"
-                    : `${task.branch || "未创建分支"} · ${task.dir === "tree" ? "工作树" : "主目录"}`}
-                </span>
-              </button>
-            )}
-            <span className="sp" />
-            {(view === "work" || view === "review") &&
-              task &&
-              !isNewTask(task) && (
-                <button
-                  type="button"
-                  onClick={() => navigate("usage")}
-                  data-tip={
-                    contextUsage?.used != null && contextUsage.window != null
-                      ? `${contextUsage.estimated ? "估算 " : ""}${contextUsage.used.toLocaleString()} / ${contextUsage.window.toLocaleString()} Token`
-                      : "提供方尚未报告当前模型的上下文用量"
-                  }
-                >
-                  <span
-                    className="ring"
-                    aria-hidden="true"
-                    style={{
-                      background: `conic-gradient(var(--accent) 0 ${contextUsage?.percent ?? 0}%, var(--fill2) 0)`,
-                    }}
-                  />
-                  <span>
-                    上下文{" "}
-                    {contextUsage?.percent == null
-                      ? "未知"
-                      : `${contextUsage.estimated ? "约 " : ""}${contextUsage.percent}%`}
-                  </span>
-                </button>
-              )}
-            <button
-              type="button"
-              className={terminalOpen ? "on" : ""}
-              data-tip="终端 · Ctrl `"
-              onClick={() => setTerminalOpen((v) => !v)}
-            >
-              <Icon name="term" size={13} />
-              <span>终端</span>
-            </button>
-            <span style={{ padding: "0 8px" }}>UTF-8 · LF</span>
-          </footer>
         </div>
       )}
 

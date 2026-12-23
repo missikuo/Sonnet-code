@@ -181,6 +181,11 @@ export function Loader({
         strokeWidth={strokeWidth}
         aria-hidden="true"
       >
+        <g className="ks-ghost" aria-hidden="true">
+          {strokes.map(([d], index) => (
+            <path key={`g-${safeKind}-${index}`} d={d} />
+          ))}
+        </g>
         {strokes.map((spec, index) => {
           const [d, accent] = spec
           const delayStep = Math.round(index * stepUnit)

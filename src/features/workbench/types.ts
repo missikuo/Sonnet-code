@@ -1,9 +1,17 @@
+import type { ReactNode } from "react";
 import type { ApprovalDecision } from "../../ipc";
 import type { ViewProps } from "../context";
 
 export type RollbackMode = "conversation" | "files" | "fork";
 
 export interface WorkbenchCallbacks {
+  /** 输入框下方的一行 meta（工作区 · 本地/工作树 · 分支 · 上下文占用），由 App 提供 */
+  composerMeta?: ReactNode;
+  /** 任务监控（Inspector）是否固定：固定后切换会话保持打开 */
+  inspectorPinned?: boolean;
+  onToggleInspectorPin?: () => void;
+  /** 自绘窗口按钮（无系统标题栏时），在 Inspector 打开时放到它的标题行右侧 */
+  windowControls?: ReactNode;
   detailsMode?: "auto" | "on" | "off";
   onCloseDetails?: () => void;
   onApprove?: (

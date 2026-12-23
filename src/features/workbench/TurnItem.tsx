@@ -1,8 +1,7 @@
 import {quote} from "../../ipc/excerpts";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Icon,
-  LOADER_META,
   Loader,
   ProviderLogo,
   stepAnimKind,
@@ -20,6 +19,7 @@ import {
   invokeApprove,
   openRollbackMenu,
   invokeStopTurn,
+  isOverlayOpen,
   tagClassForState,
 } from "./utils";
 
@@ -33,6 +33,11 @@ interface TurnItemProps {
   onRetry: (prompt: string) => void;
 }
 
+/**
+ * 问题卡（Qoder 风格）：编号选项，数字键 1–9 直选，↵ 提交 / 下一题，Esc 跳过；
+ * 最后一行是「其他答案」输入（仅当问题接受自由文本）+「跳过」。多题时顶部用 Q1 · Q2 小标签逐题切换。
+ * 「跳过」= 以 null 回答，后端按拒绝处理整组追问。
+ */
 function UserInputForm({
   questions,
   message,
@@ -45,74 +50,164 @@ function UserInputForm({
   const [choices, setChoices] = useState<Record<string, string[]>>({});
   const [custom, setCustom] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [active, setActive] = useState(0);
+  const formRef = useRef<HTMLFormElement | null>(null);
   const answers = Object.fromEntries(questions.map(({ id, multiple }) => {
     const text = (custom[id] ?? "").trim();
     const selected = choices[id] ?? [];
     return [id, text ? (multiple ? [...new Set([...selected, text])] : [text]) : selected];
   }));
   const ready = questions.every(({ id, required }) => !required || answers[id].length > 0);
-  return (
-    <form className="approve" onSubmit={async (event) => {
-      event.preventDefault();
-      if (submitting || !ready) return;
-      setSubmitting(true);
-      try {
-        await submit(answers);
-      } finally {
-        setSubmitting(false);
+  const current = questions[Math.min(active, Math.max(0, questions.length - 1))];
+  const isLastQ = active >= questions.length - 1;
+
+  const pick = (question: InputQuestion, label: string, on?: boolean) => {
+    const selected = choices[question.id] ?? [];
+    const next = question.multiple
+      ? (on ?? !selected.includes(label))
+        ? [...selected.filter((l) => l !== label), label]
+        : selected.filter((l) => l !== label)
+      : [label];
+    setChoices((prev) => ({ ...prev, [question.id]: next }));
+    if (!question.multiple) setCustom((prev) => ({ ...prev, [question.id]: "" }));
+  };
+
+  const doSubmit = async (value: Record<string, string[]> | null) => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await submit(value);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const advance = () => {
+    if (!isLastQ) {
+      setActive((i) => i + 1);
+      return;
+    }
+    if (ready) void doSubmit(answers);
+  };
+
+  // 数字键直选 / ↵ 提交 / Esc 跳过：只在焦点不在其他输入框时生效
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || submitting) return;
+      if (isOverlayOpen()) return;
+      const target = e.target as HTMLElement | null;
+      const isChoice =
+        target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox");
+      const inField =
+        !!target &&
+        !isChoice &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+      const inOwnField = inField && !!formRef.current?.contains(target);
+      if (inField && !inOwnField) return;
+      if (!inField && current && /^[1-9]$/.test(e.key)) {
+        const option = current.options[Number(e.key) - 1];
+        if (!option) return;
+        e.preventDefault();
+        pick(current, option.label);
+        return;
       }
+      const enterScope =
+        !target || target === document.body || (!!formRef.current?.contains(target) && target.tagName !== "BUTTON");
+      if (e.key === "Enter" && !e.shiftKey && !inField && enterScope) {
+        e.preventDefault();
+        advance();
+        return;
+      }
+      if (e.key === "Escape" && !inField) {
+        e.preventDefault();
+        void doSubmit(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  return (
+    <form ref={formRef} className="wb-qcard" onSubmit={(event) => {
+      event.preventDefault();
+      advance();
     }}>
-      {message && <pre className="wb-approve-pre">{message}</pre>}
-      {questions.map((question) => (
-        <fieldset key={question.id} className="wb-input-question" disabled={submitting}>
-          <legend>{question.question}</legend>
-          {question.options.map((option) => {
-            const selected = choices[question.id] ?? [];
+      {message && <pre className="wb-approve-pre wb-qmsg">{message}</pre>}
+      {questions.length > 1 && (
+        <div className="wb-qtabs" role="tablist">
+          {questions.map((question, qi) => (
+            <button
+              key={question.id}
+              type="button"
+              role="tab"
+              aria-selected={qi === active}
+              className={`wb-qtab ${qi === active ? "on" : ""} ${answers[question.id].length ? "done" : ""}`.trim()}
+              onClick={() => setActive(qi)}
+              title={question.header || question.question}
+            >
+              Q{qi + 1}
+              {answers[question.id].length > 0 && <Icon name="check" size={10} />}
+            </button>
+          ))}
+        </div>
+      )}
+      {current && (
+        <fieldset key={current.id} className="wb-qbody" disabled={submitting}>
+          <legend className="wb-qtitle">{current.question}</legend>
+          {current.options.map((option, oi) => {
+            const selected = (choices[current.id] ?? []).includes(option.label);
             return (
-              <label key={option.label}>
+              <label key={option.label} className={`wb-qopt ${selected ? "on" : ""}`.trim()}>
                 <input
-                  name={question.id}
-                  type={question.multiple ? "checkbox" : "radio"}
-                  checked={selected.includes(option.label)}
-                  onChange={(event) => {
-                    const next = question.multiple
-                      ? event.target.checked
-                        ? [...selected, option.label]
-                        : selected.filter((label) => label !== option.label)
-                      : [option.label];
-                    setChoices({ ...choices, [question.id]: next });
-                    if (!question.multiple) setCustom({ ...custom, [question.id]: "" });
-                  }}
+                  name={current.id}
+                  type={current.multiple ? "checkbox" : "radio"}
+                  checked={selected}
+                  onChange={(event) => pick(current, option.label, event.target.checked)}
                 />
-                <span>{option.label}{option.description && <small>{option.description}</small>}</span>
+                <span className="wb-qnum">{oi < 9 ? oi + 1 : "·"}</span>
+                <span className="wb-qlabel">
+                  {option.label}
+                  {option.description && <small>{option.description}</small>}
+                </span>
               </label>
             );
           })}
-          {question.accepts_text && <input
-            className="tinput sm"
-            value={custom[question.id] ?? ""}
-            aria-label={`${question.header || question.question}的自定义答案`}
-            placeholder="输入其他答案"
-            onChange={(event) => {
-              setCustom({ ...custom, [question.id]: event.target.value });
-              if (!question.multiple) setChoices({ ...choices, [question.id]: [] });
-            }}
-          />}
+          <div className="wb-qother">
+            {current.accepts_text ? (
+              <input
+                className="tinput sm"
+                value={custom[current.id] ?? ""}
+                aria-label={`${current.header || current.question}的其他答案`}
+                placeholder="其他答案…"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setCustom((prev) => ({ ...prev, [current.id]: value }));
+                  if (!current.multiple) setChoices((prev) => ({ ...prev, [current.id]: [] }));
+                }}
+              />
+            ) : (
+              <span className="wb-qhint">数字键 1–{Math.min(9, current.options.length)} 选择</span>
+            )}
+            <button type="button" className="btn ghost" disabled={submitting} onClick={() => void doSubmit(null)}>
+              跳过 <kbd>Esc</kbd>
+            </button>
+            <button
+              type="submit"
+              className="btn pri"
+              disabled={submitting || (isLastQ && !ready)}
+            >
+              {isLastQ ? "提交" : "下一题"} <kbd>↵</kbd>
+            </button>
+          </div>
         </fieldset>
-      ))}
-      <div className="inline-acts">
-        <button type="submit" className="btn pri" disabled={!ready || submitting}>
-          {questions.length ? "提交答案" : "继续"}
-        </button>
-        {message && <button type="button" className="btn ghost" disabled={submitting} onClick={async () => {
-          setSubmitting(true);
-          try {
-            await submit(null);
-          } finally {
-            setSubmitting(false);
-          }
-        }}>拒绝</button>}
-      </div>
+      )}
+      {!current && (
+        <div className="wb-qother">
+          <span className="wb-qhint" />
+          <button type="button" className="btn ghost" disabled={submitting} onClick={() => void doSubmit(null)}>拒绝</button>
+          <button type="submit" className="btn pri" disabled={submitting}>继续 <kbd>↵</kbd></button>
+        </div>
+      )}
     </form>
   );
 }
@@ -272,10 +367,12 @@ function ReplyMarkdown({
   text,
   onOpenFile,
   onCopyCode,
+  streaming = false,
 }: {
   text: string;
   onOpenFile: (path: string) => void;
   onCopyCode: (code: string) => void;
+  streaming?: boolean;
 }) {
   if (!text) return null;
   const lines = text.replace(/\r\n/g, "\n").split("\n");
@@ -283,6 +380,8 @@ function ReplyMarkdown({
   let i = 0;
 
   while (i < lines.length) {
+    // 以块的起始行作 key：流式追加时已有块不会被重新挂载（新块才有入场动画）
+    const start = i;
     const line = lines[i];
 
     // Fenced code block
@@ -298,7 +397,7 @@ function ReplyMarkdown({
       if (i < lines.length) i += 1;
       const codeText = codeLines.join("\n");
       blocks.push(
-        <div className="wb-md-pre-wrap" key={`pre-${i}`}>
+        <div className="wb-md-pre-wrap" key={`pre-${start}`}>
           <div className="wb-md-pre-head">
             <span>{lang}</span>
             <button
@@ -333,15 +432,15 @@ function ReplyMarkdown({
       const content = renderInlineMarkdown(heading[2], `h-${i}`, onOpenFile);
       blocks.push(
         level === 1 ? (
-          <h3 className={cls} key={`h-${i}`}>
+          <h3 className={cls} key={`h-${start}`}>
             {content}
           </h3>
         ) : level === 2 ? (
-          <h4 className={cls} key={`h-${i}`}>
+          <h4 className={cls} key={`h-${start}`}>
             {content}
           </h4>
         ) : (
-          <h5 className={cls} key={`h-${i}`}>
+          <h5 className={cls} key={`h-${start}`}>
             {content}
           </h5>
         ),
@@ -364,7 +463,7 @@ function ReplyMarkdown({
         i += 1;
       }
       blocks.push(
-        <div className="wb-md-table-wrap" key={`tbl-${i}`}>
+        <div className="wb-md-table-wrap" key={`tbl-${start}`}>
           <table className="wb-md-table">
             <thead>
               <tr>
@@ -404,7 +503,7 @@ function ReplyMarkdown({
         i += 1;
       }
       blocks.push(
-        <blockquote className="wb-md-quote" key={`q-${i}`}>
+        <blockquote className="wb-md-quote" key={`q-${start}`}>
           {quoteLines.map((ql, qi) => (
             <div key={qi}>
               {renderInlineMarkdown(ql, `q-${i}-${qi}`, onOpenFile)}
@@ -423,7 +522,7 @@ function ReplyMarkdown({
         i += 1;
       }
       blocks.push(
-        <ul className="wb-md-list" key={`ul-${i}`}>
+        <ul className="wb-md-list" key={`ul-${start}`}>
           {items.map((it, ii) => (
             <li key={ii}>
               {renderInlineMarkdown(it, `ul-${i}-${ii}`, onOpenFile)}
@@ -442,7 +541,7 @@ function ReplyMarkdown({
         i += 1;
       }
       blocks.push(
-        <ol className="wb-md-list" key={`ol-${i}`}>
+        <ol className="wb-md-list" key={`ol-${start}`}>
           {items.map((it, ii) => (
             <li key={ii}>
               {renderInlineMarkdown(it, `ol-${i}-${ii}`, onOpenFile)}
@@ -475,7 +574,7 @@ function ReplyMarkdown({
       i += 1;
     }
     blocks.push(
-      <p key={`p-${i}`} className="wb-reply-para">
+      <p key={`p-${start}`} className="wb-reply-para">
         {paraLines.map((pl, pi) => (
           <Fragment key={pi}>
             {pi > 0 && <br />}
@@ -486,7 +585,143 @@ function ReplyMarkdown({
     );
   }
 
-  return <div className="wb-md">{blocks}</div>;
+  return <div className={`wb-md ${streaming ? "streaming" : ""}`.trim()}>{blocks}</div>;
+}
+
+/** 把工具名映射成「已执行命令 / 已读取 …」这类完成态动词；识别不了就保留原名。 */
+function stepVerb(name: string): string {
+  if (/bash|shell|command|exec|terminal|run_?cmd|命令|终端/i.test(name)) return "已执行命令";
+  if (/^(read|view|cat|open)|读取|阅读|查看/i.test(name)) return "已读取";
+  if (/edit|write|patch|create|apply|编辑|写入|修改|新建/i.test(name)) return "已编辑";
+  if (/search|grep|glob|find|检索|搜索|查找/i.test(name)) return "已检索";
+  if (/fetch|web|browse|网页/i.test(name)) return "已访问";
+  if (/todo|plan|计划|待办/i.test(name)) return "已更新计划";
+  return name;
+}
+
+const FAIL_STATUS = new Set(["failed", "declined", "rejected"]);
+const OK_STATUS = new Set(["completed", "accepted"]);
+
+/** 等宽耗时：12s / 3m05s */
+function fmtSecs(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  return `${m}m${String(s % 60).padStart(2, "0")}s`;
+}
+
+/**
+ * 工具组：「查看 N 个步骤 ⌄」，展开后是带 1px 引导线的白底细边卡片，上下 mask 渐隐；
+ * 运行中默认展开、箭头 ±1px 轻晃；结束后自动折叠并显示等宽用时。
+ * TODO(qoder): 「深度思考」块——Turn 目前没有 reasoning / thinking 字段（IPC 只给 steps + reply），
+ * 后端补齐后用同一套 .wb-act 结构渲染，标签「深度思考」。
+ */
+function StepGroup({ turn, running }: { turn: Turn; running: boolean }) {
+  const [open, setOpen] = useState(running);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const wasRunning = useRef(running);
+  useEffect(() => {
+    // 运行 → 结束：自动折叠；重新运行：自动展开
+    if (wasRunning.current && !running) setOpen(false);
+    if (!wasRunning.current && running) setOpen(true);
+    wasRunning.current = running;
+  }, [running]);
+
+  const toggleStep = (id: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const count = turn.steps.length;
+  return (
+    <div className={`wb-act ${open ? "open" : ""} ${running ? "running" : ""}`.trim()}>
+      <button
+        type="button"
+        className="wb-act-head"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon name="term" size={13} />
+        <span>查看 {count} 个步骤</span>
+        <Icon name="down" size={12} className="wb-act-chev" />
+        {!running && turn.elapsed > 0 && (
+          <span className="wb-act-time">{fmtSecs(turn.elapsed)}</span>
+        )}
+      </button>
+      {open && (
+        <div className="wb-act-body">
+          <div className="wb-act-card">
+            <div className="wb-act-scroll">
+            {turn.steps.map((step, si) => {
+              const status = step.status ?? "";
+              const live = running && si === count - 1 && !status;
+              const failed = FAIL_STATUS.has(status);
+              const ok = OK_STATUS.has(status) || (!running && !failed && !status);
+              const hasDetail = Boolean(step.input || step.output);
+              const stepOpen = expanded.has(step.id);
+              const label = ok ? stepVerb(step.name) : step.name;
+              return (
+                <div key={step.id} className="wb-act-item">
+                  <button
+                    type="button"
+                    className="wb-step-btn"
+                    aria-expanded={hasDetail ? stepOpen : undefined}
+                    disabled={!hasDetail}
+                    onClick={() => toggleStep(step.id)}
+                    title={step.status}
+                  >
+                    <span className={`wb-step-mark ${failed ? "bad" : live ? "live" : ok ? "ok" : "mut"}`}>
+                      {failed ? (
+                        <Icon name="x" size={12} />
+                      ) : live ? (
+                        <span className="wb-spin" aria-hidden="true" />
+                      ) : ok ? (
+                        <Icon name="check" size={12} />
+                      ) : status === "cancelled" ? (
+                        "–"
+                      ) : status === "notice" ? (
+                        <Icon name="info" size={12} />
+                      ) : (
+                        "·"
+                      )}
+                    </span>
+                    <span className="wb-step-name">{label}</span>
+                    {step.input && <span className="wb-step-text">{step.input.slice(0, 200)}</span>}
+                  </button>
+                  {stepOpen && (
+                    <div className="wb-step-detail">
+                      {step.input && (
+                        <>
+                          <div className="wb-step-detail-label">输入</div>
+                          <div>{step.input}</div>
+                        </>
+                      )}
+                      {step.output && (
+                        <>
+                          <div
+                            className="wb-step-detail-label"
+                            style={step.input ? { marginTop: 6 } : undefined}
+                          >
+                            输出
+                          </div>
+                          <div>{step.output}</div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function TurnItem({
@@ -501,25 +736,16 @@ export function TurnItem({
   const [logExpanded, setLogExpanded] = useState(false);
   const [approving, setApproving] = useState(false);
   const [executingPlan, setExecutingPlan] = useState(false);
-  const [expandedSteps, setExpandedSteps] = useState<Set<string>>(() => new Set());
 
   const profile = findProfile(wb.snapshot, turn.profile_id);
   const state = isLast ? task.state : turn.state;
   const aheadKind = stepAnimKind(state, task.title, turn);
   const request = isLast && state === "ask" ? turn.approval : null;
   const showApprove = request !== null;
+  const running = state === "run" && isLast;
   const couplet = deriveCouplet(turn);
   const canRollback =
     !["run", "ask", "wait", "closed"].includes(task.state);
-
-  const toggleStep = (id: string) => {
-    setExpandedSteps((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
 
   const handleDecision = async (decision: ApprovalDecision) => {
     if (approving || !request || request.questions) return;
@@ -577,11 +803,14 @@ export function TurnItem({
       : `${errLines.slice(0, 4).join("\n")}\n…`;
 
   const displayTime = formatDisplayTime(turn.time);
+  const waitingQueue = state === "wait" && isLast && !showApprove;
+  const finishedElapsed =
+    state === "done" || state === "stop" || state === "failed" ? turn.elapsed : 0;
 
   return (
-    <div className="wb-turn">
-      {/* User message bubble */}
-      <div className="user">
+    <div className="wb-turn" data-turn={index}>
+      {/* 用户消息：通栏浅色块 */}
+      <div className="user wb-user">
         {turn.refs.length > 0 && (
           <div className="chips wb-chips-inline">
             {turn.refs.map((r) => (
@@ -600,127 +829,53 @@ export function TurnItem({
             ))}
           </div>
         )}
-        <div>{turn.prompt}</div>
+        <div className="wb-user-text">{turn.prompt}</div>
       </div>
 
-      {/* Agent header */}
+      {/* 助手头：模型 + 状态 */}
       <div className="ahead">
         {profile && <ProviderLogo provider={profile.provider} size={14} />}
         <b>{turn.model}</b>
-        <Loader kind={aheadKind} size={15} />
+        {state === "ask" && isLast ? (
+          <span className="wb-pulse-dot" aria-hidden="true" />
+        ) : (
+          <Loader kind={aheadKind} size={15} />
+        )}
         <span className={`tag ${tagClassForState(state)}`}>
           {stateNames[state]}
-          {state === "run" && isLast && ` ${fmtMmss(elapsedSeconds)}`}
+          {running && ` ${fmtMmss(elapsedSeconds)}`}
         </span>
-        <span>
-          {state === "done"
-            ? `用时 ${fmtDuration(turn.elapsed || task.elapsed)}`
-            : state === "stop"
-              ? `用时 ${fmtDuration(turn.elapsed)}`
-              : displayTime}
-        </span>
+        <span>{displayTime}</span>
       </div>
 
-      {/* Tool steps */}
-      {turn.steps.length > 0 && (
-        <div className="steps">
-          {turn.steps.map((step) => {
-            const open = expandedSteps.has(step.id);
-            const mark=({failed:"×",declined:"×",rejected:"×",cancelled:"–",completed:"✓",accepted:"✓",notice:"i",uncertain:"?",plan:"≡"} as Record<string,string>)[step.status??""]??(turn.state==="run"||turn.state==="ask"?"…":"·");
-            const hasDetail = Boolean(step.input || step.output);
-            return (
-              <div key={step.id}>
-                {hasDetail ? (
-                  <button
-                    type="button"
-                    className="wb-step-btn"
-                    aria-expanded={open}
-                    onClick={() => toggleStep(step.id)}
-                  >
-                    <span className="wb-step-mark" title={step.status}>{mark}</span>
-                    <span className="wb-step-text">
-                      {step.name}
-                      {step.input ? ` · ${step.input.slice(0,120)}` : ""}
-                    </span>
-                  </button>
-                ) : (
-                  <div>
-                    <span title={step.status}>{mark}</span>
-                    {step.name}
-                  </div>
-                )}
-                {open && (
-                  <div className="wb-step-detail">
-                    {step.input && (
-                      <>
-                        <div className="wb-step-detail-label">输入</div>
-                        <div>{step.input}</div>
-                      </>
-                    )}
-                    {step.output && (
-                      <>
-                        <div
-                          className="wb-step-detail-label"
-                          style={step.input ? { marginTop: 6 } : undefined}
-                        >
-                          输出
-                        </div>
-                        <div>{step.output}</div>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+      {/* 工具组 */}
+      {turn.steps.length > 0 && <StepGroup turn={turn} running={running} />}
+
+      {/* 回答前：三点跳动占位 */}
+      {running && !turn.reply && (
+        <div className="wb-answer-wait" role="status" aria-label="正在生成回答">
+          <span className="wb-spin" aria-hidden="true" />
+          <span className="wb-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
         </div>
       )}
 
-      {/* Active thinking / running card */}
-      {state === "run" && isLast && (
-        <div className="think-card">
-          <Loader kind={aheadKind} size={20} />
-          <div className="tc-body">
-            <div className="tc-title">
-              <span>{turn.model}</span>
-              <span className={`px-mode ${aheadKind}`}>
-                {LOADER_META[aheadKind].label}
-              </span>
-              <em>{fmtMmss(elapsedSeconds)}</em>
-            </div>
-            <div className="tc-text">
-              {turn.steps.length > 0
-                ? `${turn.steps[turn.steps.length - 1].name}${turn.steps[turn.steps.length - 1].input ? ` · ${turn.steps[turn.steps.length - 1].input}` : ""}`
-                : turn.reply || "正在思考…"}
-            </div>
-          </div>
-          <button type="button" className="btn sec" onClick={handleStop}>
-            停止 <kbd>Esc</kbd>
-          </button>
-        </div>
-      )}
-
-      {/* Live streaming reply body while running */}
-      {state === "run" && isLast && turn.reply && (
-        <div className="wb-live-reply">
-          <ReplyMarkdown
-            text={turn.reply}
-            onOpenFile={(p) => wb.showCode(p)}
-            onCopyCode={handleCopyCode}
-          />
-        </div>
+      {/* 正文：运行中流式、完成后同一位置，不重新挂载 */}
+      {!waitingQueue && (
+        <ReplyMarkdown
+          text={turn.reply}
+          streaming={running}
+          onOpenFile={(p) => wb.showCode(p)}
+          onCopyCode={handleCopyCode}
+        />
       )}
 
       {/* Inline approval block */}
       {request && (
         <Fragment>
-          {turn.reply && (
-            <ReplyMarkdown
-              text={turn.reply}
-              onOpenFile={(p) => wb.showCode(p)}
-              onCopyCode={handleCopyCode}
-            />
-          )}
           {turn.pending_approvals.length > 0 && (
             <small>另有 {turn.pending_approvals.length} 项请求待处理</small>
           )}
@@ -740,6 +895,7 @@ export function TurnItem({
             />
           ) : <div className="approve">
             <div className="q">
+              <span className="wb-pulse-dot" aria-hidden="true" />
               <Icon name="shield" />
               <span>{request.title}</span>
             </div>
@@ -811,27 +967,16 @@ export function TurnItem({
         </section>
       )}
 
-      {/* Wait state */}
-      {state === "wait" && isLast && !showApprove && (
+      {/* 排队中：主色呼吸点 */}
+      {waitingQueue && (
         <div className="done-approve">
-          <Loader kind="waiting" size={18} />
+          <span className="wb-pulse-dot" aria-hidden="true" />
           <span>{turn.reply || "已加入队列，其他任务结束后自动开始。"}</span>
           <button type="button" className="btn ghost" onClick={handleStop}>
             取消排队
           </button>
         </div>
       )}
-
-      {/* Reply body */}
-      {!(state === "run" && isLast) &&
-        !(state === "wait" && isLast) &&
-        !showApprove && (
-          <ReplyMarkdown
-            text={turn.reply}
-            onOpenFile={(p) => wb.showCode(p)}
-            onCopyCode={handleCopyCode}
-          />
-        )}
 
       {/* Error block */}
       {turn.error && (
@@ -905,11 +1050,10 @@ export function TurnItem({
         </div>
       )}
 
-      {/* Action row */}
-      {!(state === "run" && isLast) && !showApprove && (
-        <div className="actions">
-          {task.kind==="root"&&<button type="button" className="btn ghost" onClick={()=>void wb.createChildTask?.(task.id,"side",undefined,turn.id)}>从此处旁聊</button>}
-          <button type="button" className="ib" aria-label="引用本轮" data-tip="引用本轮" onClick={()=>void quote(wb,task,"历史消息 · "+displayTime,[turn.id,turn.prompt,turn.reply].join("\n")).catch(wb.reportError)}><Icon name="clip"/></button>
+      {/* 回复操作行：复制 / 分支 / 引用 / 重试 / 回滚 … 右侧等宽耗时。
+          TODO(qoder): 赞 / 踩——IPC 没有反馈接口，暂不渲染。 */}
+      {!running && !showApprove && !waitingQueue && (
+        <div className="actions wb-actions">
           <button
             type="button"
             className="ib"
@@ -919,6 +1063,18 @@ export function TurnItem({
           >
             <Icon name="copy" />
           </button>
+          {task.kind === "root" && wb.createChildTask && (
+            <button
+              type="button"
+              className="ib"
+              aria-label="从此处分支（旁聊）"
+              data-tip="从此处分支（旁聊）"
+              onClick={() => void wb.createChildTask?.(task.id, "side", undefined, turn.id)}
+            >
+              <Icon name="branch" />
+            </button>
+          )}
+          <button type="button" className="ib" aria-label="引用本轮" data-tip="引用本轮" onClick={()=>void quote(wb,task,"历史消息 · "+displayTime,[turn.id,turn.prompt,turn.reply].join("\n")).catch(wb.reportError)}><Icon name="clip"/></button>
           <button
             type="button"
             className="ib"
@@ -955,6 +1111,11 @@ export function TurnItem({
             >
               审阅本轮 {turn.changed_files.length} 个变更文件
             </button>
+          )}
+          {finishedElapsed > 0 && (
+            <span className="wb-elapsed" data-tip={`用时 ${fmtDuration(finishedElapsed)}`}>
+              {fmtSecs(finishedElapsed)}
+            </span>
           )}
         </div>
       )}

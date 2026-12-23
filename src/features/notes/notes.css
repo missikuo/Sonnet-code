@@ -19,7 +19,7 @@
   border: 0;
   background: var(--clear);
   color: var(--fg);
-  font: 12.5px var(--font);
+  font: var(--fs-sm) var(--font);
   outline: none;
 }
 
@@ -28,8 +28,8 @@
 }
 
 .notes-search:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
 
 .notes-search .ib {
@@ -39,21 +39,22 @@
 
 .notes-row {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
   width: calc(100% + 16px);
-  padding: 9px 8px;
-  margin: 0 -8px;
-  border-radius: var(--r);
+  padding: 10px 8px;
+  margin: 0 -8px 2px;
+  border-radius: var(--r-lg);
   text-align: left;
+  transition: background var(--dur-1) var(--ease-std);
 }
 
 .notes-row:hover {
-  background: var(--hover);
+  background: var(--fill-3);
 }
 
 .notes-row.act {
-  background: var(--fill);
+  background: var(--fill-2);
 }
 
 .notes-row-body {
@@ -62,7 +63,7 @@
 }
 
 .notes-row-title {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--fg);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -70,7 +71,7 @@
 }
 
 .notes-row-preview {
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -132,7 +133,7 @@
 
 .notes-no-match {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   padding: 18px 0;
   text-align: center;
 }
@@ -150,20 +151,20 @@
   justify-content: space-between;
   padding: 4px 8px 4px 12px;
   background: var(--tier2);
-  font: 11px var(--mono);
+  font: var(--fs-2xs) var(--mono);
   color: var(--faint);
 }
 
 .md-code-head .btn {
   height: 22px;
   padding: 0 7px;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
 }
 
 .md-code-block pre {
   padding: 10px 12px;
   margin: 0;
-  font: 12px/1.75 var(--mono);
+  font: var(--fs-xs)/1.75 var(--mono);
   color: var(--fg2);
   overflow-x: auto;
 }
@@ -204,7 +205,7 @@
 .md-table {
   border-collapse: collapse;
   width: 100%;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 .md-table th,
@@ -257,4 +258,67 @@
   border: solid var(--onaccent);
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
+}
+
+.notes-dirty {
+  align-self: center;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.notes-empty-detail {
+  padding-top: 12px;
+}
+
+/* ---------- Markdown 排版（阶段 4）：h1–h3 = 20/16/14，正文 --chat-fs/1.65，代码 12 ---------- */
+#v-notes .note {
+  font-family: var(--chat-font);
+  font-size: var(--chat-fs);
+  line-height: var(--lh-chat);
+  color: var(--text-2);
+}
+
+.note .md-h1,
+.note .md-h2,
+.note .md-h3,
+.note .md-h4 {
+  font-family: var(--font);
+  color: var(--text);
+  line-height: var(--lh-tight);
+}
+
+.note .md-h1 {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-display);
+  margin: 20px 0 8px;
+}
+
+.note .md-h2 {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  margin: 18px 0 6px;
+}
+
+.note .md-h3 {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  margin: 16px 0 4px;
+}
+
+.note .md-h4 {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--text-2);
+  margin: 14px 0 4px;
+}
+
+.note code,
+.note .md-code-block pre {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
+#v-notes.split {
+  grid-template-rows: auto auto minmax(0, 1fr);
 }

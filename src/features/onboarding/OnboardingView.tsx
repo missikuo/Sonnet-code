@@ -296,16 +296,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 title={workspace?.path ?? undefined}
               >
                 <Icon name="folder" size={14} />
-                <span
-                  style={{
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    color: workspace ? "var(--fg2)" : "var(--muted)",
-                    fontFamily: workspace ? "var(--mono)" : undefined,
-                    fontSize: workspace ? "12px" : undefined,
-                  }}
-                >
+                <span className={`ob-path${workspace ? " set" : ""}`}>
                   {workspace?.path ?? "尚未选择项目文件夹"}
                 </span>
               </div>
