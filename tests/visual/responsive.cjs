@@ -8,7 +8,7 @@ async function main() {
   const server = await preview({
     preview: { host: "127.0.0.1", port: 0, open: false },
   });
-  const browser = await chromium.launch({ channel: "msedge" });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || "msedge" });
   const errors = [];
   try {
     for (const [width, height] of [
@@ -54,8 +54,8 @@ async function main() {
         ".tools, .wb-crow button, .wb-actions button, .ahead, .composer",
       );
       await click("选择模型");
-      await page.locator(".choice-picker").waitFor();
-      await bounds(".pop.show, .choice-picker");
+      await page.locator(".model-picker").waitFor();
+      await bounds(".pop.show, .model-picker, .mp-row, .mp-effort, .mp-manage");
       await shot("models");
       await click("选择模型");
       assert.equal(await page.locator(".pop.show").count(), 0);

@@ -81,6 +81,12 @@ export const DURATION = {
   // vibedesign 017 / 030：首块在 300ms 内到达就跳过等待态，否则 280ms 淡入
   waitDelay: 300,
   waitIn: 280,
+  // vibedesign 027 / 009：容器先到，内容晚一拍、逐项错开（列表最多错开 8 项）
+  enterContent: 160,
+  enterContentDelay: 40,
+  enterStagger: 20,
+  // vibedesign 015：模态框打开时背后内容后退（缩小 + 模糊）
+  recede: 220,
 } as const;
 
 /** 缓动：进入用 out，离开用 in，在屏幕上移动 / 改尺寸用 in-out；回弹只给小于 64px 的小确认。 */
@@ -438,13 +444,24 @@ export function semanticVars(): Vars {
     "dur-stream-in": "var(--p-dur-stream-in)",
     "dur-wait-delay": "var(--p-dur-wait-delay)",
     "dur-wait-in": "var(--p-dur-wait-in)",
+    "dur-enter-content": "var(--p-dur-enter-content)",
+    "dur-enter-content-delay": "var(--p-dur-enter-content-delay)",
+    "dur-enter-stagger": "var(--p-dur-enter-stagger)",
+    "dur-recede": "var(--p-dur-recede)",
     /** 入场形变：沿展开方向压扁到 0.86、横向 0.96；越短的动画位移越小 */
     "enter-squash-main": "0.86",
     "enter-squash-cross": "0.96",
     "enter-offset-menu": "var(--space-2)",
     "enter-offset-tip": "4px",
     "enter-offset-panel": "8px",
+    "enter-offset-content": "4px",
+    /** 模态框背后内容后退：缩小到 0.985、模糊 2px、略降饱和 */
+    "recede-scale": "0.985",
+    "recede-blur": "2px",
+    "recede-saturate": "0.9",
     "stream-blur": "1.5px",
+    /** vibedesign 029：横向溢出行两端的渐隐宽度 */
+    "edge-fade": "var(--space-8)",
   });
   for (const k of Object.keys(Z)) v[`z-${k}`] = `var(--p-z-${k})`;
   Object.assign(v, {
@@ -475,6 +492,27 @@ export function componentVars(): Vars {
     "control-h": "28px", // 按钮 / 菜单行 / 输入框（SPEC §5.3）
     "control-h-sm": "24px",
     "control-h-xs": "20px",
+    // 不可用态：所有按钮 / 行 / 胶囊 / 分段统一一档透明度（之前 0.4 / 0.45 / 0.5 / 0.55 / 0.6 各写各的）
+    "opacity-disabled": "0.45",
+    // 图标按钮命中区：标准 28（= --control-h），行内 / 卡片头部的紧凑款 24（= --control-h-sm）；不再有 20 / 22 / 26 / 32
+    "ib-size": "var(--control-h)",
+    "ib-size-sm": "var(--control-h-sm)",
+    // 图标尺寸
+    "icon-md": "16px",
+    "icon-sm": "14px",
+    "icon-xs": "12px",
+    // 图标按钮贴着内容边时的光学对齐：把命中区多出来的一半推到内容边外，图标本身与文字边缘对齐
+    "ib-optical": "calc((var(--icon-sm) - var(--ib-size)) / 2)",
+    "ib-optical-sm": "calc((var(--icon-sm) - var(--ib-size-sm)) / 2)",
+    // 卡片 / 检查器里一行的水平内边距：头部、普通行、进度条块、分节内容共用，保证左缘对齐、左右相等
+    "row-inset-x": "var(--space-3)",
+    // 焦点环（键盘 :focus-visible）：按钮 / 行 / 胶囊统一一种，跟随元素自身圆角（outline 不改 border-radius）。
+    // 独立控件向外偏 2px；贴着容器边的行（菜单项、分段格、列表行）向内收 2px，免得被容器裁掉。
+    // 文本输入框不用它，用 --shadow-focus（整框描边）。
+    "focus-ring-w": "2px",
+    "focus-ring-color": "var(--primary)",
+    "focus-ring-offset": "2px",
+    "focus-ring-inset": "calc(-1 * var(--focus-ring-w))",
     "titlebar-h": "40px",
     "side-w": "280px",
     "insp-w": "280px",
@@ -489,6 +527,12 @@ export function componentVars(): Vars {
     // 外圆角由「内层圆角 + 内边距」推导：菜单 6 + 6 = 12
     "r-popover": "calc(var(--r-sm) + var(--menu-inset))",
     "r-menu-item": inner("var(--r-popover)", "var(--menu-inset)"),
+    // 模型选择器（Codex 式紧凑浮层）：宽 320，限高 440，超出时只有列表区滚动
+    "model-picker-w": "320px",
+    "model-picker-h": "440px",
+    // 模型列表左右各预留一条等宽滚动槽（scrollbar-gutter: stable both-edges），宽度 = 列表内边距，
+    // 滚动条出现 / 消失都不改变行宽，左右仍对称
+    "mp-scrollbar": "var(--menu-inset)",
     // 分组卡（会话详情卡等）：内边距 6，行圆角 6 → 外圆角 12
     "r-group": "calc(var(--r-sm) + var(--inset-group))",
     "r-group-inner": inner("var(--r-group)", "var(--inset-group)"),
@@ -511,6 +555,9 @@ export function componentVars(): Vars {
     "seg-inset": "var(--inset-tight)",
     "r-seg": "var(--r-md)",
     "r-seg-item": inner("var(--r-seg)", "var(--seg-inset)"),
+    // 分段控件的滑动选中块（vibedesign 015）：在屏幕上移动 + 改宽 → in-out
+    "dur-seg-thumb": "var(--dur-3)",
+    "ease-seg-thumb": "var(--ease-in-out)",
     // 工具条里的按钮
     "toolbar-inset": "var(--inset-tight)",
     "r-toolbar": "var(--r-md)",
@@ -643,6 +690,19 @@ export const durationMs = {
   settleTook: 900,
   dragClickSuppress: 400,
   themeSwitch: DURATION.base,
+  /** 列表首屏错开入场（vibedesign 027）：最多 8 项，第 8 项之后与第 8 项同时出现；整段结束后撤掉标记 */
+  listStaggerMax: 8,
+  listStaggerTotal: DURATION.enterContentDelay + 7 * DURATION.enterStagger + DURATION.enterContent,
+} as const;
+
+/**
+ * vibedesign 030 流式文字匀速输出（useSmoothStream）：
+ * 平时按 baseCps 匀速放字；积压变多时提速，显示进度最多落后约 lagMs；单帧步长按 maxFrameMs 封顶（后台切回不一次跳完）。
+ */
+export const STREAM = {
+  baseCps: 60,
+  lagMs: 400,
+  maxFrameMs: 50,
 } as const;
 
 /** 鼠标拖拽阈值：按下后移动超过这个距离才开始拖拽（桌面端不用长按）。 */

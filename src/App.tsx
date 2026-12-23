@@ -31,6 +31,7 @@ import {
   type MenuState,
   type PaletteItem,
   useSidebar,
+  useFirstMountStagger,
 } from "./components/ui";
 import {
   BrandMark,
@@ -337,6 +338,8 @@ export default function App() {
       ),
     [workspace?.tasks, sideFilter, settledOpen, collapsedParents],
   );
+  // 侧栏会话列表首屏错开入场（只在第一次出现会话时播一次）
+  useFirstMountStagger(slistRef, ".sess", sidebarPartition.active.length > 0);
   const sidebarOrderRef = useRef<Task[]>([]);
   sidebarOrderRef.current = sidebarPartition.visibleOrder;
   const lastLookRef = useRef<string | null>(null);
@@ -2677,6 +2680,7 @@ export default function App() {
           <Icon name="layers" size={13} />
           <span>{task.dir === "tree" ? "独立工作树" : "本地"}</span>
         </button>
+        <i aria-hidden="true">·</i>
         <BranchPicker key={task.id} wb={viewProps} task={task} />
         {!isNewTask(task) && (
           <>

@@ -83,3 +83,48 @@ export function effortLabel(effort: string | null | undefined): string {
   if (!effort) return "默认";
   return LABELS[effort as ReasoningEffort] ?? effort;
 }
+
+/** 模型选择器 / 输入框触发器里用的短标签（与 Codex 一致的英文档位名；完整中文名放在提示里） */
+const SHORT_LABELS: Record<ReasoningEffort, string> = {
+  none: "None",
+  minimal: "Min",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "XHigh",
+  max: "Max",
+  ultra: "Ultra",
+  persistent: "Persist",
+};
+
+export function effortShortLabel(effort: string | null | undefined): string {
+  if (!effort) return "";
+  return SHORT_LABELS[effort as ReasoningEffort] ?? effort;
+}
+
+/**
+ * 有些提供方（Antigravity）把推理强度写进模型名：「Gemini Helium (High)」「Gemini Helium High」。
+ * 拆成基础模型名 + 档位，选择器里每个基础模型只占一行，档位交给「推理强度」分段控件。
+ * 认不出档位时返回 null（模型名原样显示）。
+ */
+const VARIANT_RE = /^(.*\S)\s*(?:\(\s*(minimal|low|medium|high|xhigh|max)\s*\)|\s(minimal|low|medium|high|xhigh|max))$/i;
+
+export function splitEffortVariant(label: string): { base: string; effort: ReasoningEffort } | null {
+  const match = VARIANT_RE.exec(label.trim());
+  if (!match) return null;
+  const effort = (match[2] ?? match[3]).toLowerCase() as ReasoningEffort;
+  return { base: match[1].trim(), effort };
+}
+
+/** 档位从低到高的顺序，用于把模型名里拆出的档位排好 */
+export const EFFORT_ORDER: readonly ReasoningEffort[] = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+  "ultra",
+  "persistent",
+];

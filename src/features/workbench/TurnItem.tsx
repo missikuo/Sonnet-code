@@ -1,5 +1,6 @@
 import {quote} from "../../ipc/excerpts";
-import { TabList } from "../../components/ui";
+import { TabList, useSmoothStream } from "../../components/ui";
+import { isTableSeparator, prepareStreamingMarkdown } from "./streamMarkdown";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Icon,
@@ -137,7 +138,7 @@ function UserInputForm({
     }}>
       {message && <pre className="wb-approve-pre wb-qmsg">{message}</pre>}
       {questions.length > 1 && (
-        <TabList className="wb-qtabs" label="问题">
+        <TabList className="wb-qtabs edge-fade" label="问题">
           {questions.map((question, qi) => (
             <button
               key={question.id}
@@ -362,12 +363,9 @@ function splitTableCells(line: string): string[] {
     .map((c) => c.trim());
 }
 
-function isTableSeparator(line: string): boolean {
-  return /^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(line.trim());
-}
 
 function ReplyMarkdown({
-  text,
+  text: rawText,
   onOpenFile,
   onCopyCode,
   streaming = false,
@@ -377,6 +375,10 @@ function ReplyMarkdown({
   onCopyCode: (code: string) => void;
   streaming?: boolean;
 }) {
+  // vibedesign 030：流式时按稳定速度放字（完成 / 停止立即放完），并补齐末尾未闭合的标记，
+  // 避免半截的 **、[链接](、``` 先按普通文字画出来、闭合时再跳变
+  const smooth = useSmoothStream(rawText, streaming);
+  const text = streaming ? prepareStreamingMarkdown(smooth) : rawText;
   if (!text) return null;
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const blocks: ReactNode[] = [];

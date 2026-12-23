@@ -100,7 +100,7 @@ export function useGlobalShortcuts({
       if (event.repeat && (event.key === "Escape" || event.ctrlKey)) return;
       if (
         dialog ||
-        document.querySelector(".set-modal, .scrim.show:not(.clear)")
+        document.querySelector(".set-modal:not([data-state='closing']), .scrim.show:not(.clear)")
       )
         return;
 

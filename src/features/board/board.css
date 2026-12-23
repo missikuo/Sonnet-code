@@ -141,8 +141,8 @@
 }
 
 .board-item-actions .ib.board-more-btn {
-  width: 24px;
-  height: 24px;
+  width: var(--ib-size-sm);
+  height: var(--ib-size-sm);
   opacity: 0;
 }
 

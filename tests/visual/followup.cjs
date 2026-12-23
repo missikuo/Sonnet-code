@@ -41,7 +41,7 @@ async function main() {
   checkSource();
   fs.mkdirSync(OUT, { recursive: true });
   const dist = await serveDist();
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || "msedge", headless: true });
   const errors = [];
 
   try {

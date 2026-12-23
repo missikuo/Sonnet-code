@@ -30,8 +30,8 @@
   background: var(--on-primary);
 }
 .ib {
-  width: 28px;
-  height: 28px;
+  width: var(--ib-size);
+  height: var(--ib-size);
   display: inline-grid;
   place-items: center;
   border-radius: var(--r);
@@ -46,7 +46,7 @@
   color: var(--text);
 }
 .btn {
-  height: 28px;
+  height: var(--control-h);
   padding: 0 var(--space-4);
   border-radius: var(--r);
   font-size: var(--fs-sm);
@@ -174,6 +174,72 @@
     transform: translate(-50%, -50%);
   }
 }
+/* vibedesign 027 / 009：容器先到，内容晚一拍（--dur-enter-content-delay）再逐项错开 --dur-enter-stagger，
+   只做 4px 上移 + 淡入，不回弹；菜单最多错开 8 项，之后的项与第 8 项同时出现。
+   命令面板只错开「输入框 → 结果区」两块，不逐条：输入时结果会重渲染，逐条入场会反复闪。 */
+:is(.dlg.show, .pal.show, .pop.show, .set-dialog) > * {
+  animation: content-enter var(--dur-enter-content) var(--ease-enter) both;
+  animation-delay: calc(var(--dur-enter-content-delay) + var(--stagger-i, 0) * var(--dur-enter-stagger));
+}
+:is(.dlg.show, .pal.show, .pop.show, .set-dialog) > :nth-child(2) {
+  --stagger-i: 1;
+}
+:is(.dlg.show, .pal.show, .pop.show, .set-dialog) > :nth-child(3) {
+  --stagger-i: 2;
+}
+:is(.dlg.show, .pop.show) > :nth-child(4) {
+  --stagger-i: 3;
+}
+.pop.show > :nth-child(5) {
+  --stagger-i: 4;
+}
+.pop.show > :nth-child(6) {
+  --stagger-i: 5;
+}
+.pop.show > :nth-child(7) {
+  --stagger-i: 6;
+}
+.pop.show > :nth-child(n + 8) {
+  --stagger-i: 7;
+}
+/* 列表首屏错开入场（useFirstMountStagger）：侧栏会话 / 收件箱只在首次挂载时，前 8 项逐项上移淡入 */
+[data-stagger-in] {
+  animation: content-enter var(--dur-enter-content) var(--ease-enter) both;
+  animation-delay: calc(var(--dur-enter-content-delay) + var(--stagger-i, 0) * var(--dur-enter-stagger));
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-stagger-in] {
+    animation: none;
+  }
+}
+@keyframes content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--enter-offset-content));
+  }
+}
+
+/* vibedesign 015：确认框 / 设置对话框打开时，背后的应用整体后退——略缩小、模糊、降饱和，
+   让注意力落在模态框上；关闭时同一过渡回位。命令面板（透明遮罩）不后退，它是随手调出的工具。
+   减少动效时不缩放（不产生位移），只保留静态模糊。 */
+.app {
+  transform-origin: 50% 50%;
+  transition:
+    transform var(--dur-recede) var(--ease-out),
+    filter var(--dur-recede) var(--ease-out);
+}
+body:has(.dlg.show, .set-modal:not([data-state='closing'])) .app {
+  transform: scale(var(--recede-scale));
+  filter: blur(var(--recede-blur)) saturate(var(--recede-saturate));
+}
+.nomotion body:has(.dlg.show, .set-modal) .app {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  body:has(.dlg.show, .set-modal) .app {
+    transform: none;
+  }
+}
 /* 提示从触发器一侧滑出 4px、0.97 → 1，不回弹 */
 .tip.show {
   --enter-from-y: calc(-1 * var(--enter-offset-tip));
@@ -231,12 +297,51 @@
   box-shadow: var(--shadow-border);
 }
 .seg button:disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 .seg button:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-inset);
+}
+/* 滑动选中块（Segmented slide）：选中底色由 .seg-thumb 画，按钮自身透明；
+   位置 / 宽度来自 --thumb-x / --thumb-w（Segmented 量出），切档时平移 + 改宽。 */
+.seg-slide {
+  position: relative;
+  isolation: isolate;
+}
+.seg-thumb {
+  position: absolute;
+  z-index: var(--z-below);
+  top: var(--seg-inset);
+  bottom: var(--seg-inset);
+  left: 0;
+  width: var(--thumb-w, 0);
+  transform: translateX(var(--thumb-x, 0));
+  border-radius: var(--r-seg-item);
+  background: var(--content);
+  box-shadow: var(--shadow-border);
+  transition:
+    transform var(--dur-seg-thumb) var(--ease-seg-thumb),
+    width var(--dur-seg-thumb) var(--ease-seg-thumb),
+    opacity var(--dur-1) var(--ease-out);
+  pointer-events: none;
+}
+.seg-thumb[data-shown='false'] {
+  opacity: 0;
+}
+.seg-thumb[data-instant] {
+  transition: none;
+}
+.seg-slide button.on,
+.seg-slide button[aria-checked='true'] {
+  background: var(--clear);
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg-thumb {
+    transition: none;
+  }
 }
 .pop {
   position: fixed;
@@ -448,14 +553,14 @@
   color: inherit;
 }
 .mi.dis {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   pointer-events: none;
 }
 .mi .r {
   font: var(--fs-xs) var(--mono);
 }
 .btn:disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 .btn.dangerf {
@@ -525,7 +630,7 @@ button.mi {
   font: inherit;
 }
 button.mi:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   pointer-events: none;
 }
 .tip.show {
@@ -563,8 +668,8 @@ button.mi:disabled {
   box-shadow: var(--shadow-control);
 }
 :is(.mi, .choice-row, .sess, .nav button):focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-inset);
 }
 .pop,
 .dlg,
@@ -680,6 +785,99 @@ kbd.kbd-hint {
   color: var(--text);
 }
 .checkbox:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-inset);
+}
+
+/* ── vibedesign 029 文字溢出 ──
+   中间省略（只用于文件路径）：头部可收缩带省略号，尾部（文件名）尽量不收缩；尾部本身放不下时再在末尾省略。 */
+span.mid-trunc {
+  display: inline-flex;
+  gap: 0;
+}
+.mid-trunc {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  /* 基线对齐：与原来的纯文字行同高，不改变所在行的高度 */
+  vertical-align: baseline;
+}
+/* 尾部不参与收缩（收缩哪怕零点几像素也会触发省略号），只由头部收缩；
+   空间极窄时头部压到只剩「…」（1em），尾部最多占「整宽 − 1em」，再不够才在尾部末尾省略。 */
+.mid-trunc-head {
+  flex: 0 1 auto;
+  min-width: 1em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mid-trunc-tail {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: calc(100% - 1em);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.mid-trunc-tail:only-child {
+  max-width: 100%;
+}
+
+/* 横向溢出的标签栏 / 胶囊行：可滚动、隐藏滚动条，两端按滚动位置渐隐。
+   用滚动驱动动画切换左右遮罩宽度：放得下时滚动时间线不生效，遮罩为零，不会无故淡掉首尾。 */
+@property --fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.edge-fade {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+  mask-image: linear-gradient(
+    to right,
+    var(--clear),
+    var(--mask-ink) var(--fade-start),
+    var(--mask-ink) calc(100% - var(--fade-end)),
+    var(--clear)
+  );
+  animation: edge-fade linear both;
+  animation-timeline: scroll(self inline);
+}
+.edge-fade::-webkit-scrollbar {
+  display: none;
+}
+@keyframes edge-fade {
+  0% {
+    --fade-start: 0px;
+    --fade-end: var(--edge-fade);
+  }
+  8% {
+    --fade-start: var(--edge-fade);
+  }
+  92% {
+    --fade-end: var(--edge-fade);
+  }
+  100% {
+    --fade-start: var(--edge-fade);
+    --fade-end: 0px;
+  }
+}
+/* 渐隐跟随滚动位置、不随时间播放，不属于「动效」：减少动效时保留 */
+.nomotion .edge-fade {
+  animation: edge-fade linear both !important;
+  animation-timeline: scroll(self inline) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .edge-fade {
+    animation: edge-fade linear both !important;
+    animation-timeline: scroll(self inline) !important;
+  }
 }

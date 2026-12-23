@@ -4,7 +4,7 @@ const fs = require("node:fs/promises");
 const { chromium } = require("playwright");
 
 async function run() {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || "msedge", headless: true });
   const out = path.resolve("test-results/conversation");
   await fs.mkdir(out, { recursive: true });
   const page = await browser.newPage({
@@ -72,20 +72,23 @@ async function run() {
     await button("取消").click();
     await session("101");
     await button("选择模型").click();
+    // 模型选择器：一行一个基础模型，没有收藏星标 / 图标栏；推理档位是底部分段控件
+    assert.equal(await page.locator(".model-picker .choice-star, .model-picker .choice-rail").count(), 0);
     await page.getByRole("searchbox").fill("GPT-5.4");
-    await button("收藏 GPT-5.4").click();
-    await button("收藏的模型").click();
-    assert.equal(await page.locator(".choice-row").count(), 1);
+    assert.equal(await page.getByRole("option").count(), 1);
     await shot("models");
-    await page.keyboard.press("Escape");
-    await button("选择模型").click();
-    await button("收藏的模型").click();
-    await button("取消收藏 GPT-5.4").click();
-    await button("全部模型").click();
-    await page.getByRole("searchbox").fill("GPT-5.4");
+    // 焦点留在搜索框，Enter 选中高亮行
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("type")), "search");
     await page.keyboard.press("Enter");
     await button("确认切换").click();
     await page.locator(".wb-model", { hasText: "GPT-5.4" }).waitFor();
+    // 改推理强度不关闭浮层，触发器显示「模型 · 档位」
+    await button("选择模型").click();
+    await page.getByRole("radio", { name: /（high）/ }).click();
+    assert.equal(await page.locator(".pop.show .model-picker").count(), 1);
+    await page.locator(".wb-model", { hasText: "High" }).waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".pop.show").count(), 0);
     await page.locator(".wb-prompt").hover();
     await button("编辑消息").click();
     await page.getByRole("textbox", { name: "编辑消息" }).fill("重发后的内容");

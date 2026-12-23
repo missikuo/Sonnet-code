@@ -465,7 +465,7 @@ export function AutomationsView(props: ViewProps) {
     <section className="view split show" id="v-auto">
       {header}
       <div className="pbar">
-        <TabList className="ptabs" label="自动化状态">
+        <TabList className="ptabs edge-fade" label="自动化状态">
           {(
             [
               { value: "all", label: "全部", count: automations.length },
@@ -486,7 +486,7 @@ export function AutomationsView(props: ViewProps) {
             </button>
           ))}
         </TabList>
-        <div className="pchips" aria-label="按触发条件筛选">
+        <div className="pchips edge-fade" aria-label="按触发条件筛选">
           {TRIGGER_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -835,7 +835,7 @@ export function AutomationsView(props: ViewProps) {
                             {lastTurn.error}
                           </span>
                         ) : matchedTask.branch ? (
-                          <span className="auto-run-meta" data-tip={matchedTask.branch}>
+                          <span className="auto-run-meta">
                             {matchedTask.branch}
                           </span>
                         ) : null}

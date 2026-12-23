@@ -726,7 +726,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
       </div>
 
       <div className="pbar">
-        <TabList className="ptabs" label="看板筛选">
+        <TabList className="ptabs edge-fade" label="看板筛选">
           {(
             [
               { value: "all", label: "全部" },
@@ -748,7 +748,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
           ))}
         </TabList>
         {archivedCount > 0 && filter === "all" && (
-          <div className="pchips">
+          <div className="pchips edge-fade">
             <button
               type="button"
               className="board-archive-toggle"
