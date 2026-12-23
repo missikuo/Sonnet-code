@@ -69,6 +69,18 @@ export const DURATION = {
   settleTook: 600,
   glyphFrame: 180,
   glyphFrameSlow: 540,
+  // vibedesign 027 入场：变换比透明度慢一倍，透明度先到位再落定
+  enterMenu: 360, // 菜单 / 下拉：带轻微回弹的变换
+  enterMenuFade: 170,
+  enterTip: 140, // 提示：不回弹
+  enterTipFade: 100,
+  enterPanel: 180, // 居中面板（命令面板 / 对话框）：弹簧落位
+  enterPanelFade: 80,
+  // vibedesign 030 流式文字：Blur in，400ms 淡入，模糊在前 60% 内消失
+  streamIn: 400,
+  // vibedesign 017 / 030：首块在 300ms 内到达就跳过等待态，否则 280ms 淡入
+  waitDelay: 300,
+  waitIn: 280,
 } as const;
 
 /** 缓动：进入用 out，离开用 in，在屏幕上移动 / 改尺寸用 in-out；回弹只给小于 64px 的小确认。 */
@@ -81,6 +93,13 @@ export const EASING = {
   "settle-bump": "cubic-bezier(0.3, 1.6, 0.4, 1)",
   "settle-out": "cubic-bezier(0.3, 0.9, 0.3, 1)",
   "settle-fly": "cubic-bezier(0.5, 0, 0.25, 1)",
+  /** 入场默认：先快后慢 */
+  enter: "cubic-bezier(0.22, 1, 0.36, 1)",
+  /** 小浮层入场回弹（约 6.6% 过冲），只给菜单这类小于 ~320px 的浮层 */
+  "enter-bounce": "cubic-bezier(0.2, 1.45, 0.35, 1)",
+  /** 居中面板：阻尼比 ≈ 0.68 的弹簧（约 5% 过冲）采样成 linear() */
+  "enter-spring":
+    "linear(0, 0.0617, 0.2047, 0.3798, 0.5541, 0.708, 0.8325, 0.9253, 0.9888, 1.0278, 1.0478, 1.0542, 1.0518, 1.0446, 1.0352, 1.0256, 1.0171, 1.01, 1.0047, 1.0011, 1)",
 } as const;
 
 /** 层级刻度：从下到上，所有 z-index 只能取这里的值。 */
@@ -407,6 +426,25 @@ export function semanticVars(): Vars {
     "ease-expo": "var(--ease-out-strong)",
     "ease-overshoot": "var(--p-ease-overshoot)",
     "enter-shift": "5px",
+    "ease-enter": "var(--p-ease-enter)",
+    "ease-enter-bounce": "var(--p-ease-enter-bounce)",
+    "ease-enter-spring": "var(--p-ease-enter-spring)",
+    "dur-enter-menu": "var(--p-dur-enter-menu)",
+    "dur-enter-menu-fade": "var(--p-dur-enter-menu-fade)",
+    "dur-enter-tip": "var(--p-dur-enter-tip)",
+    "dur-enter-tip-fade": "var(--p-dur-enter-tip-fade)",
+    "dur-enter-panel": "var(--p-dur-enter-panel)",
+    "dur-enter-panel-fade": "var(--p-dur-enter-panel-fade)",
+    "dur-stream-in": "var(--p-dur-stream-in)",
+    "dur-wait-delay": "var(--p-dur-wait-delay)",
+    "dur-wait-in": "var(--p-dur-wait-in)",
+    /** 入场形变：沿展开方向压扁到 0.86、横向 0.96；越短的动画位移越小 */
+    "enter-squash-main": "0.86",
+    "enter-squash-cross": "0.96",
+    "enter-offset-menu": "var(--space-2)",
+    "enter-offset-tip": "4px",
+    "enter-offset-panel": "8px",
+    "stream-blur": "1.5px",
   });
   for (const k of Object.keys(Z)) v[`z-${k}`] = `var(--p-z-${k})`;
   Object.assign(v, {

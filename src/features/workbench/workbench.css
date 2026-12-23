@@ -998,9 +998,24 @@ button.lk {
   animation: wb-rise var(--dur-stream) var(--ease-out) both;
 }
 
-/* 流式：只有新挂载的块会播放（块以起始行作 key） */
+/* 流式（vibedesign 030 Blur in）：只有新挂载的块会播放（块以起始行作 key），已显示的内容重渲染不重播。
+   400ms 淡入，1.5px 模糊在前 60% 内清掉——还在淡入时文字已经清晰；只动 opacity / filter，不改字号与折行。 */
 .wb-md.streaming > * {
-  animation: wb-rise var(--dur-stream) var(--ease-out) both;
+  animation: wb-stream-in var(--dur-stream-in) var(--ease-out) both;
+}
+
+@keyframes wb-stream-in {
+  0% {
+    opacity: 0;
+    filter: blur(var(--stream-blur));
+  }
+  60% {
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    filter: none;
+  }
 }
 
 .wb-prompt {
@@ -1243,68 +1258,16 @@ button.lk {
   margin: var(--space-1) 0 var(--space-2) var(--space-6);
 }
 
-/* 灰色 tertiary 小 spinner：0.9s 一圈 */
-@keyframes wb-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.wb-spin {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: var(--r-circle);
-  border: 1.5px solid var(--spin-track);
-  border-top-color: var(--text-3);
-  animation: wb-spin var(--dur-spin) linear infinite;
-  flex: none;
-  corner-shape: round;
-}
-
-/* 回答前三点跳动 */
+/* 回答前的等待占位：一行 text-3 文字，与正文同一行高、同一起笔位置。
+   延迟 --dur-wait-delay（300ms）后才淡入：首块到得快就根本看不到等待态（vibedesign 017 / 030）。 */
 .wb-answer-wait {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  height: 34px;
-  font-size: var(--fs-xs);
+  min-height: calc(var(--chat-fs) * var(--lh-ui));
+  margin: var(--space-2) 0;
+  font-size: var(--fs-sm);
   color: var(--text-3);
-}
-
-.wb-dots {
-  display: inline-flex;
-  gap: var(--space-1);
-}
-
-.wb-dots i {
-  width: 3px;
-  height: 3px;
-  border-radius: var(--r-circle);
-  background: currentColor;
-  animation: wb-answer-dot var(--dur-answer-dot) ease-in-out infinite;
-  corner-shape: round;
-}
-
-.wb-dots i:nth-child(2) {
-  animation-delay: var(--dur-dot-stagger);
-}
-
-.wb-dots i:nth-child(3) {
-  animation-delay: calc(var(--dur-dot-stagger) * 2);
-}
-
-@keyframes wb-answer-dot {
-  0%,
-  70%,
-  100% {
-    opacity: 0.25;
-    transform: none;
-  }
-  35% {
-    opacity: 1;
-    transform: translateY(calc(var(--r-track) * -1));
-  }
+  animation: fade-in var(--dur-wait-in) var(--ease-out) var(--dur-wait-delay) both;
 }
 
 /* 等你回应：主色 6px 呼吸点 */

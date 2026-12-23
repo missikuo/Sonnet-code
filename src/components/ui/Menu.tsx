@@ -27,7 +27,7 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
   close.current = onClose
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const shouldRestoreRef = useRef(false)
-  const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number }>({ left: -9999, top: -9999 })
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number; placement?: 'below' | 'above' }>({ left: -9999, top: -9999 })
 
   useLayoutEffect(() => {
     if (!state || !ref.current) return
@@ -166,6 +166,7 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
     <div
       ref={ref}
       className="pop show"
+      data-placement={pos.placement}
       role="menu"
       style={{ left: pos.left, top: pos.top, '--pop-room': pos.maxHeight === undefined ? undefined : `${pos.maxHeight}px` } as CSSProperties}
     >

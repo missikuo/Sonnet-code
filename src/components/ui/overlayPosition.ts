@@ -5,6 +5,8 @@
  * - 横向沿边推回视口内。
  * 只面向桌面 WebView2：直接用窗口尺寸，不再处理移动端的 visualViewport 缩放。
  */
+export type OverlayPlacement = "below" | "above";
+
 export function overlayPosition(
   element: HTMLElement,
   anchor: DOMRect,
@@ -28,22 +30,29 @@ export function overlayPosition(
   const roomAbove = anchor.top - gap - topEdge;
   let top: number;
   let maxHeight: number;
+  let placement: OverlayPlacement;
   if (height <= roomBelow) {
     top = anchor.bottom + gap;
     maxHeight = roomBelow;
+    placement = "below";
   } else if (height <= roomAbove) {
     top = anchor.top - gap - height;
     maxHeight = roomAbove;
+    placement = "above";
   } else if (roomBelow >= roomAbove) {
     top = anchor.bottom + gap;
     maxHeight = roomBelow;
+    placement = "below";
   } else {
     maxHeight = roomAbove;
     top = anchor.top - gap - Math.min(height, roomAbove);
+    placement = "above";
   }
   return {
     left: Math.max(leftEdge, Math.min(left, rightEdge - width)),
     top: Math.max(topEdge, top),
     maxHeight: Math.max(0, Math.floor(maxHeight)),
+    /** 实际落在触发器哪一侧：入场动画的原点与位移方向跟着翻转（vibedesign 027） */
+    placement,
   };
 }

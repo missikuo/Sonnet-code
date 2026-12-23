@@ -116,16 +116,78 @@
 .cmt textarea:focus-visible {
   outline: none;
 }
-.pop.show,
-.pal.show,
-.dlg.show,
 .peek.show,
 .toast.show {
   animation: pin var(--duration-pop) var(--ease-out);
 }
+/* vibedesign 027 入场：
+   - 菜单从触发器一侧展开：原点在靠近触发器的角，沿展开方向压扁（0.86）、横向几乎不变（0.96），
+     先回位 6px；变换带约 6.6% 回弹，透明度用一半时长先到位。翻到上方时原点与位移一起翻转。
+   - 居中面板（命令面板 / 确认框）没有触发器：从中心均匀缩放，弹簧落位不超过 5%。
+   - 退场一律不回弹；减少动效（.nomotion / prefers-reduced-motion）时全局关闭动画。 */
+.pop.show {
+  --enter-from-y: calc(-1 * var(--enter-offset-menu));
+  transform-origin: top left;
+  animation:
+    pop-enter var(--dur-enter-menu) var(--ease-enter-bounce),
+    fade-in var(--dur-enter-menu-fade) var(--ease-out) both;
+}
+.pop.show[data-placement='above'] {
+  --enter-from-y: var(--enter-offset-menu);
+  transform-origin: bottom left;
+}
+@keyframes pop-enter {
+  from {
+    transform: translateY(var(--enter-from-y)) scale(var(--enter-squash-cross), var(--enter-squash-main));
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.pal.show {
+  animation:
+    pal-enter var(--dur-enter-panel) var(--ease-enter-spring),
+    fade-in var(--dur-enter-panel-fade) var(--ease-out) both;
+}
+/* 命令面板靠 translateX(-50%) 居中：入场关键帧必须带上它，否则动画期间会横向跳一下 */
+@keyframes pal-enter {
+  from {
+    transform: translateX(-50%) translateY(var(--enter-offset-panel)) scale(0.94);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
 .dlg.show {
-  animation-name: dpin;
   display: block;
+  animation:
+    dlg-enter var(--dur-enter-panel) var(--ease-enter-spring),
+    fade-in var(--dur-enter-panel-fade) var(--ease-out) both;
+}
+@keyframes dlg-enter {
+  from {
+    transform: translate(-50%, -50%) translateY(var(--enter-offset-panel)) scale(0.94);
+  }
+  to {
+    transform: translate(-50%, -50%);
+  }
+}
+/* 提示从触发器一侧滑出 4px、0.97 → 1，不回弹 */
+.tip.show {
+  --enter-from-y: calc(-1 * var(--enter-offset-tip));
+  animation:
+    tip-enter var(--dur-enter-tip) var(--ease-enter),
+    fade-in var(--dur-enter-tip-fade) var(--ease-out) both;
+}
+.tip.show[data-placement='above'] {
+  --enter-from-y: var(--enter-offset-tip);
+}
+@keyframes tip-enter {
+  from {
+    transform: translateY(var(--enter-from-y)) scale(0.97);
+  }
 }
 /* 分段控件（Segmented）：外圆角 --r-seg，内边距 --seg-inset，按钮圆角 = 外圆角 − 内边距（同心）。
    sm：外高 = --control-h（28）；md：设置行用的大号（32）。 */
@@ -468,6 +530,12 @@ button.mi:disabled {
 }
 .tip.show {
   display: block;
+}
+/* 截断文字的全文提示：与被截断文字同字号、同墨色，读起来像文字本身在原位展开 */
+.tip.full {
+  font-size: var(--fs-sm);
+  color: var(--text);
+  max-width: min(64ch, var(--overlay-width));
 }
 .pal .mi > span {
   flex: 0 1 auto;
