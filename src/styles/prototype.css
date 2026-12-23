@@ -25,6 +25,8 @@ kbd{font:var(--fs-2xs) var(--mono);color:var(--faint)}
 .pane-resizer:after{content:"";position:absolute;top:var(--shell-gap);bottom:var(--shell-gap);left:4px;width:1px;border-radius:var(--r-xs);background:var(--clear);transition:background var(--duration-ui-fast)}
 .pane-resizer:hover:after,.pane-resizer.drag:after{background:var(--sb-line)}
 .pane-resizer:focus-visible:after{left:3px;width:3px;background:var(--accent)}
+/* 1099px 以下侧栏收成图标栏（--sw:72px），不能拖宽；隐藏手柄，免得在内容区留一道竖条 */
+@media (max-width:1099px){.pane-resizer.side{display:none}}
 html.pane-resizing,html.pane-resizing *{cursor:col-resize!important;user-select:none!important}
 .app.focus .mainc{margin-left:var(--shell-gap)}.app.withinsp .mainc{margin-right:0}
 header{grid-row:1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;height:var(--titlebar-h);padding:0 6px 0 16px;background:var(--clear);position:relative;z-index:2;min-width:0}

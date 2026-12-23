@@ -717,7 +717,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           label: `${providerNames[profile.provider]} · ${profile.label} (${profile.plan})`,
         },
         {
-          label: isCurrent ? "当前正在使用此账号" : "换到这个账号",
+          label: isCurrent ? "当前正在使用此账号" : "切换到此账号",
           icon: <Icon name="check" size={13} />,
           disabled: isCurrent || !onSwitchProfile,
           run: () => void switchToProfile(profile),
@@ -726,95 +726,147 @@ export function UsageView(props: UsageViewProps): JSX.Element {
       menu(anchor, entries);
     };
 
+    const windowKey = (win: LimitWindow) =>
+      `${win.pool_id ?? "default"}/${win.kind}`;
+    const windowRemaining = (win: LimitWindow): number | null => {
+      const expired =
+        win.resets_at !== null && Date.parse(win.resets_at) <= nowTick;
+      if (
+        expired ||
+        win.remaining_pct === null ||
+        !Number.isFinite(win.remaining_pct)
+      ) {
+        return null;
+      }
+      return clampPct(win.remaining_pct);
+    };
+
     const renderWindowRow = (win: LimitWindow) => {
-      const expired = win.resets_at !== null && Date.parse(win.resets_at) <= nowTick;
-      const remaining = expired ? null : win.remaining_pct;
       const label = win.label ?? WINDOW_LABELS[win.kind];
+      const remaining = windowRemaining(win);
+      const expired =
+        win.resets_at !== null && Date.parse(win.resets_at) <= nowTick;
       const level = quotaLevelClass(remaining);
-      const safePct = remaining !== null && Number.isFinite(remaining) ? clampPct(remaining) : null;
       const pacePct =
-        win?.pace_pct !== null && win?.pace_pct !== undefined && Number.isFinite(win.pace_pct)
+        win.pace_pct !== null && Number.isFinite(win.pace_pct)
           ? clampPct(win.pace_pct)
           : null;
+      const reset = formatResetCountdown(win.resets_at, nowTick);
+      const resetTitle = [
+        win.resets_at
+          ? `重置于 ${new Date(win.resets_at).toLocaleString()}`
+          : null,
+        win.recover_note,
+      ]
+        .filter(Boolean)
+        .join(" · ");
 
       return (
-        <div key={`${win.pool_id ?? "default"}/${win.kind}`} className="usage-lwin-row">
-          <div className="lk">
-            <span>{label}</span>
-            <div className={`lbig${level ? ` ${level}` : ""}`}>
-              {safePct !== null ? (
-                <>
-                  {Math.round(safePct)}%<small>剩余</small>
-                </>
-              ) : (
-                <>
-                  —<small>未知</small>
-                </>
-              )}
-            </div>
-            <span className="lrec">
-              {win.source}
-            </span>
+        <div
+          key={windowKey(win)}
+          className={`ulim-row${level ? ` ${level}` : ""}`}
+        >
+          <span className="ulim-label">{label}</span>
+          <div
+            className="ulim-track"
+            role="progressbar"
+            aria-label={`${label}剩余额度`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={
+              remaining === null ? undefined : Math.round(remaining)
+            }
+            aria-valuetext={
+              remaining === null
+                ? "未知"
+                : `剩余 ${Math.round(remaining)}%，${reset}`
+            }
+          >
+            {remaining !== null && (
+              <span className="ulim-fill" style={{ width: `${remaining}%` }} />
+            )}
+            {remaining !== null && pacePct !== null && (
+              <span
+                className="ulim-pace"
+                style={{ left: `${pacePct}%` }}
+                data-tip={`按时间进度应剩 ${Math.round(pacePct)}%`}
+              />
+            )}
           </div>
-          <div className="lbar">
-            <div
-              className={`usage-lseg${safePct === null ? " unknown" : level ? ` ${level}` : ""}`}
-              role="progressbar"
-              aria-label={`${label}剩余额度`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={safePct ?? undefined}
-            >
-              {safePct !== null && (
-                <div className="usage-lfill" style={{ width: `${safePct}%` }} />
-              )}
-              {pacePct !== null && (
-                <div
-                  className="lpace"
-                  style={{ left: `${pacePct}%` }}
-                  title={`匀速应剩余 ${Math.round(pacePct)}%`}
-                />
-              )}
-              <span className="lname">
-                {safePct !== null ? (
-                  <>
-                    <b>{Math.round(safePct)}%</b> 剩余 · 已用 {Math.round(100 - safePct)}%
-                  </>
-                ) : (
-                  win.error ?? (expired ? "等待额度更新" : "未返回剩余额度")
-                )}
-              </span>
-              <span className="lchip">{formatResetCountdown(win?.resets_at ?? null, nowTick)}</span>
-            </div>
+          <div className="ulim-val">
+            {remaining !== null ? (
+              <b>
+                {Math.round(remaining)}%<small>剩余</small>
+              </b>
+            ) : (
+              <b className="unknown">
+                {win.error ?? (expired ? "等待更新" : "未知")}
+              </b>
+            )}
+            <span className="ulim-reset" title={resetTitle || undefined}>
+              {reset}
+            </span>
           </div>
         </div>
       );
     };
 
     return (
-      <>
+      <div className="ulim">
         {groups.map(({ provider, profiles }) => (
-          <div key={provider}>
-            <div className="lprov">
-              <ProviderLogo provider={provider} size={15} label={providerNames[provider]} />
+          <section
+            key={provider}
+            className="ulim-group"
+            aria-label={providerNames[provider]}
+          >
+            <div className="ulim-prov">
+              <ProviderLogo provider={provider} size={16} />
               <b>{providerNames[provider]}</b>
               <small>{profiles.length} 个账号</small>
             </div>
             {profiles.map((profile) => {
               const isCurrent = activeTask?.profile_id === profile.id;
-              const windows = snapshot.limits.filter((window) => window.profile_id === profile.id);
-              const checkedAt = windows.find((window) => window.checked_at)?.checked_at;
+              const windows = snapshot.limits.filter(
+                (window) => window.profile_id === profile.id,
+              );
+              const known = windows.filter(
+                (window) => windowRemaining(window) !== null,
+              );
+              const errors = windows
+                .map((window) => window.error)
+                .filter((error): error is string => Boolean(error));
+              const checkedAt = windows.find(
+                (window) => window.checked_at,
+              )?.checked_at;
+              const sources = [
+                ...new Set(
+                  windows.map((window) => window.source).filter(Boolean),
+                ),
+              ];
               return (
                 <article
                   key={profile.id}
-                  className="usage-lcard"
+                  className="ulim-card"
                   aria-label={`${providerNames[provider]} ${profile.label}`}
                 >
-                  <div className="usage-lcard-head">
-                    <b>{profile.label}</b>
-                    <small>{profile.plan}</small>
-                    {isCurrent && <span className="tag t-done">当前</span>}
-                    <span className="sp" />
+                  <div className="ulim-head">
+                    <div className="ulim-who">
+                      <b>{profile.label}</b>
+                      {profile.plan && <small>{profile.plan}</small>}
+                      {isCurrent && <span className="tag t-done">当前</span>}
+                    </div>
+                    {isCurrent ? (
+                      <span className="ulim-inuse">当前使用中</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        disabled={!onSwitchProfile}
+                        onClick={() => void switchToProfile(profile)}
+                      >
+                        切换到此账号
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="ib"
@@ -823,30 +875,30 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                     >
                       <Icon name="more" size={14} />
                     </button>
-                    <button
-                      type="button"
-                      className={isCurrent ? "btn ghost" : "btn sec"}
-                      disabled={isCurrent || !onSwitchProfile}
-                      onClick={() => void switchToProfile(profile)}
-                    >
-                      {isCurrent ? "当前使用中" : "换到这个账号"}
-                    </button>
                   </div>
-                  {windows.map(renderWindowRow)}
-                  {checkedAt && (
-                    <small className="usage-refresh-meta">
-                      检查时间 {new Date(checkedAt).toLocaleString()}
-                    </small>
+                  {known.length > 0 ? (
+                    <div className="ulim-rows">
+                      {windows.map(renderWindowRow)}
+                    </div>
+                  ) : (
+                    <p className="ulim-none">
+                      {errors[0] ?? "该账号未返回额度信息"}
+                    </p>
                   )}
-                  {!windows.length && (
-                    <div className="usage-refresh-meta">额度未知 · 等待提供方返回或手动刷新</div>
+                  {known.length > 0 && (checkedAt || sources.length > 0) && (
+                    <p className="ulim-meta">
+                      {checkedAt &&
+                        `检查于 ${new Date(checkedAt).toLocaleString()}`}
+                      {checkedAt && sources.length > 0 ? " · " : ""}
+                      {sources.length > 0 && `来源 ${sources.join("、")}`}
+                    </p>
                   )}
                 </article>
               );
             })}
-          </div>
+          </section>
         ))}
-      </>
+      </div>
     );
   };
 
