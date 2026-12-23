@@ -23,6 +23,7 @@ import {
 } from "react";
 import {
   Dialog,
+  dispatchPrompt,
   Menu,
   Palette,
   Toast,
@@ -1258,6 +1259,31 @@ export default function App() {
     [],
   );
 
+  /** 手动「分派子代理」：对话框收集目标 / 相关文件 / 验收标准，建好子代理并立即开始 */
+  const dispatchSubagent = useCallback(
+    (parentId: string) => {
+      const parent = snapshotRef.current.workspaces
+        .flatMap((ws) => ws.tasks)
+        .find((t) => t.id === parentId);
+      if (!parent) return;
+      setDialog({
+        kind: "dispatch",
+        parentTitle: parent.title || "新会话",
+        resolve: (value) => {
+          if (!value) return;
+          void createChildTask(
+            parentId,
+            "subagent",
+            value.goal.slice(0, 64),
+            undefined,
+            { prompt: dispatchPrompt(value) },
+          );
+        },
+      });
+    },
+    [createChildTask],
+  );
+
   const send = useCallback(
     async (
       input: SendInput,
@@ -1883,9 +1909,9 @@ export default function App() {
                 run: () => void createChildTask(target.id, "side"),
               },
               {
-                label: "分派子代理",
+                label: "分派子代理…",
                 icon: <Icon name="rel" size={14} />,
-                run: () => void createChildTask(target.id, "subagent"),
+                run: () => dispatchSubagent(target.id),
               },
             ]
           : []),
@@ -1933,6 +1959,7 @@ export default function App() {
     [
       copyTaskId,
       createChildTask,
+      dispatchSubagent,
       deleteTaskFlow,
       menu,
       navigate,
@@ -2037,6 +2064,7 @@ export default function App() {
     openTask,
     newTask,
     createChildTask,
+    dispatchSubagent,
     pickWorkspace,
     switchWorkspace,
     editTask,

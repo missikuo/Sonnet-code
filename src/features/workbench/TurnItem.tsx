@@ -26,6 +26,7 @@ import {
   summarizeTurnWork,
   tagClassForState,
 } from "./utils";
+import { DelegationCard } from "./ChildCards";
 
 interface TurnItemProps {
   wb: WorkbenchProps;
@@ -950,6 +951,13 @@ export function TurnItem({
   const hasWork = Boolean(turn.reasoning) || turn.steps.length > 0 || Boolean(workSummary);
   const workHeader = finishedElapsed > 0 || (!running && !isLast && hasWork);
   const showWork = !workHeader || workOpen;
+  const delegated =
+    wb.workspace?.tasks.filter(
+      (child) =>
+        child.parent_id === task.id &&
+        child.kind === "subagent" &&
+        child.parent_turn_id === turn.id,
+    ) ?? [];
 
   return (
     <div className="wb-turn" data-turn={index}>
@@ -1047,6 +1055,11 @@ export function TurnItem({
           label={workHeader ? (workSummary ?? undefined) : undefined}
         />
       )}
+
+      {/* 本轮分派的子代理：状态字形 + 一行结果，可在右栏打开 */}
+      {delegated.map((child) => (
+        <DelegationCard key={child.id} wb={wb} child={child} />
+      ))}
 
       {/* 回答前的等待：轮次头部已经有唯一的实时字形，这里只留一行安静的文字占位。
           300ms 内首块到达则根本不出现（CSS 延迟淡入），出现后与正文共用同一起笔位置、同一行高，

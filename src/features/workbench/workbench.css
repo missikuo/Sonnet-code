@@ -2179,3 +2179,85 @@ button.lk {
 .sthread .approve .inline-acts {
   flex-wrap: wrap;
 }
+
+/* 对话流里的委派卡片（子代理）：状态字形 + 标题 + 一行结果 */
+.wb-deleg {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding: var(--inset-group) var(--inset-card);
+  border-radius: var(--r-card);
+  background: var(--fill-2);
+  max-width: 620px;
+}
+.wb-deleg-g {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.wb-deleg-body {
+  flex: 1;
+  min-width: 0;
+}
+.wb-deleg-t {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+.wb-deleg-t b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text);
+}
+.wb-deleg-k {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.wb-deleg-s {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.wb-deleg.ok .wb-deleg-s {
+  color: var(--success);
+}
+.wb-deleg.bad .wb-deleg-s {
+  color: var(--error);
+}
+.wb-deleg.warn .wb-deleg-s {
+  color: var(--warning-text);
+}
+.wb-deleg-r {
+  margin-top: var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-deleg-open {
+  flex: none;
+  gap: var(--space-2);
+}
+
+/* 子会话审批冒泡到父会话：贴在输入框上方 */
+.wb-child-approvals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.wb-child-approve {
+  margin: 0;
+  max-width: none;
+}
+.wb-child-approve .inline-acts {
+  flex-wrap: wrap;
+}

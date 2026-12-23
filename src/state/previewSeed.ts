@@ -6,6 +6,10 @@ const CODEX_ID = '00000000-0000-4000-8000-000000000012'
 const AGY_ID = '00000000-0000-4000-8000-000000000013'
 const TASK_DONE_ID = '00000000-0000-4000-8000-000000000101'
 const TASK_ASK_ID = '00000000-0000-4000-8000-000000000102'
+const SIDE_ID = '00000000-0000-4000-8000-000000000103'
+const SUB_ASK_ID = '00000000-0000-4000-8000-000000000104'
+const SUB_DONE_ID = '00000000-0000-4000-8000-000000000105'
+const PARENT_TURN_ID = '00000000-0000-4000-8000-000000001001'
 
 const now = () => new Date().toISOString()
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
@@ -52,6 +56,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
         steps: [
           { id: 's1', name: '读取', input: 'src/styles/tokens.css', output: 'ok' },
           { id: 's2', name: '编辑', input: 'src/App.tsx', output: 'ok' },
+          { id: 's2b', name: 'shell', input: 'pnpm typecheck', output: 'ok' },
         ],
         reply:
           '已完成浮动详情卡定位，并在窄窗口下默认隐藏，可通过 ⓘ 按钮随时呼出。详情见 src/App.tsx。',
@@ -175,13 +180,124 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
     terminal: [],
   }
 
+  // 子会话：一条旁聊、一个等待审批的子代理（审批冒泡到父会话）、一个已完成的子代理
+  const child = (over: Partial<Task> & Pick<Task, 'id' | 'kind' | 'title' | 'state' | 'turns'>): Task => ({
+    updated_at: ago(2),
+    branch: '',
+    dir: 'current',
+    profile_id: PI_ID,
+    model: 'deepseek/deepseek-flash',
+    effort: null,
+    mode: 'Auto',
+    group: '今天',
+    unread: false,
+    settled: false,
+    parent_id: TASK_DONE_ID,
+    parent_turn_id: PARENT_TURN_ID,
+    elapsed: 0,
+    started_at: null,
+    files: [],
+    log: [],
+    draft: '',
+    refs: [],
+    queue: [],
+    commit_draft: '',
+    terminal: [],
+    ...over,
+  })
+  const turnBase = {
+    refs: [],
+    profile_id: PI_ID,
+    model: 'deepseek/deepseek-flash',
+    effort: null,
+    command: null,
+    planned_file: null,
+    changed_files: [],
+    denied: false,
+    error: null,
+    approval: null,
+    pending_approvals: [],
+    native_session_id: null,
+    snapshot_ref: null,
+  }
+  const sideChat = child({
+    id: SIDE_ID,
+    kind: 'side',
+    title: '为什么 1280px 是断点？',
+    state: 'done',
+    mode: 'Ask',
+    turns: [
+      {
+        ...turnBase,
+        id: '00000000-0000-4000-8000-000000001031',
+        prompt: '为什么详情卡的断点选 1280px，不选 1440px？',
+        time: ago(6),
+        state: 'done',
+        steps: [],
+        reply:
+          '1280px 时主区去掉侧栏和右栏后还剩约 720px，正好放下对话列和 300px 的详情卡；1440px 以下就收起会让常见的 1366px 笔记本永远看不到详情卡。',
+        elapsed: 4,
+      },
+    ],
+  })
+  const subAsk = child({
+    id: SUB_ASK_ID,
+    kind: 'subagent',
+    title: '给详情卡补响应式测试',
+    branch: 'sonnet/task-104',
+    dir: 'tree',
+    state: 'ask',
+    started_at: ago(1),
+    turns: [
+      {
+        ...turnBase,
+        id: '00000000-0000-4000-8000-000000001041',
+        prompt: '给详情卡补响应式测试\n\n相关文件：\n- tests/visual/responsive.cjs\n\n验收标准：1100px 与 1440px 各截一张图',
+        time: ago(1),
+        state: 'ask',
+        steps: [{ id: 's41', name: '读取', input: 'tests/visual/responsive.cjs', output: 'ok' }],
+        reply: '准备运行响应式测试，等待审批。',
+        command: 'node tests/visual/responsive.cjs',
+        elapsed: 9,
+        approval: {
+          id: 'req-preview-sub',
+          title: '运行命令：node tests/visual/responsive.cjs',
+          can_remember: true,
+          details: '工作目录：C:\\Projects\\Sonnet\\.sonnet\\worktrees\\task-104\n命令：node tests/visual/responsive.cjs',
+        },
+      },
+    ],
+  })
+  const subDone = child({
+    id: SUB_DONE_ID,
+    kind: 'subagent',
+    title: '核对 tokens.css 是否与 tokens.ts 一致',
+    branch: 'sonnet/task-105',
+    dir: 'tree',
+    state: 'done',
+    updated_at: ago(8),
+    elapsed: 21,
+    turns: [
+      {
+        ...turnBase,
+        id: '00000000-0000-4000-8000-000000001051',
+        prompt: '核对 tokens.css 是否与 tokens.ts 一致',
+        time: ago(9),
+        state: 'done',
+        steps: [{ id: 's51', name: 'shell', input: 'pnpm tokens:check', output: 'tokens.css 与 tokens.ts 一致' }],
+        reply: '一致：pnpm tokens:check 通过，没有需要改的地方。',
+        elapsed: 21,
+      },
+    ],
+  })
+
   return {
     workspaces: [
       {
         id: WS_ID,
         name: 'Sonnet',
         path: 'C:\\Projects\\Sonnet',
-        tasks: [taskDone, taskAsk],
+        tasks: [taskDone, sideChat, subAsk, subDone, taskAsk],
         notes: [
           {
             id: '00000000-0000-4000-8000-000000000201',
