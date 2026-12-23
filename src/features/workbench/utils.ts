@@ -382,20 +382,23 @@ export const reconstructFileFromHunks = (file: FileChange): string => {
     .join("\n");
 };
 
-/** 2-line couplet derived strictly from real turn state & file counts. */
-export const deriveCouplet = (turn: Turn): [string, string] | null => {
-  if (turn.state !== "done" || turn.error) return null;
-  const count = turn.changed_files.length;
-  if (count > 0) {
-    const first = basename(turn.changed_files[0].path);
-    const line1 =
-      count === 1
-        ? `${first} 已更新，等待审阅。`
-        : `${first} 等 ${count} 个文件已更新，等待审阅。`;
-    const totals = diffTotals(turn.changed_files);
-    return [line1, `本轮变更 +${totals.plus} −${totals.minus}，未运行额外检查。`];
-  }
-  return ["这一轮未改动文件。", `耗时 ${fmtDuration(turn.elapsed)}，可继续追问或审阅。`];
+/** 工具名是否是「执行命令」类步骤（与 TurnItem 的 stepVerb 同一套规则）。 */
+export const isCommandStep = (name: string): boolean =>
+  /bash|shell|command|exec|terminal|run_?cmd|命令|终端/i.test(name);
+
+/**
+ * 折叠头展开后的一句话摘要，只取本轮真实数据：命令步骤数、改动文件数、其余步骤数。
+ * 例：「运行 2 条命令，改了 1 个文件」。没有任何步骤和改动时返回 null。
+ */
+export const summarizeTurnWork = (turn: Turn): string | null => {
+  const commands = turn.steps.filter((step) => isCommandStep(step.name)).length;
+  const files = turn.changed_files.length;
+  const others = turn.steps.length - commands;
+  const parts: string[] = [];
+  if (commands > 0) parts.push(`运行 ${commands} 条命令`);
+  if (files > 0) parts.push(`改了 ${files} 个文件`);
+  if (others > 0) parts.push(`${parts.length ? "另有" : "执行了"} ${others} 个步骤`);
+  return parts.length ? parts.join("，") : null;
 };
 
 /** Match file paths mentioned in reply text so users can click to open Code Split. */

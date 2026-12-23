@@ -14,7 +14,6 @@ import type { WorkbenchProps } from "./types";
 import { feedbackAvailable, setTurnFeedback, useTurnFeedback } from "./feedback";
 import {
   FILE_PATH_REGEX,
-  deriveCouplet,
   findProfile,
   fmtDuration,
   fmtMmss,
@@ -22,7 +21,9 @@ import {
   invokeApprove,
   openRollbackMenu,
   invokeStopTurn,
+  isCommandStep,
   isOverlayOpen,
+  summarizeTurnWork,
   tagClassForState,
 } from "./utils";
 
@@ -599,7 +600,7 @@ function ReplyMarkdown({
 
 /** 把工具名映射成「已执行命令 / 已读取 …」这类完成态动词；识别不了就保留原名。 */
 function stepVerb(name: string): string {
-  if (/bash|shell|command|exec|terminal|run_?cmd|命令|终端/i.test(name)) return "已执行命令";
+  if (isCommandStep(name)) return "已执行命令";
   if (/^(read|view|cat|open)|读取|阅读|查看/i.test(name)) return "已读取";
   if (/edit|write|patch|create|apply|编辑|写入|修改|新建/i.test(name)) return "已编辑";
   if (/search|grep|glob|find|检索|搜索|查找/i.test(name)) return "已检索";
@@ -732,7 +733,7 @@ function ThinkingBlock({
   );
 }
 
-function StepGroup({ turn, running }: { turn: Turn; running: boolean }) {
+function StepGroup({ turn, running, label }: { turn: Turn; running: boolean; label?: string }) {
   const [open, setOpen] = useState(running);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const wasRunning = useRef(running);
@@ -762,11 +763,8 @@ function StepGroup({ turn, running }: { turn: Turn; running: boolean }) {
         onClick={() => setOpen((v) => !v)}
       >
         <Icon name="term" size={13} />
-        <span>查看 {count} 个步骤</span>
+        <span>{label ?? `查看 ${count} 个步骤`}</span>
         <Icon name="down" size={12} className="wb-act-chev" />
-        {!running && turn.elapsed > 0 && (
-          <span className="wb-act-time">{fmtSecs(turn.elapsed)}</span>
-        )}
       </button>
       {open && (
         <div className="wb-act-body">
@@ -875,7 +873,7 @@ export function TurnItem({
   const request = isLast && state === "ask" ? turn.approval : null;
   const showApprove = request !== null;
   const running = state === "run" && isLast;
-  const couplet = deriveCouplet(turn);
+  const [workOpen, setWorkOpen] = useState(false);
   const canRollback =
     !["run", "ask", "wait", "closed"].includes(task.state);
 
@@ -944,6 +942,11 @@ export function TurnItem({
   const waitingQueue = state === "wait" && isLast && !showApprove;
   const finishedElapsed =
     state === "done" || state === "stop" || state === "failed" ? turn.elapsed : 0;
+  // 回合结束后，思考与工具步骤收进一行折叠头「工作了 N 秒 ›」（T3 Worked for）；运行中照旧逐步展开。
+  const workSummary = summarizeTurnWork(turn);
+  const hasWork = Boolean(turn.reasoning) || turn.steps.length > 0 || Boolean(workSummary);
+  const workHeader = finishedElapsed > 0 || (!running && !isLast && hasWork);
+  const showWork = !workHeader || workOpen;
 
   return (
     <div className="wb-turn" data-turn={index}>
@@ -1006,8 +1009,25 @@ export function TurnItem({
         <span>{displayTime}</span>
       </div>
 
+      {workHeader && (
+        <button
+          type="button"
+          className={`wb-worked ${workOpen ? "open" : ""}`.trim()}
+          aria-expanded={hasWork ? workOpen : undefined}
+          disabled={!hasWork}
+          data-tip={finishedElapsed > 0 ? `用时 ${fmtDuration(finishedElapsed)}` : undefined}
+          onClick={() => setWorkOpen((v) => !v)}
+        >
+          <span>{finishedElapsed > 0 ? `工作了 ${fmtDuration(finishedElapsed)}` : "工作过程"}</span>
+          {hasWork && <Icon name="chev" size={12} className="wb-worked-chev" />}
+        </button>
+      )}
+      {workHeader && workOpen && workSummary && turn.steps.length === 0 && (
+        <div className="wb-worked-sum">{workSummary}</div>
+      )}
+
       {/* 深度思考：只在提供方真实下发推理内容时出现 */}
-      {turn.reasoning && (
+      {showWork && turn.reasoning && (
         <ThinkingBlock
           turn={turn}
           running={running}
@@ -1017,7 +1037,13 @@ export function TurnItem({
       )}
 
       {/* 工具组 */}
-      {turn.steps.length > 0 && <StepGroup turn={turn} running={running} />}
+      {showWork && turn.steps.length > 0 && (
+        <StepGroup
+          turn={turn}
+          running={running}
+          label={workHeader ? (workSummary ?? undefined) : undefined}
+        />
+      )}
 
       {/* 回答前的等待：轮次头部已经有唯一的实时字形，这里只留一行安静的文字占位。
           300ms 内首块到达则根本不出现（CSS 延迟淡入），出现后与正文共用同一起笔位置、同一行高，
@@ -1206,15 +1232,6 @@ export function TurnItem({
         </div>
       )}
 
-      {/* 2-line couplet */}
-      {couplet && (
-        <div className="couplet">
-          {couplet[0]}
-          <br />
-          {couplet[1]}
-        </div>
-      )}
-
       {/* 回复操作行：复制 / 赞 / 踩 / 分支 / 引用 / 重试 / 回滚 … 右侧等宽耗时。
           赞 / 踩只在有回复时出现，评价保存在本机会话库。 */}
       {!running && !showApprove && !waitingQueue && (
@@ -1300,11 +1317,6 @@ export function TurnItem({
             >
               审阅本轮 {turn.changed_files.length} 个变更文件
             </button>
-          )}
-          {finishedElapsed > 0 && (
-            <span className="wb-elapsed" data-tip={`用时 ${fmtDuration(finishedElapsed)}`}>
-              {fmtSecs(finishedElapsed)}
-            </span>
           )}
         </div>
       )}

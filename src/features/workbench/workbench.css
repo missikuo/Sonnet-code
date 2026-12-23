@@ -1296,12 +1296,42 @@ button.lk {
   color: var(--primary);
 }
 
-.wb-elapsed {
-  margin-left: var(--space-2);
-  padding-right: var(--space-2);
-  font: var(--fs-xs) var(--mono);
-  font-variant-numeric: tabular-nums;
+/* 回合折叠头「工作了 N 秒 ›」：结束后思考与步骤收进这一行（T3 Worked for） */
+.wb-worked {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  height: var(--control-h-sm);
+  margin-top: var(--space-2);
+  padding: 0;
+  border-bottom: var(--hairline) solid var(--border-4);
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  text-align: left;
+}
+
+.wb-worked:not(:disabled):hover {
+  color: var(--text-2);
+}
+
+.wb-worked:disabled {
+  cursor: default;
+}
+
+.wb-worked-chev {
   color: var(--text-4);
+  transition: transform var(--dur-chev) ease;
+}
+
+.wb-worked.open .wb-worked-chev {
+  transform: rotate(90deg);
+}
+
+.wb-worked-sum {
+  margin-top: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-3);
 }
 
 /* 骨架屏：呼吸，不扫光 */
