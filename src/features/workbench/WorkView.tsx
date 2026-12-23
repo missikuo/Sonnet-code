@@ -8,6 +8,8 @@ import { live, providerNames, type MenuEntry } from "../context";
 import { CodeSplit } from "./CodeSplit";
 import { Composer } from "./Composer";
 import { DetailsCard } from "./DetailsCard";
+import { RunStrip } from "./RunStrip";
+import { ThreadRail } from "./ThreadRail";
 import { TurnItem } from "./TurnItem";
 import type { WorkbenchProps } from "./types";
 import {
@@ -78,6 +80,7 @@ export function WorkView(props: WorkbenchProps) {
   const [autoCollapse] = useAutoCollapse();
   const [composerFocused, setComposerFocused] = useState(false);
   const [compCollapsed, setCompCollapsed] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
 
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
@@ -829,7 +832,20 @@ export function WorkView(props: WorkbenchProps) {
             ref={threadRef}
             onScroll={handleThreadScroll}
           >
-            {activeTask.has_earlier && <button className="btn ghost" onClick={()=>void props.loadEarlier?.(activeTask.id).catch(props.reportError)}>加载更早的消息</button>}
+            {activeTask.has_earlier && (loadingEarlier ? (
+              <div className="wb-skel-group" aria-label="正在加载更早的消息">
+                <span className="wb-skel wb-skel-user" />
+                <span className="wb-skel" />
+                <span className="wb-skel wb-skel-short" />
+              </div>
+            ) : (
+              <button className="btn ghost wb-earlier" onClick={() => {
+                setLoadingEarlier(true);
+                void (props.loadEarlier?.(activeTask.id) ?? Promise.resolve())
+                  .catch(props.reportError)
+                  .finally(() => setLoadingEarlier(false));
+              }}>加载更早的消息</button>
+            ))}
             {shouldVirtualize ? (
               <div
                 className="wb-vlist"
@@ -919,6 +935,15 @@ export function WorkView(props: WorkbenchProps) {
             )}
           </div>
 
+          <ThreadRail
+            turns={turns}
+            threadRef={threadRef}
+            virtualizer={shouldVirtualize ? virtualizer : null}
+            onJump={() => {
+              pinnedBottomRef.current = false;
+            }}
+          />
+
           {showJump && !compCollapsed && (
             <div className="wb-jump-wrap">
               <button
@@ -949,6 +974,7 @@ export function WorkView(props: WorkbenchProps) {
               }
             }}
           >
+            {live(activeTask) && <RunStrip task={activeTask} />}
             <Composer
               wb={props}
               task={activeTask}

@@ -103,10 +103,19 @@ export function openModelPickerMenu(
       entries.push({ heading: true, label: blocked ? accountStateLabel(status) : "没有可用模型" });
     }
     for (const { id: model, label } of models) {
+      // 右侧标签只放真实数据：上下文窗口（若提供方报告了）。
+      // TODO(qoder): 一行说明 + 倍率（Auto 1× / Efficient 0.3× …）——ModelCapability 没有这两个字段，Menu 也只有单行 hint。
+      const ctx = status?.models?.find((item) => item.id === model)?.context_window ?? null;
       entries.push({
         label,
         icon: <ProviderLogo provider={profile.provider} size={13} />,
-        hint: blocked ? accountStateLabel(status) : compatible ? quotaText : "当前账号不支持只读",
+        hint: blocked
+          ? accountStateLabel(status)
+          : !compatible
+            ? "当前账号不支持只读"
+            : ctx
+              ? fmtContextWindow(ctx)
+              : undefined,
         disabled: blocked || !compatible,
         checked: profile.id === activeProfileId && model === activeModel,
         run: async () => {
@@ -155,6 +164,21 @@ export function openModelPickerMenu(
   });
   wb.menu(anchor, entries);
 }
+
+function fmtContextWindow(tokens: number): string {
+  if (tokens >= 1_000_000) return `${+(tokens / 1_000_000).toFixed(1)}M`;
+  if (tokens >= 1000) return `${Math.round(tokens / 1000)}K`;
+  return String(tokens);
+}
+
+/** 输入框左下权限胶囊的短标签。后端只有 Auto / Ask / ReadOnly / Plan 四档。
+ *  TODO(qoder): 「完全访问」档位——后端 ApprovalMode 没有对应值（不改 Rust），暂不提供。 */
+const MODE_SHORT: Record<ApprovalMode, string> = {
+  Ask: "每次询问",
+  Auto: "自动审批",
+  ReadOnly: "只读",
+  Plan: "计划",
+};
 
 function mergeFileRefs(existing: Reference[], paths: string[]): Reference[] {
   const merged = [...existing];
@@ -241,6 +265,7 @@ export function Composer({
   const dir: TaskDir =
     selectedDir ?? task?.dir ?? (wb.snapshot.preferences.worktree ? "tree" : "current");
   const enterToSend = wb.snapshot.preferences.enter_to_send;
+  const hasDraft = draft.trim().length > 0 || refs.length > 0;
   const sendMode = wb.snapshot.preferences.send_mode;
   type Delivery="steer"|"queue"|"interrupt";
   const [choice,setChoice]=useState<Delivery>();
@@ -951,9 +976,9 @@ export function Composer({
       ? task?.state === "ask"
         ? "先处理上面的审批，或者告诉它怎么改"
         : canSteerNow
-          ? "运行中可直接插话，等待模型确认接收"
+          ? "插话，模型确认后接收"
           : delivery==="interrupt"?"发送后将中断当前轮次"
-          : "运行中也可以继续输入，会排在本轮之后"
+          : "添加到队列"
       : task && task.turns.length > 0
         ? "继续对话…  @ 引用文件，/ 输入命令"
         : "写下第一行…  @ 引用文件，/ 输入命令";
@@ -1076,20 +1101,48 @@ export function Composer({
         onKeyDown={handleKeyDown}
       />
 
-      <div className="crow">
+      <div className="crow wb-crow">
         <button
           type="button"
-          className="ib"
+          className="ib wb-cbtn"
           aria-label="添加附件或引用"
-          data-tip="添加附件或 @ 引用"
+          data-tip="添加附件、@ 引用或 / 命令"
           onClick={(e) => handleAttachMenu(e.currentTarget)}
         >
           <Icon name="plus" />
         </button>
         <button
           type="button"
-          className="btn"
+          className="ib wb-cbtn"
+          aria-label="添加文件"
+          data-tip="添加文件"
+          disabled={staging}
+          onClick={() => void handlePickFiles()}
+        >
+          <Icon name="clip" />
+        </button>
+        <button
+          type="button"
+          className={`wb-pill wb-perm m-${mode}`}
+          data-tip={`${APPROVAL_MODE_META[mode].desc} · Shift Tab 切换`}
+          aria-label={`访问权限：${APPROVAL_MODE_META[mode].label}`}
+          onClick={(e) => handlePermMenu(e.currentTarget)}
+        >
+          <Icon name="shield" size={13} />
+          <span>{MODE_SHORT[mode]}</span>
+          <Icon name="down" className="wb-nopts-dd" />
+        </button>
+        <span className="sp" />
+        {task?.state==="run"&&<select className="wb-pill wb-delivery" aria-label="运行时发送方式" value={delivery} onChange={event=>setChoice(event.target.value as Delivery)}>
+          <option value="queue">排队</option>
+          {nativeSteer&&<option value="steer">立即插话</option>}
+          <option value="interrupt">中断并发送</option>
+        </select>}
+        <button
+          type="button"
+          className="wb-pill wb-model"
           disabled={isRunning}
+          data-tip={isRunning ? "运行中不能切换模型" : "切换模型"}
           onClick={(e) => {
             if (onOpenModelMenu) {
               onOpenModelMenu(e.currentTarget);
@@ -1103,14 +1156,14 @@ export function Composer({
             }
           }}
         >
-          {profile && <ProviderLogo provider={profile.provider} size={13} />}
+          {profile ? <ProviderLogo provider={profile.provider} size={13} /> : <Icon name="spark" size={13} />}
           <span>{model || "选择模型"}</span>
           <Icon name="down" className="wb-nopts-dd" />
         </button>
         {effortOptions.length > 0 && (
           <button
             type="button"
-            className="btn"
+            className="wb-pill"
             disabled={isRunning}
             aria-label="推理力度"
             data-tip="按当前模型实际支持的参数调节推理力度"
@@ -1121,38 +1174,29 @@ export function Composer({
             <Icon name="down" className="wb-nopts-dd" />
           </button>
         )}
-        <button
-          type="button"
-          className="btn"
-          data-tip="Shift Tab 切换"
-          onClick={(e) => handlePermMenu(e.currentTarget)}
-        >
-          <span>{mode}</span>
-          <Icon name="down" className="wb-nopts-dd" />
-        </button>
-        <span className="sp" />
-        {task?.state==="run"&&<select className="btn ghost" aria-label="运行时发送方式" value={delivery} onChange={event=>setChoice(event.target.value as Delivery)}>
-          <option value="queue">排队</option>
-          {nativeSteer&&<option value="steer">立即插话</option>}
-          <option value="interrupt">中断并发送</option>
-        </select>}
-        {isRunning && onStop && (
-          <button type="button" className="btn stop" onClick={onStop}>
-            <Icon name="stop" />
-            <span>停止</span>
-            <kbd>Esc</kbd>
+        {(!isRunning || hasDraft) && (
+          <button
+            type="button"
+            className={`wb-send ${hasDraft ? "" : "empty"}`.trim()}
+            disabled={sending||staging}
+            aria-label={big ? "开始" : canSteerNow ? "插话" : isRunning ? "加入队列" : "发送"}
+            data-tip={`${big ? "开始" : canSteerNow ? "插话" : isRunning ? "加入队列" : "发送"} · ${enterToSend ? "Enter" : "Ctrl Enter"}`}
+            onClick={() => void handleSend()}
+          >
+            {sending || staging ? <Loader kind="sonnet" size={14} /> : <Icon name="arrowdown" size={14} className="wb-up" />}
           </button>
         )}
-        <button
-          type="button"
-          className="btn send"
-          disabled={sending||staging}
-          onClick={() => void handleSend()}
-        >
-          {sending && <Loader kind="sonnet" size={13} />}
-          <span>{big ? "开始" : canSteerNow ? "插话" : "发送"}</span>
-          <kbd>{enterToSend ? "Enter" : "Ctrl Enter"}</kbd>
-        </button>
+        {isRunning && onStop && (
+          <button
+            type="button"
+            className="wb-stop"
+            aria-label="停止"
+            data-tip="停止 · Esc"
+            onClick={onStop}
+          >
+            <span className="wb-stop-sq" aria-hidden="true" />
+          </button>
+        )}
       </div>
     </div>
   );

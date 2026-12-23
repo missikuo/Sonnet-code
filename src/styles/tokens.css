@@ -94,6 +94,17 @@
   --dur-4: 220ms;
   /* 入场：只做 opacity + 3–8px 位移 */
   --enter-shift: 5px;
+  /* 对话流（阶段 3）：Qoder 实测参数 */
+  --dur-stream: 180ms; /* 新块淡入上浮 */
+  --dur-chev: 150ms; /* 折叠箭头旋转 */
+  --dur-nudge: 820ms; /* 运行中箭头 ±1px 轻晃 */
+  --dur-spin: 900ms; /* 步骤小 spinner 一圈 */
+  --dur-shine: 1000ms; /* ShinyText 扫光 */
+  --dur-answer-dot: 1100ms; /* 回答前三点跳动 */
+  --dur-dot-stagger: 120ms;
+  --dur-pulse: 1400ms; /* 等你回应呼吸点 */
+  --dur-skeleton: 1500ms; /* 骨架屏呼吸 */
+  --dur-skel-stagger: 50ms;
   --dur-theme: var(--dur-2);
   /* 旧名别名 */
   --e1: var(--ease-std);
@@ -405,6 +416,28 @@
 [data-theme][data-glass='on'] {
   --shell-glass: color-mix(in srgb, var(--shell-solid) 64%, transparent);
   --shell-blur: blur(16px) saturate(1.1);
+}
+
+/* ================= 对话流 / 输入框（阶段 3） ================= */
+[data-theme] {
+  /* 用户消息通栏底色：由 primary-bg 系推导（forest 亮 ≈ #EDF0EE） */
+  --user-bg: color-mix(in srgb, var(--primary-bg-hover) 55%, var(--primary-bg));
+  /* 思考 / 工具展开卡片、输入框：亮色白底，暗色抬一层 */
+  --act-card: var(--content);
+  --composer-bg: var(--content);
+  /* 运行状态条文字：run-fg 压一点正文色，保证浅绿底上可读；扫光高光色 */
+  --run-ink: color-mix(in srgb, var(--run-fg) 55%, var(--text));
+  --run-shine: var(--run-fg);
+  --spin-track: color-mix(in srgb, var(--text-3) 25%, transparent);
+  --stop-ink: var(--content);
+}
+[data-theme='dark'] {
+  --user-bg: color-mix(in srgb, var(--primary-bg) 55%, var(--fill-3));
+  --act-card: var(--elevated);
+  --composer-bg: var(--elevated);
+  --run-ink: var(--run-fg);
+  --run-shine: color-mix(in srgb, var(--run-fg) 35%, white);
+  --stop-ink: var(--content);
 }
 
 /* ================= 旧变量名 → 新 token ================= */

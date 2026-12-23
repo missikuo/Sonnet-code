@@ -8,6 +8,7 @@ export const durationMs = {
   toastResumeMin: 400,
   undo: 6000,
   elapsedRefresh: 1000,
+  runTimerTick: 100,
   accountRefresh: 120_000,
   reviewRefresh: 5000,
   loginPoll: 300,
