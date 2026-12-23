@@ -27,6 +27,7 @@ import type {
 } from "../../ipc";
 import { providerNames, stateNames, type ViewProps } from "../context";
 import { durationMs } from "../../styles/tokens";
+import "../../styles/pages.css";
 import "./board.css";
 
 export interface BoardViewProps extends ViewProps {
@@ -717,47 +718,42 @@ export function BoardView(props: BoardViewProps): JSX.Element {
           {counts.failed > 0 ? ` · 异常 ${counts.failed}` : ""}
         </p>
         <span className="sp" />
-        <div className="acts">
-          {archivedCount > 0 && filter === "all" && (
+      </div>
+
+      <div className="pbar">
+        <div className="ptabs" role="tablist" aria-label="看板筛选">
+          {(
+            [
+              { value: "all", label: "全部" },
+              { value: "active", label: "运行中和未读" },
+              { value: "ask", label: "仅待审批" },
+            ] as const
+          ).map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={filter === option.value}
+              className={filter === option.value ? "on" : ""}
+              onClick={() => setFilter(option.value)}
+            >
+              {option.label}
+              {option.value === "ask" && counts.ask > 0 && <em>{counts.ask}</em>}
+            </button>
+          ))}
+        </div>
+        {archivedCount > 0 && filter === "all" && (
+          <div className="pchips">
             <button
               type="button"
-              className={`btn ghost board-archive-toggle${showArchived ? " on" : ""}`}
+              className="board-archive-toggle"
               aria-pressed={showArchived}
               onClick={() => setShowArchived((v) => !v)}
             >
-              {showArchived ? "隐藏已归档" : `已归档 ${archivedCount}`}
-            </button>
-          )}
-          <div className="seg2" role="tablist" aria-label="看板筛选">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === "all"}
-              className={filter === "all" ? "on" : ""}
-              onClick={() => setFilter("all")}
-            >
-              全部
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === "active"}
-              className={filter === "active" ? "on" : ""}
-              onClick={() => setFilter("active")}
-            >
-              运行中和未读
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === "ask"}
-              className={filter === "ask" ? "on" : ""}
-              onClick={() => setFilter("ask")}
-            >
-              仅待审批
+              已归档 <em>{archivedCount}</em>
             </button>
           </div>
-        </div>
+        )}
       </div>
 
       <div

@@ -3,6 +3,7 @@ import { Icon, Loader } from "../../components/visual";
 import type { Note } from "../../ipc";
 import type { ViewProps } from "../context";
 import { MarkdownView } from "./MarkdownView";
+import "../../styles/pages.css";
 import "./notes.css";
 
 type EditState =
@@ -42,11 +43,14 @@ function formatEditedAt(value: string): string {
   });
 }
 
+const RECENT_MS = 7 * 86_400_000;
+
 export function NotesView(props: ViewProps) {
   const { workspace, task } = props;
   const notes = workspace?.notes ?? [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [recentOnly, setRecentOnly] = useState(false);
   const [edit, setEdit] = useState<EditState>({ mode: "none" });
   const [editorTab, setEditorTab] = useState<EditorTab>("write");
   const [saving, setSaving] = useState(false);
@@ -54,15 +58,28 @@ export function NotesView(props: ViewProps) {
   const prevWorkspaceIdRef = useRef<string | undefined>(workspace?.id);
   const titleRef = useRef<HTMLInputElement>(null);
 
+  const recentCutoff = Date.now() - RECENT_MS;
+  const isRecent = (note: Note) => {
+    const at = Date.parse(note.edited_at);
+    return !Number.isNaN(at) && at >= recentCutoff;
+  };
+  const recentCount = notes.filter(isRecent).length;
+
   const filteredNotes = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return notes;
-    return notes.filter(
-      (note) =>
+    const cutoff = Date.now() - RECENT_MS;
+    return notes.filter((note) => {
+      if (recentOnly) {
+        const at = Date.parse(note.edited_at);
+        if (Number.isNaN(at) || at < cutoff) return false;
+      }
+      if (!needle) return true;
+      return (
         note.title.toLowerCase().includes(needle) ||
-        note.body_md.toLowerCase().includes(needle),
-    );
-  }, [notes, query]);
+        note.body_md.toLowerCase().includes(needle)
+      );
+    });
+  }, [notes, query, recentOnly]);
 
   const activeNote: Note | null =
     filteredNotes.find((note) => note.id === selectedId) ??
@@ -288,6 +305,28 @@ export function NotesView(props: ViewProps) {
   return (
     <section className="view split show" id="v-notes">
       {header}
+      <div className="pbar">
+        <div className="ptabs" role="tablist" aria-label="笔记范围">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!recentOnly}
+            className={!recentOnly ? "on" : ""}
+            onClick={() => setRecentOnly(false)}
+          >
+            全部 <em>{notes.length}</em>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={recentOnly}
+            className={recentOnly ? "on" : ""}
+            onClick={() => setRecentOnly(true)}
+          >
+            最近 7 天 <em>{recentCount}</em>
+          </button>
+        </div>
+      </div>
       <div className="list rowl">
         <div className="notes-search-wrap">
           <div className="notes-search">
@@ -339,14 +378,14 @@ export function NotesView(props: ViewProps) {
                 aria-current={isSelected ? "true" : undefined}
                 onClick={() => void selectNote(note.id)}
               >
-                <span className="vg">
+                <span className="picon">
                   <Icon name="note" />
                 </span>
                 <div className="notes-row-body">
-                  <div className="notes-row-title" title={note.title}>
+                  <div className="prow-title" title={note.title}>
                     {note.title}
                   </div>
-                  <div className="notes-row-preview">{preview}</div>
+                  <div className="prow-sub">{preview}</div>
                 </div>
               </button>
             );
@@ -426,7 +465,7 @@ export function NotesView(props: ViewProps) {
               {edit.body.trim() ? (
                 <MarkdownView text={edit.body} />
               ) : (
-                <div style={{ color: "var(--muted)", fontSize: 13 }}>暂无内容</div>
+                <div className="txt-note">暂无内容</div>
               )}
             </div>
           )}
@@ -448,7 +487,7 @@ export function NotesView(props: ViewProps) {
                 {edit.body.trim() ? (
                   <MarkdownView text={edit.body} />
                 ) : (
-                  <div style={{ color: "var(--muted)", fontSize: 13 }}>暂无内容</div>
+                  <div className="txt-note">暂无内容</div>
                 )}
               </div>
             </div>
@@ -468,7 +507,7 @@ export function NotesView(props: ViewProps) {
               </button>
             )}
             {isDirty && (
-              <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)" }}>
+              <span className="notes-dirty">
                 有未保存更改
               </span>
             )}
@@ -525,7 +564,7 @@ export function NotesView(props: ViewProps) {
         </div>
       ) : (
         <div className="detail">
-          <div style={{ color: "var(--muted)", fontSize: 13, paddingTop: 12 }}>
+          <div className="txt-note notes-empty-detail">
             选择左侧笔记或新建一篇笔记。
           </div>
         </div>
