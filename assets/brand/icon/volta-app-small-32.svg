@@ -1,0 +1,2 @@
+<!-- Volta 小尺寸适配（32px 像素网格）：由 volta-app.svg 简化派生，待设计师复核。-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32"><rect width="32" height="32" rx="7" fill="#EDEAE3"/><g fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6H24M6 10H22M8 14H21M6 18H21M12 26H20" stroke="#282724"/><path d="M9 22H22Q25 22 25 19V13" stroke="#B84635"/></g></svg>
