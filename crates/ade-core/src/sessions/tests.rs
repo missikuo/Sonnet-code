@@ -949,3 +949,39 @@ async fn reasoning_is_persisted_with_offsets_and_survives_archive() -> Result<()
     assert!(second.reasoning.is_none() && second.reasoning_ms.is_none());
     Ok(())
 }
+
+#[tokio::test]
+async fn turn_feedback_is_scoped_to_task_and_survives_reopen() -> Result<()> {
+    let (dir, db, ws, p) = setup().await?;
+    let a = db.create_task(ws).await?.id;
+    let b = db.create_task(ws).await?.id;
+    let t1 = start(db.send(send(a, p, "首轮")).await?).turns[0].id;
+    db.finish(a, t1, done(), false).await?;
+    let t2 = start(db.send(send(a, p, "二轮")).await?)
+        .turns
+        .last()
+        .unwrap()
+        .id;
+    // 已归档的第一轮与当前页的第二轮都能评价；别的会话不能评价它们。
+    db.set_turn_feedback(a, t1, Some(TurnFeedback::Up)).await?;
+    db.set_turn_feedback(a, t2, Some(TurnFeedback::Up)).await?;
+    db.set_turn_feedback(a, t2, Some(TurnFeedback::Down))
+        .await?;
+    assert!(db
+        .set_turn_feedback(b, t1, Some(TurnFeedback::Down))
+        .await
+        .is_err());
+    assert!(db
+        .set_turn_feedback(a, Uuid::new_v4(), Some(TurnFeedback::Up))
+        .await
+        .is_err());
+    let mut got = db.turn_feedback(a).await?;
+    got.sort_by_key(|(turn, _)| *turn != t1);
+    assert_eq!(got, vec![(t1, TurnFeedback::Up), (t2, TurnFeedback::Down)]);
+    assert!(db.turn_feedback(b).await?.is_empty());
+    db.set_turn_feedback(a, t1, None).await?;
+    drop(db);
+    let db = SessionStore::open(dir.path().join("test.db")).await?;
+    assert_eq!(db.turn_feedback(a).await?, vec![(t2, TurnFeedback::Down)]);
+    Ok(())
+}

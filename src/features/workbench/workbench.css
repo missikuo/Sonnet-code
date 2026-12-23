@@ -1311,6 +1311,12 @@ button.lk {
   margin-top: var(--sp-2);
 }
 
+/* 赞 / 踩：选中态用强调色 */
+.wb-fb.on,
+.wb-fb.on:hover {
+  color: var(--accent);
+}
+
 .wb-elapsed {
   margin-left: var(--sp-2);
   padding-right: 6px;

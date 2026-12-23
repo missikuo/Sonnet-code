@@ -332,6 +332,14 @@ pub struct Turn {
     pub end_snapshot_ref: Option<String>,
 }
 
+// 对助手回复的本地评价（赞 / 踩），只保存在本机会话库，不上报给提供方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnFeedback {
+    Up,
+    Down,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
 pub enum ChangeKind {
     M,

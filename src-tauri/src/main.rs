@@ -91,6 +91,8 @@ fn main() {
             commands::answer_user_input,
             commands::approval_rules,
             commands::remove_approval_rule,
+            commands::set_turn_feedback,
+            commands::turn_feedback,
             commands::execute_plan,
             commands::rollback_turn,
             commands::rollback_preview,

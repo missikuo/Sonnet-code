@@ -307,6 +307,27 @@ pub mod commands {
     }
 
     #[tauri::command]
+    pub async fn set_turn_feedback(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        turn_id: Uuid,
+        value: Option<ade_core::TurnFeedback>,
+    ) -> Result<(), String> {
+        service
+            .set_turn_feedback(task_id, turn_id, value)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn turn_feedback(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+    ) -> Result<std::collections::HashMap<Uuid, ade_core::TurnFeedback>, String> {
+        service.turn_feedback(task_id).await.map_err(err)
+    }
+
+    #[tauri::command]
     pub async fn remove_approval_rule(
         service: State<'_, DesktopService>,
         id: Uuid,

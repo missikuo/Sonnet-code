@@ -9,6 +9,7 @@ import {
 import { desktop, type ApprovalDecision, type InputQuestion, type Task, type Turn } from "../../ipc";
 import { stateNames } from "../context";
 import type { WorkbenchProps } from "./types";
+import { feedbackAvailable, setTurnFeedback, useTurnFeedback } from "./feedback";
 import {
   FILE_PATH_REGEX,
   deriveCouplet,
@@ -800,6 +801,7 @@ export function TurnItem({
   const [logExpanded, setLogExpanded] = useState(false);
   const [approving, setApproving] = useState(false);
   const [executingPlan, setExecutingPlan] = useState(false);
+  const feedback = useTurnFeedback(task.id)[turn.id] ?? null;
 
   const profile = findProfile(wb.snapshot, turn.profile_id);
   const state = isLast ? task.state : turn.state;
@@ -846,6 +848,12 @@ export function TurnItem({
     } catch (err) {
       wb.reportError(err);
     }
+  };
+
+  const handleFeedback = (value: "up" | "down") => {
+    void setTurnFeedback(task.id, turn.id, feedback === value ? null : value).catch(
+      wb.reportError,
+    );
   };
 
   const handleCopyCode = (code: string) => {
@@ -1124,8 +1132,8 @@ export function TurnItem({
         </div>
       )}
 
-      {/* 回复操作行：复制 / 分支 / 引用 / 重试 / 回滚 … 右侧等宽耗时。
-          TODO(qoder): 赞 / 踩——IPC 没有反馈接口，暂不渲染。 */}
+      {/* 回复操作行：复制 / 赞 / 踩 / 分支 / 引用 / 重试 / 回滚 … 右侧等宽耗时。
+          赞 / 踩只在有回复时出现，评价保存在本机会话库。 */}
       {!running && !showApprove && !waitingQueue && (
         <div className="actions wb-actions">
           <button
@@ -1137,6 +1145,30 @@ export function TurnItem({
           >
             <Icon name="copy" />
           </button>
+          {turn.reply && feedbackAvailable() && (
+            <>
+              <button
+                type="button"
+                className={`ib wb-fb ${feedback === "up" ? "on" : ""}`.trim()}
+                aria-label="有帮助"
+                aria-pressed={feedback === "up"}
+                data-tip={feedback === "up" ? "取消评价" : "有帮助"}
+                onClick={() => handleFeedback("up")}
+              >
+                <Icon name="thumbup" />
+              </button>
+              <button
+                type="button"
+                className={`ib wb-fb ${feedback === "down" ? "on" : ""}`.trim()}
+                aria-label="没帮助"
+                aria-pressed={feedback === "down"}
+                data-tip={feedback === "down" ? "取消评价" : "没帮助"}
+                onClick={() => handleFeedback("down")}
+              >
+                <Icon name="thumbdown" />
+              </button>
+            </>
+          )}
           {task.kind === "root" && wb.createChildTask && (
             <button
               type="button"

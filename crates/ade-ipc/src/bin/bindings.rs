@@ -50,6 +50,7 @@ fn main() -> std::io::Result<()> {
         Task,
         ToolCall,
         Turn,
+        TurnFeedback,
         ChangeKind,
         FileChange,
         Comment,

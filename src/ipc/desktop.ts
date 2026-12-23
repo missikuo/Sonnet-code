@@ -45,6 +45,7 @@ import {
   type TaskEdit,
   type TaskKind,
   type TerminalOutputEvent,
+  type TurnFeedback,
   type UpdateCheckReport,
   type Workspace,
   type WorkspaceConfig,
@@ -91,6 +92,10 @@ export const desktop = {
   ) => invoke<void>("decide_approval", { taskId, turnId, requestId, decision }),
   answerInput: (taskId: string, turnId: string, requestId: string, answers: Record<string, string[]> | null) =>
     invoke<void>("answer_user_input", { taskId, turnId, requestId, answers }),
+  turnFeedback: (taskId: string) =>
+    invoke<Partial<Record<string, TurnFeedback>>>("turn_feedback", { taskId }),
+  setTurnFeedback: (taskId: string, turnId: string, value: TurnFeedback | null) =>
+    invoke<void>("set_turn_feedback", { taskId, turnId, value }),
   approvalRules: () => invoke<ApprovalRule[]>("approval_rules"),
   removeApprovalRule: (id: string) => invoke<void>("remove_approval_rule", { id }),
   executePlan: (taskId: string, turnId: string) => invoke<SendResult>("execute_plan", { taskId, turnId }),

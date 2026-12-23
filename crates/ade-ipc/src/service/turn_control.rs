@@ -59,6 +59,31 @@ impl DesktopService {
         self.inner.store.approval_rules().await
     }
 
+    pub async fn set_turn_feedback(
+        &self,
+        task_id: Uuid,
+        turn_id: Uuid,
+        value: Option<ade_core::TurnFeedback>,
+    ) -> Result<()> {
+        self.inner
+            .store
+            .set_turn_feedback(task_id, turn_id, value)
+            .await
+    }
+
+    pub async fn turn_feedback(
+        &self,
+        task_id: Uuid,
+    ) -> Result<HashMap<Uuid, ade_core::TurnFeedback>> {
+        Ok(self
+            .inner
+            .store
+            .turn_feedback(task_id)
+            .await?
+            .into_iter()
+            .collect())
+    }
+
     pub async fn remove_approval_rule(&self, id: Uuid) -> Result<()> {
         self.inner.store.remove_approval_rule(id).await
     }

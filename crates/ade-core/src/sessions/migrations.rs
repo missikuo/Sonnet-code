@@ -9,7 +9,7 @@
 use super::*;
 
 /// 当前程序支持的最新数据库版本。
-pub(super) const LATEST: i64 = 1;
+pub(super) const LATEST: i64 = 2;
 
 pub(super) async fn run(tx: &mut Db) -> Result<()> {
     let current = version(tx).await?;
@@ -20,6 +20,7 @@ pub(super) async fn run(tx: &mut Db) -> Result<()> {
     for from in current..LATEST {
         match from {
             0 => v1_baseline(tx).await?,
+            1 => v2_turn_feedback(tx).await?,
             _ => unreachable!("缺少数据库迁移步骤 {from} -> {}", from + 1),
         }
         let set = format!("PRAGMA user_version = {}", from + 1);
@@ -55,5 +56,14 @@ async fn v1_baseline(tx: &mut Db) -> Result<()> {
         ").execute(&mut *tx).await?;
     super::ledger::migrate(tx).await?;
     super::search::migrate(tx).await?;
+    Ok(())
+}
+
+/// v2：助手回复的本地赞 / 踩，每轮最多一条。
+async fn v2_turn_feedback(tx: &mut Db) -> Result<()> {
+    sqlx::raw_sql("
+            CREATE TABLE IF NOT EXISTS session_feedback(turn BLOB PRIMARY KEY, task BLOB NOT NULL, value TEXT NOT NULL, updated TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS session_feedback_task ON session_feedback(task);
+        ").execute(&mut *tx).await?;
     Ok(())
 }

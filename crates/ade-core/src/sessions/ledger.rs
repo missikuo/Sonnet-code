@@ -213,6 +213,61 @@ impl SessionStore {
             .await?)
     }
 
+    /// 设置或清除某一轮回复的赞 / 踩；轮次必须属于该会话（当前页或已归档）。
+    pub async fn set_turn_feedback(
+        &self,
+        task: Uuid,
+        turn: Uuid,
+        value: Option<TurnFeedback>,
+    ) -> Result<()> {
+        let mut tx = self.write().await?;
+        let owned: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM session_turns WHERE task=? AND turn=?)
+                OR EXISTS(SELECT 1 FROM session_tasks, json_each(session_tasks.data,'$.turns') AS t
+                    WHERE session_tasks.id=? AND session_tasks.deleted=0
+                    AND json_extract(t.value,'$.id')=?)",
+        )
+        .bind(task)
+        .bind(turn)
+        .bind(task)
+        .bind(turn.to_string())
+        .fetch_one(&mut *tx)
+        .await?;
+        ensure!(owned, "该轮次不存在或已被回滚");
+        match value {
+            Some(value) => {
+                sqlx::query("INSERT INTO session_feedback(turn,task,value,updated) VALUES(?,?,?,?) ON CONFLICT(turn) DO UPDATE SET value=excluded.value, updated=excluded.updated")
+                    .bind(turn)
+                    .bind(task)
+                    .bind(to_string(&value)?)
+                    .bind(Utc::now())
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM session_feedback WHERE turn=? AND task=?")
+                    .bind(turn)
+                    .bind(task)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// 某个会话全部轮次的赞 / 踩。
+    pub async fn turn_feedback(&self, task: Uuid) -> Result<Vec<(Uuid, TurnFeedback)>> {
+        let rows: Vec<(Uuid, String)> =
+            sqlx::query_as("SELECT turn,value FROM session_feedback WHERE task=?")
+                .bind(task)
+                .fetch_all(&self.pool)
+                .await?;
+        rows.into_iter()
+            .map(|(turn, value)| Ok((turn, from_str(&value)?)))
+            .collect()
+    }
+
     pub async fn remove_approval_rule(&self, id: Uuid) -> Result<()> {
         sqlx::query("DELETE FROM session_approval_rules WHERE id=?")
             .bind(id)
