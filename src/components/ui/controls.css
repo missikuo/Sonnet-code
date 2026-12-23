@@ -758,19 +758,24 @@ span.mid-trunc.mid-trunc-block {
   /* 基线对齐：与原来的纯文字行同高，不改变所在行的高度 */
   vertical-align: baseline;
 }
-/* 头部收缩系数远大于尾部：空间不够时先把头部压到只剩「…」，再不够才压尾部（尾部末尾省略） */
+/* 尾部不参与收缩（收缩哪怕零点几像素也会触发省略号），只由头部收缩；
+   空间极窄时头部压到只剩「…」（1em），尾部最多占「整宽 − 1em」，再不够才在尾部末尾省略。 */
 .mid-trunc-head {
-  flex: 0 1000 auto;
+  flex: 0 1 auto;
   min-width: 1em;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .mid-trunc-tail {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
+  max-width: calc(100% - 1em);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
+}
+.mid-trunc-tail:only-child {
+  max-width: 100%;
 }
 
 /* 横向溢出的标签栏 / 胶囊行：可滚动、隐藏滚动条，两端按滚动位置渐隐。
