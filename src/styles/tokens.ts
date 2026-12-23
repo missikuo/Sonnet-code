@@ -647,6 +647,16 @@ export const durationMs = {
   themeSwitch: DURATION.base,
 } as const;
 
+/**
+ * vibedesign 030 流式文字匀速输出（useSmoothStream）：
+ * 平时按 baseCps 匀速放字；积压变多时提速，显示进度最多落后约 lagMs；单帧步长按 maxFrameMs 封顶（后台切回不一次跳完）。
+ */
+export const STREAM = {
+  baseCps: 60,
+  lagMs: 400,
+  maxFrameMs: 50,
+} as const;
+
 /** 鼠标拖拽阈值：按下后移动超过这个距离才开始拖拽（桌面端不用长按）。 */
 export const DRAG_THRESHOLD_PX = 4;
 
