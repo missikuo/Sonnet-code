@@ -1,21 +1,6 @@
 # SPEC.md（v0.2 · Sonnet，Windows 原生 ADE）
 
-> 本文档以 **Sonnet 可交互原型（`design/prototype.html`，即 v13 的 `Sonnet.html`）为唯一准绳**，替代 v0.1。原型里看得到、点得动的，就是要实现的；本文负责把原型里的结构、规则和数据写清楚，供 **Rust Core + Tauri 2** 工程实现使用。
-> 原型和本文冲突时，以原型为准，并回头修订本文。
-
----
-
-## 0. 与 v0.1 相比的主要变化
-
-| 项目 | v0.1 | v0.2（以原型为准） |
-| :--- | :--- | :--- |
-| 产品名 | 未定（Orbit） | **Sonnet**（十四行诗） |
-| 视觉 | 对标 Monocode，Mica/Acrylic 毛玻璃，高不透明暗色面板，1px 细边框分隔 | 自有风格：**动态 ASCII 草地背景 + 径向遮罩**（默认开启，可关闭），不画分割线，靠留白和极淡的半透明色阶分组；只有侧栏在背景开启时半透明并轻度模糊，其余面板不模糊 |
-| 布局 | 三栏：会话栏 / 对话 / 常驻变更栏 | 会话栏 + **居中对话列** + 右上角**浮动会话详情卡**；变更栏按需打开（推开布局，不覆盖）；代码分栏按需打开 |
-| Diff 审阅 | 右侧滑出只读抽屉 | **独立「代码审阅」视图**（文件列表 + 统一/并排 diff + 行内评论 + 发回 Agent） |
-| 额度 | 左下角单条进度 + 浮层 | 左下角当前账号 **5 小时 / 本周** 两条细条；点击进入完整 **「用量」视图**（费用 / token / 限制） |
-| 回滚 | Checkpoint | 改名 **转折点**，每轮自动记录，可回滚、可重试 |
-| 新增 | — | 并行看板、收件箱、自动化、首次启动、新会话页、命令面板、构建失败与横幅状态、窄窗口规则 |
+> 业务规则与数据以本文和原型 `design/prototype.html` 为准。视觉与布局（配色、字体、窗口玻璃、尺寸）已按 Qoder 设计语言改版，以 `src/styles/tokens.css` 和 README 为准，§5–§6 中的旧数值仅作参考。
 
 ---
 
@@ -24,7 +9,7 @@
 ### 1.1 定位
 面向 **Windows 11** 的多 Agent 编排工作台。核心是三件事：
 - **并行**：同时跑多个会话，一眼看清状态、耗时、分支、账号；同目录冲突时给出明确选择。
-- **多账号**：Claude Code、Codex、Antigravity（`agy`）多订阅隔离，在输入框里按「账号 + 模型」一次选定，额度随时可见。
+- **多账号**：Codex、Antigravity（`agy`）、Pi 多账号隔离，在输入框里按「账号 + 模型」一次选定，额度随时可见。
 - **审阅与回滚**：只读代码与 diff，逐行评论后发回 Agent；每一轮都是可回到的转折点。
 
 ### 1.2 非目标（不做）
@@ -46,7 +31,7 @@
 | `ade-ui` | Tauri 2（WebView2）+ React 19 + TypeScript + Zustand + `@tanstack/react-virtual` + **Shoelace（主题化，作为基础组件库）** + Shiki + xterm.js | 渲染、键盘流、虚拟滚动、视图路由。样式只用设计令牌（见 §5.1），不写零散颜色值 |
 
 ### 2.1 Windows 与内存
-- **窗口**：无边框，自绘 40px 标题栏，原生风格最小化 / 最大化 / 关闭。窗口背景由前端绘制（§5.2），**不使用系统 Acrylic / Mica**。设置里关闭背景时，退回纯色底。
+- **窗口**：无边框，自绘 40px 标题栏，原生风格最小化 / 最大化 / 关闭。可选窗口玻璃：Windows 11 用 Mica，Windows 10 回退 Acrylic；系统材质不可用或在「设置 → 外观」关闭时为不透明底色。
 - **进程**：所有 CLI 与 ConPTY Shell 绑定 Win32 Job Object（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`），主程序退出或崩溃时强杀整棵进程树。
 - **内存目标：WebView2 常驻 < 250 MB**
   1. 对话流、变更列表、diff、用量明细表强制虚拟滚动；
@@ -62,12 +47,12 @@
 ```text
 ProviderProfile {
   id: UUID
-  provider: "claude_code" | "codex" | "antigravity"
+  provider: "codex" | "antigravity" | "pi"
   label: String              // "工作号" / "个人号"
   models: [String]           // 例：["Opus 4.6","Sonnet 4.6"]
   auth_strategy: AuthStrategy
   isolated_home: PathBuf
-  plan: String               // "Claude Max 5x" / "ChatGPT Business" / "Google AI Pro"
+  plan: String               // "ChatGPT Business" / "Google AI Pro"
 }
 
 LimitWindow {                 // 每个账号两条：5 小时滚动窗口、本周
@@ -82,9 +67,9 @@ UsageSample { profile_id, model, ts, cost_usd, tokens_in, tokens_cached, tokens_
 ```
 
 ### 3.2 隔离
-- **Claude Code**：注入独立 `CLAUDE_CONFIG_DIR`；接流式 JSON 输出。
-- **Codex**：注入独立 `CODEX_HOME`；接结构化事件流。
-- **Antigravity（`agy`）**：Provider Trait 同时支持「结构化流」和「PTY 包装」两种通道。**写适配器前**先核对本地 `t3code` 仓库里 `agy` 的多配置实现（环境变量重定向还是凭据快照加锁切换）以及 Windows 路径处理，再确定 `AuthStrategy`。
+- **Codex**：注入独立 `CODEX_HOME`；接 app-server JSON-RPC 事件流。
+- **Antigravity（`agy`）**：注入独立 `GEMINI_HOME`；走 ACP。
+- **Pi**：注入独立 `PI_CODING_AGENT_DIR`；走 RPC 模式。
 
 ### 3.3 额度采集（QuotaProbe）
 - 独立、非阻塞。能拿到官方数据时显示精确剩余与重置时间；拿不到时退回「本地统计的 token / 会话数」，界面写「本地统计」，不阻塞任何流程。
@@ -106,7 +91,7 @@ UsageSample { profile_id, model, ts, cost_usd, tokens_in, tokens_cached, tokens_
 | 状态 | 中文 | 侧栏标签 | 说明 |
 | :--- | :--- | :--- | :--- |
 | draft | 草稿 | — | 未发送；没有任何轮次时显示「新会话」页 |
-| run | 运行中 | 蓝色标签 + 计时 + 脉冲点 | 抑扬格节奏条代替转圈 |
+| run | 运行中 | 运行字形 + 计时 | Poetic Glyphs 字形代替转圈 |
 | ask | 待审批 | 黄色标签 | Ask 模式下执行前停住 |
 | wait | 排队中 | 灰色标签 | 等同目录的任务结束 |
 | done | 已完成 | 显示相对时间 | 未读时有蓝点 |
@@ -170,22 +155,10 @@ UsageSample { profile_id, model, ts, cost_usd, tokens_in, tokens_cached, tokens_
 ## 5. 视觉规格
 
 ### 5.1 设计令牌
-> 2026-12-23 起配色为「青瓷」，实际色值以 `src/styles/tokens.css` 为准；下表为早期版本，仅供参考。
-
-| 令牌 | 深色 | 浅色 |
-| :--- | :--- | :--- |
-| 底色（墨 / 纸） | `#06080C` | `#F6F6F4` |
-| 正文 `--fg` | `#ECEEF2` | `#16181D` |
-| 次要 `--fg2 / --muted / --faint` | `#C4C7CF / #9A9EA8 / #737782` | `#33363D / #585C66 / #858993` |
-| 强调（转折） | `#7AA8FF` | `#2A62D9` |
-| 停顿 / 警告 | `#E3A857` | `#B7791F` |
-| 成功 / 错误 | `#7CC79A / #E7826F` | `#2F8A55 / #C4513B` |
-| 色阶 `--tier1 / --tier2` | 白 2.2% / 4.5% | 墨 2.5% / 4.5% |
-| 圆角 | 6px（控件）/ 10px（块） | 同 |
-| 字体 | Inter + Noto Sans SC；代码 JetBrains Mono；品牌位 Source Serif 4 斜体；对句 Noto Serif SC | 同 |
+色值、字号、圆角、动效时长全部定义在 `src/styles/tokens.css`（配色 Forest / Parchment，各有浅 / 深）。组件只引用令牌，不写零散颜色值。
 
 ### 5.2 背景与遮罩
-- 背景：living-ascii（yusen-dev，MIT）的草地壁纸，从 4K 原片裁中心 1920×1080（不缩放，保证字符清晰），色相偏向青瓷绿，12 秒无缝循环、30fps、H.264 约 7 MB（`public/backgrounds/ascii-grass.mp4`）。不在应用内实时跑 WebGL。
+- 背景：living-ascii（yusen-dev，MIT）的草地壁纸，从 4K 原片裁中心 1920×1080（不缩放，保证字符清晰），12 秒无缝循环、30fps、H.264 约 7 MB（`public/backgrounds/ascii-grass.mp4`）。不在应用内实时跑 WebGL。
 - 开关：「设置 → 通用 → 外观 → ASCII 草地背景」，**默认开启**，只保存在本机。首次引导页始终显示草地，不受开关影响。
 - 节能：窗口隐藏或失去焦点时暂停；系统或设置开启「减少动效」时只显示静态首帧。
 - 视频不透明度：深色 0.34，浅色 0.22（浅色另降饱和度）。
@@ -199,10 +172,9 @@ UsageSample { profile_id, model, ts, cost_usd, tokens_in, tokens_cached, tokens_
 - 动效：视图切换 160ms 淡入上移，弹层 120ms；系统「减少动态效果」或设置开启时全部关闭。
 
 ### 5.4 品牌
-- 标志：14 道参差笔画（4-4-4-2），第 9 行起转向并用强调色，末两行缩进为对句；四笔小图标用于标题栏。
+- 应用图标与标志为 Volta，状态用 Poetic Glyphs 逐帧字形代替加载转圈，源文件与约定见 `assets/brand/README.md`。
 - 字标 `Sonnet`：Source Serif 4 斜体，只用于品牌位。
-- 抑扬格节奏条（5 组轻重短线）代替加载转圈。
-- 文案：输入框占位「写下第一行…」；新会话标题「写下第一行。」；Checkpoint 叫「转折点」；额度条 14 格。
+- 文案：新会话标题「写下第一行。」；Checkpoint 叫「转折点」。
 
 ---
 
@@ -226,7 +198,7 @@ UsageSample { profile_id, model, ts, cost_usd, tokens_in, tokens_cached, tokens_
 - **对话列居中**，最大宽 720；会话详情卡在时，1280–1640px 宽度下对话列让出右侧空间。
 - 会话头：标题、`分支 · worktree/主目录`、ⓘ 会话详情、代码分栏、会话菜单。
 - 横幅位（额度用尽、登录过期、断网、合并冲突），带操作按钮和关闭。
-- 对话流：用户气泡（含引用标签）→ Agent 头（logo、模型、状态标签、用时）→ 步骤（✓ 已完成项；运行中一行节奏条 + 当前动作 + 停止）→ 回复（文件名可点开代码分栏）→ 对句 → 操作行。富结果示例：性能指标大数字 + 对比表 + 「查看测量记录」。
+- 对话流：用户气泡（含引用标签）→ Agent 头（logo、模型、状态标签、用时）→ 步骤（✓ 已完成项；运行中一行状态字形 + 当前动作 + 停止）→ 回复（文件名可点开代码分栏）→ 对句 → 操作行。富结果示例：性能指标大数字 + 对比表 + 「查看测量记录」。
 - 输入框：排队消息、引用标签、多行自适应、`@` 文件 / 笔记补全、`/` 命令（/review /test /explain /compact /commit）、拖入或粘贴文件、空输入按 ↑ 编辑上一条；底栏：附件、账号 + 模型、Auto / Ask、停止（运行中）、发送（Enter，设置可改 Ctrl Enter）。
 - **会话详情卡**（仿 T3 Code，右上浮动，半透明色阶底，高度随内容）：16 项，可在卡片右键或 ··· 里勾选，设置 › 外观同入口，可恢复默认。默认开启 14 项：
 
@@ -309,17 +281,5 @@ Automation { title, trigger, prompt, enabled, last_run, runs[] }
 
 ---
 
-## 9. 分阶段实施
-**Stage 0 · 原型与实证（已完成原型）**
-1. 原型 `design/prototype.html` 已覆盖第 4–7 节全部流程与状态；背景视频从原型拆出为独立资源。
-2. 拉取 `t3code`，提炼 `claude` / `codex` / `agy` 的启动参数、流式事件格式与多账号隔离方式，补全 §3.2。
-
-**Stage 1 · 壳与令牌（串行）**：设计令牌、Shoelace 主题、窗口与标题栏、背景与遮罩、侧栏、状态栏、菜单 / 确认框 / toast / tooltip 组件。
-
-**Stage 2 · 核心（串行）**：`ade-core` 进程托管与 Job Object、Profile 隔离、事件归一化、会话状态机（§4.1–4.5）。
-
-**Stage 3 · 视图（可并行，各自一个工作树）**：工作台与输入框、会话详情卡、变更栏与提交、代码审阅、并行看板、收件箱、笔记、自动化、用量、设置、终端。
-
-**Stage 4 · 打磨**：转折点、冲突处理、窄窗口、可访问性（焦点框、Tab 顺序）、内存指标验收、品牌 logo 合规核查。
-
-**验收**：每个视图与原型逐屏比对（明暗两套主题、1440 与 1100 两个宽度）；§7 快捷键全部可用；WebView2 常驻内存 < 250 MB。
+## 9. 验收
+每个视图与原型逐屏比对（明暗两套主题、1440 与 1100 两个宽度）；§7 快捷键全部可用；WebView2 常驻内存 < 250 MB。

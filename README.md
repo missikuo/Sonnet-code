@@ -14,7 +14,7 @@
 
 ## 界面与设计
 
-界面按 Qoder 的设计语言重做，实机验收步骤见 [`docs/qoder-verify.md`](docs/qoder-verify.md)。
+界面按 Qoder 的设计语言重做。
 
 - **两套配色**：Forest（森林）与 Parchment（羊皮纸），各有浅色 / 深色版本，在「设置 → 外观」切换。
 - **字体**：界面用 Instrument Sans；对话正文可选衬线字体（Crimson Pro），字号与阅读宽度可调。
@@ -23,8 +23,6 @@
 - **任务监控**：右侧面板集中显示会话详情（工作树、分支与 PR、上下文、额度），可固定常开。
 - **运行状态条**：输入框上方一条状态条，显示当前步骤与已用时间。
 - **设置对话框**：设置以弹出式对话框打开（`Ctrl ,`），支持搜索。
-- **收件箱就地处理**：审批直接在收件箱里允许 / 本会话允许 / 拒绝，提问直接答题。
-- **审阅「最后一轮」**：一键只看最近一个有文件改动的轮次。
 - **深度思考**：模型的推理内容收进可折叠的思考卡片。
 - **赞 / 踩**：对每轮回复评价；回滚或删除会话时评价随之清理。
 - **完全访问**：在「逐项审批 / 自动 / 只读」之外的最高权限档位（Codex 关闭沙箱、ACP 自动、Pi 自动放行），界面上用告警色胶囊标出。
@@ -125,10 +123,10 @@ src-tauri         Tauri 2 桌面壳、命令与事件转发
 src               React 19 + TypeScript 界面
 assets/brand      Volta 应用图标与 Poetic Glyphs 字形源文件
 design            交互原型（设计准绳）
-docs              验收清单与设计文档
+docs              真机验收清单
 ```
 
-设计与行为以 [`SPEC.md`](SPEC.md) 和 `design/prototype.html` 为准；通用真机验收见 [`docs/dogfood.md`](docs/dogfood.md)，Qoder 风格改版的验收见 [`docs/qoder-verify.md`](docs/qoder-verify.md)。
+业务规则见 [`SPEC.md`](SPEC.md)，视觉以 `src/styles/tokens.css` 为准。真机验收：通用回归 [`docs/dogfood.md`](docs/dogfood.md)，Qoder 风格改版 [`docs/qoder-verify.md`](docs/qoder-verify.md)。
 
 ## 致谢
 

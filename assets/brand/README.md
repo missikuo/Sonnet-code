@@ -30,6 +30,6 @@
 
 ## 光学校正资源包
 
-`optical/` 来自设计方的「Sonnet · Volta 光学校正资源包」（Sonnet-Brand-Kit-Optical），取代此前本仓库自行派生的小尺寸图标（`volta-app-small*`，已删除）。16–64px 应用图标与 16 / 20 / 24px 应用内标志均为设计方逐尺寸独立绘制，不从大图缩小。资源包的 `previews/` 与 BMP 副本不入库。资源包注明尚未在真实 Windows 多 DPI 外壳、NSIS 安装器中验证，需在目标平台复核 100% / 125% / 150% / 200% 缩放与图标缓存。
+`optical/` 来自设计方的「Sonnet · Volta 光学校正资源包」（Sonnet-Brand-Kit-Optical）。16–64px 应用图标与 16 / 20 / 24px 应用内标志均为设计方逐尺寸独立绘制，不从大图缩小。资源包的 `previews/` 与 BMP 副本不入库。资源包注明尚未在真实 Windows 多 DPI 外壳、NSIS 安装器中验证，需在目标平台复核 100% / 125% / 150% / 200% 缩放与图标缓存。
 
 修改字形时先改 `components/frames.json`，再同步 `glyphFrames.ts`。
