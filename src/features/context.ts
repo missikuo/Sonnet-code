@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ModelPickerData } from "../components/ui/ModelPicker";
+import type { PermissionPickerData } from "../components/ui/PermissionPicker";
 import type { PanelTab, PanelTarget } from "../state/rightPanel";
 import type {
   DesktopSnapshot,
@@ -53,6 +54,8 @@ export interface MenuEntry {
   searchPlaceholder?: string;
   /** 首项带上它时，Menu 渲染 Codex 式模型选择器（components/ui/ModelPicker） */
   modelPicker?: ModelPickerData;
+  /** 首项带上它时，Menu 渲染输入框权限开关（components/ui/PermissionPicker） */
+  permissionPicker?: PermissionPickerData;
   account?: boolean;
   run?: () => void | Promise<unknown>;
 }

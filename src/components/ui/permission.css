@@ -1,0 +1,101 @@
+/* ── 输入框权限开关（PermissionPicker，T3 式四档） ──
+   浮层内边距 = --menu-inset；内容再缩进 --space-3，与菜单行文字起点对齐。
+   档位分段控件拉满宽度、四格平分；说明行固定两行高，切档 / 预览原因时浮层不跳动。 */
+.pop.show:has(> .perm-picker) {
+  width: min(var(--perm-picker-w), var(--overlay-width));
+}
+.perm-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  color: var(--text);
+}
+.pp-head {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+.pp-seg {
+  display: flex;
+  width: 100%;
+}
+.pp-seg button {
+  flex: 1 1 0;
+  padding: 0;
+}
+.pp-seg button[aria-disabled='true'] {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+.pp-seg button[data-warning][aria-checked='true'] {
+  color: var(--warning-text);
+}
+.pp-desc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: calc(2 * var(--lh-small) * var(--fs-xs) + var(--fs-sm) * var(--lh-small) + var(--space-1));
+  line-height: var(--lh-small);
+}
+.pp-desc b {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+.pp-desc em {
+  font-style: normal;
+  font-size: var(--fs-2xs);
+  font-weight: normal;
+  color: var(--text-4);
+}
+.pp-desc > span {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.pp-desc[data-warning] b,
+.pp-desc[data-warning] > span {
+  color: var(--warning-text);
+}
+.pp-desc .pp-reason {
+  color: var(--text-2);
+}
+.pp-plan {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: var(--hairline) solid var(--border-4);
+}
+.pp-plan > .i {
+  flex: none;
+  color: var(--text-3);
+}
+.pp-plan-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-small);
+}
+.pp-plan-text small {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+.pp-plan[data-disabled] {
+  cursor: help;
+}
+.pp-plan[data-disabled] > .i,
+.pp-plan[data-disabled] .pp-plan-text > span,
+.pp-plan[data-disabled] .sw {
+  opacity: var(--opacity-disabled);
+}
+.pp-plan[data-disabled] .sw {
+  cursor: not-allowed;
+}
+.pp-hint {
+  font-size: var(--fs-2xs);
+  color: var(--text-4);
+}

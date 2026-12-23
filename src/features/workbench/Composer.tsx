@@ -11,13 +11,15 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { Icon, Loader, ProviderLogo } from "../../components/visual";
+import { Icon, Loader, ProviderLogo, type IconName } from "../../components/visual";
 import {
   type ModelPickerData,
   type ModelPickerEffort,
   type ModelPickerItem,
   type ModelPickerSection,
+  type PermissionPickerData,
 } from "../../components/ui";
+import { PERMISSION_LEVELS } from "../../state/approvalModes";
 import type { ApprovalMode, Reference, SlashCommandInfo, Task, TaskDir } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { accountStateLabel, accountStatus, profileModels, useProfileStatuses } from "../../ipc/accounts";
@@ -33,7 +35,6 @@ import {
 } from "../../state/reasoningEffort";
 import type { WorkbenchProps } from "./types";
 import {
-  APPROVAL_MODES,
   APPROVAL_MODE_META,
   SLASH_COMMANDS,
   asBoolOrVoid,
@@ -239,13 +240,13 @@ function fmtContextWindow(tokens: number): string {
   return String(tokens);
 }
 
-/** 输入框左下权限胶囊的短标签。 */
-const MODE_SHORT: Record<ApprovalMode, string> = {
-  Ask: "每次询问",
-  Auto: "自动审批",
-  ReadOnly: "只读",
-  Plan: "计划",
-  FullAccess: "完全访问",
+/** 每个审批模式的图标：权限四档（锁 / 询问 / 盾牌打勾 / 开锁）+ 计划。 */
+const MODE_ICON: Record<ApprovalMode, IconName> = {
+  ReadOnly: "lock",
+  Ask: "comment",
+  Auto: "shieldok",
+  Plan: "note",
+  FullAccess: "unlock",
 };
 
 function mergeFileRefs(existing: Reference[], paths: string[]): Reference[] {
@@ -680,7 +681,7 @@ export function Composer({
   const applyModeChoice = useCallback(
     async (nextMode: ApprovalMode) => {
       if (!supportsMode(profile, nextMode)) {
-        wb.notify("当前账号不支持只读模式");
+        wb.notify(unsupportedModeHint(nextMode, profile));
         return;
       }
       if (onOptionsChange) {
@@ -694,7 +695,7 @@ export function Composer({
       if (!task) {
         if (!onOptionsChange) {
           await wb.updatePreferences({ default_mode: nextMode });
-          wb.notify(`默认审批模式：${nextMode}`);
+          wb.notify(`默认审批模式：${APPROVAL_MODE_META[nextMode].label}`);
         }
         return;
       }
@@ -715,9 +716,12 @@ export function Composer({
   );
 
   const cycleMode = useCallback(() => {
-    if (modeLockReason) return;
+    if (modeLockReason) {
+      wb.notify(modeLockReason);
+      return;
+    }
     void applyModeChoice(nextApprovalMode(mode, profile));
-  }, [applyModeChoice, mode, modeLockReason, profile]);
+  }, [applyModeChoice, mode, modeLockReason, profile, wb]);
 
   const handleSend = useCallback(async () => {
     if (sending||staging) return;
@@ -751,7 +755,7 @@ export function Composer({
       return;
     }
     if (!supportsMode(profile, mode)) {
-      wb.notify("当前账号不支持只读模式");
+      wb.notify(unsupportedModeHint(mode, profile));
       return;
     }
     if (!model) {
@@ -944,16 +948,27 @@ export function Composer({
     wb.menu(anchor, entries);
   };
 
+  // 权限开关（T3 式四档 + 计划开关）：切换不关浮层，Shift Tab 在输入框里循环（不含完全访问）
   const handlePermMenu = (anchor: HTMLElement) => {
-    const entries: MenuEntry[] = APPROVAL_MODES.map((m) => ({
-      label: APPROVAL_MODE_META[m].label,
-      hint: supportsMode(profile, m) ? APPROVAL_MODE_META[m].desc : unsupportedModeHint(m),
-      disabled: !supportsMode(profile, m),
-      checked: mode === m,
-      run: () => applyModeChoice(m),
-    }));
-    entries.push({ heading: true, label: "Shift Tab 切换" });
-    wb.menu(anchor, entries);
+    const data: PermissionPickerData = {
+      levels: PERMISSION_LEVELS.map((m) => ({
+        value: m,
+        label: APPROVAL_MODE_META[m].label,
+        desc: APPROVAL_MODE_META[m].desc,
+        icon: MODE_ICON[m],
+        reason: supportsMode(profile, m) ? undefined : unsupportedModeHint(m, profile),
+        warning: APPROVAL_MODE_META[m].warning,
+      })),
+      mode,
+      plan: {
+        label: APPROVAL_MODE_META.Plan.label,
+        desc: APPROVAL_MODE_META.Plan.desc,
+        reason: supportsMode(profile, "Plan") ? undefined : unsupportedModeHint("Plan", profile),
+      },
+      hint: "Shift Tab 切换档位（完全访问只能在这里手动选）",
+      set: applyModeChoice,
+    };
+    wb.menu(anchor, [{ label: "访问权限", permissionPicker: data }]);
   };
 
   const handlePaste = async (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -1196,8 +1211,8 @@ export function Composer({
             aria-disabled="true"
             onClick={() => wb.notify(modeLockReason)}
           >
-            <Icon name="shield" size={13} />
-            <span>{MODE_SHORT[mode]}</span>
+            <Icon name={MODE_ICON[mode]} size={13} />
+            <span>{APPROVAL_MODE_META[mode].label}</span>
           </button>
         ) : (
           <button
@@ -1205,10 +1220,11 @@ export function Composer({
             className={`wb-pill wb-perm m-${mode}`}
             data-tip={`${APPROVAL_MODE_META[mode].desc} · Shift Tab 切换`}
             aria-label={`访问权限：${APPROVAL_MODE_META[mode].label}`}
+            aria-haspopup="dialog"
             onClick={(e) => handlePermMenu(e.currentTarget)}
           >
-            <Icon name="shield" size={13} />
-            <span>{MODE_SHORT[mode]}</span>
+            <Icon name={MODE_ICON[mode]} size={13} />
+            <span>{APPROVAL_MODE_META[mode].label}</span>
             <Icon name="down" className="wb-nopts-dd" />
           </button>
         )}
