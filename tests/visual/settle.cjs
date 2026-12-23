@@ -341,6 +341,104 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("header .crumb b")?.textContent === "升级 Vite 与构建配置");
     assert.equal(await page.locator("header .crumb b").textContent(), "升级 Vite 与构建配置", "展开时 Ctrl+2 应按可见顺序选中已沉淀项");
 
+
+    // 10. 沉淀改为手动状态（PR2）：打开 / 读过不会让会话掉进沉淀区
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#szone").waitFor({ state: "visible" });
+    const doneId = "00000000-0000-4000-8000-000000000101";
+    const doneRow = `#slist .sess[data-task-id="${doneId}"]`;
+    const crumb = () => page.locator("header .crumb b").textContent();
+    const settledCount = () => page.locator("#szone .s-cnt").textContent();
+
+    // 10a. 已完成 + 打开（清掉未读）→ 仍留在进行中
+    await page.locator(doneRow).click();
+    await page.waitForFunction((sel) => !document.querySelector(sel)?.classList.contains("unread"), doneRow);
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator(doneRow).count(), 1, "已完成并读过的会话应留在进行中");
+    assert.equal(await settledCount(), "0", "打开已完成会话不应自动沉淀");
+
+    // 10b. 行内「沉淀」按钮：沉淀当前打开的会话 → 选中跳到下一条；Ctrl+Z 撤销并回到原会话
+    await page.locator(doneRow).hover();
+    await page.locator(`${doneRow} .s-act`).waitFor({ state: "visible" });
+    await page.locator(`${doneRow} .s-act`).click();
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2500 });
+    await page.locator(".toast.show", { hasText: "已沉淀「优化侧栏与会话详情布局」" }).waitFor({ state: "visible" });
+    assert.match(await page.locator(".toast.show").textContent(), /撤销\s*Ctrl Z/);
+    await page.waitForFunction(() => document.querySelector("header .crumb b")?.textContent === "升级 Vite 与构建配置");
+    assert.equal(await crumb(), "升级 Vite 与构建配置", "沉淀打开的会话后应跳到下一条");
+    await page.mouse.move(700, 450);
+    await page.keyboard.press("Control+z");
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2000 });
+    assert.equal(await page.locator(doneRow).count(), 1, "Ctrl+Z 应把会话恢复到进行中");
+    await page.waitForFunction(() => document.querySelector("header .crumb b")?.textContent === "优化侧栏与会话详情布局");
+
+    // 10c. 右键菜单与 T3 对齐
+    await page.locator(doneRow).click({ button: "right" });
+    await page.locator(".pop.show[role=menu]").waitFor();
+    const menuLabels = await page.locator(".pop.show .mi span").allTextContents();
+    for (const label of ["置顶", "沉淀", "标为未读", "重命名…", "复制会话 ID", "删除…"]) {
+      assert.ok(menuLabels.includes(label), `右键菜单缺少「${label}」: ${menuLabels.join(" / ")}`);
+    }
+    assert.equal(await page.locator(".pop.show .mi.dg span").textContent(), "删除…", "删除应为红色危险项");
+    await page.locator(".pop.show .mi", { hasText: "沉淀" }).first().click();
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2500 });
+    await page.waitForTimeout(420);
+
+    // 10d. 拖出沉淀区 → 打开 → 仍留在进行中（不再弹回）
+    await page.locator("#szone .sz-head").click();
+    await page.locator("#szone.open").waitFor();
+    await page.waitForTimeout(360);
+    const sRow = `#szone .sess[data-task-id="${doneId}"]`;
+    const sBox = await page.locator(sRow).boundingBox();
+    const listBox = await page.locator("#slist").boundingBox();
+    await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(sBox.x + sBox.width / 2 + 8, sBox.y + sBox.height / 2, { steps: 2 });
+    await page.locator(".sghost").waitFor({ state: "visible" });
+    await page.mouse.move(listBox.x + listBox.width / 2, listBox.y + 40, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2500 });
+    await page.locator(".sghost").waitFor({ state: "detached", timeout: 2000 });
+    await page.locator(doneRow).click();
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator(doneRow).count(), 1, "拖出沉淀区后打开，应留在进行中");
+    assert.equal(await settledCount(), "0", "拖出后打开不应弹回沉淀区");
+
+    // 10e. Ctrl+Shift+S 沉淀当前会话，Ctrl+Z 撤销
+    await page.locator(doneRow).focus();
+    await page.keyboard.press("Control+Shift+S");
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2500 });
+    await page.keyboard.press("Control+z");
+    await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2000 });
+    await page.waitForTimeout(420);
+
+    // 10f. F2 原地重命名：全选、Esc 取消、Enter 保存
+    await page.locator(doneRow).click();
+    await page.keyboard.press("F2");
+    const renameInput = page.locator(`${doneRow} input.tt-edit`);
+    await renameInput.waitFor();
+    assert.ok(await renameInput.evaluate((el) => document.activeElement === el && el.selectionStart === 0 && el.selectionEnd === el.value.length), "重命名输入框应获得焦点并全选");
+    await page.keyboard.type("不保存");
+    await page.keyboard.press("Escape");
+    await renameInput.waitFor({ state: "detached" });
+    assert.equal(await page.locator(`${doneRow} .tt`).textContent(), "优化侧栏与会话详情布局", "Esc 应放弃重命名");
+    await page.keyboard.press("F2");
+    await renameInput.waitFor();
+    await page.keyboard.type("侧栏重命名测试");
+    await page.keyboard.press("Enter");
+    await renameInput.waitFor({ state: "detached" });
+    assert.equal(await page.locator(`${doneRow} .tt`).textContent(), "侧栏重命名测试", "Enter 应保存新名称");
+
+    // 10g. 删除先确认，默认焦点在「取消」，Esc 不删除
+    await page.locator(doneRow).click({ button: "right" });
+    await page.locator(".pop.show .mi.dg").click();
+    await page.locator(".dlg.show").waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "取消", "删除确认框默认焦点应在取消");
+    await page.keyboard.press("Escape");
+    await page.locator(".dlg.show").waitFor({ state: "detached" });
+    assert.equal(await page.locator(doneRow).count(), 1, "取消删除不应删掉会话");
+
     console.log("settle verification passed:", { out: OUT });
     assert.deepEqual(errors, [], `控制台/页面错误: ${errors.join("; ")}`);
     await context.close();

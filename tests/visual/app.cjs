@@ -253,9 +253,8 @@ async function main() {
     assert.equal(await page.locator('header .crumb b').textContent(), visibleTitles[1])
     await page.keyboard.press('Control+1')
     assert.equal(await page.locator('header .crumb b').textContent(), visibleTitles[0])
-    await page.locator('#szone .sz-head').click()
-    await page.locator('#szone.open').waitFor()
-    await page.locator('#szone .sess', { hasText: '优化侧栏与会话详情布局' }).click()
+    // 沉淀只能手动：读过的已完成会话仍在进行中
+    await page.locator('#slist .sess', { hasText: '优化侧栏与会话详情布局' }).click()
 
     await page.locator('header .chg').click()
     await shot('work-inspector-dark-1440')
@@ -304,13 +303,13 @@ async function main() {
       assert.equal(await page.evaluate(() => localStorage.getItem('sonnet-theme')), 'system')
     }
 
-    // Review view (open settled session from expanded 已沉淀 drawer)
-    await page.locator('#szone .sess', { hasText: '优化侧栏与会话详情布局' }).click()
+    // Review view (open the done session, still in 进行中)
+    await page.locator('#slist .sess', { hasText: '优化侧栏与会话详情布局' }).click()
     await page.getByRole('button', { name: /审阅/ }).first().click()
     await shot('review-dark-1440')
 
     await setThemeMode('light', false)
-    await page.locator('#szone .sess', { hasText: '优化侧栏与会话详情布局' }).click()
+    await page.locator('#slist .sess', { hasText: '优化侧栏与会话详情布局' }).click()
     await checkTheme(page, 'light', reference)
     await page.setViewportSize({ width: 1100, height: 900 })
     await setThemeMode('dark')

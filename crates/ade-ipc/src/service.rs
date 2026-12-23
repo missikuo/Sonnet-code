@@ -1364,6 +1364,9 @@ impl DesktopService {
             TaskEdit::Read => {
                 self.inner.store.mark_read(task_id).await?;
             }
+            TaskEdit::Unread => {
+                self.inner.store.mark_unread(task_id).await?;
+            }
             TaskEdit::Settle { settled, unread } => {
                 self.inner
                     .store

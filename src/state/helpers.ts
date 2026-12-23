@@ -16,10 +16,13 @@ export function sortPinnedFirst(tasks: Task[]): Task[] {
   return [...pinned, ...regular]
 }
 
+/**
+ * 侧栏分区只看 `settled`（用户手动沉淀）和关闭状态。
+ * 打开 / 读过一个已完成的会话不会让它掉进沉淀区。
+ */
 export function isActiveSidebarTask(task: Task): boolean {
   if (task.settled) return false
   if (task.state === 'closed') return false
-  if (task.state === 'done' && !task.unread) return false
   return true
 }
 

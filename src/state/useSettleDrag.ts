@@ -358,7 +358,7 @@ export function useSettleDrag({
       if (!event.isPrimary) return
       if (event.pointerType === 'mouse' && event.button !== 0) return
       const target = event.target as HTMLElement | null
-      if (target?.closest('button, .chev')) return
+      if (target?.closest('button, input, .chev')) return
 
       const settleRow = target?.closest<HTMLElement>(
         '#slist .sess[data-settle-drag="true"]',

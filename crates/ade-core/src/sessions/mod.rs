@@ -447,6 +447,15 @@ impl SessionStore {
         .await
     }
 
+    /// 侧栏「标为未读」。只改未读标记，不碰沉淀状态。
+    pub async fn mark_unread(&self, id: Uuid) -> Result<Task> {
+        self.edit(id, |task| {
+            task.unread = true;
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn set_settled(&self, id: Uuid, settled: bool, unread: Option<bool>) -> Result<Task> {
         self.edit(id, |task| {
             task.settled = settled;

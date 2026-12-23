@@ -48,6 +48,8 @@ export interface MenuEntry {
   disabled?: boolean;
   danger?: boolean;
   heading?: boolean;
+  /** 分隔线（label 留空） */
+  separator?: boolean;
   searchPlaceholder?: string;
   /** 首项带上它时，Menu 渲染 Codex 式模型选择器（components/ui/ModelPicker） */
   modelPicker?: ModelPickerData;

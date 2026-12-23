@@ -411,6 +411,10 @@ body:has(.dlg.show, .set-modal:not([data-state='closing'])) .app {
 .mh.mgap {
   margin-top: var(--space-2);
 }
+/* 分组间距（SPEC §5：浮层内部也不画分割线，只用留白分组） */
+.msep {
+  height: var(--space-2);
+}
 .mi2 {
   height: auto;
   padding: var(--space-2) var(--space-3);

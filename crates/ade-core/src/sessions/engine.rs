@@ -812,6 +812,8 @@ fn add_turn(task: &mut Task, message: QueuedPrompt, wait: bool) -> Result<()> {
     task.started_at = (!wait).then_some(now);
     task.elapsed = 0;
     task.unread = false;
+    // 沉淀只由用户手动设置；继续发消息说明会话又在进行中，移回「进行中」
+    task.settled = false;
     task.turns.push(Turn {
         id: message.id,
         prompt: message.prompt,

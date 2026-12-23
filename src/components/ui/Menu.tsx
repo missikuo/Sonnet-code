@@ -199,7 +199,9 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
       style={{ left: pos.left, top: pos.top, '--pop-room': pos.maxHeight === undefined ? undefined : `${pos.maxHeight}px` } as CSSProperties}
     >
       {modelPicker ? <ModelPicker data={modelPicker} choose={chooseRun} onError={onError} /> : picker ? <Picker key={picker} entries={entries} choose={choose} onError={onError} /> : entries.map((entry, idx) =>
-        entry.heading ? (
+        entry.separator ? (
+          <div key={`s-${idx}`} className="msep" role="separator" />
+        ) : entry.heading ? (
           <div key={`h-${idx}`} className={idx > 0 ? 'mh mgap' : 'mh'} role="presentation">
             {entry.label}
           </div>

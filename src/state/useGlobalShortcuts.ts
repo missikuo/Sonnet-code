@@ -53,12 +53,16 @@ export interface GlobalShortcutDeps extends Pick<
   historyRef: MutableRefObject<HistoryEntry[]>;
   historyIdxRef: MutableRefObject<number>;
   handleStop: (taskId: string, turnId: string) => Promise<unknown>;
+  /** 沉淀 / 移回进行中（Ctrl Shift S） */
+  toggleSettle: (task: Task) => Promise<unknown>;
+  /** 重命名：侧栏可见时原地编辑（F2） */
+  startRename: (task: Task) => Promise<unknown>;
 }
 
 /**
  * 全局快捷键（SPEC §7）：Ctrl K 命令面板、Ctrl N 新会话、Ctrl B 专注模式、
  * Ctrl Alt B 右侧面板（Ctrl Shift B 直接打开「变更」标签）、Ctrl ` 终端、Ctrl , 设置、Ctrl Z 撤销、Ctrl 1-9 切换会话、
- * Alt ←/→ 前进后退、F2 重命名、Esc 停止当前轮次或返回工作区。
+ * Ctrl Shift S 沉淀 / 移回当前会话、Alt ←/→ 前进后退、F2 重命名、Esc 停止当前轮次或返回工作区。
  */
 export function useGlobalShortcuts({
   view,
@@ -89,6 +93,8 @@ export function useGlobalShortcuts({
   prompt,
   reportError,
   handleStop,
+  toggleSettle,
+  startRename,
 }: GlobalShortcutDeps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -146,6 +152,18 @@ export function useGlobalShortcuts({
         if (view === "work" || view === "review") {
           event.preventDefault();
           showInspector(inspector ? null : "changes");
+        }
+        return;
+      }
+      if (
+        event.ctrlKey &&
+        event.shiftKey &&
+        !event.altKey &&
+        event.code === "KeyS"
+      ) {
+        if (task && !task.parent_id && task.turns.length > 0 && !inEditable) {
+          event.preventDefault();
+          void Promise.resolve(toggleSettle(task)).catch(reportError);
         }
         return;
       }
@@ -217,9 +235,7 @@ export function useGlobalShortcuts({
       }
       if (event.key === "F2" && task && !inEditable && !hasOpenOverlay()) {
         event.preventDefault();
-        void prompt("重命名会话", task.title, "保存").then((next) => {
-          if (next) return editTask(task.id, { kind: "rename", title: next });
-        });
+        void Promise.resolve(startRename(task)).catch(reportError);
         return;
       }
       if (
@@ -267,6 +283,8 @@ export function useGlobalShortcuts({
     reportError,
     task,
     triggerUndo,
+    toggleSettle,
+    startRename,
     view,
     workspace,
   ]);

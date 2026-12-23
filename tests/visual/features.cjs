@@ -77,10 +77,10 @@ async function main() {
     await page.locator('#slist .sess[data-task-id="00000000-0000-4000-8000-000000000102"]').click();
     await page.locator("#v-work").waitFor({ state: "visible" });
     await page.waitForTimeout(160);
-    // Switch to the done root session (0101) — auto-settled once read, expand #szone
+    // Switch to the done root session (0101) — 沉淀只能手动，读过后仍在进行中
     await page.locator('#slist .sess[data-task-id="00000000-0000-4000-8000-000000000101"]').click();
-    await page.locator("#szone .sz-head").click();
-    await page.locator("#szone.open").waitFor();
+    await page.waitForTimeout(160);
+    assert.equal(await page.locator('#slist .sess[data-task-id="00000000-0000-4000-8000-000000000101"]').count(), 1);
 
     // Pi deepseek/deepseek-flash supports minimal/low/medium/high/xhigh/max
     const effortBtn = page.locator('.composer button[aria-label="推理力度"]');
@@ -124,8 +124,8 @@ async function main() {
     await page.locator("header .crumb .crumb-link").click();
     await page.locator("#v-work .rel-strip").waitFor({ state: "visible" });
     assert.match(await page.locator("#v-work .rel-strip").textContent(), /关联会话 · 1 个/);
-    assert.equal(await page.locator("#szone .tree-children .sess.child").count(), 1);
-    assert.match(await page.locator("#szone .tree-children .ckind").textContent(), /旁聊/);
+    assert.equal(await page.locator("#slist .tree-children .sess.child").count(), 1);
+    assert.match(await page.locator("#slist .tree-children .ckind").textContent(), /旁聊/);
 
     // Add subagent too
     await page.locator('header .hacts button[aria-label="会话选项"]').click();
@@ -133,12 +133,12 @@ async function main() {
     await page.locator("header .crumb .crumb-link").click();
     await page.locator("#v-work .rel-strip").waitFor({ state: "visible" });
     assert.match(await page.locator("#v-work .rel-strip").textContent(), /关联会话 · 2 个/);
-    assert.equal(await page.locator("#szone .tree-children .sess.child").count(), 2);
+    assert.equal(await page.locator("#slist .tree-children .sess.child").count(), 2);
 
-    // Assert sidebar tree timestamps are never clipped inside #szone
+    // Assert sidebar tree timestamps are never clipped inside #slist
     const clipped = await page.evaluate(() => {
-      const zoneRight = document.querySelector("#szone").getBoundingClientRect().right;
-      return [...document.querySelectorAll("#szone .sess .mt")]
+      const zoneRight = document.querySelector("#slist").getBoundingClientRect().right;
+      return [...document.querySelectorAll("#slist .sess .mt")]
         .filter((el) => el.getBoundingClientRect().right > zoneRight + 0.5)
         .map((el) => el.textContent);
     });
@@ -157,11 +157,11 @@ async function main() {
     await page.screenshot({ path: path.join(OUT, "tree-effort-handoff-light.png") });
 
     // Collapse/expand tree via chevron
-    const chev = page.locator('#szone .sess[data-task-id="00000000-0000-4000-8000-000000000101"] .s-chev');
+    const chev = page.locator('#slist .sess[data-task-id="00000000-0000-4000-8000-000000000101"] .s-chev');
     await chev.click();
-    assert.equal(await page.locator("#szone .tree-children").count(), 0);
+    assert.equal(await page.locator("#slist .tree-children").count(), 0);
     await chev.click();
-    assert.equal(await page.locator("#szone .tree-children .sess.child").count(), 2);
+    assert.equal(await page.locator("#slist .tree-children .sess.child").count(), 2);
 
     // Also verify DetailsCard has 关联会话 and 旁聊 rows
     const detText = await page.locator("#dcard").textContent();
