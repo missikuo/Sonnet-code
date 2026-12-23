@@ -276,6 +276,7 @@
   --details-card-w: 264px;
   --side-w: 280px;
   --insp-w: 300px;
+  --insp-thread-w: 400px;
   --shell-gap: var(--space-2);
   --terminal-height: 201px;
   --viewport-inset: var(--space-4);
@@ -587,6 +588,7 @@
   --run-shine: var(--run-fg);
   --spin-track: color-mix(in srgb, var(--text-3) 25%, transparent);
   --stop-ink: var(--content);
+  --selection: color-mix(in srgb, var(--primary) 24%, transparent);
   --scrollbar-thumb: color-mix(in srgb, var(--text-3) 32%, transparent);
   --scrollbar-thumb-hover: color-mix(in srgb, var(--text-3) 50%, transparent);
   --shadow-control: inset 0 0 0 1px var(--border-1);

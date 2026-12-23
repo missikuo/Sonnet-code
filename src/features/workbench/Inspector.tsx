@@ -21,9 +21,16 @@ import {
 import { live, stateNames, type MenuEntry } from "../context";
 import {
   PANEL_SURFACES,
+  isThreadTab,
   surfaceMeta,
+  threadIdOf,
+  threadTab,
   type PanelSurface,
+  type PanelTab,
 } from "../../state/rightPanel";
+import { childTitle, pendingApproval } from "./ChildCards";
+import { SideThreadPane } from "./SideThreadPane";
+import { SubagentPanelList } from "./SubagentViews";
 import { TabList } from "../../components/ui/TabList";
 import { PrPanel } from "./PrPanel";
 import type { WorkbenchProps } from "./types";
@@ -50,7 +57,7 @@ function PanelSection(props: { title: string; children: ReactNode }) {
   );
 }
 
-/** 子代理 / 旁聊标签：关联会话列表；点击按现在的方式打开该会话（侧边分栏对话在 PR 3） */
+/** 旁聊标签：关联会话列表（子代理列表见 SubagentPanelList）；点击在右栏以标签打开对话，Ctrl / 中键点击在主区打开 */
 function ChildSessionList(props: {
   wb: WorkbenchProps;
   items: Task[];
@@ -69,7 +76,15 @@ function ChildSessionList(props: {
             type="button"
             key={child.id}
             className="wb-li-btn"
-            onClick={() => wb.openTask(child.id, "work")}
+            data-child-id={child.id}
+            onClick={(event) =>
+              event.ctrlKey || event.metaKey
+                ? wb.openTask(child.id, "work")
+                : wb.showInspector(threadTab(child.id))
+            }
+            onAuxClick={(event) => {
+              if (event.button === 1) wb.openTask(child.id, "work");
+            }}
           >
             <span className="vg">
               {live(child) ? (
@@ -79,13 +94,14 @@ function ChildSessionList(props: {
               )}
             </span>
             <div className="wb-li-body">
-              <div className="t1">
-                {child.title || (child.kind === "side" ? "新旁聊" : "新子代理任务")}
-              </div>
+              <div className="t1">{childTitle(child)}</div>
               <div className="t2">
                 {stateNames[child.state]} · {formatDisplayTime(child.updated_at)}
               </div>
             </div>
+            {pendingApproval(child) && (
+              <span className="ptab-badge" role="status" aria-label="待审批" data-tip="待审批" />
+            )}
           </button>
         ))
       )}
@@ -568,6 +584,12 @@ export function Inspector(props: WorkbenchProps) {
     Boolean(props.createChildTask) &&
     !activeTask.parent_id &&
     activeTask.turns.length > 0;
+  // 子会话标签：只显示属于当前根会话、且不是主区正在看的那个
+  const threadChild = (tab: PanelTab) => {
+    const id = threadIdOf(tab);
+    return id ? relatedChildren.find((t) => t.id === id) ?? null : null;
+  };
+  const visibleTabs = props.panelTabs.filter((tab) => !isThreadTab(tab) || threadChild(tab));
   // 启动器里没有内容的项置灰
   const available: Record<PanelSurface, boolean> = {
     changes: files.length > 0 || Boolean(activeTask.branch) || commits.length > 0,
@@ -1013,10 +1035,10 @@ export function Inspector(props: WorkbenchProps) {
     ),
     terminal: props.terminalSlot ?? <div className="blank">当前环境没有可用的终端</div>,
     subagents: (
-      <ChildSessionList
+      <SubagentPanelList
         wb={props}
         items={relatedChildren.filter((t) => t.kind === "subagent")}
-        empty="还没有子代理会话"
+        openIds={new Set(props.panelTabs.map(threadIdOf).filter((id): id is string => Boolean(id)))}
       />
     ),
     side: (
@@ -1034,7 +1056,10 @@ export function Inspector(props: WorkbenchProps) {
     ),
   };
 
-  const activeSurface = inspector === "launcher" ? null : inspector;
+  const activeTab =
+    inspector === "launcher" || !inspector || !visibleTabs.includes(inspector) ? null : inspector;
+  const activeChild = activeTab ? threadChild(activeTab) : null;
+  const activeSurface = activeTab && !isThreadTab(activeTab) ? activeTab : null;
 
   return (
     <aside
@@ -1071,16 +1096,23 @@ export function Inspector(props: WorkbenchProps) {
           <Icon name="insp" />
         </button>
       </div>
-      {props.panelTabs.length > 0 && (
+      {visibleTabs.length > 0 && (
         <div className="ptabs-row">
           <TabList label="已打开的面板" className="ptabs-list edge-fade">
-            {props.panelTabs.map((id) => {
-              const meta = surfaceMeta(id);
-              const selected = id === activeSurface;
+            {visibleTabs.map((id) => {
+              const child = threadChild(id);
+              const meta = child
+                ? {
+                    label: childTitle(child),
+                    icon: child.kind === "side" ? ("comment" as const) : ("rel" as const),
+                  }
+                : surfaceMeta(id as PanelSurface);
+              const selected = id === activeTab;
+              const waiting = child ? pendingApproval(child) !== null : false;
               return (
                 <div
                   key={id}
-                  className={`ptab ${selected ? "act" : ""}`.trim()}
+                  className={`ptab ${selected ? "act" : ""} ${child ? "ptab-thread" : ""}`.trim()}
                 >
                   <button
                     type="button"
@@ -1092,7 +1124,10 @@ export function Inspector(props: WorkbenchProps) {
                     onClick={() => props.showInspector(id)}
                   >
                     <Icon name={meta.icon} size={14} />
-                    <span>{meta.label}</span>
+                    <span className="ptab-l">{meta.label}</span>
+                    {waiting && (
+                      <span className="ptab-badge" role="status" aria-label="待审批" data-tip="待审批" />
+                    )}
                   </button>
                   <button
                     type="button"
@@ -1109,7 +1144,7 @@ export function Inspector(props: WorkbenchProps) {
           </TabList>
           <button
             type="button"
-            className={`ib ptab-add ${activeSurface === null ? "on" : ""}`.trim()}
+            className={`ib ptab-add ${activeTab === null ? "on" : ""}`.trim()}
             aria-label="打开一个面板"
             data-tip="打开一个面板"
             onClick={() => props.showInspector("launcher")}
@@ -1119,12 +1154,14 @@ export function Inspector(props: WorkbenchProps) {
         </div>
       )}
       <div
-        className={`ibody ${activeSurface === "terminal" ? "is-term" : ""}`.trim()}
+        className={`ibody ${activeSurface === "terminal" ? "is-term" : ""} ${activeChild ? "is-thread" : ""}`.trim()}
         id="insp-body"
-        role={activeSurface ? "tabpanel" : undefined}
-        aria-labelledby={activeSurface ? `ptab-${activeSurface}` : undefined}
+        role={activeTab ? "tabpanel" : undefined}
+        aria-labelledby={activeTab ? `ptab-${activeTab}` : undefined}
       >
-        {activeSurface ? (
+        {activeChild ? (
+          <SideThreadPane key={activeChild.id} wb={props} child={activeChild} />
+        ) : activeSurface ? (
           surfaces[activeSurface]
         ) : (
           <div className="plaunch" role="group" aria-labelledby="plaunch-t">

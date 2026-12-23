@@ -127,13 +127,10 @@ async function main() {
     assert.equal(await page.locator("#slist .tree-children .sess.child").count(), 1);
     assert.match(await page.locator("#slist .tree-children .ckind").textContent(), /旁聊/);
 
-    // Add subagent too
+    // 子代理由 Agent 分派：会话菜单里没有手动「分派子代理」入口
     await page.locator('header .hacts button[aria-label="会话选项"]').click();
-    await page.locator(".pop.show").getByText("分派子代理").click();
-    await page.locator("header .crumb .crumb-link").click();
-    await page.locator("#v-work .rel-strip").waitFor({ state: "visible" });
-    assert.match(await page.locator("#v-work .rel-strip").textContent(), /关联会话 · 2 个/);
-    assert.equal(await page.locator("#slist .tree-children .sess.child").count(), 2);
+    assert.equal(await page.locator(".pop.show").getByText("分派子代理").count(), 0);
+    await page.keyboard.press("Escape");
 
     // Assert sidebar tree timestamps are never clipped inside #slist
     const clipped = await page.evaluate(() => {
@@ -161,7 +158,7 @@ async function main() {
     await chev.click();
     assert.equal(await page.locator("#slist .tree-children").count(), 0);
     await chev.click();
-    assert.equal(await page.locator("#slist .tree-children .sess.child").count(), 2);
+    assert.equal(await page.locator("#slist .tree-children .sess.child").count(), 1);
 
     // Also verify DetailsCard has 关联会话 and 旁聊 rows
     const detText = await page.locator("#dcard").textContent();

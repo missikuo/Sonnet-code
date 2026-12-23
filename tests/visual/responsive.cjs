@@ -50,9 +50,33 @@ async function main() {
       });
       await page.locator("#v-work .wb-model").waitFor();
       await shot("work");
-      await bounds(
-        ".tools, .wb-crow button, .wb-actions button, .ahead, .composer",
-      );
+      await bounds(".tools, .wb-crow button, .wb-actions button, .composer");
+      // 预览种子内容较长，矮窗口下对话停在底部、回合头在视口上方：
+      // 先把对话滚到顶部检查回合头，再滚回底部（上滚会收起输入框）
+      const scrollThread = (top) =>
+        page.locator(".thread").evaluate(async (el, toTop) => {
+          const frame = () =>
+            new Promise((r) =>
+              requestAnimationFrame(() => requestAnimationFrame(r)),
+            );
+          // 输入框收起/展开会改变对话高度，滚两次直到停稳
+          for (let i = 0; i < 3; i++) {
+            el.scrollTop = toTop ? 0 : el.scrollHeight;
+            await frame();
+          }
+        }, top);
+      const aheadTop = await page
+        .locator(".ahead")
+        .first()
+        .evaluate((node) => node.getBoundingClientRect().top);
+      if (aheadTop < 0) {
+        await scrollThread(true);
+        await bounds(".ahead");
+        await scrollThread(false);
+        await page.locator(".composer .wb-model").waitFor();
+      } else {
+        await bounds(".ahead");
+      }
       await click("选择模型");
       await page.locator(".model-picker").waitFor();
       await bounds(".pop.show, .model-picker, .mp-row, .mp-effort, .mp-manage");

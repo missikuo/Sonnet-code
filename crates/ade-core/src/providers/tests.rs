@@ -783,3 +783,36 @@ fn pi_full_access_auto_confirms() {
     assert_eq!(sent(&out)["confirmed"], true);
     assert!(p.decide(&json!("c1"), true).is_err());
 }
+
+#[test]
+fn codex_dynamic_tools_share_one_array() {
+    let thread_start = |mode: Mode, child: bool| {
+        let mut p = start(Codex, mode);
+        if child {
+            p.enable_child_commands();
+        }
+        let out = receive(&mut p, json!({"id":1,"result":{}}));
+        out.iter()
+            .find_map(|e| match e {
+                Effect::Send(v) if v["method"] == "thread/start" => Some(v["params"].clone()),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let names = |params: &Value| -> Vec<String> {
+        params["dynamicTools"]
+            .as_array()
+            .map(|tools| {
+                tools
+                    .iter()
+                    .map(|t| t["name"].as_str().unwrap().to_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(names(&thread_start(Mode::Auto, true)), ["sonnet_subagent"]);
+    assert_eq!(names(&thread_start(Mode::Plan, false)), ["sonnet_ask_user"]);
+    // Plan 模式不开放委派；Ask 模式什么都不注入
+    assert_eq!(names(&thread_start(Mode::Plan, true)), ["sonnet_ask_user"]);
+    assert!(thread_start(Mode::Ask, false).get("dynamicTools").is_none());
+}

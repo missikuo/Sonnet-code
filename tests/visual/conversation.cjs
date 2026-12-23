@@ -71,6 +71,53 @@ async function run() {
     await button("编辑消息").click();
     await button("取消").click();
     await session("101");
+    // 子代理由 Agent 分派（对齐 T3）：输入框上方的后台工作行 + 右栏列表，没有手动分派入口
+    const activity = page.locator(".wb-activity");
+    await activity.waitFor();
+    const bgRow = activity.locator(".wb-bgw-row.is-background");
+    const userRow = activity.locator(".wb-bgw-row.is-user");
+    // 一个运行中：「运行中 · 标题」+ 一行进展；待审批的子代理另起「等你处理」，审批不在父会话里重复出现
+    assert.match(await bgRow.locator(".wb-bgw-t").innerText(), /运行中 · 检查 1100px 下详情卡是否溢出/);
+    assert.match(await bgRow.locator(".wb-bgw-d").innerText(), /rg "@media"/);
+    assert.match(await userRow.locator(".wb-bgw-t").innerText(), /等你处理/);
+    assert.equal(await page.locator(".wb-child-approve").count(), 0);
+    await bgRow.locator(".wb-bgw-line").hover();
+    await page.locator(".wb-subcard").waitFor();
+    assert.match(await page.locator(".wb-subcard").innerText(), /运行中[\s\S]*sonnet\/task-106/);
+    await page.mouse.move(0, 0);
+    await bgRow.getByRole("button", { name: "详情", exact: true }).click();
+    assert.equal(await bgRow.locator(".wb-bgw-item").count(), 1);
+    await bgRow.getByRole("button", { name: "收起", exact: true }).click();
+    // 「等你处理」的详情就地给出允许 / 拒绝
+    await userRow.getByRole("button", { name: "详情", exact: true }).click();
+    assert.equal(await userRow.locator(".wb-child-approve").count(), 1);
+    assert.equal(await userRow.getByRole("button", { name: "拒绝", exact: true }).count(), 1);
+    await userRow.getByRole("button", { name: "收起", exact: true }).click();
+    await page.locator("#slist .sess[data-task-id$=\"101\"]").first().click({ button: "right" });
+    assert.equal(await page.locator(".pop.show").getByText("分派子代理").count(), 0);
+    await page.keyboard.press("Escape");
+    // 「打开审批」在右栏打开子代理标签：只读，没有输入框，审批在标签里可操作
+    await userRow.getByRole("button", { name: "打开审批", exact: true }).click();
+    const askPane = page.locator('.sthread[data-thread-id$="104"]');
+    await askPane.waitFor();
+    assert.equal(await askPane.locator(".composer").count(), 0);
+    assert.match(await askPane.locator(".wb-robar").innerText(), /独立运行[\s\S]*打开父会话/);
+    assert.equal(await askPane.locator(".approve button", { hasText: "允许本次" }).count(), 1);
+    await button("打开一个面板").click();
+    await page.locator('.plaunch-i[data-surface="subagents"]').click();
+    const sublist = page.locator(".wb-sublist");
+    await sublist.waitFor();
+    assert.equal(await sublist.locator(".wb-subrow").count(), 3);
+    assert.equal(await page.locator(".insp .psec-new", { hasText: "分派" }).count(), 0);
+    assert.match(await sublist.locator(".wb-sublist-foot").innerText(), /共 3 个/);
+    await sublist.locator(".wb-subrow-hit").first().click();
+    const runPane = page.locator('.sthread[data-thread-id$="106"]');
+    await runPane.waitFor();
+    // 子代理标签对齐 T3 provider-native：只读条「独立运行」+「停止」+「打开父会话」
+    assert.equal(await runPane.locator(".composer").count(), 0);
+    assert.equal(await runPane.getByRole("button", { name: "停止子代理" }).count(), 1);
+    await shot("subagents");
+    await button("收起右侧面板").click();
     await button("选择模型").click();
     // 模型选择器：一行一个基础模型，没有收藏星标 / 图标栏；推理档位是底部分段控件
     assert.equal(await page.locator(".model-picker .choice-star, .model-picker .choice-rail").count(), 0);
@@ -97,6 +144,13 @@ async function run() {
     await page.locator(".dlg.show .dangerf").click();
     await page.locator(".wb-user-text", { hasText: "重发后的内容" }).waitFor();
     assert.equal(await page.locator(".wb-user-text").count(), 1);
+    // 确认框关闭后应用从「后退」缩放回位、新一轮从下方升起（各约 200ms）；等它们停稳再点，
+    // 否则 Playwright 在过渡开始前判定稳定、点击落在位移后的位置，确认框不出现
+    await page.waitForFunction(() =>
+      [document.querySelector(".app"), ...document.querySelectorAll(".thread > .wb-turn")].every(
+        (el) => !el || el.getAnimations().every((a) => a.playState === "finished"),
+      ),
+    );
     await page.locator(".wb-prompt").hover();
     await button("撤回消息").click();
     await page.locator(".dlg.show .dangerf").click();

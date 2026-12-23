@@ -82,6 +82,7 @@ import {
   type WorkspaceEdit,
 } from "./ipc";
 import { mergeUsageSamples } from "./ipc/usage";
+import { stageExcerpt } from "./ipc/excerpts";
 import { RANGE_MS } from "./features/usage/format";
 import {
   diffTotals,
@@ -104,7 +105,10 @@ import {
 import { useToast } from "./state/useToast";
 import {
   closePanelTab,
+  isThreadTab,
   openPanel,
+  threadIdOf,
+  threadTab,
   readRightPanel,
   writeRightPanel,
   type RightPanelState,
@@ -848,6 +852,7 @@ export default function App() {
       kind: Exclude<TaskKind, "root">,
       title?: string,
       anchor?: string,
+      opts?: { reply?: { name: string; text: string } },
     ) => {
       const ownerWs = snapshotRef.current.workspaces.find((ws) =>
         ws.tasks.some((t) => t.id === parentId),
@@ -867,6 +872,20 @@ export default function App() {
             title,
             anchor,
           );
+          if (opts?.reply) {
+            // 「就这条回复旁聊」：把这条回复作为引用放进旁聊输入框
+            const attachment = await stageExcerpt(
+              parentId,
+              opts.reply.name,
+              opts.reply.text,
+            );
+            await desktop.editTask(created.id, {
+              kind: "draft",
+              text: "",
+              refs: [attachment],
+            });
+            created = { ...created, refs: [attachment] };
+          }
         } catch (err) {
           reportError(err);
           return;
@@ -874,6 +893,7 @@ export default function App() {
       } else {
         created = createDraftTask(snapshotRef.current, {
           parent_id: parent.id,
+          parent_turn_id: anchor,
           kind,
           title: title?.trim() || (kind === "side" ? "新旁聊" : "新子代理任务"),
           profile_id: parent.profile_id,
@@ -889,10 +909,11 @@ export default function App() {
         next.delete(parentId);
         return next;
       });
-      setSnapshot((prev) => ({
+      // 主区保持（或切到）父会话，子会话在右侧面板以标签打开
+      const place = (prev: DesktopSnapshot): DesktopSnapshot => ({
         ...prev,
         active_workspace: ownerWs.id,
-        active_task: created.id,
+        active_task: parentId,
         workspaces: prev.workspaces.map((item) =>
           item.id === ownerWs.id
             ? {
@@ -904,11 +925,18 @@ export default function App() {
               }
             : item,
         ),
-      }));
+      });
+      snapshotRef.current = place(snapshotRef.current);
+      setSnapshot(place);
+      if (snapshotRef.current.active_task !== parentId || viewRef.current !== "work") {
+        setCodePath(null);
+        setReviewPath(null);
+        setView("work");
+        pushHistory("work", ownerWs.id, parentId);
+      }
       setCodePath(null);
-      setReviewPath(null);
-      setView("work");
-      pushHistory("work", ownerWs.id, created.id);
+      setPanel((p) => openPanel(p, threadTab(created.id)));
+      setPanelFocusToken((n) => n + 1);
       notify(kind === "side" ? "已新建旁聊" : "已新建子代理会话");
     },
     [notify, pushHistory, reportError],
@@ -1406,6 +1434,41 @@ export default function App() {
     setPanel((p) => ({ ...p, open: true }));
     setPanelFocusToken((n) => n + 1);
   }, [showInspector]);
+  /** 主区打开（或保持）父会话，子会话在右侧面板以标签打开 */
+  const openChildInPanel = useCallback(
+    (child: Task) => {
+      if (!child.parent_id) return;
+      if (snapshotRef.current.active_task !== child.parent_id || viewRef.current !== "work")
+        openTask(child.parent_id, "work");
+      setCodePath(null);
+      setPanel((p) => openPanel(p, threadTab(child.id)));
+      setPanelFocusToken((n) => n + 1);
+      if (isTauri()) void desktop.editTask(child.id, { kind: "read" }).catch(() => {});
+      setSnapshot((prev) => ({
+        ...prev,
+        workspaces: prev.workspaces.map((ws) => ({
+          ...ws,
+          tasks: ws.tasks.map((t) => (t.id === child.id ? { ...t, unread: false } : t)),
+        })),
+      }));
+    },
+    [openTask],
+  );
+  // 已删除的子会话不留空标签
+  const allTaskIds = snapshot.workspaces
+    .flatMap((ws) => ws.tasks.map((t) => t.id))
+    .join(",");
+  useEffect(() => {
+    if (!ready) return;
+    const ids = new Set(allTaskIds.split(","));
+    setPanel((p) => {
+      const stale = p.tabs.filter((tab) => {
+        const id = threadIdOf(tab);
+        return isThreadTab(tab) && id !== null && !ids.has(id);
+      });
+      return stale.reduce((next, tab) => closePanelTab(next, tab), p);
+    });
+  }, [allTaskIds, ready]);
   const closeTab = useCallback(
     (surface: Parameters<typeof closePanelTab>[1]) =>
       setPanel((p) => closePanelTab(p, surface)),
@@ -1473,11 +1536,16 @@ export default function App() {
     setScript((prev) => (prev?.id === id ? null : prev));
   }, []);
 
-  const menu = useCallback<ViewProps["menu"]>((anchor, entries) => {
+  const menu = useCallback<ViewProps["menu"]>((anchor, entries, at) => {
     setMenuState((prev) =>
-      prev?.anchorEl === anchor
+      prev?.anchorEl === anchor && !at
         ? null
-        : { anchor: anchor.getBoundingClientRect(), anchorEl: anchor, entries },
+        : {
+            anchor: anchor.getBoundingClientRect(),
+            anchorEl: anchor,
+            point: at,
+            entries,
+          },
     );
   }, []);
 
@@ -1737,7 +1805,7 @@ export default function App() {
   );
 
   const taskMenu = useCallback(
-    (anchor: HTMLElement, target: Task) => {
+    (anchor: HTMLElement, target: Task, at?: { x: number; y: number }) => {
       const isRoot = !target.parent_id;
       const canSettle =
         isRoot && !isNewTask(target) && target.state !== "closed";
@@ -1789,11 +1857,6 @@ export default function App() {
                 icon: <Icon name="comment" size={14} />,
                 run: () => void createChildTask(target.id, "side"),
               },
-              {
-                label: "分派子代理",
-                icon: <Icon name="rel" size={14} />,
-                run: () => void createChildTask(target.id, "subagent"),
-              },
             ]
           : []),
         { label: "查看", heading: true },
@@ -1835,7 +1898,7 @@ export default function App() {
           run: () => deleteTaskFlow(target),
         },
       ];
-      menu(anchor, entries);
+      menu(anchor, entries, at);
     },
     [
       copyTaskId,
@@ -2310,8 +2373,14 @@ export default function App() {
         }
         className={`sess${isChild ? " child" : ""}${isActive ? " act" : ""}${item.unread ? " unread" : ""}${isRenaming ? " renaming" : ""}`}
         data-tip={`${item.title || "新会话"} · ${item.branch || stateNames[item.state]}`}
-        onClick={() => {
-          if (!isRenaming) openTask(item.id, "work");
+        onClick={(event) => {
+          if (isRenaming) return;
+          // 子会话：主区留在父会话，子会话在右侧面板打开；Ctrl 点击在主区打开
+          if (isChild && item.parent_id && !(event.ctrlKey || event.metaKey)) {
+            openChildInPanel(item);
+            return;
+          }
+          openTask(item.id, "work");
         }}
         onKeyDown={(event) => {
           if (
@@ -2337,7 +2406,10 @@ export default function App() {
         }}
         onContextMenu={(event) => {
           event.preventDefault();
-          taskMenu(event.currentTarget, item);
+          taskMenu(event.currentTarget, item, {
+            x: event.clientX,
+            y: event.clientY,
+          });
         }}
       >
         {hasChildren && (
@@ -3564,6 +3636,8 @@ export default function App() {
                   />
                 </Suspense>
               }
+              onApprove={handleApprove}
+              onStop={handleStop}
               onRollback={handleRollback}
               onCommit={handleCommit}
               onMerge={handleMerge}

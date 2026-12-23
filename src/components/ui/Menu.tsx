@@ -10,6 +10,8 @@ import type { DesktopSnapshot } from '../../ipc'
 export interface MenuState {
   anchor: DOMRect
   anchorEl?: HTMLElement | null
+  /** 右键菜单：在光标处弹出（anchorEl 仍用于焦点归还） */
+  point?: { x: number; y: number }
   entries: Parameters<ViewProps['menu']>[1]
 }
 
@@ -35,7 +37,9 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
     if (!state || !ref.current) return
     const element = ref.current
     const position = () => {
-      const anchor = state.anchorEl?.getBoundingClientRect() ?? state.anchor
+      const anchor = state.point
+        ? new DOMRect(state.point.x, state.point.y, 0, 0)
+        : (state.anchorEl?.getBoundingClientRect() ?? state.anchor)
       setPos(overlayPosition(element, anchor))
     }
     position()
