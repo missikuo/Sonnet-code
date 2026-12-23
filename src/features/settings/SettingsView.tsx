@@ -1294,7 +1294,7 @@ export function SettingsView(props: SettingsViewProps) {
         <div className="scrow">
           <div className="scrow-l">
             <b>状态动效</b>
-            <small>墨点阵 Loader · 共享时钟与后台暂停</small>
+            <small>手绘笔触 Loader · 共享时钟与后台暂停</small>
           </div>
           <div className="scrow-r">
             <span className="txt-xs txt-muted">已内置</span>

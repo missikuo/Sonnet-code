@@ -383,19 +383,9 @@ table.grid tr.gh td{padding:18px 0 6px 8px;font-size:var(--fs-xs);color:var(--fa
 .nomotion .gl.ks path{animation:none;stroke-dashoffset:0}
 body.doc-hidden .gl.ks path{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){.gl.ks path{animation:none;stroke-dashoffset:0}}
-/* 墨点阵 loader：手绘笔画栅格成墨点，按落笔顺序渗出、连笔、淡去 */
-.gl.ks.ink .ink-dots line{transform-box:fill-box;transform-origin:center;opacity:0;animation:inkDab var(--duration-loader-loop) var(--ease-loader-loop) infinite;animation-delay:calc(var(--o,0) * var(--ink-step,60) * var(--duration-ms) - var(--loader-phase-ms,0) * var(--duration-ms))}
-@keyframes inkDab{0%{opacity:0;transform:scale(.2)}5%{opacity:1;transform:scale(1.28)}10%{opacity:1;transform:scale(1)}56%{opacity:1;transform:scale(1)}72%{opacity:.32;transform:scale(.86)}86%,100%{opacity:0;transform:scale(.6)}}
-.gl.ks.ink .ink-trails path{stroke-dasharray:1 1.3;stroke-dashoffset:1.15;opacity:0;animation:inkTrail var(--duration-loader-loop) var(--ease-loader-loop) infinite;animation-delay:calc(var(--d-step,0) * var(--duration-loader-unit) - var(--loader-phase-ms,0) * var(--duration-ms))}
-@keyframes inkTrail{0%,26%{stroke-dashoffset:1.15;opacity:0}30%{opacity:.2}46%{stroke-dashoffset:0;opacity:.2}64%{stroke-dashoffset:0;opacity:.16}80%,100%{stroke-dashoffset:0;opacity:0}}
-.gl.ks.ink.once .ink-dots line{animation:inkPop var(--duration-loader-once) var(--ease-loader-once) forwards;animation-delay:calc(var(--o,0) * var(--ink-step,30) * var(--duration-ms))}
-@keyframes inkPop{0%{opacity:0;transform:scale(.2)}55%{opacity:1;transform:scale(1.3)}100%{opacity:1;transform:scale(1)}}
-.gl.ks.ink.once .ink-trails path{animation:inkTrailOnce calc(var(--duration-loader-once) * 1.4) var(--ease-loader-once) forwards;animation-delay:calc(var(--duration-loader-once) * .55 + var(--d-step,0) * var(--duration-loader-unit))}
-@keyframes inkTrailOnce{from{stroke-dashoffset:1.15;opacity:.35}to{stroke-dashoffset:0;opacity:.35}}
-.gl.ks.k-waiting.ink .ink-dots line{animation-duration:calc(var(--duration-loader-loop) * 1.25)}
-.nomotion .gl.ks.ink .ink-dots line,body.doc-hidden .gl.ks.ink .ink-dots line{animation:none;opacity:1;transform:none}
-.nomotion .gl.ks.ink .ink-trails path{animation:none;opacity:0}
-@media (prefers-reduced-motion:reduce){.gl.ks.ink .ink-dots line{animation:none;opacity:1;transform:none}.gl.ks.ink .ink-trails path{animation:none;opacity:0}}
+/* 手绘笔触：底下垫一层极淡的字形“墨痕”，循环间隙也看得出在动、不像卡住 */
+.gl.ks .ks-ghost path{stroke:currentColor;opacity:.12;animation:none!important;stroke-dasharray:none!important;stroke-dashoffset:0!important}
+.gl.ks.once .ks-ghost{display:none}
 
 
 .thread{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--fill2) var(--clear);padding-right:6px}
