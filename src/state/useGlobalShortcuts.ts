@@ -129,7 +129,7 @@ export function useGlobalShortcuts({
         setTerminalOpen((v) => !v);
         return;
       }
-      if ((event.ctrlKey || event.metaKey) && event.key === ",") {
+      if (event.ctrlKey && event.key === ",") {
         event.preventDefault();
         navigate("settings");
         return;

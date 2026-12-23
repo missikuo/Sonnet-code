@@ -55,7 +55,7 @@ import {
 
 export const desktop = {
   load: () => invoke<DesktopSnapshot>("desktop_snapshot"),
-  /** 窗口级玻璃（Windows Mica / Acrylic、macOS vibrancy）；返回系统材质是否真的生效。浏览器预览里恒为 false。 */
+  /** 窗口级玻璃（Windows 11 Mica / Windows 10 Acrylic）；返回系统材质是否真的生效。浏览器预览里恒为 false。 */
   setWindowGlass: (enabled: boolean, dark?: boolean): Promise<boolean> =>
     isTauri() ? invoke<boolean>("set_window_glass", { enabled, dark: dark ?? null }) : Promise.resolve(false),
   setActive: (workspaceId: string, taskId: string | null, visible: boolean) =>

@@ -65,7 +65,7 @@
   backdrop-filter: var(--shell-blur);
 }
 /* 窗口级玻璃（data-window-glass="on"，仅在系统材质生效时由 App 设置）：
-   页面底色改透明，让 Mica / Acrylic / vibrancy 透出来；系统已负责模糊，侧栏不再叠 backdrop-filter。 */
+   页面底色改透明，让 Mica / Acrylic 透出来；系统已负责模糊，侧栏不再叠 backdrop-filter。 */
 html[data-window-glass='on'],
 html[data-window-glass='on'] body,
 html[data-window-glass='on'] #root {

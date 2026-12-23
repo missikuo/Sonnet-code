@@ -4,7 +4,7 @@
 每项写明步骤、期望结果，逐项勾选。通用功能回归见 [dogfood.md](dogfood.md)。
 
 > 范围：应用目前只面向 Windows，本清单全部在 Windows 上执行（Windows 11 看 Mica，Windows 10 看 Acrylic 回退）。
-> 代码里保留了 macOS 分支（`src-tauri/src/glass.rs` 的 vibrancy、`tauri.conf.json` 的 `macOSPrivateApi`），**不在本次验证范围内**。
+> PR #24 带进来的 macOS 专属改动（vibrancy 分支、`macOSPrivateApi`、⌘+, 快捷键等）已在本 PR 移除；main 上原有的 macOS 代码路径不在本次验证范围内。
 
 发现问题时记录：**哪一项、操作步骤、实际现象、截图或报错原文、Windows 版本号（`winver`）**。
 

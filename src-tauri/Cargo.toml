@@ -9,7 +9,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 ade-ipc.workspace = true
-tauri = { workspace = true, features = ["macos-private-api"] }
-window-vibrancy = "0.8"
+tauri.workspace = true
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
+
+[target.'cfg(windows)'.dependencies]
+window-vibrancy = "0.8"
