@@ -502,8 +502,10 @@ export function componentVars(): Vars {
     "duration-settle-bump": "var(--p-dur-settle-bump)",
     "duration-settle-nod": "var(--p-dur-settle-nod)",
     "duration-settle-took": "var(--p-dur-settle-took)",
-    "duration-glyph-frame": "var(--p-dur-glyph-frame)",
-    "duration-glyph-frame-slow": "var(--p-dur-glyph-frame-slow)",
+    // 字形逐帧节拍与 assets/brand/components/frames.json 是同一份契约，loader 测试按字面值比对，
+    // 因此这里直接输出毫秒字面量而不是 var() 引用。
+    "duration-glyph-frame": `${DURATION.glyphFrame}ms`,
+    "duration-glyph-frame-slow": `${DURATION.glyphFrameSlow}ms`,
     "duration-ms": "1ms",
     "ease-settle-spring": "var(--ease-overshoot)",
     "ease-settle-bump": "var(--p-ease-settle-bump)",

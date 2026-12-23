@@ -263,8 +263,8 @@
   --duration-settle-bump: var(--p-dur-settle-bump);
   --duration-settle-nod: var(--p-dur-settle-nod);
   --duration-settle-took: var(--p-dur-settle-took);
-  --duration-glyph-frame: var(--p-dur-glyph-frame);
-  --duration-glyph-frame-slow: var(--p-dur-glyph-frame-slow);
+  --duration-glyph-frame: 180ms;
+  --duration-glyph-frame-slow: 540ms;
   --duration-ms: 1ms;
   --ease-settle-spring: var(--ease-overshoot);
   --ease-settle-bump: var(--p-ease-settle-bump);
