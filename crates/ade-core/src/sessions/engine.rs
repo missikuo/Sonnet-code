@@ -333,6 +333,26 @@ impl SessionStore {
         Ok(offset)
     }
 
+    /// 追加推理文本并更新推理耗时；返回追加前的 UTF-16 偏移，供前端按偏移拼接增量。
+    pub async fn append_reasoning(
+        &self,
+        id: Uuid,
+        turn: Uuid,
+        delta: &str,
+        reasoning_ms: u32,
+    ) -> Result<usize> {
+        let mut offset = 0;
+        self.stream(id, turn, |t| {
+            let text = t.reasoning.get_or_insert_with(String::new);
+            offset = text.encode_utf16().count();
+            text.push_str(delta);
+            t.reasoning_ms = Some(reasoning_ms);
+            Ok(())
+        })
+        .await?;
+        Ok(offset)
+    }
+
     pub async fn tool_call(&self, id: Uuid, turn: Uuid, call: ToolCall) -> Result<()> {
         self.stream(id, turn, |t| {
             if let Some(entry) = t.steps.iter_mut().find(|step| step.id == call.id) {
@@ -785,6 +805,8 @@ fn add_turn(task: &mut Task, message: QueuedPrompt, wait: bool) -> Result<()> {
         time: now,
         state: task.state,
         steps: vec![],
+        reasoning: None,
+        reasoning_ms: None,
         reply: String::new(),
         command: None,
         planned_file: None,

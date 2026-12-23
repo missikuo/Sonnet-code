@@ -1150,6 +1150,21 @@ button.lk {
   );
 }
 
+/* 深度思考：正文用次级字色、略小字号，长推理在卡片内滚动 */
+.wb-think-scroll {
+  max-height: 280px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.wb-think-scroll .wb-md > :first-child {
+  margin-top: 0;
+}
+
+.wb-think-scroll .wb-md > :last-child {
+  margin-bottom: 0;
+}
+
 .wb-act-item .wb-step-btn {
   display: flex;
   align-items: center;

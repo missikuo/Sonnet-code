@@ -515,6 +515,8 @@ pub(super) fn build_imported_turns(
                 time: ts.unwrap_or_else(Utc::now),
                 state: TaskState::Done,
                 steps: Vec::new(),
+                reasoning: None,
+                reasoning_ms: None,
                 reply,
                 command: None,
                 planned_file: None,

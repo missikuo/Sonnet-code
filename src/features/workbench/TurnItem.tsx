@@ -613,9 +613,73 @@ function fmtSecs(seconds: number): string {
 /**
  * 工具组：「查看 N 个步骤 ⌄」，展开后是带 1px 引导线的白底细边卡片，上下 mask 渐隐；
  * 运行中默认展开、箭头 ±1px 轻晃；结束后自动折叠并显示等宽用时。
- * TODO(qoder): 「深度思考」块——Turn 目前没有 reasoning / thinking 字段（IPC 只给 steps + reply），
- * 后端补齐后用同一套 .wb-act 结构渲染，标签「深度思考」。
  */
+/**
+ * 深度思考块：「深度思考 ⌄」，与工具组同一套卡片（白底细边、左侧 1px 引导线、上下 mask 渐隐）。
+ * 内容只来自提供方真实下发的推理文本（turn.reasoning）；思考中默认展开并跟随到底部，
+ * 思考结束（正文开始或本轮结束）后自动折叠，右侧显示推理流实际持续的时长（turn.reasoning_ms）。
+ */
+function ThinkingBlock({
+  turn,
+  live,
+  onOpenFile,
+  onCopyCode,
+}: {
+  turn: Turn;
+  live: boolean;
+  onOpenFile: (path: string) => void;
+  onCopyCode: (code: string) => void;
+}) {
+  const [open, setOpen] = useState(live);
+  const wasLive = useRef(live);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (wasLive.current && !live) setOpen(false);
+    if (!wasLive.current && live) setOpen(true);
+    wasLive.current = live;
+  }, [live]);
+  const text = turn.reasoning ?? "";
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (live && open && el) el.scrollTop = el.scrollHeight;
+  }, [text, live, open]);
+
+  const seconds = (turn.reasoning_ms ?? 0) / 1000;
+  return (
+    <div className={`wb-act wb-think ${open ? "open" : ""} ${live ? "running" : ""}`.trim()}>
+      <button
+        type="button"
+        className="wb-act-head"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon name="think" size={13} />
+        <span>深度思考</span>
+        <Icon name="down" size={12} className="wb-act-chev" />
+        {!live && seconds > 0 && (
+          <span className="wb-act-time" data-tip={`思考用时 ${fmtDuration(Math.max(1, Math.round(seconds)))}`}>
+            {seconds < 1 ? "<1s" : fmtSecs(seconds)}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="wb-act-body">
+          <div className="wb-act-card">
+            <div className="wb-act-scroll wb-think-scroll" ref={scrollRef}>
+              <ReplyMarkdown
+                text={text}
+                streaming={live}
+                onOpenFile={onOpenFile}
+                onCopyCode={onCopyCode}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function StepGroup({ turn, running }: { turn: Turn; running: boolean }) {
   const [open, setOpen] = useState(running);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -847,6 +911,16 @@ export function TurnItem({
         </span>
         <span>{displayTime}</span>
       </div>
+
+      {/* 深度思考：只在提供方真实下发推理内容时出现 */}
+      {turn.reasoning && (
+        <ThinkingBlock
+          turn={turn}
+          live={running && !turn.reply}
+          onOpenFile={(p) => wb.showCode(p)}
+          onCopyCode={handleCopyCode}
+        />
+      )}
 
       {/* 工具组 */}
       {turn.steps.length > 0 && <StepGroup turn={turn} running={running} />}

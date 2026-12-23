@@ -212,6 +212,23 @@ impl Protocol {
         }
         match method {
             "item/agentMessage/delta" => out.push(Effect::TextDelta(text(p, "delta")?.into())),
+            // 推理摘要（Codex app-server v2）。原始推理 `item/reasoning/textDelta` 只在
+            // `show_raw_agent_reasoning` 打开时才下发，Sonnet 不打开它，所以只接摘要。
+            "item/reasoning/summaryTextDelta" => {
+                let item = text(p, "itemId")?.to_owned();
+                let first = self.reasoning_items.insert(item);
+                if let Some(delta) = p["delta"].as_str() {
+                    self.reasoning(delta, first, out);
+                }
+            }
+            "item/reasoning/summaryPartAdded" => {
+                if p["summaryIndex"].as_i64().is_some_and(|i| i > 0) {
+                    self.reasoning_items.insert(text(p, "itemId")?.to_owned());
+                    if self.reasoning_any {
+                        out.push(Effect::ReasoningDelta("\n\n".into()));
+                    }
+                }
+            }
             "item/commandExecution/outputDelta" | "turn/plan/updated" => out.push(step(method,p)),
             "item/started" | "item/completed" => {
                 let item = &p["item"];
@@ -221,6 +238,18 @@ impl Protocol {
                 }
                 if method == "item/completed" {
                     self.items.remove(key);
+                    // 没有流式摘要的推理条目：用完成时的完整摘要补齐。
+                    if item["type"] == "reasoning" && !self.reasoning_items.contains(key) {
+                        let summary = item["summary"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_str)
+                            .filter(|s| !s.trim().is_empty())
+                            .collect::<Vec<_>>()
+                            .join("\n\n");
+                        self.reasoning(&summary, true, out);
+                    }
                     if item["type"] == "plan" {
                         if let Some(markdown) = item["text"].as_str().filter(|s| !s.trim().is_empty()) {
                             out.push(Effect::ProposedPlan(markdown.into()));
