@@ -535,7 +535,7 @@ export function SettingsView(props: SettingsViewProps) {
           title="背景"
           description={
             backgroundKind === "illustration"
-              ? "正文背后显示今天的插画：新任务页和空页面完整显示，打开会话后淡成很浅的一层"
+              ? "正文背后显示今天的背景插画：新任务页和空页面完整显示，打开会话后淡成很浅的一层"
               : appearance.glass
                 ? "外壳后方显示缓慢摆动的 ASCII 草地"
                 : "需先打开「玻璃外壳」才能看到 ASCII 草地"
@@ -546,7 +546,7 @@ export function SettingsView(props: SettingsViewProps) {
         {asciiBackground && (
           <SegRow<BackgroundKind>
             title="背景内容"
-            description="选「插画」但还没导入图片、或插画开关关着时，仍显示 ASCII 草地"
+            description="选「插画」但还没有标为「背景」的图、或插画开关关着时，仍显示 ASCII 草地"
             value={backgroundKind}
             options={[
               { value: "ascii", label: "ASCII 草地" },

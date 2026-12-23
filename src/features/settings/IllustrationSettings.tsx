@@ -1,13 +1,16 @@
-// 设置 → 外观 →「插画」：导入、预览、删除自己的插画，以及各个展示位置的开关。
+// 设置 → 外观 →「插画」：导入、预览、删除自己的插画，给每张图选用途（侧栏 / 背景 / 装裱），
+// 以及各个展示位置的开关。
 // 图片只存在这台电脑上（IndexedDB），不会上传，也不会进仓库或安装包。
 import { useRef, useState } from "react";
-import { Switch } from "../../components/ui";
+import { Segmented, Switch } from "../../components/ui";
 import { Icon } from "../../components/visual";
 import {
   deleteIllustration,
+  ILLUSTRATION_ROLES,
   illustrationUrl,
   importIllustrations,
-  pickIndex,
+  pickToday,
+  setIllustrationRole,
   useIllustrations,
   useIllustrationSettings,
   useToday,
@@ -48,9 +51,14 @@ export function IllustrationSettings() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const todayIndex = settings.enabled
-    ? pickIndex(items.length, day, settings.shuffle)
-    : -1;
+  // 每个用途各有一张「今天」的图
+  const todayIds = new Set(
+    settings.enabled
+      ? ILLUSTRATION_ROLES.map(
+          (role) => pickToday(items, role.value, day, settings.shuffle)?.id,
+        ).filter(Boolean)
+      : [],
+  );
   const off = !settings.enabled || items.length === 0;
 
   const onFiles = async (files: FileList | null) => {
@@ -79,7 +87,7 @@ export function IllustrationSettings() {
       <div className="scard">
         <Row
           title="显示导入的插画"
-          description="在侧栏底部、新任务页和背景里展示你自己导入的插画，每天轮换一张"
+          description="在侧栏底部、新任务页和背景里展示你自己导入的插画。每张图下面选用途，三个位置各自在自己那组里每天轮换一张"
           checked={settings.enabled}
           onToggle={() => setSettings({ enabled: !settings.enabled })}
         />
@@ -116,33 +124,53 @@ export function IllustrationSettings() {
             )}
             {items.length > 0 && (
               <ul className="illus-grid" aria-label="已导入的插画">
-                {items.map((item, index) => {
+                {items.map((item) => {
                   const url = illustrationUrl(item.id, "thumb");
-                  const isToday = index === todayIndex;
+                  const isToday = todayIds.has(item.id);
                   return (
                     <li
                       key={item.id}
                       className={`illus-thumb${isToday ? " today" : ""}`}
-                      data-tip={item.name}
                     >
-                      {url && (
-                        <img
-                          src={url}
-                          alt={item.name}
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      )}
-                      {isToday && <span className="illus-today">今天</span>}
-                      <button
-                        type="button"
-                        className="illus-del"
-                        aria-label={`删除 ${item.name}`}
-                        data-tip="删除"
-                        onClick={() => void deleteIllustration(item.id)}
+                      <div className="illus-frame" data-tip={item.name}>
+                        {url && (
+                          <img
+                            src={url}
+                            alt={item.name}
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        )}
+                        {isToday && <span className="illus-today">今天</span>}
+                        <button
+                          type="button"
+                          className="illus-del"
+                          aria-label={`删除 ${item.name}`}
+                          data-tip="删除"
+                          onClick={() => void deleteIllustration(item.id)}
+                        >
+                          <Icon name="x" size={12} />
+                        </button>
+                      </div>
+                      <Segmented
+                        label={`${item.name} 的用途`}
+                        className="illus-role"
                       >
-                        <Icon name="x" size={12} />
-                      </button>
+                        {ILLUSTRATION_ROLES.map((role) => (
+                          <button
+                            key={role.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={item.role === role.value}
+                            className={item.role === role.value ? "on" : ""}
+                            onClick={() =>
+                              void setIllustrationRole(item.id, role.value)
+                            }
+                          >
+                            {role.label}
+                          </button>
+                        ))}
+                      </Segmented>
                     </li>
                   );
                 })}
@@ -154,21 +182,21 @@ export function IllustrationSettings() {
           <div className="scrow">
             <div className="scrow-l">
               <small>
-                还没有导入插画。没有图片时，下面这些位置都不会显示任何内容。
+                还没有导入插画。新导入的图默认用作背景；某个位置没有分到图时，那里不显示任何内容。
               </small>
             </div>
           </div>
         )}
         <Row
           title="侧栏底部"
-          description="今天的插画贴在侧栏底部，向上渐隐；不挡会话列表"
+          description="从标为「侧栏」的图里每天选一张，贴在侧栏底部向上渐隐；不挡会话列表"
           checked={settings.sidebar}
           disabled={off}
           onToggle={() => setSettings({ sidebar: !settings.sidebar })}
         />
         <Row
           title="新任务页"
-          description="在输入框旁边放一张装裱好的插画；窗口较窄时自动隐藏"
+          description="从标为「装裱」的图里每天选一张，装裱好放在输入框旁边；窗口较窄时自动隐藏"
           checked={settings.home}
           disabled={off}
           onToggle={() => setSettings({ home: !settings.home })}

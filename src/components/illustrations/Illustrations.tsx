@@ -1,5 +1,6 @@
 // 导入插画的三个展示位置：侧栏底部、新任务页的装裱画、正文背景。
-// 图片来自用户自己导入的本地数据库（见 state/illustrations.ts），没有导入或开关关闭时全部不渲染。
+// 图片来自用户自己导入的本地数据库（见 state/illustrations.ts）。每个位置只用标了对应用途的图；
+// 某个位置那一组为空、或总开关关闭时，这个位置不渲染。
 import { useState } from "react";
 import {
   useAsciiBackground,
@@ -37,7 +38,7 @@ function ArtImage({ url }: { url: string }) {
 export function useIllustrationBackground(): TodayArt | null {
   const [backgroundOn] = useAsciiBackground();
   const [kind] = useBackgroundKind();
-  const art = useTodayIllustration();
+  const art = useTodayIllustration("background");
   return backgroundOn && kind === "illustration" ? art : null;
 }
 
@@ -47,7 +48,7 @@ export function useIllustrationBackground(): TodayArt | null {
  */
 export function SidebarArt() {
   const [settings] = useIllustrationSettings();
-  const art = useTodayIllustration();
+  const art = useTodayIllustration("sidebar");
   if (!art || !settings.sidebar) return null;
   return (
     <div className="side-art" aria-hidden="true">
@@ -58,13 +59,13 @@ export function SidebarArt() {
 
 /**
  * 新任务页旁边的装裱插画：像画廊里带卡纸的版画，有一圈细纸边和柔和投影。
- * 背景已经在用插画时不再重复显示（同一张画出现两次会很挤）。窗口太窄时由 CSS 隐藏。
+ * 只从标为「装裱」的图里选，和背景用的是两组不同的图，所以背景用插画时也照常显示。
+ * 窗口太窄时由 CSS 隐藏。
  */
 export function HomePrint() {
   const [settings] = useIllustrationSettings();
-  const art = useTodayIllustration();
-  const background = useIllustrationBackground();
-  if (!art || !settings.home || background) return null;
+  const art = useTodayIllustration("print");
+  if (!art || !settings.home) return null;
   return (
     <figure
       className="home-print"

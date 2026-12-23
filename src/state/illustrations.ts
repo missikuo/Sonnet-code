@@ -7,7 +7,8 @@
 // 1. 导入：把图片缩到长边最多 1600px，转成 webp（质量约 0.82），再生成一张小缩略图，一起存进 IndexedDB；
 // 2. 读取：启动后只在需要时（开关打开、或打开了设置）才去读数据库；
 // 3. 图片地址：每张图的 object URL 只创建一次、反复复用，删除图片时立刻回收，避免内存泄漏；
-// 4. 选图：按日期每天轮换一张（同一天里不管刷新多少次都是同一张），可选「打乱顺序」。
+// 4. 选图：每张图有一个「用途」（侧栏 / 背景 / 装裱），三个位置各自只在自己那一组里
+//    按日期每天轮换一张（同一天里不管刷新多少次都是同一张），可选「打乱顺序」。
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 /* ───────────────────────── 设置（localStorage） ───────────────────────── */
@@ -98,12 +99,34 @@ export function useIllustrationSettings(): [
 
 /* ───────────────────────── 数据库（IndexedDB） ───────────────────────── */
 
+/** 一张图用在哪个位置：侧栏底部、正文背景、新任务页的装裱画。每张图只属于一个位置。 */
+export type IllustrationRole = "sidebar" | "background" | "print";
+
+export const ILLUSTRATION_ROLES: readonly {
+  value: IllustrationRole;
+  label: string;
+}[] = [
+  { value: "sidebar", label: "侧栏" },
+  { value: "background", label: "背景" },
+  { value: "print", label: "装裱" },
+];
+
+/** 新导入的图、以及旧版本（还没有用途字段）存下来的图，默认都当作背景。 */
+export const DEFAULT_ROLE: IllustrationRole = "background";
+
+function asRole(value: unknown): IllustrationRole {
+  return value === "sidebar" || value === "background" || value === "print"
+    ? value
+    : DEFAULT_ROLE;
+}
+
 export interface IllustrationMeta {
   id: string;
   name: string;
   addedAt: number;
   width: number;
   height: number;
+  role: IllustrationRole;
 }
 
 interface IllustrationRecord extends IllustrationMeta {
@@ -112,7 +135,8 @@ interface IllustrationRecord extends IllustrationMeta {
 }
 
 const DB_NAME = "sonnet-illustrations";
-const DB_VERSION = 1;
+// 版本 2：每条记录加了 role（用途）。升级时把旧记录补成「背景」。
+const DB_VERSION = 2;
 const STORE = "images";
 
 /** 导入时的尺寸与压缩参数：长边 1600 足够铺满侧栏和新任务页，又能把每张图控制在几百 KB。 */
@@ -129,9 +153,24 @@ function openDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
-        if (!request.result.objectStoreNames.contains(STORE)) {
-          request.result.createObjectStore(STORE, { keyPath: "id" });
+      request.onupgradeneeded = (event) => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE)) {
+          db.createObjectStore(STORE, { keyPath: "id" });
+          return;
+        }
+        // 从版本 1 升级：在同一个升级事务里给每条旧记录补上默认用途
+        if (event.oldVersion < 2 && request.transaction) {
+          const cursorRequest = request.transaction
+            .objectStore(STORE)
+            .openCursor();
+          cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor) return;
+            const record = cursor.value as Partial<IllustrationRecord>;
+            if (!record.role) cursor.update({ ...record, role: DEFAULT_ROLE });
+            cursor.continue();
+          };
         }
       };
       request.onsuccess = () => resolve(request.result);
@@ -209,6 +248,8 @@ function toMeta(record: IllustrationRecord): IllustrationMeta {
     addedAt: record.addedAt,
     width: record.width,
     height: record.height,
+    // 升级迁移之外再兜一次底：读到没有用途的记录也按「背景」处理
+    role: asRole(record.role),
   };
 }
 
@@ -325,6 +366,7 @@ export async function importIllustrations(
           addedAt: base + added,
           width: full.width,
           height: full.height,
+          role: DEFAULT_ROLE,
           full: full.blob,
           thumb: thumb.blob,
         };
@@ -354,6 +396,20 @@ export async function deleteIllustration(id: string): Promise<void> {
   blobs.delete(id);
   revoke(id);
   setItems(items.filter((item) => item.id !== id));
+}
+
+/** 改一张图的用途。只改元数据，图片本身不动。 */
+export async function setIllustrationRole(
+  id: string,
+  role: IllustrationRole,
+): Promise<void> {
+  const current = items.find((item) => item.id === id);
+  if (!current || current.role === role) return;
+  const entry = blobs.get(id);
+  if (!entry) return;
+  const record: IllustrationRecord = { ...current, role, ...entry };
+  await run("readwrite", (store) => store.put(record));
+  setItems(items.map((item) => (item.id === id ? { ...item, role } : item)));
 }
 
 /* ───────────────────────── 每日轮换 ───────────────────────── */
@@ -401,13 +457,14 @@ export function pickIndex(
   count: number,
   day: number,
   shuffle: boolean,
+  salt = 0,
 ): number {
   if (count <= 0) return -1;
   const position = ((day % count) + count) % count;
   if (!shuffle) return position;
   const cycle = Math.floor(day / count);
   const order = Array.from({ length: count }, (_, i) => i);
-  const random = seeded(cycle * 2654435761);
+  const random = seeded(cycle * 2654435761 + salt * 40503);
   for (let i = count - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
@@ -415,19 +472,44 @@ export function pickIndex(
   return order[position];
 }
 
+/** 某个用途的图（按导入顺序）。 */
+export function illustrationsFor(
+  list: readonly IllustrationMeta[],
+  role: IllustrationRole,
+): IllustrationMeta[] {
+  return list.filter((item) => item.role === role);
+}
+
+/** 打乱时每个用途用不同的种子，三个位置不会「同步」换图。 */
+function roleSalt(role: IllustrationRole): number {
+  return ILLUSTRATION_ROLES.findIndex((r) => r.value === role) + 1;
+}
+
+/** 某个用途今天该显示的那张（在该用途的图里选）；这一组为空时返回 null。 */
+export function pickToday(
+  list: readonly IllustrationMeta[],
+  role: IllustrationRole,
+  day: number,
+  shuffle: boolean,
+): IllustrationMeta | null {
+  const set = illustrationsFor(list, role);
+  const index = pickIndex(set.length, day, shuffle, roleSalt(role));
+  return index >= 0 ? set[index] : null;
+}
+
 /**
- * 今天的插画（已考虑总开关）。没有导入任何图片、或总开关关闭时返回 null，
- * 调用方据此整块不渲染。
+ * 某个位置今天的插画（已考虑总开关）。总开关关闭、或这个位置的那一组里没有图时返回 null，
+ * 调用方据此整块不渲染（背景则退回 ASCII 草地）。
  */
-export function useTodayIllustration(): {
+export function useTodayIllustration(role: IllustrationRole): {
   meta: IllustrationMeta;
   url: string;
 } | null {
   const [settings] = useIllustrationSettings();
   const { items: list } = useIllustrations(settings.enabled);
   const day = useToday();
-  if (!settings.enabled || list.length === 0) return null;
-  const meta = list[pickIndex(list.length, day, settings.shuffle)];
+  if (!settings.enabled) return null;
+  const meta = pickToday(list, role, day, settings.shuffle);
   const url = meta ? illustrationUrl(meta.id, "full") : null;
   return meta && url ? { meta, url } : null;
 }
