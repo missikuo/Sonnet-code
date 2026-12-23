@@ -90,6 +90,7 @@ body.sdragging .sess .s-act{display:none}
 body.sdragging .sess:has(.s-act) .mt{display:inline}
 /* 原地重命名：输入框占满标题位，全选 */
 .sess .tt-edit{flex:1;min-width:0;height:var(--ib-size-sm);padding:0 var(--space-2);margin:0 calc(-1 * var(--space-2));border-radius:var(--r-sm);border:0;outline:0;background:var(--content);box-shadow:var(--shadow-settle-over);color:var(--text);font:400 var(--fs-md)/1 var(--font)}
+.sess .tt-edit{caret-color:var(--primary)}.sess .tt-edit::selection{background:var(--selection);color:var(--text)}
 .sess.renaming,.sess.renaming:hover{background:var(--sidebar-active);cursor:text}
 .st-done{width:13px;height:13px;border-radius:var(--r-circle);display:inline-grid;place-items:center;color:var(--success);border:1.25px solid var(--success-border);flex:none;corner-shape:round}
 .st-done svg{width:8px;height:8px;stroke:currentColor;stroke-width:2.1;fill:none;stroke-linecap:round;stroke-linejoin:round}

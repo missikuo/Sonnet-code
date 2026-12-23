@@ -113,8 +113,13 @@ export interface ViewProps {
     command?: string,
   ) => void;
   scriptConsumed: (id: string) => void;
-  taskMenu: (anchor: HTMLElement, task: Task) => void;
-  menu: (anchor: HTMLElement, entries: MenuEntry[] | ((snapshot: DesktopSnapshot) => MenuEntry[])) => void;
+  /** at：右键时的光标位置，菜单在光标处弹出 */
+  taskMenu: (anchor: HTMLElement, task: Task, at?: { x: number; y: number }) => void;
+  menu: (
+    anchor: HTMLElement,
+    entries: MenuEntry[] | ((snapshot: DesktopSnapshot) => MenuEntry[]),
+    at?: { x: number; y: number },
+  ) => void;
   confirm: (
     title: string,
     body: string,

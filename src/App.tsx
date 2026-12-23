@@ -1592,11 +1592,16 @@ export default function App() {
     setScript((prev) => (prev?.id === id ? null : prev));
   }, []);
 
-  const menu = useCallback<ViewProps["menu"]>((anchor, entries) => {
+  const menu = useCallback<ViewProps["menu"]>((anchor, entries, at) => {
     setMenuState((prev) =>
-      prev?.anchorEl === anchor
+      prev?.anchorEl === anchor && !at
         ? null
-        : { anchor: anchor.getBoundingClientRect(), anchorEl: anchor, entries },
+        : {
+            anchor: anchor.getBoundingClientRect(),
+            anchorEl: anchor,
+            point: at,
+            entries,
+          },
     );
   }, []);
 
@@ -1856,7 +1861,7 @@ export default function App() {
   );
 
   const taskMenu = useCallback(
-    (anchor: HTMLElement, target: Task) => {
+    (anchor: HTMLElement, target: Task, at?: { x: number; y: number }) => {
       const isRoot = !target.parent_id;
       const canSettle =
         isRoot && !isNewTask(target) && target.state !== "closed";
@@ -1954,7 +1959,7 @@ export default function App() {
           run: () => deleteTaskFlow(target),
         },
       ];
-      menu(anchor, entries);
+      menu(anchor, entries, at);
     },
     [
       copyTaskId,
@@ -2464,7 +2469,10 @@ export default function App() {
         }}
         onContextMenu={(event) => {
           event.preventDefault();
-          taskMenu(event.currentTarget, item);
+          taskMenu(event.currentTarget, item, {
+            x: event.clientX,
+            y: event.clientY,
+          });
         }}
       >
         {hasChildren && (

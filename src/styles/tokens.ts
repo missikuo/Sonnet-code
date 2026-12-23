@@ -629,6 +629,8 @@ export const themedDerived: Vars = {
   "run-shine": "var(--run-fg)",
   "spin-track": "color-mix(in srgb, var(--text-3) 25%, transparent)",
   "stop-ink": "var(--content)",
+  // 文本选区（行内重命名等输入框）：主色淡染，不用系统蓝
+  selection: "color-mix(in srgb, var(--primary) 24%, transparent)",
   "scrollbar-thumb": "color-mix(in srgb, var(--text-3) 32%, transparent)",
   "scrollbar-thumb-hover": "color-mix(in srgb, var(--text-3) 50%, transparent)",
   // 组件阴影
