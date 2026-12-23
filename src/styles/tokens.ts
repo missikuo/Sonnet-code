@@ -81,6 +81,12 @@ export const DURATION = {
   // vibedesign 017 / 030：首块在 300ms 内到达就跳过等待态，否则 280ms 淡入
   waitDelay: 300,
   waitIn: 280,
+  // vibedesign 027 / 009：容器先到，内容晚一拍、逐项错开（列表最多错开 8 项）
+  enterContent: 160,
+  enterContentDelay: 40,
+  enterStagger: 20,
+  // vibedesign 015：模态框打开时背后内容后退（缩小 + 模糊）
+  recede: 220,
 } as const;
 
 /** 缓动：进入用 out，离开用 in，在屏幕上移动 / 改尺寸用 in-out；回弹只给小于 64px 的小确认。 */
@@ -438,12 +444,21 @@ export function semanticVars(): Vars {
     "dur-stream-in": "var(--p-dur-stream-in)",
     "dur-wait-delay": "var(--p-dur-wait-delay)",
     "dur-wait-in": "var(--p-dur-wait-in)",
+    "dur-enter-content": "var(--p-dur-enter-content)",
+    "dur-enter-content-delay": "var(--p-dur-enter-content-delay)",
+    "dur-enter-stagger": "var(--p-dur-enter-stagger)",
+    "dur-recede": "var(--p-dur-recede)",
     /** 入场形变：沿展开方向压扁到 0.86、横向 0.96；越短的动画位移越小 */
     "enter-squash-main": "0.86",
     "enter-squash-cross": "0.96",
     "enter-offset-menu": "var(--space-2)",
     "enter-offset-tip": "4px",
     "enter-offset-panel": "8px",
+    "enter-offset-content": "4px",
+    /** 模态框背后内容后退：缩小到 0.985、模糊 2px、略降饱和 */
+    "recede-scale": "0.985",
+    "recede-blur": "2px",
+    "recede-saturate": "0.9",
     "stream-blur": "1.5px",
     /** vibedesign 029：横向溢出行两端的渐隐宽度 */
     "edge-fade": "var(--space-8)",
