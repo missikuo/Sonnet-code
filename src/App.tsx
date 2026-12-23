@@ -66,6 +66,9 @@ import {
   fmtMmss,
   getElapsedSeconds,
   isNewTask,
+  limitSummary,
+  supportsMode,
+  unsupportedModeHint,
 } from "./features/workbench/utils";
 import {
   desktop,
@@ -2788,8 +2791,8 @@ export default function App() {
         (p) => p.id === profileId,
       );
       if (!nextProf) return false;
-      if (currentTask.mode === "ReadOnly" && nextProf.provider !== "codex") {
-        notify("目标账号不支持只读模式");
+      if (!supportsMode(nextProf, currentTask.mode)) {
+        notify(unsupportedModeHint(currentTask.mode, nextProf));
         return false;
       }
       const status = accountStatus(nextProf.id);
@@ -3282,52 +3285,62 @@ export default function App() {
                       : "选择账号"
                   }
                   onClick={(event) => {
-                    const entries: MenuEntry[] = snapshot.profiles.map(
-                      (profile) => {
-                        const limits = snapshot.limits.filter(
-                          (limit) =>
-                            limit.profile_id === profile.id &&
-                            limit.remaining_pct !== null,
-                        );
-                        const remaining = limits
-                          .map(
-                            (limit) =>
-                              `${limit.label ?? limit.kind} ${limit.remaining_pct}%`,
+                    // 切换的是当前会话的账号：没有会话 / 运行中 / 已关闭时整组不可选，顶部一行写明原因
+                    const lockReason = !task
+                      ? "先打开一个会话，再为它切换账号"
+                      : live(task)
+                        ? "会话运行或排队中，结束后才能切换账号"
+                        : task.state === "closed"
+                          ? "会话已关闭，不能切换账号"
+                          : null;
+                    const entries: MenuEntry[] = lockReason
+                      ? [{ heading: true, label: lockReason }]
+                      : [];
+                    for (const profile of snapshot.profiles) {
+                      const status = profileStatuses[profile.id];
+                      const quota = limitSummary(
+                        snapshot.limits.filter(
+                          (limit) => limit.profile_id === profile.id,
+                        ),
+                      );
+                      // 单个账号不可选的原因（与 handleSwitchProfile 的检查一致）
+                      const reason =
+                        profile.id === activeProfile?.id || !task
+                          ? null
+                          : !supportsMode(profile, task.mode)
+                            ? unsupportedModeHint(task.mode, profile)
+                            : isTauri() && status?.state !== "connected"
+                              ? `${accountStateLabel(status)}，不能切换`
+                              : null;
+                      entries.push({
+                        label: `${providerNames[profile.provider]} · ${profile.label}`,
+                        account: true,
+                        icon: (
+                          <span className="account-option">
+                            <ProviderLogo provider={profile.provider} size={15} />
+                          </span>
+                        ),
+                        hint:
+                          [quota || accountStateLabel(status), reason]
+                            .filter(Boolean)
+                            .join(" · "),
+                        checked: profile.id === activeProfile?.id,
+                        disabled: Boolean(lockReason || reason),
+                        run: async () => {
+                          if (profile.id === activeProfile?.id) return;
+                          if (
+                            task?.turns.length &&
+                            !(await confirm(
+                              "切换账号并交接上下文？",
+                              `下次发送将向 ${providerNames[profile.provider]} · ${profile.label} 提供历史消息、工具结果和引用摘要。`,
+                              "确认切换",
+                            ))
                           )
-                          .join(" · ");
-                        return {
-                          label: `${profile.label} · ${providerNames[profile.provider]}`,
-                          account: true,
-                          icon: (
-                            <span className="account-option">
-                              <ProviderLogo
-                                provider={profile.provider}
-                                size={15}
-                              />
-                            </span>
-                          ),
-                          hint:
-                            remaining ||
-                            accountStateLabel(profileStatuses[profile.id]),
-                          checked: profile.id === activeProfile?.id,
-                          disabled:
-                            !task || live(task) || task.state === "closed",
-                          run: async () => {
-                            if (profile.id === activeProfile?.id) return;
-                            if (
-                              task?.turns.length &&
-                              !(await confirm(
-                                "切换账号并交接上下文？",
-                                `下次发送将向 ${profile.label} 提供历史消息、工具结果和引用摘要。`,
-                                "确认切换",
-                              ))
-                            )
-                              return;
-                            await handleSwitchProfile(profile.id);
-                          },
-                        };
-                      },
-                    );
+                            return;
+                          await handleSwitchProfile(profile.id);
+                        },
+                      });
+                    }
                     entries.push(
                       {
                         label: "用量与限制",
