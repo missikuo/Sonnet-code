@@ -76,6 +76,7 @@ impl SessionStore {
         };
         let mut tx = store.write().await?;
         migrations::run(&mut tx).await?;
+        ledger::prune_feedback(&mut tx).await?;
         Self::recover(&mut tx).await?;
         tx.commit().await?;
         Ok(store)
@@ -457,6 +458,8 @@ impl SessionStore {
         .await
     }
 
+    /// 软删除会话：评价随会话隐藏（`turn_feedback` 不再返回），撤销删除时原样恢复；
+    /// 下次打开会话库时由 `ledger::prune_feedback` 物理清除。
     pub async fn delete_task(&self, id: Uuid) -> Result<()> {
         let mut tx = self.write().await?;
         let (ws, task) = load(&mut tx, id).await?;

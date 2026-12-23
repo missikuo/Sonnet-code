@@ -65,6 +65,23 @@ pub(super) async fn archive(db: &mut Db, t: &Task) -> Result<()> {
     Ok(())
 }
 
+/// 清理不再对应任何轮次的赞 / 踩：会话已删除（`deleted=1`，撤销窗口随进程结束），
+/// 或轮次既不在归档表也不在当前页。打开会话库时在启动事务里执行。
+pub(super) async fn prune_feedback(db: &mut Db) -> Result<u64> {
+    let result = sqlx::query(
+        "DELETE FROM session_feedback WHERE NOT EXISTS(
+            SELECT 1 FROM session_tasks s WHERE s.id=session_feedback.task AND s.deleted=0)
+        OR (NOT EXISTS(SELECT 1 FROM session_turns h
+                WHERE h.task=session_feedback.task AND h.turn=session_feedback.turn)
+            AND NOT EXISTS(SELECT 1 FROM session_tasks s, json_each(s.data,'$.turns') AS t
+                WHERE s.id=session_feedback.task
+                AND lower(replace(json_extract(t.value,'$.id'),'-',''))=lower(hex(session_feedback.turn))))",
+    )
+    .execute(db)
+    .await?;
+    Ok(result.rows_affected())
+}
+
 pub(super) async fn hydrate(db: &mut Db, t: &mut Task, limit: Option<i64>) -> Result<()> {
     let rows: Vec<String> = sqlx::query_scalar(
         "SELECT data FROM session_turns WHERE task=? ORDER BY ordinal DESC LIMIT ?",
@@ -222,7 +239,8 @@ impl SessionStore {
     ) -> Result<()> {
         let mut tx = self.write().await?;
         let owned: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM session_turns WHERE task=? AND turn=?)
+            "SELECT EXISTS(SELECT 1 FROM session_turns h JOIN session_tasks s ON s.id=h.task
+                    WHERE h.task=? AND h.turn=? AND s.deleted=0)
                 OR EXISTS(SELECT 1 FROM session_tasks, json_each(session_tasks.data,'$.turns') AS t
                     WHERE session_tasks.id=? AND session_tasks.deleted=0
                     AND json_extract(t.value,'$.id')=?)",
@@ -256,10 +274,10 @@ impl SessionStore {
         Ok(())
     }
 
-    /// 某个会话全部轮次的赞 / 踩。
+    /// 某个会话全部轮次的赞 / 踩；已删除（待撤销）的会话视为没有评价。
     pub async fn turn_feedback(&self, task: Uuid) -> Result<Vec<(Uuid, TurnFeedback)>> {
         let rows: Vec<(Uuid, String)> =
-            sqlx::query_as("SELECT turn,value FROM session_feedback WHERE task=?")
+            sqlx::query_as("SELECT f.turn,f.value FROM session_feedback f JOIN session_tasks s ON s.id=f.task WHERE f.task=? AND s.deleted=0")
                 .bind(task)
                 .fetch_all(&self.pool)
                 .await?;

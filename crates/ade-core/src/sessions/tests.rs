@@ -985,3 +985,166 @@ async fn turn_feedback_is_scoped_to_task_and_survives_reopen() -> Result<()> {
     assert_eq!(db.turn_feedback(a).await?, vec![(t2, TurnFeedback::Down)]);
     Ok(())
 }
+
+/// 连续跑完三轮，返回各轮标识。
+async fn three_turns(db: &SessionStore, a: Uuid, p: Uuid) -> Result<[Uuid; 3]> {
+    let mut ids = [Uuid::nil(); 3];
+    for (i, prompt) in ["一", "二", "三"].into_iter().enumerate() {
+        let turn = start(db.send(send(a, p, prompt)).await?)
+            .turns
+            .last()
+            .unwrap()
+            .id;
+        db.snapshot(a, turn, format!("refs/hidden/{i}")).await?;
+        db.finish(a, turn, done(), false).await?;
+        ids[i] = turn;
+    }
+    Ok(ids)
+}
+
+async fn feedback_rows(db: &SessionStore) -> Result<i64> {
+    Ok(sqlx::query_scalar("SELECT count(*) FROM session_feedback")
+        .fetch_one(db.pool())
+        .await?)
+}
+
+#[tokio::test]
+async fn rollback_drops_feedback_of_removed_turns_only() -> Result<()> {
+    let (dir, db, ws, p) = setup().await?;
+    let a = db.create_task(ws).await?.id;
+    let [t1, t2, t3] = three_turns(&db, a, p).await?;
+    db.set_turn_feedback(a, t1, Some(TurnFeedback::Up)).await?;
+    db.set_turn_feedback(a, t2, Some(TurnFeedback::Down))
+        .await?;
+    db.set_turn_feedback(a, t3, Some(TurnFeedback::Up)).await?;
+
+    // 分叉不动源会话，保留下来的轮次换了新标识，评价随之搬到分叉会话。
+    let fork = Uuid::new_v4();
+    let forked = db
+        .prepare_rollback(a, t3, true, Some(fork))
+        .await?
+        .commit()
+        .await?;
+    assert_eq!(db.turn_feedback(a).await?.len(), 3);
+    let mut copied = db.turn_feedback(fork).await?;
+    copied.sort_by_key(|(turn, _)| *turn != forked.turns[0].id);
+    assert_eq!(
+        copied,
+        vec![
+            (forked.turns[0].id, TurnFeedback::Up),
+            (forked.turns[1].id, TurnFeedback::Down)
+        ]
+    );
+
+    // 仅对话回滚到第三轮：第三轮的评价随轮次删除，前两轮保留。
+    db.prepare_rollback(a, t3, false, None)
+        .await?
+        .commit()
+        .await?;
+    let mut got = db.turn_feedback(a).await?;
+    got.sort_by_key(|(turn, _)| *turn != t1);
+    assert_eq!(got, vec![(t1, TurnFeedback::Up), (t2, TurnFeedback::Down)]);
+    assert!(db
+        .set_turn_feedback(a, t3, Some(TurnFeedback::Up))
+        .await
+        .is_err());
+
+    // 文件回滚到第二轮：只剩第一轮。
+    db.rollback(a, t2).await?;
+    assert_eq!(db.turn_feedback(a).await?, vec![(t1, TurnFeedback::Up)]);
+    assert_eq!(feedback_rows(&db).await?, 3);
+
+    // 未提交的回滚不留痕迹：评价与轮次一起回到原状。
+    drop(db.prepare_rollback(a, t1, false, None).await?);
+    assert_eq!(db.turn_feedback(a).await?, vec![(t1, TurnFeedback::Up)]);
+
+    drop(db);
+    let db = SessionStore::open(dir.path().join("test.db")).await?;
+    assert_eq!(db.turn_feedback(a).await?, vec![(t1, TurnFeedback::Up)]);
+    assert_eq!(feedback_rows(&db).await?, 3);
+    Ok(())
+}
+
+#[tokio::test]
+async fn deleting_task_removes_its_feedback() -> Result<()> {
+    let (dir, db, ws, p) = setup().await?;
+    let a = db.create_task(ws).await?.id;
+    let b = db.create_task(ws).await?.id;
+    let [t1, t2, _] = three_turns(&db, a, p).await?;
+    let other = start(db.send(send(b, p, "别的会话")).await?).turns[0].id;
+    db.finish(b, other, done(), false).await?;
+    db.set_turn_feedback(a, t1, Some(TurnFeedback::Up)).await?;
+    db.set_turn_feedback(a, t2, Some(TurnFeedback::Down))
+        .await?;
+    db.set_turn_feedback(b, other, Some(TurnFeedback::Up))
+        .await?;
+
+    // 删除后立即不可见、不可写；撤销删除时评价原样回来。
+    db.delete_task(a).await?;
+    assert!(db.turn_feedback(a).await?.is_empty());
+    assert!(db
+        .set_turn_feedback(a, t1, Some(TurnFeedback::Down))
+        .await
+        .is_err());
+    db.restore_task(a).await?;
+    assert_eq!(db.turn_feedback(a).await?.len(), 2);
+
+    // 撤销窗口随进程结束：再次删除后重开会话库，评价行被物理清除，其他会话不受影响。
+    db.delete_task(a).await?;
+    drop(db);
+    let db = SessionStore::open(dir.path().join("test.db")).await?;
+    assert_eq!(feedback_rows(&db).await?, 1);
+    assert_eq!(db.turn_feedback(b).await?, vec![(other, TurnFeedback::Up)]);
+
+    // 会话行被硬删除时由外键级联清理（v3）。
+    sqlx::query("DELETE FROM session_tasks WHERE id=?")
+        .bind(b)
+        .execute(db.pool())
+        .await?;
+    assert_eq!(feedback_rows(&db).await?, 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn v2_feedback_upgrades_to_cascade_and_drops_orphans() -> Result<()> {
+    let (dir, db, ws, p) = setup().await?;
+    let a = db.create_task(ws).await?.id;
+    let [t1, t2, t3] = three_turns(&db, a, p).await?;
+    // 还原成 v2 结构，并塞入 v2 时期回滚 / 删除遗留的孤儿行。
+    sqlx::raw_sql(
+        "DROP TABLE session_feedback;
+         CREATE TABLE session_feedback(turn BLOB PRIMARY KEY, task BLOB NOT NULL, value TEXT NOT NULL, updated TEXT NOT NULL);
+         CREATE INDEX session_feedback_task ON session_feedback(task);
+         PRAGMA user_version = 2;",
+    )
+    .execute(db.pool())
+    .await?;
+    let gone_task = Uuid::new_v4();
+    let gone_turn = Uuid::new_v4();
+    for (turn, task) in [(t1, a), (t3, a), (gone_turn, a), (t2, gone_task)] {
+        sqlx::query("INSERT INTO session_feedback VALUES(?,?,'\"up\"',?)")
+            .bind(turn)
+            .bind(task)
+            .bind(Utc::now())
+            .execute(db.pool())
+            .await?;
+    }
+    drop(db);
+    let db = SessionStore::open(dir.path().join("test.db")).await?;
+    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(db.pool())
+        .await?;
+    assert_eq!(version, 3);
+    let mut got = db.turn_feedback(a).await?;
+    got.sort_by_key(|(turn, _)| *turn != t1);
+    // t1 在归档表、t3 在当前页，均保留；不存在的轮次与会话被清掉。
+    assert_eq!(got, vec![(t1, TurnFeedback::Up), (t3, TurnFeedback::Up)]);
+    assert_eq!(feedback_rows(&db).await?, 2);
+    let cascades: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_list('session_feedback') WHERE \"table\"='session_tasks' AND on_delete='CASCADE')",
+    )
+    .fetch_one(db.pool())
+    .await?;
+    assert!(cascades);
+    Ok(())
+}

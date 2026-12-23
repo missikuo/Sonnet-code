@@ -9,7 +9,7 @@
 use super::*;
 
 /// 当前程序支持的最新数据库版本。
-pub(super) const LATEST: i64 = 2;
+pub(super) const LATEST: i64 = 3;
 
 pub(super) async fn run(tx: &mut Db) -> Result<()> {
     let current = version(tx).await?;
@@ -21,6 +21,7 @@ pub(super) async fn run(tx: &mut Db) -> Result<()> {
         match from {
             0 => v1_baseline(tx).await?,
             1 => v2_turn_feedback(tx).await?,
+            2 => v3_feedback_cascade(tx).await?,
             _ => unreachable!("缺少数据库迁移步骤 {from} -> {}", from + 1),
         }
         let set = format!("PRAGMA user_version = {}", from + 1);
@@ -63,6 +64,27 @@ async fn v1_baseline(tx: &mut Db) -> Result<()> {
 async fn v2_turn_feedback(tx: &mut Db) -> Result<()> {
     sqlx::raw_sql("
             CREATE TABLE IF NOT EXISTS session_feedback(turn BLOB PRIMARY KEY, task BLOB NOT NULL, value TEXT NOT NULL, updated TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS session_feedback_task ON session_feedback(task);
+        ").execute(&mut *tx).await?;
+    Ok(())
+}
+
+/// v3：赞 / 踩随会话级联删除。
+///
+/// 重建 `session_feedback`，`task` 外键指向 `session_tasks(id) ON DELETE CASCADE`；
+/// 只搬运会话仍存在、轮次仍属于该会话（已归档或在当前页）的记录，顺带清掉 v2 时期
+/// 回滚 / 删除遗留的孤儿行。
+async fn v3_feedback_cascade(tx: &mut Db) -> Result<()> {
+    sqlx::raw_sql("
+            CREATE TABLE session_feedback_v3(turn BLOB PRIMARY KEY, task BLOB NOT NULL REFERENCES session_tasks(id) ON DELETE CASCADE, value TEXT NOT NULL, updated TEXT NOT NULL);
+            INSERT INTO session_feedback_v3(turn,task,value,updated)
+                SELECT f.turn,f.task,f.value,f.updated FROM session_feedback f
+                WHERE EXISTS(SELECT 1 FROM session_tasks s WHERE s.id=f.task)
+                AND (EXISTS(SELECT 1 FROM session_turns h WHERE h.task=f.task AND h.turn=f.turn)
+                    OR EXISTS(SELECT 1 FROM session_tasks s, json_each(s.data,'$.turns') AS t
+                        WHERE s.id=f.task AND lower(replace(json_extract(t.value,'$.id'),'-',''))=lower(hex(f.turn))));
+            DROP TABLE session_feedback;
+            ALTER TABLE session_feedback_v3 RENAME TO session_feedback;
             CREATE INDEX IF NOT EXISTS session_feedback_task ON session_feedback(task);
         ").execute(&mut *tx).await?;
     Ok(())

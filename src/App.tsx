@@ -55,6 +55,10 @@ import {
 } from "./features/context";
 import { Inspector, WorkView } from "./features/workbench";
 import {
+  forgetTurnFeedback,
+  pruneTurnFeedback,
+} from "./features/workbench/feedback";
+import {
   estimateContextPct,
   fmtMmss,
   getElapsedSeconds,
@@ -503,6 +507,7 @@ export default function App() {
           break;
         case "task_removed":
           killTerminal(event.task_id);
+          forgetTurnFeedback(event.task_id);
           setSnapshot((prev) => ({
             ...prev,
             workspaces: prev.workspaces.map((ws) =>
@@ -1500,6 +1505,7 @@ export default function App() {
             killTerminal(target.id);
             if (isTauri()) {
               await desktop.deleteTask(target.id);
+              forgetTurnFeedback(target.id);
               setSnapshot((prev) => ({
                 ...prev,
                 workspaces: prev.workspaces.map((ws) => ({
@@ -2234,6 +2240,12 @@ export default function App() {
       }
       try {
         const updated = await desktop.rollback(taskId, turnId, mode, revision);
+        if (updated.id === taskId) {
+          pruneTurnFeedback(
+            taskId,
+            updated.turns.map((turn) => turn.id),
+          );
+        }
         const owner = snapshotRef.current.workspaces.find((workspace) =>
           workspace.tasks.some((task) => task.id === taskId),
         );

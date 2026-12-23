@@ -13,6 +13,7 @@ import type {
   Workspace,
 } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
+import { pruneTurnFeedback } from "./feedback";
 import type { DetailItemDef, ParsedDiffLine, WorkbenchProps } from "./types";
 
 export const DETAIL_ITEMS: DetailItemDef[] = [
@@ -500,7 +501,13 @@ export const invokeRollback = async (
     return res === true;
   }
   if (isTauri()) {
-    await desktop.rollback(taskId, turnId, mode, revision);
+    const updated = await desktop.rollback(taskId, turnId, mode, revision);
+    if (updated.id === taskId) {
+      pruneTurnFeedback(
+        taskId,
+        updated.turns.map((turn) => turn.id),
+      );
+    }
     await props.refreshTask(taskId);
     return true;
   }

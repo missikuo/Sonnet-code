@@ -722,9 +722,11 @@ impl SessionStore {
             task.dir = TaskDir::Tree;
             task.title = format!("{} · 分叉", task.title);
             task.settled = false;
+            let mut renamed = Vec::with_capacity(task.turns.len());
             for turn in &mut task.turns {
                 let old_id = turn.id;
                 turn.id = Uuid::new_v4();
+                renamed.push((old_id, turn.id));
                 if turn.snapshot_ref.is_some() {
                     sqlx::query("INSERT INTO session_snapshots(task,turn,data) SELECT ?,?,data FROM session_snapshots WHERE task=? AND turn=?")
                         .bind(fork)
@@ -737,6 +739,16 @@ impl SessionStore {
             }
             insert(&mut tx, ws, &task).await?;
             save(&mut tx, &mut task).await?;
+            // 分叉保留的轮次换了新标识，评价跟着搬过去；源会话不受影响。
+            for (old_id, new_id) in renamed {
+                sqlx::query("INSERT INTO session_feedback(turn,task,value,updated) SELECT ?,?,value,updated FROM session_feedback WHERE task=? AND turn=?")
+                    .bind(new_id)
+                    .bind(fork)
+                    .bind(id)
+                    .bind(old_id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
             return Ok(PendingRollback { tx, task });
         }
         for t in removed {
@@ -751,6 +763,11 @@ impl SessionStore {
                 .execute(&mut *tx)
                 .await?;
             sqlx::query("DELETE FROM session_runtime_requests WHERE task=? AND turn=?")
+                .bind(id)
+                .bind(t.id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("DELETE FROM session_feedback WHERE task=? AND turn=?")
                 .bind(id)
                 .bind(t.id)
                 .execute(&mut *tx)
