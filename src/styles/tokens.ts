@@ -87,6 +87,8 @@ export const DURATION = {
   enterStagger: 20,
   // vibedesign 015：模态框打开时背后内容后退（缩小 + 模糊）
   recede: 220,
+  // 导入插画：背景在「空页面全强度 ↔ 会话里浅底」之间切换、图片解码后淡入
+  illusFade: 600,
 } as const;
 
 /** 缓动：进入用 out，离开用 in，在屏幕上移动 / 改尺寸用 in-out；回弹只给小于 64px 的小确认。 */
@@ -448,6 +450,7 @@ export function semanticVars(): Vars {
     "dur-enter-content-delay": "var(--p-dur-enter-content-delay)",
     "dur-enter-stagger": "var(--p-dur-enter-stagger)",
     "dur-recede": "var(--p-dur-recede)",
+    "dur-illus-fade": "var(--p-dur-illus-fade)",
     /** 入场形变：沿展开方向压扁到 0.86、横向 0.96；越短的动画位移越小 */
     "enter-squash-main": "0.86",
     "enter-squash-cross": "0.96",
@@ -612,6 +615,21 @@ export function componentVars(): Vars {
     "ease-settle-out": "var(--p-ease-settle-out)",
     "ease-settle-fly": "var(--p-ease-settle-fly)",
     "ease-settle-collapse": "var(--ease-in-out)",
+    // 导入插画（state/illustrations.ts）。颜色 / 混合方式按主题放在 themedDerived 里。
+    /** 侧栏插画占侧栏下部的高度 */
+    "illus-side-h": "48%",
+    /** 侧栏插画的底边停在「已沉淀」和底栏上方，避免画里的墨线压在这两行文字下面影响阅读 */
+    "illus-side-bottom": "96px",
+    /** 侧栏插画：底边短暂淡入、主体实、向上渐隐到侧栏底色 */
+    "illus-side-mask":
+      "linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 12%, var(--mask-ink) 38%, var(--clear) 100%)",
+    /** 正文背景插画：按图片自身的边，左侧和上方渐隐（两层用 mask-composite: intersect 取交集） */
+    "illus-bg-mask":
+      "linear-gradient(to right, var(--clear) 0%, var(--mask-ink) 55%), linear-gradient(to bottom, var(--clear) 0%, var(--mask-ink) 22%)",
+    /** 新任务页装裱画：宽度随正文卡宽度变化，有上下限；高度按图片原始比例 */
+    "illus-print-w": "clamp(220px, 24cqw, 340px)",
+    /** 卡纸（画与外框之间的一圈纸边） */
+    "illus-mat": "var(--space-4)",
   };
 }
 
@@ -653,6 +671,17 @@ export const themedDerived: Vars = {
   "review-ln-add-bg": "color-mix(in srgb, var(--success-border) 55%, var(--success-bg))",
   "review-ln-del-bg": "color-mix(in srgb, var(--error-border) 55%, var(--error-bg))",
   "ulim-fill-mid": "color-mix(in srgb, var(--warning-text) 84%, var(--text-3))",
+  // 导入插画 · 浅色：正片叠底（multiply），画纸的米白和应用底色融在一起，只留下颜料和墨线
+  "illus-blend": "multiply",
+  "illus-filter": "none",
+  "illus-side-opacity": "0.7",
+  "illus-bg-strength": "1",
+  "illus-bg-wash": "0.1",
+  "illus-print-filter": "none",
+  "illus-mat-bg": "color-mix(in srgb, var(--content) 40%, #f6f1e8)",
+  "illus-bevel": "color-mix(in srgb, var(--text) 10%, transparent)",
+  "shadow-print":
+    "var(--shadow-border), 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent), 0 24px 48px -24px color-mix(in srgb, var(--text) 38%, transparent)",
   "ascii-bg-mask":
     "linear-gradient(180deg, color-mix(in srgb, var(--shell) 35%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--shell) 35%, transparent) 100%), radial-gradient(ellipse 62% 70% at 52% 48%, color-mix(in srgb, var(--shell) 82%, transparent) 0%, color-mix(in srgb, var(--shell) 55%, transparent) 60%, color-mix(in srgb, var(--shell) 18%, transparent) 100%)",
 };
@@ -663,6 +692,19 @@ export const themedDerivedDark: Vars = {
   "composer-bg": "var(--elevated)",
   "run-ink": "var(--run-fg)",
   "run-shine": "color-mix(in srgb, var(--run-fg) 35%, white)",
+  // 导入插画 · 深色：米白画纸在深色底上会发亮。侧栏和背景把画「反相 + 色相转回」成夜景版
+  // （纸变深、墨线变浅、颜色基本保持），再用 lighten 混合，纸色比底色暗的地方直接消失；
+  // 装裱画保留原作颜色，只整体压暗，卡纸用深色面。
+  "illus-blend": "lighten",
+  "illus-filter": "invert(1) hue-rotate(180deg) brightness(0.9) saturate(0.8)",
+  "illus-side-opacity": "0.65",
+  "illus-bg-strength": "0.85",
+  "illus-bg-wash": "0.09",
+  "illus-print-filter": "brightness(0.7) saturate(0.9)",
+  "illus-mat-bg": "var(--elevated)",
+  "illus-bevel": "color-mix(in srgb, white 8%, transparent)",
+  "shadow-print":
+    "var(--shadow-border), 0 1px 2px color-mix(in srgb, black 30%, transparent), 0 24px 48px -20px color-mix(in srgb, black 70%, transparent)",
 };
 
 export const glassVars: Vars = {

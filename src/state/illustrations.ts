@@ -1,0 +1,433 @@
+// 「导入插画」：用户自己导入的插画，只存在这台电脑的浏览器数据库（IndexedDB）里。
+//
+// 为什么不打包进应用：这些画通常是别人授权「仅个人使用」的作品，而仓库是公开的，
+// 所以图片绝不能进仓库、也不能进安装包。应用只提供「导入」入口，图片由用户自己放进来。
+//
+// 这个模块负责四件事：
+// 1. 导入：把图片缩到长边最多 1600px，转成 webp（质量约 0.82），再生成一张小缩略图，一起存进 IndexedDB；
+// 2. 读取：启动后只在需要时（开关打开、或打开了设置）才去读数据库；
+// 3. 图片地址：每张图的 object URL 只创建一次、反复复用，删除图片时立刻回收，避免内存泄漏；
+// 4. 选图：按日期每天轮换一张（同一天里不管刷新多少次都是同一张），可选「打乱顺序」。
+import { useEffect, useState, useSyncExternalStore } from "react";
+
+/* ───────────────────────── 设置（localStorage） ───────────────────────── */
+
+export interface IllustrationSettings {
+  /** 总开关：关掉后所有位置都不显示插画 */
+  enabled: boolean;
+  /** 打乱轮换顺序（仍然是每天一张，只是不按导入顺序） */
+  shuffle: boolean;
+  /** 侧栏底部的插画 */
+  sidebar: boolean;
+  /** 新任务页旁边的装裱插画 */
+  home: boolean;
+}
+
+const SETTINGS_KEY = "sonnet:illustrations";
+const SETTINGS_EVENT = "sonnet:illustrations-change";
+
+export const defaultIllustrationSettings: IllustrationSettings = {
+  enabled: true,
+  shuffle: false,
+  sidebar: true,
+  home: true,
+};
+
+export function readIllustrationSettings(): IllustrationSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...defaultIllustrationSettings };
+    const data = JSON.parse(raw) as Partial<
+      Record<keyof IllustrationSettings, unknown>
+    >;
+    const bool = (key: keyof IllustrationSettings) =>
+      typeof data[key] === "boolean"
+        ? (data[key] as boolean)
+        : defaultIllustrationSettings[key];
+    return {
+      enabled: bool("enabled"),
+      shuffle: bool("shuffle"),
+      sidebar: bool("sidebar"),
+      home: bool("home"),
+    };
+  } catch {
+    return { ...defaultIllustrationSettings };
+  }
+}
+
+function writeIllustrationSettings(next: IllustrationSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+  } catch {
+    // 存储满了或受限时忽略，本次会话内仍然生效。
+  }
+  window.dispatchEvent(new CustomEvent(SETTINGS_EVENT, { detail: next }));
+}
+
+export function useIllustrationSettings(): [
+  IllustrationSettings,
+  (patch: Partial<IllustrationSettings>) => void,
+] {
+  const [settings, setSettings] = useState<IllustrationSettings>(
+    readIllustrationSettings,
+  );
+  useEffect(() => {
+    const onCustom = (event: Event) => {
+      setSettings(
+        (event as CustomEvent<IllustrationSettings>).detail ??
+          readIllustrationSettings(),
+      );
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SETTINGS_KEY) setSettings(readIllustrationSettings());
+    };
+    window.addEventListener(SETTINGS_EVENT, onCustom);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(SETTINGS_EVENT, onCustom);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+  const update = (patch: Partial<IllustrationSettings>) => {
+    const next = { ...readIllustrationSettings(), ...patch };
+    setSettings(next);
+    writeIllustrationSettings(next);
+  };
+  return [settings, update];
+}
+
+/* ───────────────────────── 数据库（IndexedDB） ───────────────────────── */
+
+export interface IllustrationMeta {
+  id: string;
+  name: string;
+  addedAt: number;
+  width: number;
+  height: number;
+}
+
+interface IllustrationRecord extends IllustrationMeta {
+  full: Blob;
+  thumb: Blob;
+}
+
+const DB_NAME = "sonnet-illustrations";
+const DB_VERSION = 1;
+const STORE = "images";
+
+/** 导入时的尺寸与压缩参数：长边 1600 足够铺满侧栏和新任务页，又能把每张图控制在几百 KB。 */
+export const IMPORT_LIMITS = {
+  maxEdge: 1600,
+  quality: 0.82,
+  thumbEdge: 320,
+  thumbQuality: 0.8,
+} as const;
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function openDb(): Promise<IDBDatabase> {
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(STORE)) {
+          request.result.createObjectStore(STORE, { keyPath: "id" });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    // 打开失败时允许下次重试
+    dbPromise.catch(() => {
+      dbPromise = null;
+    });
+  }
+  return dbPromise;
+}
+
+function run<T>(
+  mode: IDBTransactionMode,
+  work: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  return openDb().then(
+    (db) =>
+      new Promise<T>((resolve, reject) => {
+        const tx = db.transaction(STORE, mode);
+        const request = work(tx.objectStore(STORE));
+        tx.oncomplete = () => resolve(request.result);
+        tx.onerror = () => reject(tx.error ?? request.error);
+        tx.onabort = () => reject(tx.error ?? request.error);
+      }),
+  );
+}
+
+/* ───────────────────────── 内存里的列表 + 订阅 ───────────────────────── */
+
+// 列表只放元数据；Blob 本身单独放一张表。IndexedDB 读出来的 Blob 只是引用，不会一次性把图片读进内存。
+let items: readonly IllustrationMeta[] = [];
+let loadState: "idle" | "loading" | "ready" | "error" = "idle";
+const blobs = new Map<string, { full: Blob; thumb: Blob }>();
+/** object URL 缓存：键为 `id:full` / `id:thumb`，同一张图只创建一次 */
+const urls = new Map<string, string>();
+const listeners = new Set<() => void>();
+
+function emit() {
+  for (const listener of listeners) listener();
+}
+
+function setItems(next: IllustrationMeta[]) {
+  items = [...next].sort((a, b) => a.addedAt - b.addedAt);
+  emit();
+}
+
+/** 第一次需要时才读数据库；之后的调用直接复用。 */
+export function loadIllustrations(): void {
+  if (loadState === "loading" || loadState === "ready") return;
+  if (typeof indexedDB === "undefined") {
+    loadState = "error";
+    return;
+  }
+  loadState = "loading";
+  run<IllustrationRecord[]>("readonly", (store) => store.getAll()).then(
+    (records) => {
+      for (const record of records)
+        blobs.set(record.id, { full: record.full, thumb: record.thumb });
+      loadState = "ready";
+      setItems(records.map(toMeta));
+    },
+    () => {
+      loadState = "error";
+      emit();
+    },
+  );
+}
+
+function toMeta(record: IllustrationRecord): IllustrationMeta {
+  return {
+    id: record.id,
+    name: record.name,
+    addedAt: record.addedAt,
+    width: record.width,
+    height: record.height,
+  };
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+const getItems = () => items;
+const getLoaded = () => loadState === "ready" || loadState === "error";
+
+/** 已导入的插画（按导入顺序）。active 为 false 时不触发读库，返回空列表的快照。 */
+export function useIllustrations(active = true): {
+  items: readonly IllustrationMeta[];
+  loaded: boolean;
+} {
+  useEffect(() => {
+    if (active) loadIllustrations();
+  }, [active]);
+  const list = useSyncExternalStore(subscribe, getItems, getItems);
+  const loaded = useSyncExternalStore(subscribe, getLoaded, getLoaded);
+  return { items: active ? list : EMPTY, loaded };
+}
+const EMPTY: readonly IllustrationMeta[] = [];
+
+/** 取图片地址（object URL）。只创建一次，删除图片时统一回收。 */
+export function illustrationUrl(
+  id: string,
+  kind: "full" | "thumb",
+): string | null {
+  const key = `${id}:${kind}`;
+  const cached = urls.get(key);
+  if (cached) return cached;
+  const entry = blobs.get(id);
+  if (!entry) return null;
+  const url = URL.createObjectURL(entry[kind]);
+  urls.set(key, url);
+  return url;
+}
+
+function revoke(id: string) {
+  for (const kind of ["full", "thumb"] as const) {
+    const key = `${id}:${kind}`;
+    const url = urls.get(key);
+    if (url) URL.revokeObjectURL(url);
+    urls.delete(key);
+  }
+}
+
+/* ───────────────────────── 导入与删除 ───────────────────────── */
+
+/** 把一张图缩到长边不超过 maxEdge，编码成 webp（不支持 webp 编码时退回 jpeg）。 */
+async function encode(
+  bitmap: ImageBitmap,
+  maxEdge: number,
+  quality: number,
+): Promise<{ blob: Blob; width: number; height: number }> {
+  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("无法创建画布");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  const toBlob = (type: string) =>
+    new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, type, quality),
+    );
+  let blob = await toBlob("image/webp");
+  if (!blob || blob.type !== "image/webp") blob = await toBlob("image/jpeg");
+  if (!blob) throw new Error("图片编码失败");
+  // 释放画布占用的显存
+  canvas.width = 0;
+  canvas.height = 0;
+  return { blob, width, height };
+}
+
+/**
+ * 导入一批图片。逐张处理（不并发），避免一次解码 8 张大图把内存顶上去。
+ * 返回成功和失败的数量；失败的通常是不支持的格式或损坏的文件。
+ */
+export async function importIllustrations(
+  files: Iterable<File>,
+): Promise<{ added: number; failed: number }> {
+  let added = 0;
+  let failed = 0;
+  const base = Date.now();
+  const fresh: IllustrationMeta[] = [];
+  for (const file of files) {
+    if (!file.type.startsWith("image/")) {
+      failed += 1;
+      continue;
+    }
+    try {
+      const bitmap = await createImageBitmap(file);
+      try {
+        const full = await encode(
+          bitmap,
+          IMPORT_LIMITS.maxEdge,
+          IMPORT_LIMITS.quality,
+        );
+        const thumb = await encode(
+          bitmap,
+          IMPORT_LIMITS.thumbEdge,
+          IMPORT_LIMITS.thumbQuality,
+        );
+        const record: IllustrationRecord = {
+          id: crypto.randomUUID(),
+          name: file.name,
+          addedAt: base + added,
+          width: full.width,
+          height: full.height,
+          full: full.blob,
+          thumb: thumb.blob,
+        };
+        await run("readwrite", (store) => store.put(record));
+        blobs.set(record.id, { full: record.full, thumb: record.thumb });
+        fresh.push(toMeta(record));
+        added += 1;
+      } finally {
+        bitmap.close();
+      }
+    } catch {
+      failed += 1;
+    }
+  }
+  if (fresh.length) {
+    if (loadState !== "ready") loadState = "ready";
+    setItems([
+      ...items.filter((item) => !fresh.some((f) => f.id === item.id)),
+      ...fresh,
+    ]);
+  }
+  return { added, failed };
+}
+
+export async function deleteIllustration(id: string): Promise<void> {
+  await run("readwrite", (store) => store.delete(id));
+  blobs.delete(id);
+  revoke(id);
+  setItems(items.filter((item) => item.id !== id));
+}
+
+/* ───────────────────────── 每日轮换 ───────────────────────── */
+
+/** 本地日期的「第几天」（从 1970-01-01 起），按本地时区算，过了零点就换下一天。 */
+export function localDayNumber(date = new Date()): number {
+  return Math.floor(
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000,
+  );
+}
+
+/** 当前日期；窗口重新获得焦点或回到前台时检查一次是否跨天（不常驻计时器）。 */
+export function useToday(): number {
+  const [day, setDay] = useState(localDayNumber);
+  useEffect(() => {
+    const sync = () => setDay(localDayNumber());
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
+  return day;
+}
+
+/** 简单的可复现伪随机数（mulberry32）：同一个种子永远得到同一串数。 */
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * 今天该显示第几张。
+ * - 默认：按导入顺序，一天一张，轮完一圈再从头开始；
+ * - 打乱：每一圈（n 天）用一个固定种子洗一次牌，所以同一天结果不变，一圈内也不会重复。
+ */
+export function pickIndex(
+  count: number,
+  day: number,
+  shuffle: boolean,
+): number {
+  if (count <= 0) return -1;
+  const position = ((day % count) + count) % count;
+  if (!shuffle) return position;
+  const cycle = Math.floor(day / count);
+  const order = Array.from({ length: count }, (_, i) => i);
+  const random = seeded(cycle * 2654435761);
+  for (let i = count - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order[position];
+}
+
+/**
+ * 今天的插画（已考虑总开关）。没有导入任何图片、或总开关关闭时返回 null，
+ * 调用方据此整块不渲染。
+ */
+export function useTodayIllustration(): {
+  meta: IllustrationMeta;
+  url: string;
+} | null {
+  const [settings] = useIllustrationSettings();
+  const { items: list } = useIllustrations(settings.enabled);
+  const day = useToday();
+  if (!settings.enabled || list.length === 0) return null;
+  const meta = list[pickIndex(list.length, day, settings.shuffle)];
+  const url = meta ? illustrationUrl(meta.id, "full") : null;
+  return meta && url ? { meta, url } : null;
+}

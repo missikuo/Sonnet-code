@@ -1,0 +1,186 @@
+// 设置 → 外观 →「插画」：导入、预览、删除自己的插画，以及各个展示位置的开关。
+// 图片只存在这台电脑上（IndexedDB），不会上传，也不会进仓库或安装包。
+import { useRef, useState } from "react";
+import { Switch } from "../../components/ui";
+import { Icon } from "../../components/visual";
+import {
+  deleteIllustration,
+  illustrationUrl,
+  importIllustrations,
+  pickIndex,
+  useIllustrations,
+  useIllustrationSettings,
+  useToday,
+} from "../../state/illustrations";
+
+/** 设置行；disabled 只是视觉上变淡（还没导入图或总开关关着），开关本身仍可预先设置。 */
+function Row({
+  title,
+  description,
+  checked,
+  disabled,
+  onToggle,
+}: {
+  title: string;
+  description: string;
+  checked: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className={`scrow${disabled ? " illus-row-off" : ""}`}>
+      <div className="scrow-l">
+        <b>{title}</b>
+        <small>{description}</small>
+      </div>
+      <div className="scrow-r">
+        <Switch label={title} checked={checked} onToggle={onToggle} />
+      </div>
+    </div>
+  );
+}
+
+export function IllustrationSettings() {
+  const [settings, setSettings] = useIllustrationSettings();
+  // 打开设置时就读库，这样即使总开关关着也能看到、管理已导入的图
+  const { items, loaded } = useIllustrations(true);
+  const day = useToday();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const todayIndex = settings.enabled
+    ? pickIndex(items.length, day, settings.shuffle)
+    : -1;
+  const off = !settings.enabled || items.length === 0;
+
+  const onFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setBusy(true);
+    setStatus(`正在导入 ${files.length} 张…`);
+    try {
+      const { added, failed } = await importIllustrations(Array.from(files));
+      setStatus(
+        failed > 0
+          ? `已导入 ${added} 张，${failed} 张无法读取（格式不支持或文件已损坏）`
+          : `已导入 ${added} 张`,
+      );
+    } catch (error) {
+      setStatus(`导入失败：${String(error)}`);
+    } finally {
+      setBusy(false);
+      // 清空选择，方便再次选择同一批文件
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  };
+
+  return (
+    <>
+      <div className="scard-label">插画</div>
+      <div className="scard">
+        <Row
+          title="显示导入的插画"
+          description="在侧栏底部、新任务页和背景里展示你自己导入的插画，每天轮换一张"
+          checked={settings.enabled}
+          onToggle={() => setSettings({ enabled: !settings.enabled })}
+        />
+        <div className="scrow">
+          <div className="scrow-l">
+            <b>导入插画</b>
+            <small>
+              可一次选多张。导入时缩到长边 1600
+              像素并压缩，只保存在这台电脑上，不会上传，也不会打包进应用
+            </small>
+          </div>
+          <div className="scrow-r">
+            <label className={`btn sec illus-import${busy ? " is-busy" : ""}`}>
+              <Icon name="upload" size={13} />
+              {busy ? "导入中…" : "选择图片…"}
+              <input
+                ref={inputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={busy}
+                className="illus-file"
+                onChange={(event) => void onFiles(event.currentTarget.files)}
+              />
+            </label>
+          </div>
+        </div>
+        {(items.length > 0 || status) && (
+          <div className="illus-manage">
+            {status && (
+              <p className="illus-status" role="status">
+                {status}
+              </p>
+            )}
+            {items.length > 0 && (
+              <ul className="illus-grid" aria-label="已导入的插画">
+                {items.map((item, index) => {
+                  const url = illustrationUrl(item.id, "thumb");
+                  const isToday = index === todayIndex;
+                  return (
+                    <li
+                      key={item.id}
+                      className={`illus-thumb${isToday ? " today" : ""}`}
+                      data-tip={item.name}
+                    >
+                      {url && (
+                        <img
+                          src={url}
+                          alt={item.name}
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      )}
+                      {isToday && <span className="illus-today">今天</span>}
+                      <button
+                        type="button"
+                        className="illus-del"
+                        aria-label={`删除 ${item.name}`}
+                        data-tip="删除"
+                        onClick={() => void deleteIllustration(item.id)}
+                      >
+                        <Icon name="x" size={12} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+        {loaded && items.length === 0 && !status && (
+          <div className="scrow">
+            <div className="scrow-l">
+              <small>
+                还没有导入插画。没有图片时，下面这些位置都不会显示任何内容。
+              </small>
+            </div>
+          </div>
+        )}
+        <Row
+          title="侧栏底部"
+          description="今天的插画贴在侧栏底部，向上渐隐；不挡会话列表"
+          checked={settings.sidebar}
+          disabled={off}
+          onToggle={() => setSettings({ sidebar: !settings.sidebar })}
+        />
+        <Row
+          title="新任务页"
+          description="在输入框旁边放一张装裱好的插画；窗口较窄时自动隐藏"
+          checked={settings.home}
+          disabled={off}
+          onToggle={() => setSettings({ home: !settings.home })}
+        />
+        <Row
+          title="打乱顺序"
+          description="仍然每天一张，但不按导入顺序轮换"
+          checked={settings.shuffle}
+          disabled={off}
+          onToggle={() => setSettings({ shuffle: !settings.shuffle })}
+        />
+      </div>
+    </>
+  );
+}

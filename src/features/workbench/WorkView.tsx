@@ -9,6 +9,7 @@ import { live, providerNames, type MenuEntry } from "../context";
 import { CodeSplit } from "./CodeSplit";
 import { BranchPicker } from "./BranchPicker";
 import { Composer } from "./Composer";
+import { HomePrint } from "../../components/illustrations/Illustrations";
 import { DetailsCard } from "./DetailsCard";
 import { RunStrip } from "./RunStrip";
 import { ThreadRail } from "./ThreadRail";
@@ -685,6 +686,8 @@ export function WorkView(props: WorkbenchProps) {
             )}
           </div>
         </div>
+        {/* 今天的导入插画（装裱版）；没有导入、开关关闭或窗口太窄时不显示 */}
+        <HomePrint />
       </section>
     );
   }

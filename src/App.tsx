@@ -1,5 +1,10 @@
 import { AsciiBackground } from "./components/background/AsciiBackground";
 import { useAsciiBackground } from "./state/asciiBackground";
+import {
+  IllustrationBackground,
+  SidebarArt,
+  useIllustrationBackground,
+} from "./components/illustrations/Illustrations";
 import { applyAppearance, useAppearance } from "./state/appearance";
 import {
   accountStateLabel,
@@ -314,6 +319,8 @@ export default function App() {
 
   const { theme, reduce_motion: prefersReducedMotion } = snapshot.preferences;
   const [asciiBackground] = useAsciiBackground();
+  // 背景内容选了「插画」且今天有图时，用插画代替 ASCII 草地；没有图时退回草地
+  const illustrationBackground = useIllustrationBackground();
   const [appearance] = useAppearance();
   // 「视觉效果」关闭时与「减少动效」合并：都落到 .nomotion。
   const reduceMotion = prefersReducedMotion || !appearance.visualEffects;
@@ -2955,7 +2962,9 @@ export default function App() {
           className={`app ${showInspectorHere ? "withinsp" : ""} ${focusMode ? "focus" : ""} ${terminalDrawerOpen ? "tm" : ""}`.trim()}
           data-sidebar={sidebar.compact ? "overlay" : "docked"}
         >
-          {asciiBackground && <AsciiBackground reduceMotion={reduceMotion} />}
+          {asciiBackground && !illustrationBackground && (
+            <AsciiBackground reduceMotion={reduceMotion} />
+          )}
           {sidebar.drawer && (
             <div
               className="drawer-shade"
@@ -2971,6 +2980,8 @@ export default function App() {
             aria-modal={sidebar.drawer || undefined}
             aria-label="项目与会话"
           >
+            {/* 侧栏底部的导入插画：在所有内容下面、不接收点击 */}
+            <SidebarArt />
             <div className="sbh" data-tauri-drag-region>
               <button
                 type="button"
@@ -3327,6 +3338,9 @@ export default function App() {
           )}
 
           <div className="mainc" inert={sidebar.drawer}>
+            {illustrationBackground && (
+              <IllustrationBackground art={illustrationBackground} />
+            )}
             <header data-tauri-drag-region>
               <button
                 type="button"
