@@ -150,7 +150,7 @@ async function main() {
     sourceHash,
   );
   await mkdir(output, { recursive: true });
-  const browser = await chromium.launch({ channel: "msedge" });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || "msedge" });
   try {
     const page = await browser.newPage({
       reducedMotion: "reduce",

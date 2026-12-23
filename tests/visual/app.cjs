@@ -131,7 +131,7 @@ async function main() {
   fs.mkdirSync(OUT, { recursive: true })
   fs.mkdirSync(LAYOUT_OUT, { recursive: true })
   const { server, url } = await serve()
-  const browser = await chromium.launch({ channel: 'msedge', headless: true })
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'msedge', headless: true })
   const errors = []
 
   try {

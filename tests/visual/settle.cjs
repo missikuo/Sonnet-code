@@ -104,8 +104,14 @@ async function main() {
           if (!active || !inactive) return false;
           const activeBg = getComputedStyle(active).backgroundColor;
           const inactiveBg = getComputedStyle(inactive).backgroundColor;
-          const targetBg = t === "light" ? "rgb(244, 242, 237)" : "rgb(42, 40, 36)";
-          return activeBg === targetBg && inactiveBg === "rgba(0, 0, 0, 0)";
+          // 选中态背景读语义令牌 --raised（随主题 / 配色切换），用探针元素解析成 rgb 再比对
+          const probe = document.createElement("i");
+          probe.style.cssText = "position:absolute;visibility:hidden;background:var(--raised)";
+          document.body.append(probe);
+          const targetBg = getComputedStyle(probe).backgroundColor;
+          const clearBg = (probe.style.background = "var(--clear)", getComputedStyle(probe).backgroundColor);
+          probe.remove();
+          return activeBg === targetBg && inactiveBg === clearBg;
         }, theme);
         await page.waitForTimeout(100);
         await page.screenshot({ path: path.join(OUT, `app-${theme}-${width}.png`) });

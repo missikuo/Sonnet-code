@@ -4,7 +4,7 @@ const fs = require("node:fs/promises");
 const { chromium } = require("playwright");
 
 async function run() {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || "msedge", headless: true });
   const out = path.resolve("test-results/conversation");
   await fs.mkdir(out, { recursive: true });
   const page = await browser.newPage({

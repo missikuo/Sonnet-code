@@ -8,7 +8,7 @@ async function main() {
   const server = await preview({
     preview: { host: "127.0.0.1", port: 0, open: false },
   });
-  const browser = await chromium.launch({ channel: "msedge" });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || "msedge" });
   const errors = [];
   try {
     for (const [width, height] of [
