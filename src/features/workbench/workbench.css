@@ -1686,6 +1686,16 @@ button.lk {
   color: var(--warning-text);
 }
 
+/* 完全访问：整颗胶囊用告警色，提醒当前没有任何防护 */
+.wb-perm.m-FullAccess {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.wb-perm.m-FullAccess .i:first-child {
+  color: var(--warning-text);
+}
+
 .wb-perm.m-ReadOnly .i:first-child,
 .wb-perm.m-Plan .i:first-child {
   color: var(--primary);

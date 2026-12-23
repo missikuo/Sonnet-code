@@ -45,7 +45,7 @@ impl Protocol {
                     .context("缺少 ACP 会话标识")?
                     .to_owned();
                 self.bind(&id, out)?;
-                let mode = if self.cfg.mode == Mode::Auto {
+                let mode = if matches!(self.cfg.mode, Mode::Auto | Mode::FullAccess) {
                     "auto"
                 } else {
                     "default"

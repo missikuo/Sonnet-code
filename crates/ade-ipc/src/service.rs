@@ -181,6 +181,7 @@ fn protocol_mode(mode: ApprovalMode) -> Mode {
         ApprovalMode::Ask => Mode::Ask,
         ApprovalMode::ReadOnly => Mode::ReadOnly,
         ApprovalMode::Plan => Mode::Plan,
+        ApprovalMode::FullAccess => Mode::FullAccess,
     }
 }
 
@@ -582,7 +583,8 @@ fn validate_approval_mode(mode: ApprovalMode, provider: Provider) -> Result<()> 
         match mode {
             ApprovalMode::ReadOnly => provider == Provider::Codex,
             ApprovalMode::Plan => provider != Provider::Antigravity,
-            _ => true,
+            // 完全访问：Codex 关闭沙箱，ACP 切到 auto，Pi 自动放行审批，三家都能保证语义。
+            ApprovalMode::FullAccess | ApprovalMode::Auto | ApprovalMode::Ask => true,
         },
         "当前账号无法使用选定的权限或计划模式"
     );
@@ -2288,6 +2290,19 @@ mod tests {
     use super::*;
     use ade_core::{Comment, Turn};
     use tempfile::TempDir;
+
+    #[test]
+    fn full_access_maps_to_protocol_and_is_supported_everywhere() {
+        assert_eq!(protocol_mode(ApprovalMode::FullAccess), Mode::FullAccess);
+        for provider in [Provider::Codex, Provider::Antigravity, Provider::Pi] {
+            assert!(validate_approval_mode(ApprovalMode::FullAccess, provider).is_ok());
+        }
+        assert!(validate_approval_mode(ApprovalMode::ReadOnly, Provider::Pi).is_err());
+        assert_eq!(
+            serde_json::to_string(&ApprovalMode::FullAccess).unwrap(),
+            "\"FullAccess\""
+        );
+    }
 
     fn git_cmd(dir: &Path, args: &[&str]) {
         let out = Command::new("git")

@@ -34,6 +34,7 @@ import {
   refLabel,
   resolveActiveModel,
   supportsMode,
+  unsupportedModeHint,
 } from "./utils";
 
 interface ComposerProps {
@@ -171,13 +172,13 @@ function fmtContextWindow(tokens: number): string {
   return String(tokens);
 }
 
-/** 输入框左下权限胶囊的短标签。后端只有 Auto / Ask / ReadOnly / Plan 四档。
- *  TODO(qoder): 「完全访问」档位——后端 ApprovalMode 没有对应值（不改 Rust），暂不提供。 */
+/** 输入框左下权限胶囊的短标签。 */
 const MODE_SHORT: Record<ApprovalMode, string> = {
   Ask: "每次询问",
   Auto: "自动审批",
   ReadOnly: "只读",
   Plan: "计划",
+  FullAccess: "完全访问",
 };
 
 function mergeFileRefs(existing: Reference[], paths: string[]): Reference[] {
@@ -884,7 +885,7 @@ export function Composer({
   const handlePermMenu = (anchor: HTMLElement) => {
     const entries: MenuEntry[] = APPROVAL_MODES.map((m) => ({
       label: APPROVAL_MODE_META[m].label,
-      hint: supportsMode(profile, m) ? APPROVAL_MODE_META[m].desc : "当前账号不支持只读",
+      hint: supportsMode(profile, m) ? APPROVAL_MODE_META[m].desc : unsupportedModeHint(m),
       disabled: !supportsMode(profile, m),
       checked: mode === m,
       run: () => applyModeChoice(m),

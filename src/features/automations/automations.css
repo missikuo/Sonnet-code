@@ -152,3 +152,8 @@
 #v-auto.split {
   grid-template-rows: auto auto minmax(0, 1fr);
 }
+
+.auto-field-note {
+  font-size: var(--fs-xs);
+  margin-top: 4px;
+}

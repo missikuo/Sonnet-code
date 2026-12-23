@@ -310,7 +310,7 @@ impl DesktopService {
         let parent = self.inner.store.task_window(parent_id, 1).await?;
         ensure!(
             parent.kind == TaskKind::Root
-                && parent.mode == ApprovalMode::Auto
+                && matches!(parent.mode, ApprovalMode::Auto | ApprovalMode::FullAccess)
                 && parent.state == TaskState::Run,
             "父会话当前不能管理子任务"
         );

@@ -57,8 +57,10 @@ fn codex_ready(mode: Mode) -> Protocol {
         Mode::Ask => ("untrusted", "read-only", "readOnly"),
         Mode::Auto => ("never", "workspace-write", "workspaceWrite"),
         Mode::ReadOnly | Mode::Plan => ("never", "read-only", "readOnly"),
+        Mode::FullAccess => ("never", "danger-full-access", "dangerFullAccess"),
     };
     assert_eq!(sent(&init[1..])["params"]["sandbox"], sandbox);
+    assert_eq!(sent(&init[1..])["params"]["approvalPolicy"], policy);
     let out = receive(
         &mut p,
         json!({"id":2,"result":{"thread":{"id":"th"},"approvalPolicy":policy,"approvalsReviewer":"user","model":"model","sandbox":{"type":kind}}}),
@@ -710,4 +712,74 @@ fn pi_thinking_streams_and_message_end_fallback() {
         json!({"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"secret","redacted":true},{"type":"thinking","thinking":"计划"},{"type":"text","text":"ok"}]}}),
     );
     assert_eq!(end[0], Effect::ReasoningDelta("计划".into()));
+}
+
+#[test]
+fn codex_full_access_disables_sandbox_and_accepts_network() {
+    // codex_ready 已断言请求 never + danger-full-access，并接受 dangerFullAccess 回执。
+    let mut p = codex_ready(Mode::FullAccess);
+    let mut p2 = start(Codex, Mode::FullAccess);
+    p2.enable_child_commands();
+    assert!(p2.child_commands);
+    receive(&mut p2, json!({"id":1,"result":{}}));
+    let out = receive(
+        &mut p2,
+        json!({"id":2,"result":{"thread":{"id":"th"},"approvalPolicy":"never","approvalsReviewer":"user","model":"model","sandbox":{"type":"dangerFullAccess","networkAccess":true}}}),
+    );
+    assert!(out.contains(&Effect::Ready));
+    assert_eq!(sent(&p.prompt("hi").unwrap())["method"], "turn/start");
+}
+
+#[test]
+fn codex_auto_still_rejects_network_or_full_access_sandbox() {
+    for sandbox in [
+        json!({"type":"workspaceWrite","networkAccess":true}),
+        json!({"type":"dangerFullAccess"}),
+    ] {
+        let mut p = start(Codex, Mode::Auto);
+        receive(&mut p, json!({"id":1,"result":{}}));
+        let out = receive(
+            &mut p,
+            json!({"id":2,"result":{"thread":{"id":"th"},"approvalPolicy":"never","approvalsReviewer":"user","model":"model","sandbox":sandbox}}),
+        );
+        assert!(matches!(&out[..], [Effect::Failed(_)]));
+    }
+}
+
+#[test]
+fn acp_full_access_uses_auto_mode_and_allows_permissions() {
+    let mut p = start(Antigravity, Mode::FullAccess);
+    receive(
+        &mut p,
+        json!({"id":1,"result":{"protocolVersion":1,"agentCapabilities":{}}}),
+    );
+    let mode = receive(&mut p, json!({"id":2,"result":{"sessionId":"s"}}));
+    assert_eq!(sent(&mode[1..])["params"]["modeId"], "auto");
+    receive(&mut p, json!({"id":3,"result":{}}));
+    assert!(receive(&mut p, json!({"id":4,"result":{}})).contains(&Effect::Ready));
+    p.prompt("hi").unwrap();
+    let out = receive(
+        &mut p,
+        json!({"id":9,"method":"session/request_permission","params":{"sessionId":"s","toolCall":{"title":"rm foo"},"options":[{"kind":"allow_once","optionId":"yes"},{"kind":"reject_once","optionId":"no"}]}}),
+    );
+    assert_eq!(out.len(), 1);
+    assert_eq!(sent(&out)["result"]["outcome"]["optionId"], "yes");
+    assert!(p.decide(&json!(9), true).is_err());
+}
+
+#[test]
+fn pi_full_access_auto_confirms() {
+    let mut p = start(Pi, Mode::FullAccess);
+    receive(
+        &mut p,
+        json!({"id":"1","type":"response","command":"get_state","success":true,"data":{"sessionId":"pi-session-1"}}),
+    );
+    p.prompt("go").unwrap();
+    let out = receive(
+        &mut p,
+        json!({"type":"extension_ui_request","id":"c1","method":"confirm","title":"Allow bash?","message":"rm -rf build"}),
+    );
+    assert_eq!(out.len(), 1);
+    assert_eq!(sent(&out)["confirmed"], true);
+    assert!(p.decide(&json!("c1"), true).is_err());
 }

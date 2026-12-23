@@ -139,6 +139,8 @@ pub enum ApprovalMode {
     Ask,
     ReadOnly,
     Plan,
+    /// 完全访问：不审批、不设沙箱、可联网，只应在可信环境中使用。
+    FullAccess,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

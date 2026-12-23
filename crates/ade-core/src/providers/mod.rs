@@ -31,6 +31,8 @@ pub enum Mode {
     Ask,
     ReadOnly,
     Plan,
+    /// 完全访问：Codex 关闭沙箱；ACP / Pi 的工具审批一律自动放行。
+    FullAccess,
 }
 
 #[derive(Debug, Clone)]
@@ -328,8 +330,8 @@ impl Protocol {
     }
 
     pub fn enable_child_commands(&mut self) {
-        self.child_commands =
-            self.cfg.provider == ProviderKind::Codex && self.cfg.mode == Mode::Auto;
+        self.child_commands = self.cfg.provider == ProviderKind::Codex
+            && matches!(self.cfg.mode, Mode::Auto | Mode::FullAccess);
     }
 
     pub fn begin(&mut self) -> Result<Vec<Effect>> {
@@ -706,7 +708,13 @@ impl Protocol {
             "审批标识无效"
         );
         ensure!(self.seen.insert(id.clone()), "重复审批");
-        if self.phase != Phase::Running || self.cfg.mode != Mode::Ask {
+        if self.phase == Phase::Running
+            && self.cfg.mode == Mode::FullAccess
+            && self.cfg.provider != ProviderKind::Codex
+        {
+            // 完全访问：ACP / Pi 没有沙箱开关，靠逐条自动放行实现；Codex 的审批策略为 never，不应走到这里。
+            out.push(Effect::Send(answers.allow));
+        } else if self.phase != Phase::Running || self.cfg.mode != Mode::Ask {
             out.push(Effect::Send(answers.deny));
             out.push(Effect::Notice("当前模式禁止额外授权，已拒绝请求"));
         } else {

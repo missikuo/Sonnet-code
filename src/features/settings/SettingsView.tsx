@@ -32,6 +32,7 @@ import { defaultPreferences } from "../../state/helpers";
 import { providerNames, type ViewProps } from "../context";
 import {
   APPROVAL_MODE_OPTIONS,
+  FULL_ACCESS_WARNING,
   DEFAULT_HIDDEN_DETAILS,
   DEFAULT_PROVIDER_MODELS,
   DETAIL_ITEMS,
@@ -795,6 +796,9 @@ export function SettingsView(props: SettingsViewProps) {
           <div className="scrow-l">
             <b>默认审批模式</b>
             <small>新会话执行命令与写入文件前的默认策略</small>
+            {prefs.default_mode === "FullAccess" && (
+              <small className="mode-warn" role="note">{FULL_ACCESS_WARNING}</small>
+            )}
           </div>
           <div className="scrow-r">
             <div className="sseg" role="radiogroup" aria-label="默认审批模式">
@@ -804,7 +808,7 @@ export function SettingsView(props: SettingsViewProps) {
                   type="button"
                   role="radio"
                   aria-checked={prefs.default_mode === option.value}
-                  className={prefs.default_mode === option.value ? "on" : ""}
+                  className={`${prefs.default_mode === option.value ? "on" : ""} ${option.value === "FullAccess" ? "mode-warn" : ""}`.trim()}
                   onClick={() => void patchPrefs({ default_mode: option.value })}
                 >
                   {option.label}

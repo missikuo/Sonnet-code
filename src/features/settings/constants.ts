@@ -117,7 +117,11 @@ export const APPROVAL_MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }
   { value: "Auto", label: "自动" },
   { value: "ReadOnly", label: "只读" },
   { value: "Plan", label: "计划" },
+  { value: "FullAccess", label: "完全访问" },
 ];
+
+/** 选中「完全访问」时在选项下方显示的告警。 */
+export const FULL_ACCESS_WARNING = "完全访问不审批、不设沙箱、可联网，可改动工作区外的文件，仅在可信环境中使用。";
 
 export const DETAIL_ITEMS: Array<{ key: string; label: string }> = [
   { key: "env", label: "环境" },

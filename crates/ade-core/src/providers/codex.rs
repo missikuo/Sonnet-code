@@ -9,6 +9,7 @@ impl Protocol {
             Mode::Auto => ("never", "workspace-write", "workspaceWrite"),
             Mode::Ask => ("untrusted", "read-only", "readOnly"),
             Mode::ReadOnly | Mode::Plan => ("never", "read-only", "readOnly"),
+            Mode::FullAccess => ("never", "danger-full-access", "dangerFullAccess"),
         }
     }
 
@@ -86,7 +87,7 @@ impl Protocol {
                 if r["approvalPolicy"] != policy
                     || r["approvalsReviewer"] != "user"
                     || r["sandbox"]["type"] != sandbox
-                    || r["sandbox"]["networkAccess"] == true
+                    || (self.cfg.mode != Mode::FullAccess && r["sandbox"]["networkAccess"] == true)
                 {
                     self.fail("Codex 实际权限与请求不符", out);
                     return Ok(());
