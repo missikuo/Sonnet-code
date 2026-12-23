@@ -1705,14 +1705,6 @@ button.lk {
   max-width: 220px;
 }
 
-select.wb-delivery {
-  appearance: none;
-  cursor: pointer;
-  border: 0;
-  color: var(--text-3);
-  padding: 0 10px;
-}
-
 .wb-send,
 .wb-stop {
   display: inline-grid;

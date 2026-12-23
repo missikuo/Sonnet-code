@@ -1,87 +1,29 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import type { TaskState, Turn } from '../../ipc'
 import { durationMs } from '../../styles/tokens'
+import { GLYPH_FRAMES, type GlyphShape, type GlyphSpec, type GlyphState } from './glyphFrames'
 import { getLoaderPhaseMs } from './loaderClock'
 
-type StrokeSpec = readonly [path: string] | readonly [path: string, accent: 1]
-
 /**
- * Verbatim stroke paths and accent flags from `design/prototype.html` (`STROKES`).
- * Accent strokes take `--turn` (current turn color).
+ * 业务状态（LoaderKind）→ Poetic Glyphs 字形状态。
+ * 调用方继续用原来的 kind，字形资源只有 8 种：落笔与编写共用 writing，分派与规划共用 planning，
+ * 沉淀用 complete 的静帧。
  */
-export const LOADER_STROKES = {
-  sonnet: [
-    ['M3 3H21'],
-    ['M3 6.2H16'],
-    ['M3 9.4H19.5'],
-    ['M3 12.6H13'],
-    ['M3.4 16.6 20 15.2', 1],
-    ['M3.4 19.8 16.5 18.6', 1],
-    ['M11 22.4H21'],
-  ],
-  thinking: [
-    ['M15.6 4.6A8.2 8.2 0 1 0 19.9 10.2'],
-    ['M12 11.6 12.2 12.4', 1],
-  ],
-  searching: [
-    ['M10.5 3.8A6.7 6.7 0 1 0 10.5 17.2A6.7 6.7 0 1 0 10.5 3.8'],
-    ['M15.4 15.4 20.6 20.6', 1],
-    ['M7.6 9.2Q8.6 7.4 10.6 7.2'],
-  ],
-  reading: [
-    ['M12 6.6C9.6 4.8 6.4 4.4 3 5V18.6C6.4 18 9.6 18.4 12 20.2'],
-    ['M12 6.6C14.4 4.8 17.6 4.4 21 5V18.6C17.6 18 14.4 18.4 12 20.2'],
-    ['M12 6.6V20.2'],
-    ['M14.8 9.6H18.4', 1],
-    ['M14.8 12.8H17.4', 1],
-  ],
-  planning: [
-    ['M3.4 5.6 5 7.2 7.8 4.2'],
-    ['M11 5.8H21'],
-    ['M3.4 12.2 5 13.8 7.8 10.8'],
-    ['M11 12.4H19'],
-    ['M5.2 19H6', 1],
-    ['M11 19H17', 1],
-  ],
-  coding: [
-    ['M8 6 2.8 12 8 18'],
-    ['M14 4.4 10 19.6', 1],
-    ['M16 6 21.2 12 16 18'],
-  ],
-  delegating: [
-    ['M3 4.6H15'],
-    ['M6.4 4.6V18.6'],
-    ['M6.4 11.2H10.2'],
-    ['M13 11.2H21', 1],
-    ['M6.4 18.6H10.2'],
-    ['M13 18.6H18.6'],
-  ],
-  waiting: [
-    ['M6 3.2H18'],
-    ['M7 3.2C7 8.2 11.6 9.6 11.6 12C11.6 14.4 7 15.8 7 20.8'],
-    ['M17 3.2C17 8.2 12.4 9.6 12.4 12C12.4 14.4 17 15.8 17 20.8'],
-    ['M6 20.8H18'],
-    ['M9.6 18.6Q12 16.8 14.4 18.6', 1],
-  ],
-  settle: [
-    ['M5.2 12.6 7.4 5.4H16.6L18.8 12.6'],
-    ['M3.4 12.6H8.2L9.8 15.2H14.2L15.8 12.6H20.6'],
-    ['M3.4 12.6V19.4H20.6V12.6'],
-    ['M12 2.6V9.4', 1],
-    ['M9.6 7.2 12 9.6 14.4 7.2', 1],
-  ],
-  done: [
-    ['M12 3.4A8.6 8.6 0 1 0 12.01 3.4'],
-    ['M8.2 12.3 10.8 14.9 15.8 9.5', 1],
-  ],
-  failed: [
-    ['M12 3.4A8.6 8.6 0 1 0 12.01 3.4'],
-    ['M9.2 9.2 14.8 14.8', 1],
-    ['M14.8 9.2 9.2 14.8', 1],
-  ],
-} as const satisfies Record<string, readonly StrokeSpec[]>
+export const LOADER_GLYPH = {
+  sonnet: 'writing',
+  thinking: 'thinking',
+  searching: 'searching',
+  reading: 'reading',
+  planning: 'planning',
+  coding: 'writing',
+  delegating: 'planning',
+  waiting: 'waiting',
+  settle: 'complete',
+  done: 'complete',
+  failed: 'error',
+} as const satisfies Record<string, GlyphState>
 
-export type LoaderKind = keyof typeof LOADER_STROKES
+export type LoaderKind = keyof typeof LOADER_GLYPH
 
 export const LOADER_META: Record<LoaderKind, { label: string; name: string }> = {
   sonnet: { label: '落笔中', name: '落笔' },
@@ -124,81 +66,81 @@ export interface LoaderProps {
   kind?: LoaderKind
   size?: number
   className?: string
-  /** Optional CSS color token expression for accent strokes (`--turn`). */
+  /** 覆盖字形颜色（CSS 颜色表达式）。默认按状态取主题色：运行 accent、待确认 warn、完成 ok、报错 bad。 */
+  color?: string
+  /** @deprecated 旧笔触 Loader 的强调笔颜色；字形只有一种颜色，等同于 `color`。 */
   turnColor?: string
   /** Accessible label when the loader stands alone without adjacent text. */
   label?: string
+}
+
+/** 12–14px 下 26 单位视口缩得很小：线宽略加粗，单点字形（检索 / 待确认）的圆点加一圈描边，保证 ≥2px。 */
+const SMALL_GLYPH_PX = 14
+
+function Shape({ shape }: { shape: GlyphShape }) {
+  return 'd' in shape ? <path d={shape.d} /> : <circle cx={shape.cx} cy={shape.cy} r={shape.r} />
 }
 
 export function Loader({
   kind = 'thinking',
   size = 16,
   className = '',
+  color,
   turnColor,
   label,
 }: LoaderProps) {
-  const safeKind: LoaderKind = kind in LOADER_STROKES ? kind : 'thinking'
-  const once = safeKind === 'done' || safeKind === 'failed'
-  const strokes = LOADER_STROKES[safeKind]
-  const strokeWidth = size <= 16 ? 2.3 : size <= 24 ? 2 : size <= 48 ? 1.7 : 1.4
-  const stepUnit = Math.min(durationMs.loaderStepMax, durationMs.loaderStepSpan / strokes.length) / 10
+  const safeKind: LoaderKind = kind in LOADER_GLYPH ? kind : 'thinking'
+  const glyph = LOADER_GLYPH[safeKind]
+  const spec: GlyphSpec = GLYPH_FRAMES[glyph]
+  const frameCount = spec.frames.length
+  const animated = spec.tempo !== 'static' && frameCount > 1
+  const frameMs = spec.tempo === 'slow' ? durationMs.glyphFrameSlow : durationMs.glyphFrame
+  const period = animated ? frameCount * frameMs : 0
   const rootRef = useRef<HTMLSpanElement | null>(null)
 
   useLayoutEffect(() => {
     const el = rootRef.current
     if (!el) return
-    if (once) {
-      el.style.removeProperty('--loader-phase-ms')
+    if (!animated) {
+      el.style.removeProperty('--sg-phase')
       return
     }
-    const phase = getLoaderPhaseMs(durationMs.loaderLoop, el)
-    el.style.setProperty('--loader-phase-ms', String(Math.round(phase)))
-  }, [once, safeKind])
+    el.style.setProperty('--sg-phase', String(Math.round(getLoaderPhaseMs(period, el))))
+  }, [animated, period, glyph])
 
-  const style: CSSProperties & { '--turn'?: string } = {
+  const small = size <= SMALL_GLYPH_PX
+  const style: CSSProperties & Record<`--${string}`, string | number> = {
     width: size,
     height: size,
-    ...(turnColor ? { '--turn': turnColor } : undefined),
+    '--sg-n': frameCount,
+    ...(small ? { '--sg-w': 3.2, '--sg-dot': 1.4 } : undefined),
+    ...((color ?? turnColor) ? { color: color ?? turnColor } : undefined),
   }
 
   return (
     <span
       ref={rootRef}
-      className={`gl ks k-${safeKind}${once ? ' once' : ''}${className ? ` ${className}` : ''}`}
+      className={`gl sg k-${safeKind} g-${glyph}${animated ? ` n${frameCount}${spec.tempo === 'slow' ? ' slow' : ''}` : ' static'}${className ? ` ${className}` : ''}`}
       data-loader-kind={safeKind}
+      data-glyph={glyph}
+      data-glyph-period={animated ? period : undefined}
       style={style}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={!label}
     >
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={strokeWidth}
-        aria-hidden="true"
-      >
-        <g className="ks-ghost" aria-hidden="true">
-          {strokes.map(([d], index) => (
-            <path key={`g-${safeKind}-${index}`} d={d} />
-          ))}
-        </g>
-        {strokes.map((spec, index) => {
-          const [d, accent] = spec
-          const delayStep = Math.round(index * stepUnit)
-          return (
-            <path
-              key={`${safeKind}-${index}`}
-              d={d}
-              pathLength={1}
-              style={{ '--d-step': delayStep } as CSSProperties}
-              stroke={accent ? 'var(--turn)' : 'currentColor'}
-            />
-          )
-        })}
+      <svg width={size} height={size} viewBox="7 7 26 26" aria-hidden="true" focusable="false">
+        {spec.frames.map((frame, index) => (
+          <g
+            key={`${glyph}-${index}`}
+            className={`sgf sgf${index}${index === spec.reducedMotionFrame ? ' rm' : ''}`}
+            style={{ '--sg-i': index } as CSSProperties}
+          >
+            {frame.map((shape, shapeIndex) => (
+              <Shape key={shapeIndex} shape={shape} />
+            ))}
+          </g>
+        ))}
       </svg>
     </span>
   )

@@ -1,5 +1,9 @@
 import { useSyncExternalStore } from 'react'
-import { durationMs } from '../../styles/tokens'
+
+/**
+ * Poetic Glyphs 的共享时钟：所有逐帧字形都按同一个原点计算相位，
+ * 同一状态（同一周期）的字形无论何时挂载都同帧切换；后台标签页期间暂停计时。
+ */
 
 let originMs = typeof performance === 'undefined' ? 0 : performance.now()
 let hiddenAtMs: number | null = null
@@ -24,9 +28,8 @@ function resetLoopClock() {
   originMs = now
   hiddenTotalMs = 0
   hiddenAtMs = document.hidden ? now : null
-  const resetPhase = String(durationMs.loaderLoop)
-  for (const el of document.querySelectorAll<HTMLElement>('.gl.ks:not(.once)')) {
-    el.style.setProperty('--loader-phase-ms', resetPhase)
+  for (const el of document.querySelectorAll<HTMLElement>('.gl.sg[data-glyph-period]')) {
+    el.style.setProperty('--sg-phase', el.dataset.glyphPeriod ?? '0')
   }
 }
 
@@ -84,10 +87,13 @@ function liveAnimationPhaseMs(periodMs: number, selfEl?: HTMLElement | null): nu
   }
   for (const animation of document.getAnimations()) {
     if (animation.playState === 'idle' || animation.playState === 'finished') continue
-    if (!('animationName' in animation) || animation.animationName !== 'ksW') continue
+    if (!('animationName' in animation) || !String(animation.animationName).startsWith('sgF')) continue
     const effect = animation.effect
     if (!(effect instanceof KeyframeEffect)) continue
-    if (selfEl && effect.target instanceof Node && selfEl.contains(effect.target)) continue
+    const target = effect.target
+    // 只看第 0 帧：它的 delay 就是 -相位，读出来不用再换算帧序
+    if (!(target instanceof Element) || !target.classList.contains('sgf0')) continue
+    if (selfEl && selfEl.contains(target)) continue
     const timing = effect.getComputedTiming()
     if (timing.duration !== periodMs) continue
     const localTime = animation.currentTime
@@ -101,14 +107,11 @@ function liveAnimationPhaseMs(periodMs: number, selfEl?: HTMLElement | null): nu
 }
 
 /**
- * Computes a phase offset in [periodMs, 2 * periodMs) so every looping Loader
- * starts in steady state locked to a single shared clock, including instances
- * mounted later or after returning from a background tab.
+ * Computes a phase offset in [periodMs, 2 * periodMs) so every looping glyph
+ * with the same period starts locked to a single shared clock, including
+ * instances mounted later or after returning from a background tab.
  */
-export function getLoaderPhaseMs(
-  periodMs: number = durationMs.loaderLoop,
-  selfEl?: HTMLElement | null,
-): number {
+export function getLoaderPhaseMs(periodMs: number, selfEl?: HTMLElement | null): number {
   ensureLoaderObservers()
   const synced = liveAnimationPhaseMs(periodMs, selfEl)
   if (synced !== null) {

@@ -73,31 +73,51 @@ export function ProviderLogo({
   )
 }
 
+/**
+ * Volta 品牌标志：七道原始曲线（assets/brand/icon/volta-mark-mono.svg），墨色继承 currentColor，
+ * 第六道转折笔保留品牌朱红（--brand-turn）。视口裁到笔画外框，小尺寸下线重略加，避免糊成一块。
+ */
+const VOLTA_STROKES: ReadonlyArray<{ d: string; w: number; turn?: true }> = [
+  { d: 'M54 50 C83 43 128 51 171 43', w: 7 },
+  { d: 'M49 68 C86 60 135 70 178 60', w: 6 },
+  { d: 'M57 86 C95 80 138 87 176 79', w: 7.5 },
+  { d: 'M51 105 C95 96 140 104 180 96', w: 6 },
+  { d: 'M58 123 C102 115 144 126 164 112 C181 101 183 82 183 69', w: 7.5 },
+  { d: 'M69 141 C109 138 148 151 176 131 C194 118 199 96 196 79', w: 7, turn: true },
+  { d: 'M84 159 C120 160 153 171 183 150', w: 5.5 },
+]
+
 export function BrandMark({
   size = 16,
   className,
   label,
-  tile = false,
-}: MarkProps & { tile?: boolean }) {
-  const stroke = tile ? 'var(--sb-tile-fg)' : 'var(--fg)'
-  const accent = tile ? 'var(--c-acc)' : 'var(--accent)'
+}: MarkProps) {
+  const ink = 'currentColor'
+  const turn = 'var(--brand-turn)'
+  const weight = size <= 18 ? 1.35 : size <= 28 ? 1.15 : 1
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox="42 46 156 156"
       width={size}
       height={size}
       fill="none"
       strokeLinecap="round"
-      strokeWidth={tile ? '2.4' : '2.1'}
-      className={className}
+      strokeLinejoin="round"
+      className={`brand-mark${className ? ` ${className}` : ''}`}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={!label}
     >
-      <line x1="4" y1="5.5" x2="20" y2="5.5" stroke={stroke} />
-      <line x1="4" y1="10" x2="15" y2="10" stroke={stroke} />
-      <line x1="4.3" y1="15.8" x2="18" y2="12.8" stroke={accent} />
-      <line x1="11" y1="19.5" x2="20" y2="19.5" stroke={stroke} />
+      <g transform="translate(-2 16)">
+        {VOLTA_STROKES.map((stroke) => (
+          <path
+            key={stroke.d}
+            d={stroke.d}
+            stroke={stroke.turn ? turn : ink}
+            strokeWidth={stroke.w * weight}
+          />
+        ))}
+      </g>
     </svg>
   )
 }

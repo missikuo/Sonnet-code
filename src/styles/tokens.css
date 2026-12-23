@@ -115,7 +115,6 @@
   --duration-ui-chev: var(--dur-2);
   --duration-view: var(--dur-2);
   --duration-press: 320ms;
-  --duration-settle-fast: 1600ms;
   --duration-settle-transition: var(--dur-3);
   --duration-settle-expand: 260ms;
   --duration-settle-ghost: var(--dur-4);
@@ -127,13 +126,13 @@
   --ease-settle-out: cubic-bezier(0.3, 0.9, 0.3, 1);
   --ease-settle-fly: cubic-bezier(0.5, 0, 0.25, 1);
   --ease-settle-collapse: var(--ease-std);
-  /* Loader 专用，保持不变 */
-  --duration-loader-loop: 3400ms;
-  --duration-loader-once: 700ms;
-  --duration-loader-unit: 10ms;
+  /* Poetic Glyphs 状态字形：逐帧切换，无缓动 */
+  --duration-glyph-frame: 180ms;
+  --duration-glyph-frame-slow: 540ms;
   --duration-ms: 1ms;
-  --ease-loader-loop: cubic-bezier(0.55, 0.05, 0.35, 1);
-  --ease-loader-once: cubic-bezier(0.3, 0.7, 0.3, 1);
+  /* Volta 品牌朱红：仅用于品牌标识的转折笔，不用于状态 */
+  --volta-deep: #b84635;
+  --volta-light: #d98268;
   --delay-tooltip: 450ms;
 
   --clear: transparent;
@@ -161,6 +160,7 @@
 
 /* ================= 配色：森林 Forest（默认） ================= */
 [data-theme='light'] {
+  --brand-turn: var(--volta-deep);
   color-scheme: light;
   --window: #ffffff;
   --shell-solid: #f6f6f6;
@@ -233,6 +233,7 @@
 }
 
 [data-theme='dark'] {
+  --brand-turn: var(--volta-light);
   color-scheme: dark;
   --window: #242624;
   --shell-solid: #242624;
@@ -449,8 +450,6 @@
   --line: var(--border-3);
   --sb-pill: var(--sidebar-active);
   --sb-pill-hover: var(--sidebar-hover);
-  --sb-tile: var(--text);
-  --sb-tile-fg: var(--content);
   --sb-tree: var(--border-2);
   --sb-sec: var(--text-4);
   --card-bg: var(--elevated);

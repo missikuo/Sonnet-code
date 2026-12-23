@@ -3,7 +3,6 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const vm = require("node:vm");
 const { chromium } = require("playwright");
 const { checkSource } = require("./tokens.cjs");
 
@@ -39,37 +38,55 @@ function serveDist() {
   });
 }
 
-function checkPrototypeContract() {
-  const protoHtml = fs.readFileSync(path.join(ROOT, "design/prototype.html"), "utf8");
-  const loaderSrc = fs.readFileSync(path.join(ROOT, "src/components/visual/Loader.tsx"), "utf8");
+const BRAND_FRAMES = path.join(ROOT, "assets/brand/components/frames.json");
+const KINDS = ["sonnet", "thinking", "searching", "reading", "planning", "coding", "waiting", "delegating", "settle", "done", "failed"];
+const EXPECTED_GLYPH = {
+  sonnet: "writing",
+  thinking: "thinking",
+  searching: "searching",
+  reading: "reading",
+  planning: "planning",
+  coding: "writing",
+  delegating: "planning",
+  waiting: "waiting",
+  settle: "complete",
+  done: "complete",
+  failed: "error",
+};
+
+function checkStyleContract() {
   const tokensCss = fs.readFileSync(path.join(ROOT, "src/styles/tokens.css"), "utf8");
   const protoCss = fs.readFileSync(path.join(ROOT, "src/styles/prototype.css"), "utf8");
+  const frames = JSON.parse(fs.readFileSync(BRAND_FRAMES, "utf8"));
+  assert.match(tokensCss, new RegExp(`--duration-glyph-frame:\\s*${frames.thinking.frameMs}ms;`));
+  assert.match(tokensCss, new RegExp(`--duration-glyph-frame-slow:\\s*${frames.waiting.frameMs}ms;`));
+  assert.match(protoCss, /body\.doc-hidden \.gl\.sg \.sgf\{animation-play-state:paused\}/);
+  assert.match(protoCss, /\.nomotion \.gl\.sg \.sgf\.rm\{visibility:visible\}/);
+  // 旧笔触 Loader 已整体移除
+  assert.doesNotMatch(protoCss, /\.gl\.ks|ks-ghost|@keyframes ksW|@keyframes ksO|\.meter\b|@keyframes iamb/);
+  assert.doesNotMatch(tokensCss, /--duration-loader-|--ease-loader-/);
+}
 
-  const protoMetaMatch = protoHtml.match(/const PX_META=(\{[\s\S]*?\});/);
-  const protoStrokesMatch = protoHtml.match(/const STROKES=(\{[\s\S]*?\});/);
-  assert.ok(protoMetaMatch && protoStrokesMatch, "prototype.html 应包含 PX_META 和 STROKES");
-
-  const protoMeta = JSON.parse(JSON.stringify(vm.runInNewContext(`(${protoMetaMatch[1]})`)));
-  const protoStrokes = JSON.parse(JSON.stringify(vm.runInNewContext(`(${protoStrokesMatch[1]})`)));
-
-  const loaderStrokesMatch = loaderSrc.match(/export const LOADER_STROKES = (\{[\s\S]*?\}) as const/);
-  const loaderMetaMatch = loaderSrc.match(/export const LOADER_META:[^=]+=\s*(\{[\s\S]*?\n\})/);
-  assert.ok(loaderStrokesMatch && loaderMetaMatch, "Loader.tsx 应导出 LOADER_STROKES 和 LOADER_META");
-
-  const loaderStrokes = JSON.parse(JSON.stringify(vm.runInNewContext(`(${loaderStrokesMatch[1]})`)));
-  const loaderMeta = JSON.parse(JSON.stringify(vm.runInNewContext(`(${loaderMetaMatch[1]})`)));
-
-  assert.deepEqual(loaderStrokes, protoStrokes, "LOADER_STROKES 必须与原型 STROKES 完全一致");
-  assert.deepEqual(loaderMeta, protoMeta, "LOADER_META 必须与原型 PX_META 完全一致");
-
-  assert.match(tokensCss, /--duration-loader-loop:\s*3400ms;/);
-  assert.match(tokensCss, /--duration-loader-once:\s*700ms;/);
-  assert.match(tokensCss, /--ease-loader-loop:\s*cubic-bezier\(0\.55,\s*0\.05,\s*0\.35,\s*1\);/);
-  assert.match(tokensCss, /--ease-loader-once:\s*cubic-bezier\(0\.3,\s*0\.7,\s*0\.3,\s*1\);/);
-  assert.match(protoCss, /@keyframes ksW\{0%\{stroke-dashoffset:1\.15\}24%\{stroke-dashoffset:0\}70%\{stroke-dashoffset:0\}92%,100%\{stroke-dashoffset:-1\.15\}\}/);
-  assert.match(protoCss, /@keyframes ksO\{from\{stroke-dashoffset:1\.15\}to\{stroke-dashoffset:0\}\}/);
-  assert.match(protoCss, /body\.doc-hidden \.gl\.ks path\{animation-play-state:paused\}/);
-  assert.doesNotMatch(protoCss, /\.meter\b|@keyframes iamb|pulse/);
+/** 把 frames.json 的 SVG 片段解析成与 glyphFrames.ts 相同的结构 */
+function parseBrandFrames() {
+  const frames = JSON.parse(fs.readFileSync(BRAND_FRAMES, "utf8"));
+  const tempo = { 180: "normal", 540: "slow", 0: "static" };
+  return Object.fromEntries(
+    Object.entries(frames).map(([state, spec]) => [
+      state,
+      {
+        label: spec.label,
+        tempo: tempo[spec.frameMs],
+        reducedMotionFrame: spec.reducedMotionFrame,
+        frames: spec.frames.map((frame) =>
+          [...frame.matchAll(/<(path|circle)([^>]*)\/>/g)].map(([, tag, attrs]) => {
+            const a = Object.fromEntries([...attrs.matchAll(/(\w+)="([^"]*)"/g)].map(([, k, v]) => [k, v]));
+            return tag === "path" ? { d: a.d } : { cx: Number(a.cx), cy: Number(a.cy), r: Number(a.r) };
+          }),
+        ),
+      },
+    ]),
+  );
 }
 
 async function createGalleryServer() {
@@ -78,7 +95,7 @@ async function createGalleryServer() {
   const resolvedId = "\0" + virtualId;
   const html = `<!doctype html>
 <html lang="zh-CN" data-theme="dark">
-<head><meta charset="utf-8"><title>Loader Gallery</title></head>
+<head><meta charset="utf-8"><title>Poetic Glyphs Gallery</title></head>
 <body><div id="root"></div><script type="module" src="/__loader_gallery_entry.ts"></script></body>
 </html>`;
   const entry = `
@@ -88,40 +105,34 @@ import '/src/styles/tokens.css';
 import '/src/styles/prototype.css';
 import '/src/styles/index.css';
 import '/src/features/workbench/workbench.css';
-import { Loader, LOADER_META } from '/src/components/visual/Loader.tsx';
+import { Loader, LOADER_META, LOADER_GLYPH } from '/src/components/visual/Loader.tsx';
+import { GLYPH_FRAMES } from '/src/components/visual/glyphFrames.ts';
+import { BrandMark } from '/src/components/visual/Marks.tsx';
 
-const KINDS = ['sonnet','thinking','searching','reading','planning','coding','waiting','delegating','settle','done','failed'];
+window.__GLYPH_FRAMES = GLYPH_FRAMES;
+window.__LOADER_GLYPH = LOADER_GLYPH;
+const KINDS = ${JSON.stringify(KINDS)};
+const SIZES = [14, 20, 32];
 
 function Gallery() {
   const [late, setLate] = useState(false);
   const [tick, setTick] = useState(0);
-  const [customTurn, setCustomTurn] = useState('var(--accent)');
+  const [override, setOverride] = useState(undefined);
   return React.createElement('div', { style: { padding: '24px', background: 'var(--bg)', color: 'var(--fg)', minHeight: '100vh', fontFamily: 'var(--font)' } },
     React.createElement('div', { style: { display: 'flex', gap: '8px', marginBottom: '16px', alignItems: 'center' } },
+      React.createElement(BrandMark, { size: 32, label: 'Sonnet' }),
       React.createElement('button', { id: 'mount-late', className: 'btn sec', onClick: () => setLate(true) }, 'mount-late'),
       React.createElement('button', { id: 'rerender', className: 'btn sec', onClick: () => setTick(t => t + 1) }, 'rerender ' + tick),
-      React.createElement('button', { id: 'turn-warn', className: 'btn sec', onClick: () => setCustomTurn('var(--warn)') }, 'turn-warn')
+      React.createElement('button', { id: 'color-warn', className: 'btn sec', onClick: () => setOverride('var(--warn)') }, 'color-warn')
     ),
-    React.createElement('div', { id: 'grid', style: { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '12px', maxWidth: '760px' } },
-      KINDS.map((k) => React.createElement('div', { key: k, style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '12px', background: 'var(--card-bg)', border: '1px solid var(--card-bd)', borderRadius: 'var(--rl)' } },
-        React.createElement(Loader, { kind: k, size: 22, turnColor: k === 'thinking' ? customTurn : undefined }),
+    React.createElement('div', { id: 'grid', style: { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '12px', maxWidth: '820px' } },
+      KINDS.map((k) => React.createElement('div', { key: k, 'data-kind': k, style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '12px', background: 'var(--card-bg)', border: '1px solid var(--card-bd)', borderRadius: 'var(--rl)' } },
+        SIZES.map((s) => React.createElement(Loader, { key: s, kind: k, size: s, color: k === 'thinking' && s === 20 ? override : undefined })),
         React.createElement('span', { style: { fontSize: '13px' } }, LOADER_META[k].name)
       ))
     ),
-    React.createElement('div', { className: 'think-card', style: { maxWidth: '520px', marginTop: '16px' } },
-      React.createElement(Loader, { kind: 'coding', size: 20 }),
-      React.createElement('div', { className: 'tc-body' },
-        React.createElement('div', { className: 'tc-title' },
-          React.createElement('span', null, 'Opus 4.6'),
-          React.createElement('span', { className: 'px-mode coding' }, LOADER_META.coding.label),
-          React.createElement('em', null, '00:14')
-        ),
-        React.createElement('div', { className: 'tc-text' }, '更新 src/components/visual/Loader.tsx')
-      ),
-      React.createElement('button', { className: 'btn sec' }, '停止')
-    ),
     late ? React.createElement('div', { id: 'late-host', style: { marginTop: '16px', display: 'flex', gap: '12px' } },
-      React.createElement(Loader, { kind: 'sonnet', size: 22 }),
+      React.createElement(Loader, { kind: 'thinking', size: 22 }),
       React.createElement(Loader, { kind: 'waiting', size: 22 })
     ) : null
   );
@@ -165,41 +176,55 @@ createRoot(document.getElementById('root')).render(React.createElement(Gallery))
   return { server, url: `http://127.0.0.1:${addr.port}/__loader_gallery` };
 }
 
+/** 读字形的共享时钟相位：第 0 帧的 (currentTime - delay) mod 周期 */
 async function readPhases(page, selectors) {
   return page.evaluate((map) => {
     const read = (selector) => {
       const el = document.querySelector(selector);
-      if (!el) return null;
-      const anims = el.getAnimations().filter((a) => a.animationName === "ksW");
-      if (!anims.length) return null;
-      const a = anims[0];
+      const frame = el?.querySelector(".sgf0");
+      if (!frame) return null;
+      const a = frame.getAnimations().find((x) => String(x.animationName).startsWith("sgF"));
+      if (!a) return null;
       const t = a.effect.getComputedTiming();
       const period = t.duration;
       const elapsed = a.currentTime - t.delay;
-      return {
-        playState: a.playState,
-        period,
-        phase: ((elapsed % period) + period) % period,
-        delay: t.delay,
-        currentTime: a.currentTime,
-      };
+      return { playState: a.playState, period, phase: ((elapsed % period) + period) % period };
     };
     return Object.fromEntries(Object.entries(map).map(([k, sel]) => [k, read(sel)]));
   }, selectors);
 }
 
+function phaseDiff(a, b) {
+  const raw = Math.abs(a.phase - b.phase);
+  return Math.min(raw, a.period - raw);
+}
+
+/** 当前可见的帧序号（visibility:visible 的 .sgf） */
+async function visibleFrames(page, selector) {
+  return page.evaluate(
+    (sel) =>
+      [...document.querySelectorAll(sel)].map((el) =>
+        [...el.querySelectorAll(".sgf")]
+          .map((g, i) => (getComputedStyle(g).visibility === "visible" ? i : -1))
+          .filter((i) => i >= 0),
+      ),
+    selector,
+  );
+}
+
 async function main() {
   checkSource();
-  checkPrototypeContract();
+  checkStyleContract();
+  const brandFrames = parseBrandFrames();
   fs.mkdirSync(OUT, { recursive: true });
 
   const dist = await serveDist();
   const gallery = await createGalleryServer();
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || "msedge", headless: true });
   const errors = [];
 
   try {
-    // 1. Real app verification + 4-way screenshots vs prototype
+    // 1. 真实应用：侧栏 / 轮次头部字形、共享时钟、后台暂停、减少动效
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       colorScheme: "dark",
@@ -215,100 +240,71 @@ async function main() {
     await page.goto(dist.url, { waitUntil: "networkidle" });
     await page.locator(".app").waitFor();
 
-    // Check sidebar waiting loader (14px) and turn header done loader (15px, once)
     const initial = await page.evaluate(() => {
-      const waitLoader = document.querySelector('.sess .gl.ks[data-loader-kind="waiting"]');
-      const doneLoader = document.querySelector('.ahead .gl.ks[data-loader-kind="done"]');
-      const doneAnim = doneLoader?.querySelector("path")?.getAnimations()?.[0];
+      const resolve = (expr) => {
+        const probe = document.createElement("span");
+        probe.style.color = expr;
+        document.body.append(probe);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return value;
+      };
+      const waitGlyph = document.querySelector('.sess .gl.sg[data-loader-kind="waiting"]');
+      const doneGlyph = document.querySelector('.ahead .gl.sg[data-loader-kind="done"]');
       return {
-        meterCount: document.querySelectorAll(".meter").length,
-        hasWait: Boolean(waitLoader),
-        waitBox: waitLoader?.getBoundingClientRect().width,
-        hasDone: Boolean(doneLoader),
-        doneOnce: doneLoader?.classList.contains("once"),
-        doneBox: doneLoader?.getBoundingClientRect().width,
-        doneAnimName: doneAnim?.animationName,
-        doneIterations: doneAnim?.effect?.getComputedTiming()?.iterations,
-        doneFill: doneAnim?.effect?.getComputedTiming()?.fill,
-        doneStroke: getComputedStyle(doneLoader?.querySelector("path")).stroke,
-        waitStroke: getComputedStyle(waitLoader?.querySelectorAll("path")[4]).stroke,
+        oldLoaders: document.querySelectorAll(".gl.ks, .meter, .ks-ghost").length,
+        waitBox: waitGlyph?.getBoundingClientRect().width,
+        waitGlyph: waitGlyph?.dataset.glyph,
+        waitColor: waitGlyph && getComputedStyle(waitGlyph).color,
+        warn: resolve("var(--warn)"),
+        doneBox: doneGlyph?.getBoundingClientRect().width,
+        doneStatic: doneGlyph?.classList.contains("static"),
+        doneAnims: doneGlyph ? doneGlyph.getAnimations({ subtree: true }).length : -1,
+        doneColor: doneGlyph && getComputedStyle(doneGlyph).color,
+        ok: resolve("var(--ok)"),
       };
     });
-    assert.equal(initial.meterCount, 0, "旧 Meter 不应再出现");
-    assert.equal(initial.hasWait, true);
+    assert.equal(initial.oldLoaders, 0, "旧笔触 Loader / Meter 不应再出现");
     assert.equal(initial.waitBox, 14);
-    assert.equal(initial.hasDone, true);
-    assert.equal(initial.doneOnce, true);
+    assert.equal(initial.waitGlyph, "waiting");
+    assert.equal(initial.waitColor, initial.warn, "待确认字形应使用 --warn");
     assert.equal(initial.doneBox, 15);
-    assert.equal(initial.doneAnimName, "ksO");
-    assert.equal(initial.doneIterations, 1);
-    assert.equal(initial.doneFill, "forwards");
-    assert.equal(initial.waitStroke, "rgb(214, 163, 90)", "dark waiting 强调笔应使用 --warn");
-    assert.equal(initial.doneStroke, "rgb(96, 179, 148)", "dark done 强调笔应使用 --ok");
+    assert.equal(initial.doneStatic, true, "完成字形是静帧");
+    assert.equal(initial.doneAnims, 0, "完成字形不应播放动画");
+    assert.equal(initial.doneColor, initial.ok, "完成字形应使用 --ok");
 
-    // Wait 950ms so done finishes once AND sidebar loader advances
-    await page.waitForTimeout(950);
-    const doneFinished = await page.evaluate(() => {
-      const doneLoader = document.querySelector('.ahead .gl.ks[data-loader-kind="done"]');
-      const anim = doneLoader?.querySelector("path")?.getAnimations()?.[0];
-      return {
-        playState: anim?.playState,
-        offset: getComputedStyle(doneLoader?.querySelector("path")).strokeDashoffset,
-      };
-    });
-    assert.equal(doneFinished.playState, "finished");
-    assert.equal(doneFinished.offset, "0px");
-
-    // Late-mount sync: open Palette (Ctrl+K) which mounts a second waiting loader
+    // 晚挂载同步：命令面板里再挂一个 waiting 字形
     await page.keyboard.press("Control+k");
-    await page.locator('.pal .gl.ks[data-loader-kind="waiting"]').waitFor({ state: "visible" });
+    await page.locator('.pal .gl.sg[data-loader-kind="waiting"]').waitFor({ state: "visible" });
     const appSync = await readPhases(page, {
-      side: '.sess .gl.ks[data-loader-kind="waiting"] path',
-      pal: '.pal .gl.ks[data-loader-kind="waiting"] path',
+      side: '.sess .gl.sg[data-loader-kind="waiting"]',
+      pal: '.pal .gl.sg[data-loader-kind="waiting"]',
     });
-    const rawDiff = Math.abs(appSync.side.phase - appSync.pal.phase);
-    const appPhaseDiff = Math.min(rawDiff, 3400 - rawDiff);
-    assert.ok(appPhaseDiff < 50, `侧栏与晚挂载命令面板 Loader 应共用时钟，实测差值 ${appPhaseDiff}ms`);
+    const appPhaseDiff = phaseDiff(appSync.side, appSync.pal);
+    assert.ok(appPhaseDiff < 50, `侧栏与晚挂载命令面板字形应共用时钟，实测差值 ${appPhaseDiff}ms`);
     await page.keyboard.press("Escape");
 
-    // Background tab pause test (simulated visibilitychange)
+    // 后台标签页：全部暂停且相位不漂移
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
       document.dispatchEvent(new Event("visibilitychange"));
     });
     const hiddenCheck = await page.evaluate(() => {
-      const paths = [...document.querySelectorAll(".gl.ks path")];
+      const frames = [...document.querySelectorAll(".gl.sg:not(.static) .sgf")];
       return {
         bodyHidden: document.body.classList.contains("doc-hidden"),
-        cssStates: [...new Set(paths.map((p) => getComputedStyle(p).animationPlayState))],
-        animStates: [
-          ...new Set(
-            paths
-              .flatMap((p) => p.getAnimations())
-              .filter((a) => a.playState !== "finished")
-              .map((a) => a.playState),
-          ),
-        ],
+        cssStates: [...new Set(frames.map((g) => getComputedStyle(g).animationPlayState))],
+        animStates: [...new Set(frames.flatMap((g) => g.getAnimations()).map((a) => a.playState))],
       };
     });
     assert.equal(hiddenCheck.bodyHidden, true);
     assert.deepEqual(hiddenCheck.cssStates, ["paused"]);
     assert.deepEqual(hiddenCheck.animStates, ["paused"]);
-
-    // Verify phase stays synced after spending time hidden and returning
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const pausedPhase = (await readPhases(page, {
-      side: '.sess .gl.ks[data-loader-kind="waiting"] path',
-    })).side.phase;
+    const sideSel = { side: '.sess .gl.sg[data-loader-kind="waiting"]' };
+    const pausedPhase = (await readPhases(page, sideSel)).side;
     await page.waitForTimeout(450);
-    const stillPausedPhase = (await readPhases(page, {
-      side: '.sess .gl.ks[data-loader-kind="waiting"] path',
-    })).side.phase;
-    const pausedDrift = Math.min(
-      Math.abs(stillPausedPhase - pausedPhase),
-      3400 - Math.abs(stillPausedPhase - pausedPhase),
-    );
-    assert.ok(pausedDrift < 5, `后台标签页隐藏期间动画应完全静止，实测漂移 ${pausedDrift}ms (from ${pausedPhase} to ${stillPausedPhase})`);
+    const stillPaused = (await readPhases(page, sideSel)).side;
+    assert.ok(phaseDiff(pausedPhase, stillPaused) < 5, "隐藏期间字形应完全静止");
 
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
@@ -316,158 +312,136 @@ async function main() {
     });
     await page.waitForTimeout(120);
     await page.keyboard.press("Control+k");
-    await page.locator('.pal .gl.ks[data-loader-kind="waiting"]').waitFor({ state: "visible" });
+    await page.locator('.pal .gl.sg[data-loader-kind="waiting"]').waitFor({ state: "visible" });
     const resumeSync = await readPhases(page, {
-      side: '.sess .gl.ks[data-loader-kind="waiting"] path',
-      pal: '.pal .gl.ks[data-loader-kind="waiting"] path',
+      side: '.sess .gl.sg[data-loader-kind="waiting"]',
+      pal: '.pal .gl.sg[data-loader-kind="waiting"]',
     });
-    const rawResumeDiff = Math.abs(resumeSync.side.phase - resumeSync.pal.phase);
-    const resumeDiff = Math.min(rawResumeDiff, 3400 - rawResumeDiff);
-    assert.ok(resumeDiff < 50, `从后台恢复后晚挂载 Loader 仍应同步，实测差值 ${resumeDiff}ms`);
+    const resumeDiff = phaseDiff(resumeSync.side, resumeSync.pal);
+    assert.ok(resumeDiff < 50, `从后台恢复后晚挂载字形仍应同步，实测差值 ${resumeDiff}ms`);
     await page.keyboard.press("Escape");
 
-    // Verify app reduce_motion toggle & OS prefers-reduced-motion
+    // 应用内「减少动效」：只显示 reducedMotionFrame
     await page.locator('button[aria-label="设置"]').click();
     await page.getByRole("tab", { name: "对话与交互" }).click();
     await page.getByRole("switch", { name: "减少动效" }).click();
     await page.waitForFunction(() => document.documentElement.classList.contains("nomotion"));
-    const appReduced = await page.evaluate(() =>
-      [...document.querySelectorAll(".gl.ks path")].map((p) => [
-        getComputedStyle(p).animationName,
-        getComputedStyle(p).strokeDashoffset,
-      ]),
-    );
+    const reducedCheck = async () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll(".gl.sg")].map((el) => {
+          const shown = [...el.querySelectorAll(".sgf")].filter((g) => getComputedStyle(g).visibility === "visible");
+          return {
+            shown: shown.length,
+            isRm: shown.every((g) => g.classList.contains("rm")),
+            anims: el.getAnimations({ subtree: true }).length,
+          };
+        }),
+      );
+    const appReduced = await reducedCheck();
     assert.ok(appReduced.length > 0);
-    assert.ok(appReduced.every(([name, off]) => name === "none" && off === "0px"), "nomotion 下应显示完整静态笔画");
+    assert.ok(appReduced.every((r) => r.shown === 1 && r.isRm && r.anims === 0), "nomotion 下每个字形只显示代表静帧");
     await page.getByRole("switch", { name: "减少动效" }).click();
     await page.waitForFunction(() => !document.documentElement.classList.contains("nomotion"));
-    // Verify toggling nomotion off re-syncs all looping loaders together
-    await page.waitForTimeout(300);
-    await page.keyboard.press("Control+k");
-    await page.locator('.pal .gl.ks[data-loader-kind="waiting"]').waitFor({ state: "visible" });
-    const afterNoMotionSync = await readPhases(page, {
-      side: '.sess .gl.ks[data-loader-kind="waiting"] path',
-      pal: '.pal .gl.ks[data-loader-kind="waiting"] path',
-    });
-    const afterNoMotionDiff = Math.min(
-      Math.abs(afterNoMotionSync.side.phase - afterNoMotionSync.pal.phase),
-      3400 - Math.abs(afterNoMotionSync.side.phase - afterNoMotionSync.pal.phase),
-    );
-    assert.ok(afterNoMotionDiff < 50, `关闭减少动效后晚挂载 Loader 仍应同步，实测差值 ${afterNoMotionDiff}ms`);
     await page.keyboard.press("Escape");
 
     await page.emulateMedia({ reducedMotion: "reduce" });
-    const osReduced = await page.evaluate(() =>
-      [...document.querySelectorAll(".gl.ks path")].map((p) => [
-        getComputedStyle(p).animationName,
-        getComputedStyle(p).strokeDashoffset,
-      ]),
-    );
-    assert.ok(osReduced.every(([name, off]) => name === "none" && off === "0px"), "系统减少动态效果下应显示完整静态笔画");
+    const osReduced = await reducedCheck();
+    assert.ok(osReduced.every((r) => r.shown === 1 && r.isRm && r.anims === 0), "系统减少动态效果下只显示代表静帧");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
 
-    // New session loader (78px thinking) & Review empty state (52px done)
-    await page.locator(".sess").nth(1).click();
-    await page.getByRole("button", { name: /审阅/ }).first().click().catch(async () => {
-      await page.keyboard.press("Control+Shift+b");
-    });
+    // 新会话页 78px 思考字形
     await page.keyboard.press("Control+n");
-    await page.locator('#v-new .nmark .gl.ks[data-loader-kind="thinking"]').waitFor({ state: "visible" });
-    const newMarkSize = await page.locator('#v-new .nmark .gl.ks').boundingBox();
+    await page.locator('#v-new .nmark .gl.sg[data-loader-kind="thinking"]').waitFor({ state: "visible" });
+    const newMarkSize = await page.locator("#v-new .nmark .gl.sg").boundingBox();
     assert.equal(newMarkSize.width, 78);
     assert.equal(newMarkSize.height, 78);
 
-    // Light/dark × 1440/1100 app vs prototype screenshots (with reduced motion for crisp stroke comparison)
-    const protoPage = await context.newPage();
-    await protoPage.route(/^https?:/, (route) => route.abort());
-    await protoPage.emulateMedia({ reducedMotion: "reduce" });
-    await protoPage.goto(pathToFileURL(path.join(ROOT, "design/prototype.html")).href);
-
-    await page.locator(".sess").first().click();
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    for (const width of [1440, 1100]) {
-      await page.setViewportSize({ width, height: 900 });
-      await protoPage.setViewportSize({ width, height: 900 });
-      for (const theme of ["light", "dark"]) {
-        await page.evaluate((t) => {
-          localStorage.setItem("sonnet-theme", t);
-        }, theme);
-        await page.goto(dist.url, { waitUntil: "networkidle" });
-        await page.waitForFunction((t) => document.documentElement.dataset.theme === t, theme);
-        await page.evaluate(() => document.fonts.ready);
-        await page.waitForTimeout(180);
-        await page.screenshot({ path: path.join(OUT, `app-${theme}-${width}.png`) });
-
-        await protoPage.evaluate(async (t) => {
-          window.setTheme(t);
-          await document.fonts.ready;
-        }, theme);
-        await protoPage.waitForTimeout(120);
-        await protoPage.screenshot({ path: path.join(OUT, `proto-${theme}-${width}.png`) });
-      }
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((t) => localStorage.setItem("sonnet-theme", t), theme);
+      await page.goto(dist.url, { waitUntil: "networkidle" });
+      await page.waitForFunction((t) => document.documentElement.dataset.theme === t, theme);
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: path.join(OUT, `app-${theme}.png`) });
     }
 
-    // 2. Gallery: all 11 kinds + turnColor + late-mount sync + non-replay on rerender
+    // 2. 字形画廊：帧数据与资源包一致、映射、尺寸、颜色覆盖、晚挂载同步、静帧不重播
     const gPage = await context.newPage();
-    gPage.on("pageerror", (e) => {
-      console.error("gallery pageerror:", e.message);
-      errors.push(`gallery pageerror: ${e.message}`);
-    });
+    gPage.on("pageerror", (e) => errors.push(`gallery pageerror: ${e.message}`));
     gPage.on("console", (m) => {
-      if (m.type() === "error") {
-        console.error("gallery console.error:", m.text());
-        errors.push(`gallery console.error: ${m.text()}`);
-      }
+      if (m.type() === "error") errors.push(`gallery console.error: ${m.text()}`);
     });
-    await gPage.emulateMedia({ reducedMotion: "no-preference" });
-    await gPage.setViewportSize({ width: 900, height: 520 });
+    await gPage.setViewportSize({ width: 900, height: 620 });
     await gPage.goto(gallery.url, { waitUntil: "networkidle" });
-    await gPage.waitForTimeout(900);
+    await gPage.waitForFunction(() => Boolean(window.__GLYPH_FRAMES));
 
-    // Check done/failed finished once and don't replay on rerender
-    const beforeRerender = await gPage.evaluate(() =>
-      ["done", "failed"].map((k) => {
-        const anim = document.querySelector(`.gl.ks[data-loader-kind="${k}"] path`)?.getAnimations()?.[0];
-        return { k, state: anim?.playState, currentTime: anim?.currentTime };
-      }),
-    );
-    await gPage.locator("#rerender").click();
-    await gPage.waitForTimeout(60);
-    const afterRerender = await gPage.evaluate(() =>
-      ["done", "failed"].map((k) => {
-        const anim = document.querySelector(`.gl.ks[data-loader-kind="${k}"] path`)?.getAnimations()?.[0];
-        return { k, state: anim?.playState, currentTime: anim?.currentTime };
-      }),
-    );
-    for (let i = 0; i < beforeRerender.length; i++) {
-      assert.equal(beforeRerender[i].state, "finished");
-      assert.equal(afterRerender[i].state, "finished", `${beforeRerender[i].k} 重渲染后不应重播`);
+    const appFrames = await gPage.evaluate(() => JSON.parse(JSON.stringify(window.__GLYPH_FRAMES)));
+    assert.deepEqual(appFrames, brandFrames, "glyphFrames.ts 必须与 assets/brand/components/frames.json 逐帧一致");
+    const mapping = await gPage.evaluate(() => ({ ...window.__LOADER_GLYPH }));
+    assert.deepEqual(mapping, EXPECTED_GLYPH);
+
+    // 每个 kind × 尺寸：盒子固定、任一时刻恰好一帧可见
+    for (const kind of KINDS) {
+      const boxes = await gPage.evaluate(
+        (k) => [...document.querySelectorAll(`[data-kind="${k}"] .gl.sg`)].map((el) => el.getBoundingClientRect().width),
+        kind,
+      );
+      assert.deepEqual(boxes, [14, 20, 32], `${kind} 字形尺寸应固定`);
+      const shown = await visibleFrames(gPage, `[data-kind="${kind}"] .gl.sg`);
+      assert.ok(shown.every((f) => f.length === 1), `${kind} 任一时刻只显示一帧，实测 ${JSON.stringify(shown)}`);
     }
 
-    // Late mount sync across different kinds (sonnet & waiting vs thinking)
+    // 12–14px 单点帧：圆点直径 ≥ 2px
+    const dotPx = await gPage.evaluate(() =>
+      [...document.querySelectorAll('[data-kind="searching"] .gl.sg, [data-kind="waiting"] .gl.sg')]
+        .filter((el) => el.getBoundingClientRect().width <= 14)
+        .flatMap((el) =>
+          [...el.querySelectorAll("circle")].map((c) => {
+            const r = Number(c.getAttribute("r"));
+            const sw = parseFloat(getComputedStyle(c).strokeWidth) || 0;
+            return ((r * 2 + sw) / 26) * el.getBoundingClientRect().width;
+          }),
+        ),
+    );
+    assert.ok(dotPx.length > 0 && Math.min(...dotPx) >= 1.9, `小尺寸圆点应约 ≥2px，实测最小 ${Math.min(...dotPx)}px`);
+
+    // 静帧不重播
+    await gPage.locator("#rerender").click();
+    const terminal = await gPage.evaluate(() =>
+      ["settle", "done", "failed"].map((k) => document.querySelector(`[data-kind="${k}"] .gl.sg`).getAnimations({ subtree: true }).length),
+    );
+    assert.deepEqual(terminal, [0, 0, 0], "完成 / 报错 / 沉淀不应有动画");
+
+    // 晚挂载同周期字形同相
     await gPage.locator("#mount-late").click();
     await gPage.locator("#late-host").waitFor({ state: "visible" });
     const gSync = await readPhases(gPage, {
-      thinking: '.gl.ks[data-loader-kind="thinking"] path',
-      sonnet: '#late-host .gl.ks[data-loader-kind="sonnet"] path',
-      waiting: '#late-host .gl.ks[data-loader-kind="waiting"] path',
+      thinking: '[data-kind="thinking"] .gl.sg',
+      lateThinking: '#late-host .gl.sg[data-loader-kind="thinking"]',
+      waiting: '[data-kind="waiting"] .gl.sg',
+      lateWaiting: '#late-host .gl.sg[data-loader-kind="waiting"]',
     });
-    for (const key of ["sonnet", "waiting"]) {
-      const raw = Math.abs(gSync.thinking.phase - gSync[key].phase);
-      const diff = Math.min(raw, 3400 - raw);
-      assert.ok(diff < 50, `gallery thinking 与晚挂载 ${key} 相位差应 <50ms，实测 ${diff}ms`);
-    }
+    assert.ok(phaseDiff(gSync.thinking, gSync.lateThinking) < 50, "晚挂载 thinking 应与已有 thinking 同相");
+    assert.ok(phaseDiff(gSync.waiting, gSync.lateWaiting) < 50, "晚挂载 waiting 应与已有 waiting 同相");
+    assert.equal(gSync.waiting.period, 5 * 540);
+    assert.equal(gSync.thinking.period, 7 * 180);
 
-    // Verify turnColor override
-    await gPage.locator("#turn-warn").click();
-    const turnColor = await gPage.evaluate(() =>
-      getComputedStyle(document.querySelector('.gl.ks[data-loader-kind="thinking"] path:last-child')).stroke,
-    );
-    assert.equal(turnColor, "rgb(214, 163, 90)", "accent 笔应跟随 --turn 自定义颜色");
+    // 颜色覆盖
+    await gPage.locator("#color-warn").click();
+    const colors = await gPage.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--warn)";
+      document.body.append(probe);
+      const warn = getComputedStyle(probe).color;
+      probe.remove();
+      const el = document.querySelectorAll('[data-kind="thinking"] .gl.sg')[1];
+      return { warn, actual: getComputedStyle(el).color };
+    });
+    assert.equal(colors.actual, colors.warn, "color 属性应覆盖主题色");
 
-    // Capture static gallery in dark & light
-    await gPage.emulateMedia({ reducedMotion: "reduce" });
     for (const theme of ["dark", "light"]) {
-      await gPage.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await gPage.evaluate((t) => {
+        document.documentElement.dataset.theme = t;
+      }, theme);
       await gPage.waitForTimeout(80);
       await gPage.screenshot({ path: path.join(OUT, `gallery-${theme}.png`) });
     }
@@ -475,6 +449,7 @@ async function main() {
     console.log("loader verification passed:", {
       appPhaseDiffMs: Number(appPhaseDiff.toFixed(1)),
       resumeDiffMs: Number(resumeDiff.toFixed(1)),
+      minDotPx: Number(Math.min(...dotPx).toFixed(2)),
       out: OUT,
     });
     assert.deepEqual(errors, [], `控制台/页面错误: ${errors.join("; ")}`);

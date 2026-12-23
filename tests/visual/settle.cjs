@@ -65,7 +65,7 @@ async function main() {
   checkSource();
   fs.mkdirSync(OUT, { recursive: true });
   const dist = await serveDist();
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || "msedge", headless: true });
   const errors = [];
 
   try {
@@ -129,10 +129,10 @@ async function main() {
     const collapsedBox = await page.locator("#szone").boundingBox();
     const footBox = await page.locator(".sfoot-wrap").boundingBox();
     assert.ok(collapsedBox.y + collapsedBox.height <= footBox.y, "已沉淀区应固定在底栏上方");
-    const idleSettleAnim = await page.evaluate(() =>
-      getComputedStyle(document.querySelector("#szone .sz-ic .gl.ks path")).animationName,
+    const idleSettleAnim = await page.evaluate(
+      () => document.querySelector("#szone .sz-ic .gl.sg").getAnimations({ subtree: true }).length,
     );
-    assert.equal(idleSettleAnim, "none", "平时沉淀图形应静止");
+    assert.equal(idleSettleAnim, 0, "平时沉淀字形应静止");
 
     await page.locator("#szone .sz-head").click();
     await page.waitForTimeout(300);
@@ -162,10 +162,11 @@ async function main() {
     assert.equal(await page.locator("#szone.armed").count(), 1);
     const armedHint = await page.evaluate(() => getComputedStyle(document.querySelector("#szone .sz-t"), "::after").content);
     assert.match(armedHint, /拖到这里/);
-    const armedAnim = await page.evaluate(() =>
-      getComputedStyle(document.querySelector("#szone .sz-ic .gl.ks path")).animationName,
+    // Poetic Glyphs 的完成态是静帧：拿起时只靠沉淀区高亮与文案提示，字形本身不动
+    const armedAnim = await page.evaluate(
+      () => document.querySelector("#szone .sz-ic .gl.sg").getAnimations({ subtree: true }).length,
     );
-    assert.equal(armedAnim, "ksW", "拖动拿起时沉淀图形应加速播放");
+    assert.equal(armedAnim, 0, "拖动拿起时沉淀字形仍为静帧");
 
     await page.keyboard.press("Escape");
     assert.equal(await page.locator("#szone.armed").count(), 0, "Esc 应立即解除沉淀区高亮");
