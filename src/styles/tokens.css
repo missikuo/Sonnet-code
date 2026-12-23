@@ -161,7 +161,6 @@
 /* ================= 配色：森林 Forest（默认） ================= */
 [data-theme='light'] {
   --brand-turn: var(--volta-deep);
-  --brand-turn-inv: var(--volta-light);
   color-scheme: light;
   --window: #ffffff;
   --shell-solid: #f6f6f6;
@@ -235,7 +234,6 @@
 
 [data-theme='dark'] {
   --brand-turn: var(--volta-light);
-  --brand-turn-inv: var(--volta-deep);
   color-scheme: dark;
   --window: #242624;
   --shell-solid: #242624;
@@ -452,8 +450,6 @@
   --line: var(--border-3);
   --sb-pill: var(--sidebar-active);
   --sb-pill-hover: var(--sidebar-hover);
-  --sb-tile: var(--text);
-  --sb-tile-fg: var(--content);
   --sb-tree: var(--border-2);
   --sb-sec: var(--text-4);
   --card-bg: var(--elevated);

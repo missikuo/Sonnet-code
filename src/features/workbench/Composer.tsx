@@ -268,14 +268,12 @@ export function Composer({
   const enterToSend = wb.snapshot.preferences.enter_to_send;
   const hasDraft = draft.trim().length > 0 || refs.length > 0;
   const sendMode = wb.snapshot.preferences.send_mode;
-  type Delivery="steer"|"queue"|"interrupt";
-  const [choice,setChoice]=useState<Delivery>();
+  type Delivery="steer"|"queue";
   const [editing,setEditing]=useState<{id:string,text:string}|null>(null);
   const [staging,setStaging]=useState(false);
   const [dynamicSlash, setDynamicSlash] = useState<SlashCommandInfo[]>([]);
   const activeId=useRef(task?.id);
   activeId.current=task?.id;
-  useEffect(()=>setChoice(undefined),[task?.id,task?.state,profile?.id]);
   useEffect(() => {
     if (!isTauri() || !task?.id) {
       setDynamicSlash([]);
@@ -296,7 +294,7 @@ export function Composer({
   }, [task?.id]);
   const nativeSteer=profile?.provider==="codex";
   const delivery:Delivery|undefined=task?.state==="run"?
-    (choice??(nativeSteer&&sendMode==="steer"?"steer":"queue")):isRunning?"queue":undefined;
+    (nativeSteer&&sendMode==="steer"?"steer":"queue"):isRunning?"queue":undefined;
   const canSteerNow=delivery==="steer";
 
   useEffect(() => {
@@ -710,7 +708,6 @@ export function Composer({
       dir,
     };
 
-    if(delivery==="interrupt"&&!await wb.confirm("中断当前轮次并优先发送？","当前轮次会停止，已完成的修改将保留，已有队列顺序保持不变。","中断并发送"))return;
     if (onSendPrompt) {
       setSending(true);
       try {
@@ -977,8 +974,7 @@ export function Composer({
       ? task?.state === "ask"
         ? "先处理上面的审批，或者告诉它怎么改"
         : canSteerNow
-          ? "插话，模型确认后接收"
-          : delivery==="interrupt"?"发送后将中断当前轮次"
+          ? "引导：模型确认后接收"
           : "添加到队列"
       : task && task.turns.length > 0
         ? "继续对话…  @ 引用文件，/ 输入命令"
@@ -1031,9 +1027,9 @@ export function Composer({
                 setSending(true);
                 try{
                   await desktop.send({task_id:task.id,profile_id:profile.id,model,effort,mode,dir,prompt:entry.prompt,refs:entry.refs,conflict:null},"promote",entry.id);
-                  wb.notify("已确认插话");
+                  wb.notify("已改为引导");
                 }catch(error){wb.reportError(error)}finally{setSending(false);void wb.refreshTask(task.id)}
-              }}>立即插话</button>}
+              }}>改为引导</button>}
               {idx>0&&<button type="button" className="btn ghost" onClick={()=>void wb.editTask(task.id,{kind:"move_queued",id:entry.id,position:idx-1}).catch(wb.reportError)}>上移</button>}
               {idx+1<task.queue.length&&<button type="button" className="btn ghost" onClick={()=>void wb.editTask(task.id,{kind:"move_queued",id:entry.id,position:idx+1}).catch(wb.reportError)}>下移</button>}
               <button
@@ -1134,11 +1130,6 @@ export function Composer({
           <Icon name="down" className="wb-nopts-dd" />
         </button>
         <span className="sp" />
-        {task?.state==="run"&&<select className="wb-pill wb-delivery" aria-label="运行时发送方式" value={delivery} onChange={event=>setChoice(event.target.value as Delivery)}>
-          <option value="queue">排队</option>
-          {nativeSteer&&<option value="steer">立即插话</option>}
-          <option value="interrupt">中断并发送</option>
-        </select>}
         <button
           type="button"
           className="wb-pill wb-model"

@@ -758,14 +758,14 @@ export function SettingsView(props: SettingsViewProps) {
         <div className="scrow">
           <div className="scrow-l">
             <b>执行中发送消息</b>
-            <small>默认立即发送；排队等待会将新指令加入本轮之后</small>
+            <small>默认引导：新消息在本轮中途交给模型；排队则等本轮结束后再发送（仅 Codex 支持引导，其他按排队处理）</small>
           </div>
           <div className="scrow-r">
             <div className="sseg" role="radiogroup" aria-label="执行中发送消息">
               {(
                 [
-                  { value: "steer", label: "立即插话" },
-                  { value: "queue", label: "排队等待" },
+                  { value: "steer", label: "引导" },
+                  { value: "queue", label: "排队" },
                 ] as const
               ).map((option) => (
                 <button

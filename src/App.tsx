@@ -1199,7 +1199,7 @@ export default function App() {
             ),
           }));
           notify(
-            isSteer ? "预览模式：已按立即插话加入队首" : "预览模式：已加入排队",
+            isSteer ? "预览模式：已按引导加入队首" : "预览模式：已加入排队",
           );
           return true;
         }
@@ -1312,7 +1312,7 @@ export default function App() {
         await refreshTask(result.task_id, workspaceRef.current?.id);
         openTask(result.task_id, "work");
         if (result.kind === "queued") notify("已加入排队");
-        else if (result.kind === "steered") notify("已立即插话");
+        else if (result.kind === "steered") notify("已引导");
         return true;
       } catch (err) {
         reportError(err);
@@ -2712,7 +2712,7 @@ export default function App() {
                 onClick={(event) => openWorkspaceMenu(event.currentTarget)}
               >
                 <span className="ws-mark">
-                  <BrandMark tile size={16} />
+                  <BrandMark size={20} />
                 </span>
                 <span>{workspace?.name ?? "选择项目"}</span>
                 <Icon name="down" className="down" />

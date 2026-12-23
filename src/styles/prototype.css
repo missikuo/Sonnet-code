@@ -36,7 +36,7 @@ header .sbopen{grid-column:1;display:none;margin-right:6px}
 .sbh .n{display:flex;align-items:center;gap:8px;height:32px;padding:0 6px 0 4px;border-radius:var(--r-md);font:600 var(--fs-md)/1 var(--font);letter-spacing:0;color:var(--text);min-width:0;flex:0 1 auto}
 .sbh .n>span:not(.ws-mark){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbh .n .down{width:14px;height:14px;color:var(--muted);flex:none}
-.sbh .n .ws-mark{width:22px;height:22px;border-radius:var(--r-circle);background:var(--sb-tile);display:inline-grid;place-items:center;flex:none}
+.sbh .n .ws-mark{width:22px;height:22px;display:inline-grid;place-items:center;flex:none}
 .sbh .n:hover{background:var(--sb-pill-hover)}
 .sbh .sp{flex:1;min-width:0}
 .sbh .ib{width:28px;height:28px;border-radius:var(--r-sm);color:var(--text-2);flex:none}

@@ -91,10 +91,9 @@ export function BrandMark({
   size = 16,
   className,
   label,
-  tile = false,
-}: MarkProps & { tile?: boolean }) {
-  const ink = tile ? 'var(--sb-tile-fg)' : 'currentColor'
-  const turn = tile ? 'var(--brand-turn-inv)' : 'var(--brand-turn)'
+}: MarkProps) {
+  const ink = 'currentColor'
+  const turn = 'var(--brand-turn)'
   const weight = size <= 18 ? 1.35 : size <= 28 ? 1.15 : 1
   return (
     <svg
