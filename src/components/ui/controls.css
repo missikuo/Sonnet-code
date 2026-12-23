@@ -37,12 +37,10 @@
   border-radius: var(--r);
   color: var(--text-3);
 }
-@media (hover: hover) {
   .ib:hover {
     background: var(--fill-2);
     color: var(--text);
   }
-}
 .ib.on {
   background: var(--fill-2);
   color: var(--text);
@@ -68,11 +66,9 @@
 .btn.ghost {
   color: var(--text-2);
 }
-@media (hover: hover) {
   .btn.ghost:hover {
     background: var(--fill-2);
   }
-}
 .btn.danger {
   color: var(--error);
 }
@@ -163,7 +159,8 @@
   display: none;
   font-size: var(--fs-sm);
   max-width: var(--overlay-width);
-  max-height: min(72dvh, 520px, var(--overlay-height));
+  /* --pop-room：定位时算出的可用高度（放不下时浮层限高、内部滚动） */
+  max-height: min(72dvh, 520px, var(--pop-room, var(--overlay-height)));
   overflow: auto;
   scrollbar-width: thin;
 }
@@ -181,12 +178,10 @@
   white-space: nowrap;
   cursor: pointer;
 }
-@media (hover: hover) {
   .mi:hover {
     background: var(--fill-2);
     color: var(--text);
   }
-}
 .mi.hl {
   background: var(--fill-2);
   color: var(--text);

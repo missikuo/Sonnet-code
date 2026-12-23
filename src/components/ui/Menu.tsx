@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from '../visual'
 import { Picker } from './Picker'
 import { overlayPosition } from './overlayPosition'
@@ -27,7 +27,7 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
   close.current = onClose
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const shouldRestoreRef = useRef(false)
-  const [pos, setPos] = useState<{ left: number; top: number }>({ left: -9999, top: -9999 })
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number }>({ left: -9999, top: -9999 })
 
   useLayoutEffect(() => {
     if (!state || !ref.current) return
@@ -40,13 +40,9 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
     const observer = new ResizeObserver(position)
     observer.observe(element)
     window.addEventListener('resize', position)
-    window.visualViewport?.addEventListener('resize', position)
-    window.visualViewport?.addEventListener('scroll', position)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', position)
-      window.visualViewport?.removeEventListener('resize', position)
-      window.visualViewport?.removeEventListener('scroll', position)
     }
   }, [state])
 
@@ -167,7 +163,12 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
     })
   }
   return (
-    <div ref={ref} className="pop show" role="menu" style={{ left: pos.left, top: pos.top }}>
+    <div
+      ref={ref}
+      className="pop show"
+      role="menu"
+      style={{ left: pos.left, top: pos.top, '--pop-room': pos.maxHeight === undefined ? undefined : `${pos.maxHeight}px` } as CSSProperties}
+    >
       {picker ? <Picker key={picker} entries={entries} choose={choose} onError={onError} /> : entries.map((entry, idx) =>
         entry.heading ? (
           <div key={`h-${idx}`} className={idx > 0 ? 'mh mgap' : 'mh'} role="presentation">

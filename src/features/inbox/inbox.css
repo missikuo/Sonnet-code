@@ -41,10 +41,8 @@
     box-shadow var(--duration-ui-fast);
 }
 
-@media (hover: hover) {
   #v-inbox .rowl .li:hover {
   background: var(--fill-4);
-}
 }
 
 #v-inbox .rowl .li.act {
@@ -268,11 +266,9 @@
   color: var(--success);
 }
 
-@media (hover: hover) {
   .inbox-handled:hover:not(:disabled) {
   background: var(--fill-3);
   color: var(--text);
-}
 }
 
 .inbox-handled:disabled {
@@ -310,11 +306,9 @@
   transform: rotate(180deg);
 }
 
-@media (hover: hover) {
   .inbox-expand:hover {
   background: var(--fill-2);
   color: var(--text);
-}
 }
 
 .inbox-inline {
@@ -402,10 +396,8 @@
   cursor: pointer;
 }
 
-@media (hover: hover) {
   .inbox-q-opt:hover {
   background: var(--fill-3);
-}
 }
 
 .inbox-q-opt.on {

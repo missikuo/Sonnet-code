@@ -67,12 +67,10 @@
     background var(--duration-ui-fast);
 }
 
-@media (hover: hover) {
   #onboard .px-sc-item:hover {
   border-color: var(--primary);
   color: var(--text);
   background: var(--raised);
-}
 }
 
 #onboard .px-sc-item.act {
@@ -92,11 +90,7 @@
   }
 }
 
-@media (max-width: 720px) {
-  #onboard.ob-root {
-    padding: var(--space-16) var(--space-6) var(--space-10);
-  }
-}
+
 
 .ob-status-text {
   flex: 1;

@@ -44,11 +44,9 @@
     color var(--duration-ui-fast);
 }
 
-@media (hover: hover) {
   #w-comp .comp-mini:hover {
   border-color: var(--primary);
   color: var(--text);
-}
 }
 
 #w-comp .comp-mini .cm-txt {
@@ -75,12 +73,10 @@
   flex: none;
 }
 
-@media (hover: hover) {
   #w-comp .comp-mini .cm-btn:hover {
   background: var(--primary-bg);
   color: var(--primary);
   border-color: var(--clear);
-}
 }
 
 #w-comp.collapsed .composer {
@@ -311,11 +307,9 @@ button.lk {
   border-radius: var(--r-xs);
 }
 
-@media (hover: hover) {
   .wb-step-btn:hover {
   background: var(--fill-2);
   color: var(--text-2);
-}
 }
 
 .wb-step-btn .wb-step-mark {
@@ -521,10 +515,8 @@ button.lk {
   border-radius: var(--r);
 }
 
-@media (hover: hover) {
   .wb-li-btn:hover {
   background: var(--fill-2);
-}
 }
 
 .wb-frow-btn {
@@ -582,11 +574,9 @@ button.lk {
   font: var(--fs-xs) var(--mono);
 }
 
-@media (hover: hover) {
   .wb-ibr-branch:hover {
   background: var(--fill-2);
   color: var(--text);
-}
 }
 
 .wb-ibr-sync {
@@ -862,11 +852,9 @@ button.lk {
   color: var(--text-2);
 }
 
-@media (hover: hover) {
   .wb-ft-row:hover {
   background: var(--fill-2);
   color: var(--text);
-}
 }
 
 .wb-ft-row.act {
@@ -923,10 +911,8 @@ button.lk {
   text-align: left;
 }
 
-@media (hover: hover) {
   .wb-ft-match:hover {
   background: var(--fill-2);
-}
 }
 
 .wb-ft-match-path {
@@ -1032,9 +1018,7 @@ button.lk {
 }
 .wb-prompt-actions .ib { width: 26px; height: 26px; }
 .wb-prompt-actions .i { width: 14px; height: 14px; }
-@media (hover: hover) {
   .wb-prompt:not(:hover, :focus-within, :has(textarea)) .wb-prompt-actions { opacity: 0; }
-}
 .wb-prompt .wb-user:has(textarea) { width: 100%; max-width: none; }
 .wb-prompt textarea {
   display: block;
@@ -1114,11 +1098,9 @@ button.lk {
   color: var(--text-3);
 }
 
-@media (hover: hover) {
   .wb-act-head:hover {
   background: var(--fill-2);
   color: var(--text-2);
-}
 }
 
 .wb-act-chev {
@@ -1222,10 +1204,8 @@ button.lk {
   cursor: default;
 }
 
-@media (hover: hover) {
   .wb-act-item .wb-step-btn:disabled:hover {
   background: var(--clear);
-}
 }
 
 .wb-act-item .wb-step-mark {
@@ -1358,10 +1338,8 @@ button.lk {
 }
 
 /* 赞 / 踩：选中态用强调色 */
-@media (hover: hover) {
   .wb-fb.on:hover {
   color: var(--primary);
-}
 }
 .wb-fb.on {
   color: var(--primary);
@@ -1458,10 +1436,8 @@ button.lk {
   background: var(--fill-3);
 }
 
-@media (hover: hover) {
   .wb-qtab:hover {
   color: var(--text);
-}
 }
 
 .wb-qtab.on {
@@ -1502,11 +1478,9 @@ button.lk {
   cursor: pointer;
 }
 
-@media (hover: hover) {
   .wb-qopt:hover {
   background: var(--fill-2);
   color: var(--text);
-}
 }
 
 .wb-qopt.on {
@@ -1687,11 +1661,9 @@ button.lk {
   corner-shape: round;
 }
 
-@media (hover: hover) {
   .wb-cbtn:hover {
   background: var(--fill-2);
   color: var(--text);
-}
 }
 
 .wb-cbtn .i {
@@ -1715,11 +1687,9 @@ button.lk {
   corner-shape: round;
 }
 
-@media (hover: hover) {
   .wb-pill:hover:not(:disabled) {
   background: var(--fill-2);
   color: var(--text);
-}
 }
 
 .wb-pill:disabled {
@@ -1775,9 +1745,7 @@ button.lk {
   color: var(--text-3);
   border-radius: var(--r-sm);
 }
-@media (hover: hover) {
   .branch-picker:hover { background: var(--fill-2); color: var(--text); }
-}
 .branch-picker .i { flex: none; }
 .branch-picker span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nopts:has(.branch-picker) { max-width: 100%; flex-wrap: wrap; }
@@ -1803,10 +1771,8 @@ button.lk {
   color: var(--on-primary);
 }
 
-@media (hover: hover) {
   .wb-send:hover:not(:disabled) {
   background: var(--primary-hover);
-}
 }
 
 .wb-send:active:not(:disabled),
@@ -1826,10 +1792,8 @@ button.lk {
   background: var(--run-stop);
 }
 
-@media (hover: hover) {
   .wb-stop:hover {
   background: var(--run-fg);
-}
 }
 
 .wb-stop-sq {
@@ -1886,11 +1850,9 @@ button.lk {
   background: var(--primary);
 }
 
-@media (hover: hover) {
   .wb-rail-tick:hover i {
   width: 10px;
   background: var(--text-2);
-}
 }
 
 .wb-rail-tick:focus-visible i {

@@ -22,10 +22,8 @@
   transition: background var(--dur-1) var(--ease-std);
 }
 
-@media (hover: hover) {
   .auto-row:hover {
   background: var(--fill-3);
-}
 }
 
 .auto-row.act {

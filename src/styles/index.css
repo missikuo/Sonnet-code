@@ -39,17 +39,13 @@ header[data-tauri-drag-region] .win button,
 }
 .win button svg { pointer-events: none; }
 .win button:active { background: var(--fill-2); }
-@media (hover: hover) {
   .win button:hover {
   background: var(--fill-2);
   color: var(--text);
 }
-}
-@media (hover: hover) {
   .win button.close:hover {
   background: var(--error);
   color: var(--on-primary);
-}
 }
 
 .chg .add {

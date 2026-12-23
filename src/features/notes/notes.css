@@ -49,10 +49,8 @@
   transition: background var(--dur-1) var(--ease-std);
 }
 
-@media (hover: hover) {
   .notes-row:hover {
   background: var(--fill-3);
-}
 }
 
 .notes-row.act {
@@ -195,10 +193,8 @@
   text-decoration: none;
 }
 
-@media (hover: hover) {
   .md-link:hover {
   text-decoration: underline;
-}
 }
 
 .md-table-wrap {

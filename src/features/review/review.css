@@ -182,11 +182,9 @@
   flex: none;
 }
 
-@media (hover: hover) {
   .rv-stage-btn:hover {
   background: var(--fill-2);
   color: var(--text);
-}
 }
 
 .rv-stage-btn.on {
@@ -236,10 +234,8 @@
   cursor: pointer;
 }
 
-@media (hover: hover) {
   .rv-ln:hover {
   color: var(--primary);
-}
 }
 
 .rv-ln:focus-visible {
@@ -285,10 +281,8 @@
   font-size: var(--fs-xs);
 }
 
-@media (hover: hover) {
   .rv-dpane .cmt:hover .ch .rv-cmt-act {
   opacity: 1;
-}
 }
 
 .rv-dpane .cmt:focus-within .ch .rv-cmt-act {
@@ -413,10 +407,8 @@
     color var(--dur-1) var(--ease-std);
 }
 
-@media (hover: hover) {
   .rv-source button:hover:not(:disabled) {
   color: var(--text);
-}
 }
 
 .rv-source button.on {

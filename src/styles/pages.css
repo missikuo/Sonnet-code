@@ -29,10 +29,8 @@
   transition: color var(--dur-1) var(--ease-std);
 }
 
-@media (hover: hover) {
   .ptabs button:hover {
   color: var(--text-2);
-}
 }
 
 .ptabs button.on,
@@ -73,11 +71,9 @@
   corner-shape: round;
 }
 
-@media (hover: hover) {
   .pchips button:hover {
   background: var(--fill-3);
   color: var(--text);
-}
 }
 
 .pchips button.on,

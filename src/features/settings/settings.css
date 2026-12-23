@@ -84,11 +84,9 @@
     color var(--dur-1) var(--ease-std);
 }
 
-@media (hover: hover) {
   .set-close:hover {
   background: var(--sidebar-hover);
   color: var(--text);
-}
 }
 
 .set-close:focus-visible {
@@ -206,11 +204,9 @@
   flex: none;
 }
 
-@media (hover: hover) {
   .set-nav-item:hover {
   background: var(--sidebar-hover);
   color: var(--text);
-}
 }
 
 .set-nav-item.act {
@@ -372,10 +368,8 @@
   white-space: nowrap;
 }
 
-@media (hover: hover) {
   .sseg button:hover {
   color: var(--text);
-}
 }
 
 .sseg button.on {
@@ -821,10 +815,8 @@
   line-height: 1;
 }
 
-@media (hover: hover) {
   .set-p3-tag button:hover {
   color: var(--error);
-}
 }
 
 .set-p3-env-add {
