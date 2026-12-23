@@ -301,6 +301,17 @@
   min-width: 0;
 }
 
+.set-about-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.set-about-brand .brand-mark {
+  flex: none;
+  color: var(--text);
+}
+
 .scrow-l b {
   display: block;
   font: var(--fw-semibold) var(--fs-md) / var(--lh-tight) var(--font);

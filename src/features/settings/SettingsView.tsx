@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, Loader, ProviderLogo } from "../../components/visual";
+import { BrandMark, Icon, Loader, ProviderLogo } from "../../components/visual";
 import type {
   ApprovalRule,
   LimitWindow,
@@ -1285,9 +1285,12 @@ export function SettingsView(props: SettingsViewProps) {
     <>
       <div className="scard">
         <div className="scrow">
-          <div className="scrow-l">
-            <b>版本</b>
-            <small>Sonnet 桌面工作台</small>
+          <div className="scrow-l set-about-brand">
+            <BrandMark size={32} label="Sonnet" />
+            <div>
+              <b>版本</b>
+              <small>Sonnet 桌面工作台 · Volta 图标</small>
+            </div>
           </div>
           <div className="scrow-r">
             <span className="skey">v0.1.0</span>
@@ -1305,7 +1308,7 @@ export function SettingsView(props: SettingsViewProps) {
         <div className="scrow">
           <div className="scrow-l">
             <b>状态动效</b>
-            <small>手绘笔触 Loader · 共享时钟与后台暂停</small>
+            <small>Poetic Glyphs 状态字形 · 逐帧切换、共享时钟与后台暂停</small>
           </div>
           <div className="scrow-r">
             <span className="txt-xs txt-muted">已内置</span>

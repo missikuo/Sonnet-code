@@ -2712,7 +2712,7 @@ export default function App() {
                 onClick={(event) => openWorkspaceMenu(event.currentTarget)}
               >
                 <span className="ws-mark">
-                  <BrandMark tile size={15} />
+                  <BrandMark tile size={16} />
                 </span>
                 <span>{workspace?.name ?? "选择项目"}</span>
                 <Icon name="down" className="down" />
