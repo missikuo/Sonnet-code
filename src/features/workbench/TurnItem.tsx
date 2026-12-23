@@ -703,7 +703,7 @@ function ThinkingBlock({
         <Icon name="down" size={12} className="wb-act-chev" />
         {!live && seconds > 0 && (
           <span className="wb-act-time" data-tip={`思考用时 ${fmtDuration(Math.max(1, Math.round(seconds)))}`}>
-            {seconds < 1 ? "<1s" : fmtSecs(seconds)}
+            {seconds < 1 ? "< 1 秒" : fmtSecs(seconds)}
           </span>
         )}
       </button>

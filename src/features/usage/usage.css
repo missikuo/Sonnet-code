@@ -297,7 +297,7 @@
 
 /* 警告色压一点饱和度：深色主题的 --warn 是纯琥珀，6px 细条上也偏刺眼 */
 .ulim-row.mid {
-  --ulim-fill: color-mix(in srgb, var(--warn) 84%, var(--text-3));
+  --ulim-fill: var(--ulim-fill-mid);
 }
 
 .ulim-row.low {
@@ -322,7 +322,7 @@
   inset: 0 auto 0 0;
   border-radius: inherit;
   background: var(--ulim-fill);
-  transition: width var(--duration-pop, 160ms) ease-out;
+  transition: width var(--dur-2) ease-out;
 }
 
 /* 按时间进度应剩的位置：2px 细刻度，比轨道上下各出 3px；加宽透明命中区方便悬停看说明 */

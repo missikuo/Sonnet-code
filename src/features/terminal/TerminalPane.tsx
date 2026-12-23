@@ -530,6 +530,10 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
       termRef.current = term;
       fitRef.current = fitAddon;
       setFallbackMode(false);
+      // 打开终端时直接聚焦，避免快捷键弹出后输入仍落到对话输入框
+      requestAnimationFrame(() => {
+        if (!disposed) term?.focus();
+      });
     } catch {
       // Never throw if canvas/font metrics fail in headless environments
       termRef.current = null;

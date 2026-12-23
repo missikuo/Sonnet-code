@@ -761,45 +761,54 @@ export default function App() {
     [pushHistory],
   );
 
-  const newTask = useCallback(async (worktreeBase?: string) => {
-    const ws = workspaceRef.current;
-    if (!ws) {
-      notify("请先选择一个项目文件夹");
-      return;
-    }
-    let created: Task;
-    if (isTauri()) {
-      created = await desktop.createTask(ws.id);
-      if (worktreeBase) {
-        await desktop.gitWorktreeBase(created.id, worktreeBase);
-        await desktop.editTask(created.id, { kind: "options", profile_id: created.profile_id,
-          model: created.model, effort: created.effort, mode: created.mode, dir: "tree" });
-        created = { ...created, dir: "tree" };
+  const newTask = useCallback(
+    async (worktreeBase?: string) => {
+      const ws = workspaceRef.current;
+      if (!ws) {
+        notify("请先选择一个项目文件夹");
+        return;
       }
-    } else {
-      created = createDraftTask(snapshotRef.current);
-    }
-    setSnapshot((prev) => ({
-      ...prev,
-      active_task: created.id,
-      workspaces: prev.workspaces.map((item) =>
-        item.id === ws.id
-          ? {
-              ...item,
-              tasks: [
-                created,
-                ...item.tasks.filter((t) => t.id !== created.id),
-              ],
-            }
-          : item,
-      ),
-    }));
-    setCodePath(null);
-    setReviewPath(null);
-    setSettingsOpen(false);
-    setView("work");
-    pushHistory("work", ws.id, created.id);
-  }, [notify, pushHistory]);
+      let created: Task;
+      if (isTauri()) {
+        created = await desktop.createTask(ws.id);
+        if (worktreeBase) {
+          await desktop.gitWorktreeBase(created.id, worktreeBase);
+          await desktop.editTask(created.id, {
+            kind: "options",
+            profile_id: created.profile_id,
+            model: created.model,
+            effort: created.effort,
+            mode: created.mode,
+            dir: "tree",
+          });
+          created = { ...created, dir: "tree" };
+        }
+      } else {
+        created = createDraftTask(snapshotRef.current);
+      }
+      setSnapshot((prev) => ({
+        ...prev,
+        active_task: created.id,
+        workspaces: prev.workspaces.map((item) =>
+          item.id === ws.id
+            ? {
+                ...item,
+                tasks: [
+                  created,
+                  ...item.tasks.filter((t) => t.id !== created.id),
+                ],
+              }
+            : item,
+        ),
+      }));
+      setCodePath(null);
+      setReviewPath(null);
+      setSettingsOpen(false);
+      setView("work");
+      pushHistory("work", ws.id, created.id);
+    },
+    [notify, pushHistory],
+  );
 
   const createChildTask = useCallback(
     async (
@@ -2246,16 +2255,36 @@ export default function App() {
     ): Promise<boolean> => {
       if (!isTauri() && mode === "conversation") {
         const current = taskRef.current;
-        if (!current || current.id !== taskId || live(current) || current.state === "closed" ||
-            (revision && revision !== current.turns.at(-1)?.id)) return false;
-        const index = current.turns.findIndex(turn => turn.id === turnId);
+        if (
+          !current ||
+          current.id !== taskId ||
+          live(current) ||
+          current.state === "closed" ||
+          (revision && revision !== current.turns.at(-1)?.id)
+        )
+          return false;
+        const index = current.turns.findIndex((turn) => turn.id === turnId);
         if (index < 0) return false;
         const removed = current.turns[index];
         const turns = current.turns.slice(0, index);
-        setSnapshot(prev => ({ ...prev, workspaces: prev.workspaces.map(ws => ({ ...ws,
-          tasks: ws.tasks.map(item => item.id !== taskId ? item : { ...item, turns,
-            state: turns.at(-1)?.state ?? "draft", draft: removed.prompt, refs: removed.refs, queue: [] }),
-        })) }));
+        setSnapshot((prev) => ({
+          ...prev,
+          workspaces: prev.workspaces.map((ws) => ({
+            ...ws,
+            tasks: ws.tasks.map((item) =>
+              item.id !== taskId
+                ? item
+                : {
+                    ...item,
+                    turns,
+                    state: turns.at(-1)?.state ?? "draft",
+                    draft: removed.prompt,
+                    refs: removed.refs,
+                    queue: [],
+                  },
+            ),
+          })),
+        }));
         return true;
       }
       if (!isTauri()) {
@@ -2959,27 +2988,70 @@ export default function App() {
                   type="button"
                   className="acct-me"
                   aria-label="切换账号与查看额度"
-                  data-tip={activeProfile ? `${providerNames[activeProfile.provider]} · ${activeProfile.label}` : "选择账号"}
-                  onClick={event => {
-                    const entries: MenuEntry[] = snapshot.profiles.map(profile => {
-                      const limits = snapshot.limits.filter(limit => limit.profile_id === profile.id && limit.remaining_pct !== null);
-                      const remaining = limits.map(limit => `${limit.label ?? limit.kind} ${limit.remaining_pct}%`).join(" · ");
-                      return {
-                        label: `${profile.label} · ${providerNames[profile.provider]}`,
-                        account: true,
-                        icon: <span className="account-option"><ProviderLogo provider={profile.provider} size={15} /></span>,
-                        hint: remaining || accountStateLabel(profileStatuses[profile.id]),
-                        checked: profile.id === activeProfile?.id,
-                        disabled: !task || live(task) || task.state === "closed",
-                        run: async () => {
-                          if (profile.id === activeProfile?.id) return;
-                          if (task?.turns.length && !await confirm("切换账号并交接上下文？", `下次发送将向 ${profile.label} 提供历史消息、工具结果和引用摘要。`, "确认切换")) return;
-                          await handleSwitchProfile(profile.id);
-                        },
-                      };
-                    });
-                    entries.push({ label: "用量与限制", icon: <Icon name="gauge" />, run: () => navigate("usage") },
-                      { label: "管理智能体提供方…", icon: <Icon name="gear" />, run: () => navigate("settings", "accounts") });
+                  data-tip={
+                    activeProfile
+                      ? `${providerNames[activeProfile.provider]} · ${activeProfile.label}`
+                      : "选择账号"
+                  }
+                  onClick={(event) => {
+                    const entries: MenuEntry[] = snapshot.profiles.map(
+                      (profile) => {
+                        const limits = snapshot.limits.filter(
+                          (limit) =>
+                            limit.profile_id === profile.id &&
+                            limit.remaining_pct !== null,
+                        );
+                        const remaining = limits
+                          .map(
+                            (limit) =>
+                              `${limit.label ?? limit.kind} ${limit.remaining_pct}%`,
+                          )
+                          .join(" · ");
+                        return {
+                          label: `${profile.label} · ${providerNames[profile.provider]}`,
+                          account: true,
+                          icon: (
+                            <span className="account-option">
+                              <ProviderLogo
+                                provider={profile.provider}
+                                size={15}
+                              />
+                            </span>
+                          ),
+                          hint:
+                            remaining ||
+                            accountStateLabel(profileStatuses[profile.id]),
+                          checked: profile.id === activeProfile?.id,
+                          disabled:
+                            !task || live(task) || task.state === "closed",
+                          run: async () => {
+                            if (profile.id === activeProfile?.id) return;
+                            if (
+                              task?.turns.length &&
+                              !(await confirm(
+                                "切换账号并交接上下文？",
+                                `下次发送将向 ${profile.label} 提供历史消息、工具结果和引用摘要。`,
+                                "确认切换",
+                              ))
+                            )
+                              return;
+                            await handleSwitchProfile(profile.id);
+                          },
+                        };
+                      },
+                    );
+                    entries.push(
+                      {
+                        label: "用量与限制",
+                        icon: <Icon name="gauge" />,
+                        run: () => navigate("usage"),
+                      },
+                      {
+                        label: "管理智能体提供方…",
+                        icon: <Icon name="gear" />,
+                        run: () => navigate("settings", "accounts"),
+                      },
+                    );
                     menu(event.currentTarget, entries);
                   }}
                 >
@@ -2996,7 +3068,9 @@ export default function App() {
                   <span>
                     {activeProfile
                       ? activeProfile.label
-                      : snapshot.profiles.length ? "选择账号" : "添加账号"}
+                      : snapshot.profiles.length
+                        ? "选择账号"
+                        : "添加账号"}
                   </span>
                 </button>
                 <button

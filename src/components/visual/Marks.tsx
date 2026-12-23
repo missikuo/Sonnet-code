@@ -83,7 +83,7 @@ export function ProviderLogo({
  * 墨色继承 currentColor；朱红转折笔按资源包要求始终为 #B84635（= --volta-deep，不随主题切换），
  * 用行内 style 写死，避免被全局 CSS 覆盖。
  */
-const VOLTA_TURN = 'var(--volta-deep, #B84635)'
+const VOLTA_TURN = 'var(--volta-deep)'
 
 type OpticalStroke = readonly [d: string, width: number, turn?: true]
 

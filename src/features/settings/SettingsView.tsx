@@ -199,8 +199,8 @@ function PaletteSwatch({ palette }: { palette: Palette }) {
   // 色块取自各配色的 shell / content / primary（仅示意，不读 CSS 变量，避免随当前配色变化）
   const colors =
     palette === "forest"
-      ? ["#f6f6f6", "#ffffff", "#4b6f5a"]
-      : ["#f3f1ec", "#ffffff", "#c96442"];
+      ? ["var(--swatch-forest-shell)", "var(--swatch-forest-content)", "var(--swatch-forest-accent)"]
+      : ["var(--swatch-parchment-shell)", "var(--swatch-parchment-content)", "var(--swatch-parchment-accent)"];
   return (
     <span className="set-swatch" aria-hidden="true">
       {colors.map((color) => (

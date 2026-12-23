@@ -1,5 +1,9 @@
 use super::*;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+/// 串行化工作树目录创建与 `git worktree add`，避免并行子任务同时建树时发生目录/Git 锁竞争。
+static WORKTREE_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Worktree {
@@ -69,6 +73,7 @@ pub fn create_worktree_from(project: &Path, id: &str, base: &str) -> Result<Work
 }
 
 fn create(project: &Path, id: &str, prefix: &str, base: Option<&str>) -> Result<Worktree> {
+    let _guard = WORKTREE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     identifier(id)?;
     let r = repo(project)?;
     let head = r.head.as_deref().context("需要初始提交")?;
@@ -107,6 +112,7 @@ fn create(project: &Path, id: &str, prefix: &str, base: Option<&str>) -> Result<
 }
 
 pub fn restore_worktree(project: &Path, branch: &str) -> Result<Worktree> {
+    let _guard = WORKTREE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let id = branch
         .strip_prefix("auto/")
         .or_else(|| branch.strip_prefix("sonnet/task-"))

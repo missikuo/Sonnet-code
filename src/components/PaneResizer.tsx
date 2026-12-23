@@ -116,7 +116,7 @@ export function PaneResizer({ pane, edge, label, controls }: PaneResizerProps) {
 
   return (
     <div
-      className={`pane-resizer ${edge} ${pane} ${dragging ? "drag" : ""}`.trim()}
+      className={`pane-resizer ${edge} pane-${pane} ${dragging ? "drag" : ""}`.trim()}
       role="separator"
       aria-orientation="vertical"
       aria-label={label}

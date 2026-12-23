@@ -2,6 +2,29 @@ use super::*;
 use ade_core::{Note, Reference};
 use tempfile::TempDir;
 
+fn native_effort(provider: Provider, default: &str) -> Option<String> {
+    if let Ok(value) = std::env::var("SONNET_NATIVE_EFFORT") {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        return (provider != Provider::Antigravity).then(|| trimmed.to_owned());
+    }
+    (provider == Provider::Codex).then(|| default.to_owned())
+}
+
+fn native_model(provider: Provider) -> String {
+    let (var, default) = match provider {
+        Provider::Codex => ("SONNET_NATIVE_CODEX_MODEL", "gpt-6.2-sol"),
+        Provider::Antigravity => ("SONNET_NATIVE_AGY_MODEL", "gemini-helium-high"),
+        Provider::Pi => ("SONNET_NATIVE_PI_MODEL", "deepseek/deepseek-flash"),
+    };
+    std::env::var(var)
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| default.to_owned())
+}
+
 async fn wait_for_native_task(svc: &DesktopService, id: Uuid, seconds: u64) -> Result<Task> {
     tokio::time::timeout(Duration::from_secs(seconds), async {
         loop {
@@ -27,13 +50,14 @@ async fn native_structured_question_roundtrip() -> Result<()> {
         .native_cli
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let ws = svc.open_workspace(repo.display().to_string()).await?;
-    let (provider, model, tool) = match std::env::var("SONNET_NATIVE_PROVIDER")?.as_str() {
-        "codex" => (Provider::Codex, "gpt-6.2-sol", "sonnet_ask_user"),
-        "pi" => (Provider::Pi, "deepseek/deepseek-flash", "ask_user"),
+    let (provider, tool) = match std::env::var("SONNET_NATIVE_PROVIDER")?.as_str() {
+        "codex" => (Provider::Codex, "sonnet_ask_user"),
+        "pi" => (Provider::Pi, "ask_user"),
         _ => bail!("未知的追问测试通道"),
     };
+    let model = native_model(provider);
     let account = svc
-        .add_profile(provider, "CLI 追问验收".into(), vec![model.into()])
+        .add_profile(provider, "CLI 追问验收".into(), vec![model.clone()])
         .await?;
     let task = svc.create_task(ws.id).await?;
     svc.send_prompt(SendInput {
@@ -41,8 +65,8 @@ async fn native_structured_question_roundtrip() -> Result<()> {
         prompt: format!("Call your {tool} tool now. Ask exactly one multiple-choice question: Which label should the plan use? Give the options Blue and Green. Do not read or modify files. After receiving the answer, propose a one-sentence plan that repeats the chosen label verbatim."),
         refs: Vec::new(),
         profile_id: account.id,
-        model: model.into(),
-        effort: (provider == Provider::Codex).then(|| "medium".into()),
+        model,
+        effort: native_effort(provider, "medium"),
         mode: ApprovalMode::Plan,
         dir: TaskDir::Current,
         conflict: None,
@@ -127,13 +151,9 @@ async fn native_reference_roundtrip() -> Result<()> {
         "pi" => Provider::Pi,
         _ => bail!("未知通道"),
     };
-    let model = match provider {
-        Provider::Codex => "gpt-6.2-sol",
-        Provider::Pi => "deepseek/deepseek-flash",
-        Provider::Antigravity => "gemini-helium-high",
-    };
+    let model = native_model(provider);
     let account = svc
-        .add_profile(provider, "CLI 验收".into(), vec![model.into()])
+        .add_profile(provider, "CLI 验收".into(), vec![model.clone()])
         .await?;
     let task = svc.create_task(ws.id).await?;
     let first = Uuid::new_v4().simple().to_string()[..8].to_string();
@@ -152,7 +172,7 @@ async fn native_reference_roundtrip() -> Result<()> {
         )
         .await?;
     fs::write(repo.join("sample.txt"), &first)?;
-    let input=SendInput{task_id:task.id,profile_id:account.id,model:model.into(),prompt:"Only return the two strings from the two supplied content fields, in order, separated by a space. Do not call any tools.".into(),refs:vec![Reference::File{path:"sample.txt".into()},Reference::Note{id:note.id}],effort:(provider==Provider::Codex).then(||"high".to_owned()),mode:if provider==Provider::Codex{ApprovalMode::ReadOnly}else{ApprovalMode::Ask},dir:TaskDir::Current,conflict:None};
+    let input=SendInput{task_id:task.id,profile_id:account.id,model,prompt:"Only return the two strings from the two supplied content fields, in order, separated by a space. Do not call any tools.".into(),refs:vec![Reference::File{path:"sample.txt".into()},Reference::Note{id:note.id}],effort:native_effort(provider,"high"),mode:if provider==Provider::Codex{ApprovalMode::ReadOnly}else{ApprovalMode::Ask},dir:TaskDir::Current,conflict:None};
     svc.send_prompt(input).await?;
     fs::write(repo.join("sample.txt"), "replaced")?;
     svc.inner.store.delete_note(ws.id, note.id).await?;
@@ -189,18 +209,15 @@ async fn native_compaction_roundtrip() -> Result<()> {
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let ws = svc.open_workspace(repo.display().to_string()).await?;
     let task = svc.create_task(ws.id).await?;
-    let (provider, model, mode) = match std::env::var("SONNET_NATIVE_PROVIDER")?.as_str() {
-        "codex" => (Provider::Codex, "gpt-6.2-sol", ApprovalMode::ReadOnly),
-        "pi" => (Provider::Pi, "deepseek/deepseek-flash", ApprovalMode::Auto),
-        "agy" => (
-            Provider::Antigravity,
-            "gemini-helium-high",
-            ApprovalMode::Ask,
-        ),
+    let (provider, mode) = match std::env::var("SONNET_NATIVE_PROVIDER")?.as_str() {
+        "codex" => (Provider::Codex, ApprovalMode::ReadOnly),
+        "pi" => (Provider::Pi, ApprovalMode::Auto),
+        "agy" => (Provider::Antigravity, ApprovalMode::Ask),
         _ => bail!("未知通道"),
     };
+    let model = native_model(provider);
     let account = svc
-        .add_profile(provider, "CLI 验收".into(), vec![model.into()])
+        .add_profile(provider, "CLI 验收".into(), vec![model.clone()])
         .await?;
     let marker = Uuid::new_v4().simple().to_string()[..8].to_string();
     let mut rounds = vec![
@@ -224,8 +241,8 @@ async fn native_compaction_roundtrip() -> Result<()> {
             profile_id: account.id,
             prompt,
             refs: Vec::new(),
-            model: model.into(),
-            effort: (provider == Provider::Codex).then(|| "medium".into()),
+            model: model.clone(),
+            effort: native_effort(provider, "medium"),
             mode,
             dir: TaskDir::Current,
             conflict: None,
@@ -317,34 +334,26 @@ async fn native_handoff_roundtrip() -> Result<()> {
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let ws = svc.open_workspace(repo.display().to_string()).await?;
     let task = svc.create_task(ws.id).await?;
+    let codex_model = native_model(Provider::Codex);
     let codex = svc
         .add_profile(
             Provider::Codex,
             "Codex 验收".into(),
-            vec!["gpt-6.2-sol".into()],
+            vec![codex_model.clone()],
         )
         .await?;
-    let (target_provider, target_model, target_mode, target_label) =
+    let (target_provider, target_mode, target_label) =
         if std::env::var("SONNET_NATIVE_HANDOFF_PROVIDER").as_deref() == Ok("agy") {
-            (
-                Provider::Antigravity,
-                "gemini-helium-high",
-                ApprovalMode::Ask,
-                "Antigravity",
-            )
+            (Provider::Antigravity, ApprovalMode::Ask, "Antigravity")
         } else {
-            (
-                Provider::Pi,
-                "deepseek/deepseek-flash",
-                ApprovalMode::Auto,
-                "Pi",
-            )
+            (Provider::Pi, ApprovalMode::Auto, "Pi")
         };
+    let target_model = native_model(target_provider);
     let target = svc
         .add_profile(
             target_provider,
             format!("{target_label} 验收"),
-            vec![target_model.into()],
+            vec![target_model.clone()],
         )
         .await?;
     let first = Uuid::new_v4().simple().to_string()[..8].to_string();
@@ -364,12 +373,11 @@ async fn native_handoff_roundtrip() -> Result<()> {
             prompt,
             refs: Vec::new(),
             model: if is_codex {
-                "gpt-6.2-sol"
+                codex_model.clone()
             } else {
-                target_model
-            }
-            .into(),
-            effort: is_codex.then(|| "medium".into()),
+                target_model.clone()
+            },
+            effort: native_effort(profile.provider, "medium"),
             mode: if is_codex {
                 ApprovalMode::ReadOnly
             } else {
@@ -422,18 +430,18 @@ async fn native_steer_roundtrip() -> Result<()> {
         .native_cli
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let ws = svc.open_workspace(repo.display().to_string()).await?;
-    let model = "gpt-6.2-sol";
+    let model = native_model(Provider::Codex);
     let account = svc
-        .add_profile(Provider::Codex, "插话验收".into(), vec![model.into()])
+        .add_profile(Provider::Codex, "插话验收".into(), vec![model.clone()])
         .await?;
     let task = svc.create_task(ws.id).await?;
     let mut input = SendInput {
         task_id: task.id,
         profile_id: account.id,
-        model: model.into(),
+        model,
         prompt: "Read a.txt and return only its first word. No modifications.".into(),
         refs: vec![],
-        effort: Some("high".into()),
+        effort: native_effort(Provider::Codex, "high"),
         mode: ApprovalMode::ReadOnly,
         dir: TaskDir::Current,
         conflict: None,
@@ -489,9 +497,9 @@ async fn native_parallel_children() -> Result<()> {
         .native_cli
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let ws = svc.open_workspace(repo.display().to_string()).await?;
-    let model = "gpt-6.2-sol";
+    let model = native_model(Provider::Codex);
     let account = svc
-        .add_profile(Provider::Codex, "委派验收".into(), vec![model.into()])
+        .add_profile(Provider::Codex, "委派验收".into(), vec![model.clone()])
         .await?;
     let parent = svc.create_task(ws.id).await?.id;
     let turn = Uuid::new_v4();
@@ -501,10 +509,10 @@ async fn native_parallel_children() -> Result<()> {
             SendInput {
                 task_id: parent,
                 profile_id: account.id,
-                model: model.into(),
+                model,
                 prompt: "核对两个独立任务".into(),
                 refs: vec![],
-                effort: Some("medium".into()),
+                effort: native_effort(Provider::Codex, "medium"),
                 mode: ApprovalMode::Auto,
                 dir: TaskDir::Current,
                 conflict: None,
@@ -591,12 +599,13 @@ async fn native_image_roundtrip() -> Result<()> {
         .native_cli
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let ws = svc.open_workspace(repo.display().to_string()).await?;
-    let (provider, model) = match std::env::var("SONNET_NATIVE_PROVIDER")?.as_str() {
-        "codex" => (Provider::Codex, "gpt-6.2-sol"),
-        "agy" => (Provider::Antigravity, "gemini-helium-high"),
-        "pi" => (Provider::Pi, "deepseek/deepseek-flash"),
+    let provider = match std::env::var("SONNET_NATIVE_PROVIDER")?.as_str() {
+        "codex" => Provider::Codex,
+        "agy" => Provider::Antigravity,
+        "pi" => Provider::Pi,
         _ => bail!("未知通道"),
     };
+    let model = native_model(provider);
     let color = ["red", "green", "blue", "yellow"][Uuid::new_v4().as_bytes()[0] as usize % 4];
     let sample = std::process::Command::new("pwsh.exe")
         .current_dir(&repo)
@@ -622,10 +631,10 @@ async fn native_image_roundtrip() -> Result<()> {
         )
         .await?;
     let account = svc
-        .add_profile(provider, "图片验收".into(), vec![model.into()])
+        .add_profile(provider, "图片验收".into(), vec![model.clone()])
         .await?;
     let task = svc.create_task(ws.id).await?;
-    svc.send_prompt(SendInput{task_id:task.id,profile_id:account.id,model:model.into(),prompt:"Reply with the color of the supplied picture. Choose one word: red, green, blue, yellow. Do not use tools.".into(),refs:vec![image],effort:(provider==Provider::Codex).then(||"medium".into()),mode:if provider==Provider::Codex{ApprovalMode::ReadOnly}else{ApprovalMode::Ask},dir:TaskDir::Current,conflict:None}).await?;
+    svc.send_prompt(SendInput{task_id:task.id,profile_id:account.id,model,prompt:"Reply with the color of the supplied picture. Choose one word: red, green, blue, yellow. Do not use tools.".into(),refs:vec![image],effort:native_effort(provider,"medium"),mode:if provider==Provider::Codex{ApprovalMode::ReadOnly}else{ApprovalMode::Ask},dir:TaskDir::Current,conflict:None}).await?;
     let done = wait_for_native_task(&svc, task.id, 100).await?;
     svc.shutdown().await;
     ensure!(
@@ -650,9 +659,9 @@ async fn native_interrupt_while_waiting_for_answer() -> Result<()> {
             .native_cli
             .store(true, std::sync::atomic::Ordering::Relaxed);
         let ws = svc.open_workspace(repo.display().to_string()).await?;
-        let model = "gpt-6.2-sol";
+        let model = native_model(Provider::Codex);
         let profile = svc
-            .add_profile(Provider::Codex, "中断验收".into(), vec![model.into()])
+            .add_profile(Provider::Codex, "中断验收".into(), vec![model.clone()])
             .await?;
         let id = svc.create_task(ws.id).await?.id;
         let input = |prompt: &str| SendInput {
@@ -660,8 +669,8 @@ async fn native_interrupt_while_waiting_for_answer() -> Result<()> {
             profile_id: profile.id,
             prompt: prompt.into(),
             refs: vec![],
-            model: model.into(),
-            effort: Some("medium".into()),
+            model: model.clone(),
+            effort: native_effort(Provider::Codex, "medium"),
             mode: ApprovalMode::Plan,
             dir: TaskDir::Current,
             conflict: None,
