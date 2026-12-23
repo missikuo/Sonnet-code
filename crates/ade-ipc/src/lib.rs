@@ -115,6 +115,14 @@ pub mod commands {
     }
 
     #[tauri::command]
+    pub async fn remove_workspace(
+        service: State<'_, DesktopService>,
+        workspace_id: Uuid,
+    ) -> Result<(), String> {
+        service.remove_workspace(workspace_id).await.map_err(err)
+    }
+
+    #[tauri::command]
     pub async fn add_profile(
         service: State<'_, DesktopService>,
         provider: Provider,

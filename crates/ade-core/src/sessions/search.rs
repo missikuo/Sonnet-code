@@ -271,6 +271,9 @@ impl SessionStore {
                 ts: (!ts.is_empty()).then_some(ts),
             });
         }
+        // 已移除的工作区不出现在搜索结果里（记录仍在，重新添加文件夹即恢复）
+        let removed = self.removed_workspace_ids().await?;
+        hits.retain(|hit| !removed.contains(&hit.workspace_id));
         Ok(hits)
     }
 }

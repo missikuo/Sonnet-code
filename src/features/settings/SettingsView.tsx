@@ -16,8 +16,6 @@ import { accountStateLabel, profileModels, useProfileStatuses } from "../../ipc/
 import { AccountConnection } from "./AccountConnection";
 import {
   DiagnosticsMaintenanceSection,
-  ExternalSessionImportCard,
-  ProjectConfigCard,
 } from "./P3Sections";
 import { useAutoCollapse } from "../../state/autoCollapse";
 import {
@@ -34,6 +32,8 @@ import {
   type Palette,
 } from "../../state/appearance";
 import { TimeField } from "./TimeField";
+import { ProjectsPage } from "./ProjectsPage";
+import { FormDialog, SetRow, TagInput } from "./rows";
 import { defaultPreferences } from "../../state/helpers";
 import { providerNames, type ViewProps } from "../context";
 import {
@@ -81,6 +81,15 @@ function formatReset(resetsAt: string | null): string {
   if (hours < 24) return `${hours} 小时后重置`;
   const days = Math.floor(hours / 24);
   return `${days} 天后重置`;
+}
+
+function formatAgo(ts: number): string {
+  const min = Math.max(0, Math.round((Date.now() - ts) / 60_000));
+  if (min < 1) return "刚刚";
+  if (min < 60) return `${min} 分钟前`;
+  const hours = Math.floor(min / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  return `${Math.floor(hours / 24)} 天前`;
 }
 
 function QuotaLine({
@@ -230,12 +239,13 @@ export function SettingsView(props: SettingsViewProps) {
     if (mainRef.current) mainRef.current.scrollTop = 0;
   }, [activeTab]);
 
-  const [addingAccount, setAddingAccount] = useState(false);
+  /** 添加 / 编辑账号对话框；edit 时提供方不可改 */
+  const [accountDialog, setAccountDialog] = useState<
+    null | { mode: "add" } | { mode: "edit"; profile: ProviderProfile }
+  >(null);
   const [newProvider, setNewProvider] = useState<Provider>("codex");
   const [newLabel, setNewLabel] = useState("");
-  const [newModels, setNewModels] = useState(
-    isTauriRuntime() ? "" : DEFAULT_PROVIDER_MODELS.codex.models.join(", "),
-  );
+  const [newModels, setNewModels] = useState<string[]>([]);
   const [accountError, setAccountError] = useState<string | null>(null);
   const [savingAccount, setSavingAccount] = useState(false);
   const [loginGuideProfileId, setLoginGuideProfileId] = useState<string | null>(null);
@@ -296,23 +306,18 @@ export function SettingsView(props: SettingsViewProps) {
     }
   };
 
-  // Capture Escape to close inline forms/panels without leaving Settings
+  // Esc 先收起「管理连接」面板，不直接关闭设置（添加账号对话框自己处理 Esc）
   useEffect(() => {
-    if (!addingAccount && !loginGuideProfileId) return;
+    if (!loginGuideProfileId) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || hasOpenOverlay(".set-dialog")) return;
       event.preventDefault();
       event.stopPropagation();
-      if (loginGuideProfileId) {
-        setLoginGuideProfileId(null);
-      } else if (addingAccount) {
-        setAddingAccount(false);
-        setAccountError(null);
-      }
+      setLoginGuideProfileId(null);
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [addingAccount, loginGuideProfileId]);
+  }, [loginGuideProfileId]);
 
   const patchPrefs = async (patch: Partial<Preferences>): Promise<boolean> => {
     try {
@@ -369,35 +374,55 @@ export function SettingsView(props: SettingsViewProps) {
     }
   };
 
-  const handleCreateAccount = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const openAddAccount = () => {
+    setNewProvider("codex");
+    setNewLabel("");
+    setNewModels(isTauriRuntime() ? [] : [...DEFAULT_PROVIDER_MODELS.codex.models]);
+    setAccountError(null);
+    setAccountDialog({ mode: "add" });
+  };
+
+  const openEditAccount = (profile: ProviderProfile) => {
+    setNewProvider(profile.provider);
+    setNewLabel(profile.label);
+    setNewModels([...profile.models]);
+    setAccountError(null);
+    setAccountDialog({ mode: "edit", profile });
+  };
+
+  const handleSaveAccount = async () => {
+    if (!accountDialog || savingAccount) return;
     const label = newLabel.trim();
     if (!label) {
       setAccountError("请填写账号名称");
       return;
     }
+    const editing = accountDialog.mode === "edit" ? accountDialog.profile : null;
     const duplicate = snapshot.profiles.some(
       (p) =>
+        p.id !== editing?.id &&
         p.provider === newProvider &&
         p.label.trim().toLowerCase() === label.toLowerCase(),
     );
     if (duplicate) {
-      setAccountError(`该提供方下已存在名为「${label}」的账号`);
+      setAccountError(`${providerNames[newProvider]} 下已经有名为「${label}」的账号`);
       return;
     }
-    const parsedModels = Array.from(
-      new Set(
-        newModels
-          .split(",")
-          .map((item) => item.trim())
-          .filter(Boolean),
-      ),
-    );
-    const fallback = DEFAULT_PROVIDER_MODELS[newProvider];
-    const finalModels = parsedModels.length > 0 || isTauriRuntime() ? parsedModels : [...fallback.models];
+    const models = Array.from(new Set(newModels.map((m) => m.trim()).filter(Boolean)));
     setAccountError(null);
     setSavingAccount(true);
     try {
+      if (editing) {
+        if (!onUpdateProfile) return;
+        const ok = await onUpdateProfile({ ...editing, label, models });
+        if (ok !== false) {
+          props.notify(`已更新账号 ${providerNames[editing.provider]} · ${label}`);
+          setAccountDialog(null);
+        }
+        return;
+      }
+      const fallback = DEFAULT_PROVIDER_MODELS[newProvider];
+      const finalModels = models.length > 0 || isTauriRuntime() ? models : [...fallback.models];
       let created: ProviderProfile;
       if (isTauriRuntime()) {
         created = await desktop.addProfile(newProvider, label, finalModels);
@@ -414,30 +439,12 @@ export function SettingsView(props: SettingsViewProps) {
       }
       props.addProfile(created);
       props.notify(`已添加账号 ${providerNames[newProvider]} · ${created.label}`);
-      setNewLabel("");
-      setAddingAccount(false);
+      setAccountDialog(null);
       setLoginGuideProfileId(created.id);
     } catch (error) {
-      props.reportError(error);
+      setAccountError(error instanceof Error ? error.message : String(error));
     } finally {
       setSavingAccount(false);
-    }
-  };
-
-  const handleRenameProfile = async (profile: ProviderProfile) => {
-    if (!onUpdateProfile) return;
-    const next = await props.prompt("重命名账号", profile.label, "保存");
-    if (next === null) return;
-    const trimmed = next.trim();
-    if (!trimmed) {
-      props.notify("账号名称不能为空");
-      return;
-    }
-    try {
-      const ok = await onUpdateProfile({ ...profile, label: trimmed });
-      if (ok !== false) props.notify(`已重命名账号为「${trimmed}」`);
-    } catch (error) {
-      props.reportError(error);
     }
   };
 
@@ -737,34 +744,18 @@ export function SettingsView(props: SettingsViewProps) {
     return (
       <>
         <DiagnosticsMaintenanceSection props={props} />
-        <div className="set-danger-zone">
-          <h3>危险区域</h3>
-          <div className="set-danger-row">
-            <div>
-              <b>重新运行首次引导</b>
-              <small>再次查看账号检测、项目文件夹和默认审批配置</small>
-            </div>
-            <button
-              type="button"
-              className="btn sec"
-              onClick={() => void handleReopenOnboarding()}
-            >
+        <div className="scard-label">恢复默认</div>
+        <div className="scard">
+          <SetRow title="重新运行首次引导" description="再次查看账号检测、项目文件夹和默认审批配置">
+            <button type="button" className="btn sec" onClick={() => void handleReopenOnboarding()}>
               打开引导
             </button>
-          </div>
-          <div className="set-danger-row">
-            <div>
-              <b>重置所有偏好设置</b>
-              <small>恢复主题、编辑器、审批模式与通知为默认值</small>
-            </div>
-            <button
-              type="button"
-              className="btn ghost danger"
-              onClick={() => void handleResetPreferences()}
-            >
-              重置偏好
+          </SetRow>
+          <SetRow title="重置所有偏好设置" description="恢复主题、编辑器、审批模式与通知为默认值；项目和账号不受影响">
+            <button type="button" className="btn ghost danger" onClick={() => void handleResetPreferences()}>
+              重置偏好…
             </button>
-          </div>
+          </SetRow>
         </div>
       </>
     );
@@ -897,113 +888,52 @@ export function SettingsView(props: SettingsViewProps) {
     </>
   );
 
+  const lastChecked = snapshot.limits
+    .map((limit) => (limit.checked_at ? Date.parse(limit.checked_at) : NaN))
+    .filter((t) => !Number.isNaN(t))
+    .reduce((a, b) => Math.max(a, b), 0);
+
+  const accountMenu = (anchor: HTMLElement, profile: ProviderProfile) =>
+    props.menu(anchor, [
+      { label: "管理连接", icon: <Icon name="globe" size={14} />, run: () => setLoginGuideProfileId(profile.id) },
+      ...(onUpdateProfile
+        ? [{ label: "编辑名称与模型…", icon: <Icon name="edit" size={14} />, run: () => openEditAccount(profile) }]
+        : []),
+      ...(onDeleteProfile
+        ? [
+            { label: "", separator: true },
+            {
+              label: "移除账号…",
+              icon: <Icon name="trash" size={14} />,
+              danger: true,
+              run: () => void handleDeleteProfile(profile),
+            },
+          ]
+        : []),
+    ]);
+
   const renderAccounts = () => (
     <>
       <div className="scard-label">
         <span>已配置的账号 · {snapshot.profiles.length}</span>
         <span className="sp" />
-        {isTauriRuntime() && props.onRefreshLimits && <button className="btn ghost" disabled={props.refreshingLimits} onClick={() => void props.onRefreshLimits?.()}>
-          <Icon name="retry" />{props.refreshingLimits ? "刷新中…" : "刷新额度"}
-        </button>}
-        <button
-          type="button"
-          className="btn sec"
-          onClick={() => {
-            setAccountError(null);
-            setAddingAccount((open) => !open);
-          }}
-        >
-          <Icon name="plus" />
-          添加账号
-        </button>
+        {isTauriRuntime() && props.onRefreshLimits && (
+          <button
+            type="button"
+            className="btn ghost set-refresh"
+            disabled={props.refreshingLimits}
+            data-tip="重新读取各账号的剩余额度"
+            onClick={() => void props.onRefreshLimits?.()}
+          >
+            <Icon name="retry" size={12} />
+            {props.refreshingLimits
+              ? "刷新中…"
+              : lastChecked
+                ? `额度更新于 ${formatAgo(lastChecked)}`
+                : "刷新额度"}
+          </button>
+        )}
       </div>
-
-      {addingAccount && (
-        <form
-          className="set-panel"
-          onSubmit={(event) => void handleCreateAccount(event)}
-        >
-          <dl className="dl2 flush">
-            <dt>提供方</dt>
-            <dd>
-              <Segmented label="选择提供方" className="set-seg-wrap">
-                {(["codex", "antigravity", "pi"] as const).map(
-                  (provider) => (
-                    <button
-                      key={provider}
-                      type="button"
-                      role="radio"
-                      aria-checked={newProvider === provider}
-                      className={newProvider === provider ? "on" : ""}
-                      onClick={() => {
-                        setNewProvider(provider);
-                        setNewModels(
-                          isTauriRuntime() ? "" : DEFAULT_PROVIDER_MODELS[provider].models.join(", "),
-                        );
-                        setAccountError(null);
-                      }}
-                    >
-                      {providerNames[provider]}
-                    </button>
-                  ),
-                )}
-              </Segmented>
-            </dd>
-            <dt>
-              <label htmlFor="acc-label" className="set-field-label">
-                账号名称
-              </label>
-            </dt>
-            <dd>
-              <input
-                id="acc-label"
-                className="tinput sm"
-                placeholder="例如：工作号 / 个人号"
-                value={newLabel}
-                onChange={(event) => {
-                  setNewLabel(event.target.value);
-                  if (accountError) setAccountError(null);
-                }}
-              />
-            </dd>
-            <dt>
-              <label htmlFor="acc-models" className="set-field-label">
-                自定义模型
-              </label>
-            </dt>
-            <dd>
-              <input
-                id="acc-models"
-                className="tinput sm"
-                placeholder="可选，以逗号分隔模型标识"
-                value={newModels}
-                onChange={(event) => setNewModels(event.target.value)}
-              />
-            </dd>
-          </dl>
-          {accountError && <div className="set-field-err">{accountError}</div>}
-          <div className="inline-acts" style={{ justifyContent: "flex-end", marginTop: "var(--space-4)" }}>
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => {
-                setAddingAccount(false);
-                setAccountError(null);
-              }}
-            >
-              取消 <kbd>Esc</kbd>
-            </button>
-            <button
-              type="submit"
-              className="btn pri"
-              disabled={savingAccount}
-            >
-              {savingAccount && <Loader kind="coding" size={13} />}
-              {savingAccount ? "创建中…" : "创建账号"}
-            </button>
-          </div>
-        </form>
-      )}
 
       {loginProfile && (
         <AccountConnection
@@ -1015,15 +945,18 @@ export function SettingsView(props: SettingsViewProps) {
         />
       )}
 
-      {snapshot.profiles.length === 0 ? (
-        <div className="scard scard-pad txt-note">
-          还没有添加账号。点击上方「添加账号」创建隔离的 CLI 配置。
-        </div>
-      ) : (
-        <div className="scard">
-          {snapshot.profiles.map((profile) => {
-          const limits = snapshot.limits.filter(limit => limit.profile_id === profile.id);
+      <div className="scard">
+        {snapshot.profiles.length === 0 && (
+          <div className="scard-pad txt-note">
+            还没有账号。每个账号使用独立的 CLI 配置目录，互不影响。
+          </div>
+        )}
+        {snapshot.profiles.map((profile) => {
+          const limits = snapshot.limits.filter((limit) => limit.profile_id === profile.id);
           const models = profileModels(profile);
+          const plan = profile.plan?.trim();
+          const showPlan =
+            plan && !["local", providerNames[profile.provider].toLowerCase()].includes(plan.toLowerCase());
           return (
             <div key={profile.id} className="set-account-row">
               <div className="shrink">
@@ -1032,21 +965,26 @@ export function SettingsView(props: SettingsViewProps) {
                   <b className="set-account-name">
                     {providerNames[profile.provider]} · {profile.label}
                   </b>
-                  <span className="tag t-queue">{isTauriRuntime() ? accountStateLabel(accountStatuses[profile.id]) : "预览"}</span>
-                  {profile.plan && (
-                    <span className="tag t-queue">{profile.plan}</span>
-                  )}
+                  <span className="tag t-queue">
+                    {isTauriRuntime() ? accountStateLabel(accountStatuses[profile.id]) : "预览"}
+                  </span>
+                  {showPlan && <span className="tag t-queue">{plan}</span>}
                 </div>
-                {accountStatuses[profile.id]?.identity && <div className="set-account-models">{accountStatuses[profile.id].identity}</div>}
+                {accountStatuses[profile.id]?.identity && (
+                  <div className="set-account-models">{accountStatuses[profile.id].identity}</div>
+                )}
                 <details className="set-account-models">
-                  <summary>{models.length} 个模型 · 配置目录</summary>
-                  {models.map(model => <div key={model.id} data-tip={model.id}>{model.label}</div>)}
+                  <summary>
+                    {models.length} 个模型
+                    {profile.models.length > 0 && ` · 含 ${profile.models.length} 个自定义`}
+                  </summary>
+                  {models.map((model) => (
+                    <div key={model.id} data-tip={model.id}>
+                      {model.label}
+                    </div>
+                  ))}
                   {profile.isolated_home && <code>{profile.isolated_home}</code>}
                 </details>
-              </div>
-              <div className="set-limits">
-                {limits.length ? limits.map((limit, index) => <QuotaLine key={`${limit.pool_id}:${index}`} label={limit.label || (limit.kind === "weekly" ? "本周" : "5 小时")} window={limit} />)
-                  : <span>{profile.provider === "pi" ? "用量来自本地 Token 统计" : "尚未获取额度"}</span>}
               </div>
               <div className="set-account-acts">
                 <button
@@ -1056,126 +994,207 @@ export function SettingsView(props: SettingsViewProps) {
                 >
                   管理连接
                 </button>
-                {onUpdateProfile && (
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => void handleRenameProfile(profile)}
-                  >
-                    重命名
-                  </button>
-                )}
-                {onDeleteProfile && (
-                  <button
-                    type="button"
-                    className="btn ghost danger"
-                    onClick={() => void handleDeleteProfile(profile)}
-                  >
-                    移除
-                  </button>
+                <button
+                  type="button"
+                  className="ib"
+                  aria-label={`${providerNames[profile.provider]} · ${profile.label} 更多操作`}
+                  aria-haspopup="menu"
+                  onClick={(event) => accountMenu(event.currentTarget, profile)}
+                >
+                  <Icon name="more" size={14} />
+                </button>
+              </div>
+              <div className="set-limits">
+                {limits.length ? (
+                  limits.map((limit, index) => (
+                    <QuotaLine
+                      key={`${limit.pool_id}:${index}`}
+                      label={limit.label || (limit.kind === "weekly" ? "本周" : "5 小时")}
+                      window={limit}
+                    />
+                  ))
+                ) : (
+                  <span>{profile.provider === "pi" ? "用量来自本地 Token 统计" : "尚未获取额度"}</span>
                 )}
               </div>
             </div>
           );
         })}
-        </div>
-      )}
+        <button type="button" className="set-add-row" onClick={openAddAccount}>
+          <Icon name="plus" size={13} />
+          添加账号
+        </button>
+      </div>
 
-      <div className="inline-acts" style={{ marginTop: "var(--space-4)" }}>
-        <button
-          type="button"
-          className="btn ghost"
-          onClick={() => props.navigate("usage")}
-        >
+      <div className="inline-acts set-after-card">
+        <button type="button" className="btn ghost" onClick={() => props.navigate("usage")}>
           查看用量与限制
         </button>
       </div>
 
-      <p className="hint">
-        每个账号使用独立的配置目录。百分比表示提供方报告的剩余额度。
-      </p>
+      <p className="hint">每个账号使用独立的配置目录。百分比表示提供方报告的剩余额度。</p>
 
+      <FormDialog
+        open={accountDialog !== null}
+        title={accountDialog?.mode === "edit" ? "编辑账号" : "添加账号"}
+        description={
+          accountDialog?.mode === "edit"
+            ? "提供方不能更改；登录状态不受影响。"
+            : "账号使用独立的配置目录，创建后再登录。"
+        }
+        onClose={() => {
+          if (!savingAccount) setAccountDialog(null);
+        }}
+        onSubmit={() => void handleSaveAccount()}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={savingAccount}
+              onClick={() => setAccountDialog(null)}
+            >
+              取消
+            </button>
+            <button type="submit" className="btn pri" disabled={savingAccount || !newLabel.trim()}>
+              {savingAccount && <Loader kind="coding" size={13} />}
+              {accountDialog?.mode === "edit"
+                ? savingAccount ? "保存中…" : "保存"
+                : savingAccount ? "创建中…" : "创建并登录"}
+            </button>
+          </>
+        }
+      >
+        <div className="set-form-field">
+          <span className="set-form-label">提供方</span>
+          <Segmented label="选择提供方" size="md">
+            {(["codex", "antigravity", "pi"] as const).map((provider) => (
+              <button
+                key={provider}
+                type="button"
+                role="radio"
+                aria-checked={newProvider === provider}
+                className={newProvider === provider ? "on" : ""}
+                disabled={accountDialog?.mode === "edit" && newProvider !== provider}
+                onClick={() => {
+                  if (accountDialog?.mode === "edit") return;
+                  setNewProvider(provider);
+                  setNewModels(isTauriRuntime() ? [] : [...DEFAULT_PROVIDER_MODELS[provider].models]);
+                  setAccountError(null);
+                }}
+              >
+                <ProviderLogo provider={provider} size={13} />
+                {providerNames[provider]}
+              </button>
+            ))}
+          </Segmented>
+        </div>
+        <label className="set-form-field">
+          <span className="set-form-label">账号名称</span>
+          <input
+            className="tinput sm"
+            placeholder="例如：工作号 / 个人号"
+            value={newLabel}
+            onChange={(event) => {
+              setNewLabel(event.target.value);
+              if (accountError) setAccountError(null);
+            }}
+          />
+        </label>
+        <div className="set-form-field">
+          <span className="set-form-label">自定义模型</span>
+          <TagInput
+            label="自定义模型"
+            tags={newModels}
+            onChange={setNewModels}
+            placeholder="可选。输入模型标识后按 Enter 或逗号"
+          />
+          <small className="set-form-hint">留空则使用 CLI 报告的模型列表；这里的模型会额外加到选择器里。</small>
+        </div>
+        {accountError && (
+          <div className="set-field-err flush" role="alert">
+            {accountError}
+          </div>
+        )}
+      </FormDialog>
     </>
   );
 
   const renderWorkspace = () => (
-    <>
-      <div className="scard-label">工作树与编辑器</div>
-      <div className="scard">
-        <SwitchRow
-          title="新会话默认使用独立工作树"
-          description="每个会话在独立的 Git worktree 分支上改动"
-          checked={prefs.worktree}
-          onToggle={() => void patchPrefs({ worktree: !prefs.worktree })}
-        />
-        <div className="scrow">
-          <div className="scrow-l">
-            <b>默认编辑器</b>
-            <small>“在编辑器中打开”使用的外部程序</small>
-          </div>
-          <div className="scrow-r">
-            <button
-              type="button"
-              className="btn sec"
-              onClick={(event) => {
-                const currentEditor = prefs.editor || "VS Code";
-                props.menu(
-                  event.currentTarget,
-                  EDITOR_OPTIONS.map((editor) => ({
-                    label: editor,
-                    checked: currentEditor === editor,
-                    run: () => void patchPrefs({ editor }),
-                  })),
-                );
-              }}
-            >
-              {prefs.editor || "VS Code"}
-              <Icon name="down" className="dd" />
-            </button>
+    <ProjectsPage
+      props={props}
+      startInImport={settingsTab === "import"}
+      globalDefaults={
+        <div className="scard">
+          <SwitchRow
+            title="新会话默认使用独立工作树"
+            description="每个会话在独立的 Git worktree 分支上改动"
+            checked={prefs.worktree}
+            onToggle={() => void patchPrefs({ worktree: !prefs.worktree })}
+          />
+          <div className="scrow">
+            <div className="scrow-l">
+              <b>默认编辑器</b>
+              <small>“在编辑器中打开”使用的外部程序</small>
+            </div>
+            <div className="scrow-r">
+              <button
+                type="button"
+                className="btn sec"
+                onClick={(event) => {
+                  const currentEditor = prefs.editor || "VS Code";
+                  props.menu(
+                    event.currentTarget,
+                    EDITOR_OPTIONS.map((editor) => ({
+                      label: editor,
+                      checked: currentEditor === editor,
+                      run: () => void patchPrefs({ editor }),
+                    })),
+                  );
+                }}
+              >
+                {prefs.editor || "VS Code"}
+                <Icon name="down" className="dd" />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-
-      <ProjectConfigCard props={props} />
-    </>
+      }
+    />
   );
 
   const renderPermissions = () => (
     <>
       <div className="scard-label">权限规则</div>
-      <div className="scard scard-pad">
-        {loadingRules && <p className="hint">正在读取权限规则…</p>}
-        {rulesError && <p className="set-field-err" role="alert">{rulesError}</p>}
-        {!loadingRules && !rulesError && rules.length === 0 && (
-          <p className="hint">审批时可保存项目规则或全局规则。同一账号请求相同操作时，规则自动生效。</p>
-        )}
-        {rules.length > 0 && (
-          <table className="t prt set-perm-table">
-            <thead>
-              <tr><th>操作</th><th>适用范围</th><th>处理</th></tr>
-            </thead>
-            <tbody>
-              {rules.map((rule) => (
-                <tr key={rule.id}>
-                  <td>{rule.title}</td>
-                  <td>
-                    {snapshot.profiles.find((profile) => profile.id === rule.profile_id)?.label ?? rule.profile_id}
-                    <div>{rule.workspace_id
-                      ? snapshot.workspaces.find((workspace) => workspace.id === rule.workspace_id)?.name ?? rule.cwd
-                      : "所有项目"}</div>
-                  </td>
-                  <td>
-                    <button type="button" className="btn ghost" onClick={() => void removeRule(rule.id)}>
-                      移除
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
+      {loadingRules || rulesError || rules.length === 0 ? (
+        <div className="scard scard-pad">
+          {loadingRules && <p className="hint flush">正在读取权限规则…</p>}
+          {rulesError && <p className="set-field-err flush" role="alert">{rulesError}</p>}
+          {!loadingRules && !rulesError && (
+            <p className="hint flush">审批时可保存项目规则或全局规则。同一账号请求相同操作时，规则自动生效。</p>
+          )}
+        </div>
+      ) : (
+        <div className="scard">
+          {rules.map((rule) => {
+            const profile = snapshot.profiles.find((p) => p.id === rule.profile_id);
+            const scope = rule.workspace_id
+              ? snapshot.workspaces.find((w) => w.id === rule.workspace_id)?.name ?? rule.cwd
+              : "所有项目";
+            return (
+              <SetRow
+                key={rule.id}
+                title={rule.title}
+                description={`${profile ? `${providerNames[profile.provider]} · ${profile.label}` : rule.profile_id} · ${scope}`}
+              >
+                <button type="button" className="btn ghost" onClick={() => void removeRule(rule.id)}>
+                  移除
+                </button>
+              </SetRow>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 
@@ -1345,8 +1364,6 @@ export function SettingsView(props: SettingsViewProps) {
         return renderPermissions();
       case "mcp":
         return renderTools();
-      case "import":
-        return <ExternalSessionImportCard props={props} />;
       case "maintenance":
         return renderMaintenance();
       case "keys":

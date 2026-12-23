@@ -66,6 +66,9 @@ export const desktop = {
     invoke<Workspace>("open_workspace", { path }),
   editWorkspace: (workspaceId: string, edit: WorkspaceEdit) =>
     invoke<void>("edit_workspace", { workspaceId, edit }),
+  /** 只取消登记：不删除文件、工作树或会话记录；再次打开同一文件夹即恢复 */
+  removeWorkspace: (workspaceId: string) =>
+    invoke<void>("remove_workspace", { workspaceId }),
   addProfile: (provider: Provider, label: string, models: string[]) =>
     invoke<ProviderProfile>("add_profile", { provider, label, models }),
   updateProfile: (profile: ProviderProfile) => invoke<ProviderProfile>("update_profile", { profile }),

@@ -147,6 +147,7 @@ pub struct ReviewReceipt {
     pub text: String,
 }
 
+/// `Rename` 的空字符串表示恢复为文件夹名。
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum WorkspaceEdit {
@@ -154,6 +155,7 @@ pub enum WorkspaceEdit {
     DeleteNote { id: Uuid },
     SaveAutomation { automation: Automation },
     DeleteAutomation { id: Uuid },
+    Rename { name: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

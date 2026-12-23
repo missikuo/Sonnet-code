@@ -36,12 +36,14 @@ impl DesktopService {
             .filter(|(id, _)| !referenced_attachments.contains(id))
             .count();
 
-        let workspaces = self.inner.store.workspaces().await?;
+        // 已移除的项目也要算进引用：它的快照可能和仍登记的项目在同一个仓库里，
+        // 不算进去就会被当成孤立快照清掉。只是不再单独列出、也不清理它的目录。
+        let all = self.inner.store.workspaces_with_removed().await?;
         let mut referenced_refs = self.inner.store.referenced_snapshots().await?;
         let mut task_count = 0usize;
         let mut live_task_count = 0usize;
         let mut closed_task_count = 0usize;
-        for ws in &workspaces {
+        for (ws, _) in &all {
             for t in &ws.tasks {
                 task_count += 1;
                 if t.state.is_live() {
@@ -67,9 +69,10 @@ impl DesktopService {
             .values()
             .map(|wt| wt.path.canonicalize().unwrap_or_else(|_| wt.path.clone()))
             .collect();
-        let ws_meta: Vec<(Uuid, String, PathBuf)> = workspaces
+        let ws_meta: Vec<(Uuid, String, PathBuf)> = all
             .into_iter()
-            .map(|w| (w.id, w.name, w.path))
+            .filter(|(_, removed)| !removed)
+            .map(|(w, _)| (w.id, w.name, w.path))
             .collect();
         let ws_items = tokio::task::spawn_blocking(move || {
             ws_meta

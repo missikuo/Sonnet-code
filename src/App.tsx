@@ -998,6 +998,53 @@ export default function App() {
     [pushHistory],
   );
 
+  /** 移除项目：只取消登记（后端保留文件与会话记录）；移除的是当前项目时切到剩下的第一个 */
+  const removeWorkspace = useCallback(
+    async (id: string) => {
+      if (isTauri()) await desktop.removeWorkspace(id);
+      const prev = snapshotRef.current;
+      const rest = prev.workspaces.filter((w) => w.id !== id);
+      const wasActive = prev.active_workspace === id;
+      const fallback = wasActive ? (rest[0] ?? null) : null;
+      setSnapshot((current) => ({
+        ...current,
+        workspaces: current.workspaces.filter((w) => w.id !== id),
+        ...(wasActive
+          ? {
+              active_workspace: fallback?.id ?? null,
+              active_task: fallback?.tasks[0]?.id ?? null,
+            }
+          : {}),
+      }));
+      if (wasActive) {
+        setCodePath(null);
+        setReviewPath(null);
+        if (fallback)
+          pushHistory(viewRef.current, fallback.id, fallback.tasks[0]?.id ?? null);
+      }
+    },
+    [pushHistory],
+  );
+
+  /** 从后端重新读取项目列表（导入会话、按路径添加项目后），保留内存里正在流式更新的会话 */
+  const syncWorkspaces = useCallback(async () => {
+    if (!isTauri()) return;
+    const fresh = await desktop.load();
+    setSnapshot((prev) => ({
+      ...prev,
+      workspaces: fresh.workspaces.map((loaded) => {
+        const existing = prev.workspaces.find((w) => w.id === loaded.id);
+        if (!existing) return loaded;
+        return {
+          ...loaded,
+          tasks: loaded.tasks.map(
+            (t) => existing.tasks.find((e) => e.id === t.id && live(e)) ?? t,
+          ),
+        };
+      }),
+    }));
+  }, []);
+
   const editTask = useCallback(
     async (id: string, edit: TaskEdit) => {
       if (isTauri()) {
@@ -1113,6 +1160,7 @@ export default function App() {
             if (!loadedWs || ws.id !== wsId) return ws;
             return {
               ...ws,
+              name: loadedWs.name,
               notes: loadedWs.notes,
               automations: loadedWs.automations,
               history: loadedWs.history,
@@ -1160,6 +1208,14 @@ export default function App() {
               return {
                 ...ws,
                 automations: ws.automations.filter((a) => a.id !== edit.id),
+              };
+            case "rename":
+              return {
+                ...ws,
+                name:
+                  edit.name.trim() ||
+                  ws.path.split(/[\\/]/).filter(Boolean).pop() ||
+                  ws.name,
               };
           }
         }),
@@ -2019,6 +2075,8 @@ export default function App() {
     createChildTask,
     pickWorkspace,
     switchWorkspace,
+    removeWorkspace,
+    syncWorkspaces,
     editTask,
     refreshTask,
     editWorkspace,
@@ -2281,7 +2339,7 @@ export default function App() {
         run: () => pickWorkspace(),
       },
       {
-        label: "工作区设置",
+        label: "管理项目…",
         icon: <Icon name="gear" size={14} />,
         run: () => navigate("settings", "workspace"),
       },

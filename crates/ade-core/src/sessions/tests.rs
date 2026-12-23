@@ -1131,7 +1131,7 @@ async fn v2_feedback_upgrades_to_cascade_and_drops_orphans() -> Result<()> {
     let version: i64 = sqlx::query_scalar("PRAGMA user_version")
         .fetch_one(db.pool())
         .await?;
-    assert_eq!(version, 3);
+    assert_eq!(version, migrations::LATEST);
     let mut got = db.turn_feedback(a).await?;
     got.sort_by_key(|(turn, _)| *turn != t1);
     // t1 在归档表、t3 在当前页，均保留；不存在的轮次与会话被清掉。
@@ -1164,5 +1164,49 @@ async fn settle_is_manual_read_state_never_moves_it() -> Result<()> {
     // 继续发消息 = 会话重新进行中，自动移回
     let resumed = start(db.send(send(a, p, "继续")).await?);
     assert!(!resumed.settled);
+    Ok(())
+}
+
+#[tokio::test]
+async fn removing_workspace_only_unregisters_and_reopening_restores_history() -> Result<()> {
+    let (dir, db, ws, profile) = setup().await?;
+    let marker = dir.path().join("keep.txt");
+    std::fs::write(&marker, "x")?;
+    let id = db.create_task(ws).await?.id;
+    db.rename(id, "保留的历史会话".into()).await?;
+
+    // 运行中的会话会阻止移除
+    let running = start(db.send(send(id, profile, "跑一下")).await?);
+    let err = db.remove_workspace(ws).await.expect_err("运行中不能移除");
+    assert!(err.to_string().contains("正在运行"), "{err}");
+    db.finish(id, running.turns[0].id, done(), false).await?;
+
+    db.remove_workspace(ws).await?;
+    assert!(db.workspaces().await?.is_empty());
+    assert!(db.workspace_summaries().await?.is_empty());
+    assert!(marker.exists(), "移除工作区不能删除磁盘文件");
+    db.rebuild_search_index().await?;
+    assert!(db
+        .global_search("保留的历史", None, true, 20)
+        .await?
+        .is_empty());
+    let all = db.workspaces_with_removed().await?;
+    assert_eq!(all.len(), 1);
+    assert!(all[0].1);
+
+    // 再次打开同一文件夹：同一个 id，历史会话回来
+    let back = db.open_workspace(dir.path()).await?;
+    assert_eq!(back.id, ws);
+    assert!(back.tasks.iter().any(|t| t.id == id));
+    assert_eq!(db.workspaces().await?.len(), 1);
+
+    let renamed = db.rename_workspace(ws, "  我的项目 ").await?;
+    assert_eq!(renamed, "我的项目");
+    assert_eq!(db.workspace(ws).await?.name, "我的项目");
+    let reset = db.rename_workspace(ws, "").await?;
+    assert_eq!(
+        reset,
+        dir.path().file_name().unwrap().to_string_lossy().as_ref()
+    );
     Ok(())
 }

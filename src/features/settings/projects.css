@@ -1,0 +1,369 @@
+/* ───────── 设置 → 项目（ProjectsPage.tsx / ImportSessions.tsx） ───────── */
+
+/* 面包屑：项目 / 某个项目 */
+.set-crumb {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.set-crumb b {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-crumb .sp {
+  flex: 1;
+}
+
+.set-crumb-back {
+  padding-inline: var(--space-2);
+}
+
+.set-crumb-back .flip {
+  transform: scaleX(-1);
+}
+
+.set-crumb-sep {
+  color: var(--text-4);
+}
+
+.set-crumb-status {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+
+.set-section-note {
+  margin: 0 0 var(--space-3) var(--space-4);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-small);
+  color: var(--text-4);
+}
+
+.set-section-note .i {
+  vertical-align: middle;
+}
+
+/* 项目列表行：整行可点进详情，右侧「更多」菜单 */
+.scrow.set-proj-row {
+  padding: 0 var(--space-2) 0 0;
+  gap: var(--space-1);
+}
+
+.set-proj-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  text-align: left;
+  border-radius: var(--r-md);
+  color: var(--text-3);
+}
+
+.set-proj-main:hover {
+  background: var(--fill-3);
+}
+
+.set-proj-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--ib-size);
+  height: var(--ib-size);
+  border-radius: var(--r-sm);
+  background: var(--fill-2);
+  color: var(--text-2);
+}
+
+.set-proj-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.set-proj-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.set-proj-name b {
+  font: var(--fw-semibold) var(--fs-md) / var(--lh-tight) var(--font);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-proj-meta {
+  display: flex;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.set-proj-meta .mid-trunc,
+.set-proj-path {
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.set-proj-side {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.set-proj-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-proj-more {
+  flex: none;
+}
+
+/* 详情页「位置」：只读路径 */
+.set-proj-path {
+  max-width: 320px;
+  font-size: var(--fs-sm);
+}
+
+/* 环境变量：变量名 + 值 + 添加 */
+.set-env-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.set-env-add .tinput {
+  background: var(--fill-2);
+}
+
+/* 账号列表最后一行「添加账号」、刷新额度 */
+.set-add-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  text-align: left;
+}
+
+.set-add-row:hover {
+  background: var(--fill-3);
+  color: var(--text);
+}
+
+.set-refresh {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.set-after-card {
+  margin-top: var(--space-4);
+}
+
+/* ── 导入会话 ── */
+.set-imp-note {
+  position: relative;
+  padding: 0 var(--space-4) var(--space-4);
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+
+.set-imp-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--inset-card) var(--space-4);
+}
+
+.set-imp-bar .sp {
+  flex: 1;
+}
+
+.set-imp-warn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: var(--inset-card);
+  border-radius: var(--r-lg);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: var(--fs-sm);
+}
+
+.set-imp-result ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-6);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  line-height: var(--lh-small);
+}
+
+.set-imp-result b {
+  font-size: var(--fs-sm);
+  color: var(--error);
+}
+
+.scrow.set-imp-head {
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--fill-3);
+}
+
+.set-imp-head .sp {
+  flex: 1;
+}
+
+.set-imp-folder {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.set-imp-folder b {
+  font: var(--fw-semibold) var(--fs-md) / var(--lh-tight) var(--font);
+  color: var(--text);
+}
+
+.set-imp-folder small,
+.set-imp-to,
+.set-imp-acct-l {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.set-imp-path {
+  min-width: 0;
+  max-width: 280px;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+
+.set-imp-item {
+  position: relative;
+}
+
+.set-imp-item + .set-imp-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--space-4);
+  right: var(--space-4);
+  height: 1px;
+  background: var(--border-4);
+}
+
+.set-imp-item.done .set-imp-title b {
+  color: var(--text-3);
+}
+
+.set-imp-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.set-imp-row .sp {
+  flex: 1;
+}
+
+.set-imp-row .checkbox {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.set-imp-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.set-imp-title b {
+  font-weight: var(--fw-medium);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-imp-meta {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.set-imp-acct {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.set-imp-acct-v {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.set-imp-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 240px;
+  overflow: auto;
+  margin: 0 var(--space-4) var(--space-3);
+  padding: var(--inset-card);
+  border-radius: var(--r-md);
+  background: var(--fill-3);
+}
+
+.set-imp-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-small);
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 960px) {
+  .set-proj-side .set-proj-count,
+  .set-imp-path {
+    display: none;
+  }
+}

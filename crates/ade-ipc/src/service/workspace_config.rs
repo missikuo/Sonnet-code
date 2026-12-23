@@ -30,7 +30,7 @@ impl DesktopService {
         &self,
         workspace_id: Uuid,
     ) -> Result<crate::project_config::WorkspaceConfig> {
-        let _ = self.inner.store.workspace(workspace_id).await?;
+        let ws = self.inner.store.workspace_info(workspace_id).await?;
         let key = crate::project_config::settings_key(workspace_id);
         let stored: Option<crate::project_config::StoredWorkspaceConfig> = self
             .inner
@@ -38,7 +38,9 @@ impl DesktopService {
             .setting(&key)
             .await?
             .and_then(|v| serde_json::from_value(v).ok());
-        Ok(stored.unwrap_or_default().public_summary(workspace_id))
+        let mut summary = stored.unwrap_or_default().public_summary(workspace_id);
+        summary.detected_base_branch = detect_base_branch(ws.path).await;
+        Ok(summary)
     }
 
     pub async fn save_workspace_config(
@@ -62,7 +64,10 @@ impl DesktopService {
             .store
             .save_setting(&key, &serde_json::to_value(&updated)?)
             .await?;
-        Ok(updated.public_summary(workspace_id))
+        let mut summary = updated.public_summary(workspace_id);
+        let path = self.inner.store.workspace_info(workspace_id).await?.path;
+        summary.detected_base_branch = detect_base_branch(path).await;
+        Ok(summary)
     }
 
     pub async fn resolved_workspace_defaults(
@@ -145,7 +150,7 @@ impl DesktopService {
         model: String,
     ) -> Result<Task> {
         let _ = self.inner.store.workspace(workspace_id).await?;
-        let _ = self.inner.store.profile(profile_id).await?;
+        let profile = self.inner.store.profile(profile_id).await?;
         // 导入读取完整会话（含推理），不受预览条数上限影响。
         let profiles = self.inner.store.profiles().await?;
         let imported_now = self.imported_sessions_map().await?;
@@ -153,6 +158,10 @@ impl DesktopService {
             crate::imports::load_external_session(Path::new(&path), &profiles, &imported_now)
         })
         .await??;
+        ensure!(
+            profile.provider == detail.summary.provider,
+            "所选账号的提供方与会话来源不一致，请换一个同提供方的账号"
+        );
         let mut imported = self.imported_sessions_map().await?;
         ensure!(
             !imported.contains_key(&detail.summary.source_id),
@@ -174,4 +183,12 @@ impl DesktopService {
         });
         Ok(saved)
     }
+}
+
+/// 仓库默认分支；不是 Git 仓库或探测失败时返回 None（只用于展示）。
+async fn detect_base_branch(path: std::path::PathBuf) -> Option<String> {
+    tokio::task::spawn_blocking(move || ade_core::git::default_branch(&path).ok())
+        .await
+        .ok()
+        .flatten()
 }

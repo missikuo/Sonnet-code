@@ -9,7 +9,7 @@
 use super::*;
 
 /// 当前程序支持的最新数据库版本。
-pub(super) const LATEST: i64 = 3;
+pub(super) const LATEST: i64 = 4;
 
 pub(super) async fn run(tx: &mut Db) -> Result<()> {
     let current = version(tx).await?;
@@ -22,6 +22,7 @@ pub(super) async fn run(tx: &mut Db) -> Result<()> {
             0 => v1_baseline(tx).await?,
             1 => v2_turn_feedback(tx).await?,
             2 => v3_feedback_cascade(tx).await?,
+            3 => v4_workspace_removed(tx).await?,
             _ => unreachable!("缺少数据库迁移步骤 {from} -> {}", from + 1),
         }
         let set = format!("PRAGMA user_version = {}", from + 1);
@@ -87,5 +88,25 @@ async fn v3_feedback_cascade(tx: &mut Db) -> Result<()> {
             ALTER TABLE session_feedback_v3 RENAME TO session_feedback;
             CREATE INDEX IF NOT EXISTS session_feedback_task ON session_feedback(task);
         ").execute(&mut *tx).await?;
+    Ok(())
+}
+
+/// v4：工作区可以「移除」——只取消登记，不删任何文件，也不删会话记录。
+///
+/// `removed = 1` 的工作区不再出现在快照、全局搜索与自动化调度里；再次打开同一文件夹时
+/// 恢复登记，历史会话原样回来。旧库重放 v1（user_version 被清零）时列可能已存在，所以先查。
+async fn v4_workspace_removed(tx: &mut Db) -> Result<()> {
+    let exists: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pragma_table_info('session_workspaces') WHERE name='removed'",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if exists == 0 {
+        sqlx::raw_sql(
+            "ALTER TABLE session_workspaces ADD COLUMN removed INTEGER NOT NULL DEFAULT 0;",
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
     Ok(())
 }

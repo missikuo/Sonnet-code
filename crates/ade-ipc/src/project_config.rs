@@ -28,6 +28,8 @@ pub struct WorkspaceConfig {
     pub allowed_skills: Option<Vec<String>>,
     pub extra_repos: Vec<String>,
     pub env_keys: Vec<String>,
+    /// 仓库自己的默认分支（origin/HEAD → main → master），只读、不入库；不是 Git 仓库时为空。
+    pub detected_base_branch: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
@@ -221,6 +223,7 @@ pub(super) fn apply_input(
         allowed_skills: clean_list(input.allowed_skills)?,
         extra_repos,
         env_keys: stored.env_vars.keys().cloned().collect(),
+        detected_base_branch: None,
     };
     Ok(stored)
 }
