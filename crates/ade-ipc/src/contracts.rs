@@ -111,6 +111,7 @@ pub enum TaskEdit {
         pinned: bool,
     },
     Read,
+    Unread,
     Settle {
         settled: bool,
         unread: Option<bool>,

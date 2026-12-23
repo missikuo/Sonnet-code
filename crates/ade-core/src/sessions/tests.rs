@@ -1145,3 +1145,24 @@ async fn v2_feedback_upgrades_to_cascade_and_drops_orphans() -> Result<()> {
     assert!(cascades);
     Ok(())
 }
+
+#[tokio::test]
+async fn settle_is_manual_read_state_never_moves_it() -> Result<()> {
+    let (_dir, db, ws, p) = setup().await?;
+    let a = db.create_task(ws).await?.id;
+
+    // 打开（标为已读）不会让会话自动沉淀
+    assert!(!db.mark_read(a).await?.settled);
+
+    // 手动沉淀后，已读 / 未读都不改变沉淀状态
+    assert!(db.set_settled(a, true, None).await?.settled);
+    assert!(db.mark_read(a).await?.settled);
+    let unread = db.mark_unread(a).await?;
+    assert!(unread.settled);
+    assert!(unread.unread);
+
+    // 继续发消息 = 会话重新进行中，自动移回
+    let resumed = start(db.send(send(a, p, "继续")).await?);
+    assert!(!resumed.settled);
+    Ok(())
+}
