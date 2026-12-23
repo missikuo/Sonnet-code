@@ -459,7 +459,7 @@ impl SessionStore {
     }
 
     /// 软删除会话，并在同一事务里物理删除它的赞/踩评价。
-    /// 撤销删除只恢复会话本身，评价不会回来（产品决定，2026-12-23）。
+    /// 撤销删除只恢复会话本身，评价不会回来（产品决定）。
     pub async fn delete_task(&self, id: Uuid) -> Result<()> {
         let mut tx = self.write().await?;
         let (ws, task) = load(&mut tx, id).await?;

@@ -474,7 +474,6 @@ export function WorkView(props: WorkbenchProps) {
     [handleSendPrompt, props, snapshot, task],
   );
 
-  // ---------- New Session Page ----------
   if (isNewTask(task)) {
     const profile = findProfile(
       snapshot,
@@ -608,7 +607,7 @@ export function WorkView(props: WorkbenchProps) {
               }
             }}
           />
-          {/* 新会话页上方已有项目 / 工作树选择，不再重复 meta 行 */}
+          {/* 新会话页上方已有项目 / 工作树选择，不显示 meta 行 */}
           <div className="starts">
             {STARTER_PROMPTS.map((text) => (
               <button
@@ -641,7 +640,6 @@ export function WorkView(props: WorkbenchProps) {
     );
   }
 
-  // ---------- Active WorkView ----------
   const activeTask: Task = task!;
   const activeProfile = findProfile(snapshot, activeTask.profile_id);
   const quotaExhausted = isProfileExhausted(snapshot, activeTask.profile_id);

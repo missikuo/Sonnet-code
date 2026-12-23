@@ -565,7 +565,6 @@ export function AutomationsView(props: ViewProps) {
             {form.id ? "编辑自动化" : "新建自动化"}
             {isDirty ? <span className="auto-dirty">未保存</span> : null}
           </h2>
-          <div className="meta">配置会随工作区保存；桌面端后台调度器每 30 秒检查一次定时任务，并在提交后自动触发相应规则。</div>
           <dl className="dl2">
             <dt>
               <label htmlFor="aname" className="auto-label">

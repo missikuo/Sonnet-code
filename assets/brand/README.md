@@ -8,7 +8,6 @@
 | --- | --- | --- |
 | `icon/volta-app.svg`、`volta-app-dark.svg` | 主图标（浅 / 深），#EDEAE3 底、#282724 墨、#B84635 朱红转折 | 源文件 |
 | `icon/volta-app-*.png` | 16–1024px PNG（资源包原图） | `src-tauri/icons/icon.png` = 512px（光学包最大 256px、构形与原图相同，保留 512）；README 顶部用 256px |
-| `icon/volta-app.ico` | 资源包原版 ico（从 1024px 缩小，小尺寸发糊） | 仅作源文件，已由光学校正版取代 |
 | `icon/volta-mark.svg`、`volta-mark-mono.svg`、`volta-mark-1024.png` | 透明底标志（彩色 / 单色） | `BrandMark` 28px 及以上（关于页 32px、引导页 34px）按 mono 版内联绘制 |
 | `optical/app-icons/` | **设计方光学校正应用图标**：16 / 20 / 24 / 32 / 40 / 48 / 64 / 128 / 256 px 的 PNG 与 SVG，`volta-optical.ico` 九帧 | `src-tauri/icons/icon.ico` = `volta-optical.ico`（exe、任务栏、NSIS 安装包图标）；`public/favicon-32.png` = `volta-32.png`；`public/favicon.svg` = `volta-32.svg`（标签页 16px 下比原 240 视口版清楚） |
 | `optical/in-app/` | **设计方光学校正应用内标志** 16 / 20 / 24px：`*-theme.svg`（currentColor 墨 + #B84635 朱红）与浅 / 深预着色 SVG、PNG | `src/components/visual/Marks.tsx` 的 `BrandMark` 内联 `*-theme.svg` 路径：≤17px 用 16、≤22px 用 20、其余到 27px 用 24 |
@@ -30,6 +29,6 @@
 
 ## 光学校正资源包
 
-`optical/` 来自设计方的「Sonnet · Volta 光学校正资源包」（Sonnet-Brand-Kit-Optical），取代此前本仓库自行派生的小尺寸图标（`volta-app-small*`，已删除）。16–64px 应用图标与 16 / 20 / 24px 应用内标志均为设计方逐尺寸独立绘制，不从大图缩小。资源包的 `previews/` 与 BMP 副本不入库。资源包注明尚未在真实 Windows 多 DPI 外壳、NSIS 安装器中验证，需在目标平台复核 100% / 125% / 150% / 200% 缩放与图标缓存。
+`optical/` 来自设计方的「Sonnet · Volta 光学校正资源包」（Sonnet-Brand-Kit-Optical）。16–64px 应用图标与 16 / 20 / 24px 应用内标志均为设计方逐尺寸独立绘制，不从大图缩小。资源包的 `previews/` 与 BMP 副本不入库。资源包注明尚未在真实 Windows 多 DPI 外壳、NSIS 安装器中验证，需在目标平台复核 100% / 125% / 150% / 200% 缩放与图标缓存。
 
 修改字形时先改 `components/frames.json`，再同步 `glyphFrames.ts`。

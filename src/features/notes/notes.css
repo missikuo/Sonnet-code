@@ -270,7 +270,7 @@
   padding-top: 12px;
 }
 
-/* ---------- Markdown 排版（阶段 4）：h1–h3 = 20/16/14，正文 --chat-fs/1.65，代码 12 ---------- */
+/* Markdown 排版：h1–h3 = 20/16/14，正文 --chat-fs/1.65，代码 12 */
 #v-notes .note {
   font-family: var(--chat-font);
   font-size: var(--chat-fs);

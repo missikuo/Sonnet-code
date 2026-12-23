@@ -80,7 +80,7 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   {
     id: "about",
     label: "关于",
-    subtitle: "版本、界面说明与诊断维护",
+    subtitle: "版本与诊断维护",
     icon: "info",
     keywords: ["版本", "诊断", "日志", "维护"],
   },

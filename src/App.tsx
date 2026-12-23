@@ -707,7 +707,7 @@ export default function App() {
     (next: NavTarget, tab?: SettingsTab) => {
       if (tab) setSettingsTab(tab);
       if (next === "settings") {
-        // 设置不再是一个视图：弹出对话框，底下的视图保持不动
+        // 设置以弹出对话框打开，底下的视图保持不动
         setSettingsLoaded(true);
         setSettingsOpen(true);
         return;
@@ -2624,8 +2624,8 @@ export default function App() {
     </div>
   ) : null;
 
-  // 原底部状态栏的内容：迁到输入框下方的一行 meta（审阅页则贴在正文卡底部）。
-  // 工作区 · 本地/工作树 · 分支 · 上下文占用%；终端开关迁到标题栏右侧。
+  // 输入框下方的一行 meta（审阅页则贴在正文卡底部）：
+  // 工作区 · 本地/工作树 · 分支 · 上下文占用%。
   const statusMeta =
     (view === "work" || view === "review") && task ? (
       <div className="cmeta">

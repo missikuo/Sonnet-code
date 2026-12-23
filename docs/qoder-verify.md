@@ -1,10 +1,6 @@
-# Qoder 风格改版实机验证清单（PR #24 + 赞/踩级联跟进）
+# Qoder 风格改版实机验证清单
 
-给在 **Windows 真机**上验收 `ui/qoder`（PR #24）与 `ui/qoder-followup`（赞/踩级联清理）的人或 Agent 用。
-每项写明步骤、期望结果，逐项勾选。通用功能回归见 [dogfood.md](dogfood.md)。
-
-> 范围：应用目前只面向 Windows，本清单全部在 Windows 上执行（Windows 11 看 Mica，Windows 10 看 Acrylic 回退）。
-> PR #24 带进来的 macOS 专属改动（vibrancy 分支、`macOSPrivateApi`、⌘+, 快捷键等）已在本 PR 移除；main 上原有的 macOS 代码路径不在本次验证范围内。
+在 Windows 真机上逐项验收 Qoder 风格改版（窗口玻璃、完全访问、赞 / 踩、深度思考、设置对话框、状态字形、外观开关）。Windows 11 看 Mica，Windows 10 看 Acrylic 回退。通用功能回归见 [dogfood.md](dogfood.md)。
 
 发现问题时记录：**哪一项、操作步骤、实际现象、截图或报错原文、Windows 版本号（`winver`）**。
 
@@ -18,7 +14,7 @@
 ## 1. 构建与自动化检查（Windows）
 
 - [ ] **ade-ipc 测试**：`cargo test -p ade-ipc`
-  期望：全部通过（Linux CI 只做交叉 `cargo check`，这里是第一次真跑）。
+  期望：全部通过（Linux CI 只做交叉 `cargo check`）。
 - [ ] **ade-core 测试**：`cargo test -p ade-core`
   期望：全部通过，包含 `rollback_drops_feedback_of_removed_turns_only`、`deleting_task_removes_its_feedback`、`v2_feedback_upgrades_to_cascade_and_drops_orphans`。
 - [ ] **绑定一致性**：`pnpm bindings:check`
@@ -114,14 +110,14 @@
 - [ ] **再次 Ctrl+,**：设置已打开时再按。
   期望：不打开第二个，也不报错。
 
-## 8. Loader
+## 8. 状态字形（Poetic Glyphs）
 
-- [ ] **笔触**：发一条指令，观察运行中的 loader（不同尺寸处都看一下：输入框、侧栏、轮次里）。
-  期望：手绘笔触按落笔顺序画出，线宽随尺寸变化，小尺寸也清晰不糊。
-- [ ] **字形墨痕（ghost）**：仔细看笔触下方。
-  期望：有一层极淡的完整字形墨痕打底，不抢眼；深 / 浅主题都能看见但很淡。
-- [ ] **减少动态**：Windows 设置 → 辅助功能 → 视觉效果 → 关闭「动画效果」。
-  期望：loader 不做动画或明显减弱，不闪烁。
+- [ ] **逐帧**：发一条指令，看侧栏、轮次头、运行状态条里的字形。
+  期望：逐帧直接切换，无形变、旋转、缩放；运行中用强调色，待确认用警示色并放慢，完成 / 报错为静帧。
+- [ ] **同步与暂停**：同时有多个运行中的会话；再把窗口切到后台片刻后回来。
+  期望：同一状态的字形同帧切换；后台期间暂停，回来后不乱序。
+- [ ] **减少动态**：Windows 设置 → 辅助功能 → 视觉效果 → 关闭「动画效果」（或应用内开启「减少动效」）。
+  期望：字形只显示一张代表帧，不闪烁。
 
 ## 9. 外观开关
 

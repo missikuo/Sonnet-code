@@ -467,7 +467,7 @@
   background: var(--fill2);
 }
 
-/* ---------- 阶段 4：文件头 13/500，diff 12/1.6 等宽，add/del 用 success/error 三档 ---------- */
+/* 文件头 13/500，diff 12/1.6 等宽，add/del 用 success/error 三档 */
 .rv-dpane .dtitle {
   font-size: var(--fs-sm);
   border: 1px solid var(--border-3);

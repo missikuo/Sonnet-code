@@ -909,7 +909,6 @@ export function UsageView(props: UsageViewProps): JSX.Element {
     <section className="view show" id="v-usage">
       <div className="vhead uhead">
         <h1>用量</h1>
-        <p>{tab === "limits" ? "各提供方的额度窗口" : "Sonnet 本机记录的 token 用量"}</p>
         <span className="sp" />
         <div className="acts">
           <button

@@ -1,5 +1,5 @@
 /*
- * Sonnet × Qoder 设计 token（2026-12-23）
+ * Sonnet 设计 token
  * - 颜色按 Qoder 分层：表面 / 文字 / 边框 / 主色 / 语义 / 运行态；
  *   值取自 Qoder 主题表的 forest-light、forest-dark、light-parchment、parchment-dark 列。
  * - 主题：data-theme="light|dark"；配色：data-palette="forest|parchment"（默认 forest）；
@@ -8,7 +8,7 @@
  * - 旧变量名（--bg --fg --accent …）在文件末尾统一映射到新 token，feature css 无需改动。
  */
 :root {
-  /* ---------- 字体 ---------- */
+  /* 字体 */
   /* 拉丁字符用打包的 Instrument Sans / JetBrains Mono / Crimson Pro；中文交给系统字体。
      中文回退要显式写出微软雅黑 UI：否则 Windows 上等宽字体里的中文会落到宋体。 */
   --font: 'Instrument Sans Variable', 'Instrument Sans', 'Segoe UI',
@@ -18,7 +18,7 @@
     'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', monospace;
   --serif: 'Crimson Pro Variable', 'Crimson Pro', 'Noto Serif SC', 'Source Han Serif SC',
     'Source Han Serif', 'Songti SC', 'SimSun', serif;
-  /* 品牌字标仍用衬线斜体，是 Sonnet 自己的特色 */
+  /* 品牌字标用衬线斜体 */
   --brand-font: 'Source Serif 4', 'Georgia', serif;
 
   /* 字号阶梯（整像素） */
@@ -48,7 +48,7 @@
   --chat-fs: var(--fs-md);
   --chat-width: 768px;
 
-  /* ---------- 圆角 ---------- */
+  /* 圆角 */
   --r-none: 0;
   --r-line: 1px;
   --r-track: 2px;
@@ -70,7 +70,7 @@
   --r-panel: var(--r-xl);
   --r-pill: var(--r-full);
 
-  /* ---------- 间距 ---------- */
+  /* 间距 */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -78,13 +78,13 @@
   --sp-5: 24px;
   --sp-6: 32px;
 
-  /* ---------- 窗口骨架尺寸 ---------- */
+  /* 窗口骨架尺寸 */
   --shell-gap: 8px;
   --side-w: 280px;
   --insp-w: 280px;
   --titlebar-h: 40px;
 
-  /* ---------- 动效 ---------- */
+  /* 动效 */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-std: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -94,7 +94,7 @@
   --dur-4: 220ms;
   /* 入场：只做 opacity + 3–8px 位移 */
   --enter-shift: 5px;
-  /* 对话流（阶段 3）：Qoder 实测参数 */
+  /* 对话流 */
   --dur-stream: 180ms; /* 新块淡入上浮 */
   --dur-chev: 150ms; /* 折叠箭头旋转 */
   --dur-nudge: 820ms; /* 运行中箭头 ±1px 轻晃 */
@@ -158,7 +158,7 @@
   --chat-width: 968px;
 }
 
-/* ================= 配色：森林 Forest（默认） ================= */
+/* 配色：森林 Forest（默认） */
 [data-theme='light'] {
   --brand-turn: var(--volta-deep);
   color-scheme: light;
@@ -306,7 +306,7 @@
   --cf: #f0d08a;
 }
 
-/* ================= 配色：羊皮纸 Parchment ================= */
+/* 配色：羊皮纸 Parchment */
 [data-theme='light'][data-palette='parchment'] {
   --window: #fdfcfa;
   --shell-solid: #f3f1ec; /* Qoder 原值 #ffffffbd 依赖透明窗口；不透明时取等效色 */
@@ -407,7 +407,7 @@
   --info-border: #2a4050;
 }
 
-/* ================= 外壳 / 焦点 / 弹层（所有配色共用） ================= */
+/* 外壳 / 焦点 / 弹层（所有配色共用） */
 [data-theme] {
   --shell: var(--shell-solid);
   --shadow-focus: 0 0 0 1px var(--border-2), 0 0 0 3px var(--border-4);
@@ -419,7 +419,7 @@
   --shell-blur: blur(16px) saturate(1.1);
 }
 
-/* ================= 对话流 / 输入框（阶段 3） ================= */
+/* 对话流 / 输入框 */
 [data-theme] {
   /* 用户消息通栏底色：由 primary-bg 系推导（forest 亮 ≈ #EDF0EE） */
   --user-bg: color-mix(in srgb, var(--primary-bg-hover) 55%, var(--primary-bg));
@@ -441,7 +441,7 @@
   --stop-ink: var(--content);
 }
 
-/* ================= 旧变量名 → 新 token ================= */
+/* 旧变量名 → 新 token */
 [data-theme] {
   --bg: var(--content);
   --canvas: var(--shell);

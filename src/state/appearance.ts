@@ -23,7 +23,7 @@ const CHANGE_EVENT = "sonnet:appearance-change";
 
 export const defaultAppearance: Appearance = {
   palette: "forest",
-  // 默认开：保持原先「侧栏透出 ASCII 背景」的观感
+  // 默认开：侧栏透出 ASCII 背景
   glass: true,
   chatFont: "sans",
   chatSize: "md",

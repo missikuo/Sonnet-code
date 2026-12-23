@@ -6,7 +6,7 @@ import { getLoaderPhaseMs } from './loaderClock'
 
 /**
  * 业务状态（LoaderKind）→ Poetic Glyphs 字形状态。
- * 调用方继续用原来的 kind，字形资源只有 8 种：落笔与编写共用 writing，分派与规划共用 planning，
+ * 字形资源只有 8 种：落笔与编写共用 writing，分派与规划共用 planning，
  * 沉淀用 complete 的静帧。
  */
 export const LOADER_GLYPH = {
