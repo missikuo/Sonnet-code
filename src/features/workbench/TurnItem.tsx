@@ -1,6 +1,6 @@
 import {quote} from "../../ipc/excerpts";
 import { TabList, useSmoothStream } from "../../components/ui";
-import { prepareStreamingMarkdown } from "./streamMarkdown";
+import { isTableSeparator, prepareStreamingMarkdown } from "./streamMarkdown";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Icon,
@@ -363,9 +363,6 @@ function splitTableCells(line: string): string[] {
     .map((c) => c.trim());
 }
 
-function isTableSeparator(line: string): boolean {
-  return /^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(line.trim());
-}
 
 function ReplyMarkdown({
   text: rawText,

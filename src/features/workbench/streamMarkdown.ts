@@ -11,6 +11,35 @@
 
 const FENCE_RE = /^```/
 
+/** 表格分隔行（`| --- | :-: |`）：渲染器（ReplyMarkdown）与流式预处理共用同一判断 */
+export function isTableSeparator(line: string): boolean {
+  return /^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(line.trim())
+}
+
+/** 正在输入的分隔行：只含 | : - 空白（包括刚换行、还是空行） */
+const PARTIAL_SEPARATOR_RE = /^\s*[|:\-\s]*$/
+
+/**
+ * 流式表格（vibedesign 030）：表头行先到、分隔行还没到时，渲染器会先把表头当成一段文字画出来，
+ * 分隔行一到又整块变成表格——高度和字形都跳一下。末尾是「表头 + 还没写完的分隔行」时先把它们扣住，
+ * 分隔行成形（渲染器认得出）那一刻表格整体出现；之后的数据行按行流入（半截行渲染器也能画）。
+ * 只扣「以 | 开头、且上一行不含 |」的表头：上一行本身含 | 时，它属于已经成形的表格；
+ * 不以 | 开头的写法（`a | b`）和正文太难区分，扣住会让普通段落整行消失一下，仍按旧行为处理。
+ */
+function holdPartialTable(lines: string[]): string[] {
+  const n = lines.length
+  const isHeader = (i: number) =>
+    i >= 0 && lines[i].trim().startsWith('|') && (i === 0 || !lines[i - 1].includes('|'))
+  // 末行就是表头（还在输入，或刚写完还没换行）
+  if (isHeader(n - 1)) return lines.slice(0, n - 1)
+  // 表头 + 正在输入的分隔行（含刚换行后的空行）
+  const last = lines[n - 1]
+  if (n >= 2 && isHeader(n - 2) && PARTIAL_SEPARATOR_RE.test(last) && !isTableSeparator(last)) {
+    return lines.slice(0, n - 2)
+  }
+  return lines
+}
+
 /** 去掉行内代码段，避免把代码里的 * [ ~ 当成标记 */
 function maskCode(line: string): string {
   return line.replace(/`[^`]*`/g, (m) => ' '.repeat(m.length))
@@ -85,6 +114,9 @@ export function prepareStreamingMarkdown(text: string): string {
     lines.pop()
     return lines.join('\n')
   }
+
+  const held = holdPartialTable(lines)
+  if (held.length !== lines.length) return held.join('\n').replace(/\n+$/, '')
 
   lines[lines.length - 1] = closeInline(last)
   return lines.join('\n')
