@@ -95,9 +95,14 @@ export interface ViewProps {
   ) => Promise<void>;
   pickWorkspace: () => Promise<Workspace | null>;
   switchWorkspace: (id: string) => void;
+  /** 移除项目（只取消登记，不删文件和会话记录） */
+  removeWorkspace?: (id: string) => Promise<void>;
+  /** 重新读取项目列表（导入会话或按路径添加项目之后） */
+  syncWorkspaces?: () => Promise<void>;
   editTask: (id: string, edit: TaskEdit) => Promise<void>;
   refreshTask: (id: string) => Promise<void>;
-  editWorkspace: (edit: WorkspaceEdit) => Promise<void>;
+  /** targetWorkspaceId 省略时作用于当前项目 */
+  editWorkspace: (edit: WorkspaceEdit, targetWorkspaceId?: string) => Promise<void>;
   updatePreferences: (patch: Partial<Preferences>) => Promise<void>;
   addProfile: (profile: DesktopSnapshot["profiles"][number]) => void;
   send: (input: SendInput,delivery?:"queue"|"steer"|"interrupt") => Promise<boolean>;

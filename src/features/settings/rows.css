@@ -1,0 +1,174 @@
+/* ───────── 设置行通用件（rows.tsx）：行标题旁的恢复按钮、选择按钮、自动保存输入框、标签输入、表单对话框 ───────── */
+
+.scrow-l b.set-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.set-row-reset {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ib-size-sm);
+  height: var(--ib-size-sm);
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+}
+
+.set-row-reset:hover {
+  background: var(--fill-2);
+  color: var(--text);
+}
+
+/* 控件放到标题下方（多行文本、标签输入、环境变量） */
+.scrow.stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.scrow.stack > .scrow-r {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* 选择按钮：替代原生 select；「跟随全局」时文字变灰 */
+.set-choice {
+  max-width: 260px;
+}
+
+.set-choice-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-choice.inherit {
+  color: var(--text-3);
+}
+
+.set-commit {
+  width: 240px;
+  background: var(--fill-2);
+  border-radius: var(--r);
+  color: var(--text);
+}
+
+.set-commit.mono,
+.set-tag.mono {
+  font-family: var(--mono);
+}
+
+textarea.set-commit {
+  width: 100%;
+  height: auto;
+  min-height: 64px;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-small);
+  resize: vertical;
+}
+
+/* 标签输入：Enter / 逗号添加，× 删除 */
+.set-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r);
+  background: var(--fill-2);
+  cursor: text;
+}
+
+.set-tags:focus-within {
+  box-shadow: var(--shadow-focus);
+}
+
+.set-tags.flat {
+  min-height: 0;
+  padding: 0;
+  background: var(--clear);
+  cursor: default;
+}
+
+.set-tags input {
+  flex: 1;
+  min-width: 120px;
+  height: var(--control-h-sm);
+  border: 0;
+  outline: 0;
+  background: var(--clear);
+  color: var(--text);
+  font: var(--fs-sm) var(--font);
+}
+
+.set-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--control-h-xs);
+  padding: 0 var(--space-1) 0 var(--space-2);
+  border-radius: var(--r-xs);
+  background: var(--raised);
+  box-shadow: var(--shadow-border);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.set-tag button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  border-radius: var(--r-xs);
+  color: var(--text-3);
+}
+
+.set-tag button:hover {
+  background: var(--fill-2);
+  color: var(--error);
+}
+
+/* 表单对话框（添加 / 编辑账号）：沿用 .dlg 外观 */
+.set-form-dlg {
+  width: 460px;
+}
+
+.set-form-dlg.wide {
+  width: 560px;
+}
+
+.set-form-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.set-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.set-form-label {
+  font: var(--fw-medium) var(--fs-xs) / var(--lh-small) var(--font);
+  color: var(--text-3);
+}
+
+.set-form-hint {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+  line-height: var(--lh-small);
+}
+
+.set-form-dlg .seg {
+  width: fit-content;
+}
+
+.set-form-dlg .inline-acts {
+  justify-content: flex-end;
+}

@@ -6,7 +6,6 @@ export type CanonicalSettingsTab =
   | "notifications"
   | "permissions"
   | "mcp"
-  | "import"
   | "maintenance"
   | "general"
   | "chat"
@@ -41,7 +40,7 @@ export interface SettingsNavItem {
 export const SETTINGS_GROUPS: Array<{ label: string; items: CanonicalSettingsTab[] }> = [
   { label: "偏好设置", items: ["general", "appearance", "chat", "notifications", "keys"] },
   { label: "智能体", items: ["accounts", "permissions", "mcp"] },
-  { label: "项目与数据", items: ["workspace", "import", "maintenance", "about"] },
+  { label: "项目与数据", items: ["workspace", "maintenance", "about"] },
 ];
 
 export const SETTINGS_NAV: SettingsNavItem[] = [
@@ -75,10 +74,10 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   },
   {
     id: "workspace",
-    label: "工作区",
-    subtitle: "工作树、编辑器与项目默认值",
+    label: "项目",
+    subtitle: "添加、移除项目，设置每个项目的默认值，导入其他智能体的会话",
     icon: "folder",
-    keywords: ["工作树", "worktree", "编辑器", "分支", "环境变量", "项目配置", "初始化脚本"],
+    keywords: ["工作区", "项目", "移除", "工作树", "worktree", "编辑器", "分支", "环境变量", "初始化脚本", "导入", "历史记录", "迁移", "Codex", "Pi"],
   },
   {
     id: "keys",
@@ -97,7 +96,6 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   { id: "notifications", label: "通知", subtitle: "完成提醒、审批请求与勿扰时段", icon: "inbox", keywords: ["消息", "系统通知"] },
   { id: "permissions", label: "权限规则", subtitle: "管理已保存的项目和全局审批规则", icon: "shield", keywords: ["授权", "批准"] },
   { id: "mcp", label: "MCP 与技能", subtitle: "当前工作区可用的工具和技能", icon: "layers", keywords: ["Skills", "服务器", "扫描"] },
-  { id: "import", label: "导入会话", subtitle: "从本地智能体导入历史对话", icon: "download", keywords: ["历史记录", "迁移"] },
   { id: "maintenance", label: "诊断与维护", subtitle: "存储、日志与恢复默认设置", icon: "retry", keywords: ["清理", "重置", "引导", "缓存"] },
 ];
 
@@ -107,7 +105,6 @@ export function normalizeSettingsTab(tab: SettingsTab): CanonicalSettingsTab {
     case "mcp":
     case "permissions":
     case "maintenance":
-    case "import":
     case "appearance":
     case "chat":
     case "accounts":
@@ -116,6 +113,9 @@ export function normalizeSettingsTab(tab: SettingsTab): CanonicalSettingsTab {
     case "about":
     case "general":
       return tab;
+    // 导入会话已并入「项目」页（打开时直接进入导入流程）
+    case "import":
+      return "workspace";
   }
 }
 
