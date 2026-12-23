@@ -27,7 +27,7 @@ export function subscribeToWideViewport(onChange: () => void) {
 }
 
 export function hasOpenOverlay(): boolean {
-  return Boolean(document.querySelector(".dlg.show, .pop.show, .pal.show"));
+  return Boolean(document.querySelector(".dlg.show, .pop.show, .pal.show, .set-modal"));
 }
 
 export function createDraftTask(

@@ -15,7 +15,7 @@ import type {
 import { desktop } from "../../ipc/desktop";
 import { profileModels } from "../../ipc/accounts";
 import { providerNames, type ViewProps } from "../context";
-import { APPROVAL_MODE_OPTIONS, EDITOR_OPTIONS } from "./constants";
+import { APPROVAL_MODE_OPTIONS, EDITOR_OPTIONS, FULL_ACCESS_WARNING } from "./constants";
 
 const isTauriRuntime = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -300,6 +300,9 @@ export function ProjectConfigCard({ props }: { props: ViewProps }) {
                     </option>
                   ))}
                 </select>
+                {defaultMode === "FullAccess" && (
+                  <small className="mode-warn" role="note">{FULL_ACCESS_WARNING}</small>
+                )}
               </label>
               <label className="set-p3-field">
                 <span>默认工作目录</span>

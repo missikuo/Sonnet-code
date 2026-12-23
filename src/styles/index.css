@@ -134,3 +134,17 @@ button.mi:disabled {
   animation: none !important;
   transition: none !important;
 }
+
+/* 完全访问档位：选项与说明统一用告警色 */
+.mode-warn {
+  color: var(--warning-text);
+}
+button.mode-warn.on {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+small.mode-warn,
+p.mode-warn {
+  display: block;
+  margin-top: 4px;
+}

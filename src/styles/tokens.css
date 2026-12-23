@@ -11,8 +11,8 @@
   /* ---------- 字体 ---------- */
   /* 拉丁字符用打包的 Instrument Sans / JetBrains Mono / Crimson Pro；中文交给系统字体。
      中文回退要显式写出微软雅黑 UI：否则 Windows 上等宽字体里的中文会落到宋体。 */
-  --font: 'Instrument Sans Variable', 'Instrument Sans', -apple-system, BlinkMacSystemFont,
-    'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC',
+  --font: 'Instrument Sans Variable', 'Instrument Sans', 'Segoe UI',
+    'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC',
     system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Mono', Consolas,
     'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', monospace;

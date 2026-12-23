@@ -9,6 +9,7 @@ import { DEFAULT_PROVIDER_MODELS } from "../settings/constants";
 import { AccountConnection } from "../settings/AccountConnection";
 import { useProfileStatuses } from "../../ipc/accounts";
 import "./onboarding.css";
+import { FULL_ACCESS_WARNING } from "../settings/constants";
 
 export interface OnboardingViewProps extends ViewProps {
   onOpenWorkspacePath?: (path: string) => Promise<Workspace | null>;
@@ -31,6 +32,7 @@ const MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = [
   { value: "Ask", label: "逐项审批" },
   { value: "Auto", label: "自动" },
   { value: "ReadOnly", label: "只读" },
+  { value: "FullAccess", label: "完全访问" },
 ];
 
 const isTauriRuntime = () =>
@@ -365,13 +367,16 @@ export function OnboardingView(props: OnboardingViewProps) {
                   type="button"
                   role="radio"
                   aria-checked={preferences.default_mode === option.value}
-                  className={preferences.default_mode === option.value ? "on" : ""}
+                  className={`${preferences.default_mode === option.value ? "on" : ""} ${option.value === "FullAccess" ? "mode-warn" : ""}`.trim()}
                   onClick={() => void handleSelectMode(option.value)}
                 >
                   {option.label}
                 </button>
               ))}
             </div>
+            {preferences.default_mode === "FullAccess" && (
+              <p className="mode-warn" role="note">{FULL_ACCESS_WARNING}</p>
+            )}
           </div>
         </div>
 

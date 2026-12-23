@@ -333,6 +333,26 @@ impl SessionStore {
         Ok(offset)
     }
 
+    /// 追加推理文本并更新推理耗时；返回追加前的 UTF-16 偏移，供前端按偏移拼接增量。
+    pub async fn append_reasoning(
+        &self,
+        id: Uuid,
+        turn: Uuid,
+        delta: &str,
+        reasoning_ms: u32,
+    ) -> Result<usize> {
+        let mut offset = 0;
+        self.stream(id, turn, |t| {
+            let text = t.reasoning.get_or_insert_with(String::new);
+            offset = text.encode_utf16().count();
+            text.push_str(delta);
+            t.reasoning_ms = Some(reasoning_ms);
+            Ok(())
+        })
+        .await?;
+        Ok(offset)
+    }
+
     pub async fn tool_call(&self, id: Uuid, turn: Uuid, call: ToolCall) -> Result<()> {
         self.stream(id, turn, |t| {
             if let Some(entry) = t.steps.iter_mut().find(|step| step.id == call.id) {
@@ -702,9 +722,11 @@ impl SessionStore {
             task.dir = TaskDir::Tree;
             task.title = format!("{} · 分叉", task.title);
             task.settled = false;
+            let mut renamed = Vec::with_capacity(task.turns.len());
             for turn in &mut task.turns {
                 let old_id = turn.id;
                 turn.id = Uuid::new_v4();
+                renamed.push((old_id, turn.id));
                 if turn.snapshot_ref.is_some() {
                     sqlx::query("INSERT INTO session_snapshots(task,turn,data) SELECT ?,?,data FROM session_snapshots WHERE task=? AND turn=?")
                         .bind(fork)
@@ -717,6 +739,16 @@ impl SessionStore {
             }
             insert(&mut tx, ws, &task).await?;
             save(&mut tx, &mut task).await?;
+            // 分叉保留的轮次换了新标识，评价跟着搬过去；源会话不受影响。
+            for (old_id, new_id) in renamed {
+                sqlx::query("INSERT INTO session_feedback(turn,task,value,updated) SELECT ?,?,value,updated FROM session_feedback WHERE task=? AND turn=?")
+                    .bind(new_id)
+                    .bind(fork)
+                    .bind(id)
+                    .bind(old_id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
             return Ok(PendingRollback { tx, task });
         }
         for t in removed {
@@ -731,6 +763,11 @@ impl SessionStore {
                 .execute(&mut *tx)
                 .await?;
             sqlx::query("DELETE FROM session_runtime_requests WHERE task=? AND turn=?")
+                .bind(id)
+                .bind(t.id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("DELETE FROM session_feedback WHERE task=? AND turn=?")
                 .bind(id)
                 .bind(t.id)
                 .execute(&mut *tx)
@@ -785,6 +822,8 @@ fn add_turn(task: &mut Task, message: QueuedPrompt, wait: bool) -> Result<()> {
         time: now,
         state: task.state,
         steps: vec![],
+        reasoning: None,
+        reasoning_ms: None,
         reply: String::new(),
         command: None,
         planned_file: None,

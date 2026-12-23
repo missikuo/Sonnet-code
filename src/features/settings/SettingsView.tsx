@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import type {
   ApprovalRule,
@@ -32,6 +32,7 @@ import { defaultPreferences } from "../../state/helpers";
 import { providerNames, type ViewProps } from "../context";
 import {
   APPROVAL_MODE_OPTIONS,
+  FULL_ACCESS_WARNING,
   DEFAULT_HIDDEN_DETAILS,
   DEFAULT_PROVIDER_MODELS,
   DETAIL_ITEMS,
@@ -48,6 +49,8 @@ import "./settings.css";
 export interface SettingsViewProps extends ViewProps {
   onDeleteProfile?: (profileId: string) => Promise<boolean | void>;
   onUpdateProfile?: (profile: ProviderProfile) => Promise<boolean | void>;
+  /** 左栏「设置」标题的 id，供外层对话框 aria-labelledby 使用 */
+  titleId?: string;
 }
 
 const isTauriRuntime = () =>
@@ -57,7 +60,7 @@ const hasOpenOverlay = () =>
   typeof document !== "undefined" &&
   Boolean(
     document.querySelector(
-      '.scrim.show, [role="dialog"], [role="menu"], .pal.show, .pop.show',
+      '.scrim.show, [role="dialog"]:not(.set-dialog), [role="menu"], .pal.show, .pop.show',
     ),
   );
 
@@ -217,7 +220,7 @@ function SettingsNavIcon({ name }: { name: SettingsNavIconName }) {
 }
 
 export function SettingsView(props: SettingsViewProps) {
-  const { snapshot, settingsTab, onDeleteProfile, onUpdateProfile } = props;
+  const { snapshot, settingsTab, onDeleteProfile, onUpdateProfile, titleId } = props;
   const accountStatuses = useProfileStatuses(snapshot.profiles);
   const activeTab = normalizeSettingsTab(settingsTab);
   const prefs = snapshot.preferences;
@@ -225,6 +228,11 @@ export function SettingsView(props: SettingsViewProps) {
   const [asciiBackground, setAsciiBackground] = useAsciiBackground();
   const [appearance, setAppearance] = useAppearance();
   const [navQuery, setNavQuery] = useState("");
+  const mainRef = useRef<HTMLElement>(null);
+  // 切换分类时右栏回到顶部（右栏独立滚动）
+  useEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  }, [activeTab]);
 
   const [addingAccount, setAddingAccount] = useState(false);
   const [newProvider, setNewProvider] = useState<Provider>("codex");
@@ -523,7 +531,7 @@ export function SettingsView(props: SettingsViewProps) {
         </div>
         <SwitchRow
           title="玻璃外壳（透出动态背景）"
-          description="侧栏与外壳半透明，透出背后的 ASCII 草地；正文卡片始终不透明。关闭后外壳为实色、背景隐藏"
+          description="侧栏与外壳半透明，透出背后的 ASCII 草地；系统支持时（Windows 11 Mica / Windows 10 Acrylic）还会透出桌面。正文卡片始终不透明。关闭后外壳为实色、背景隐藏"
           checked={appearance.glass}
           onToggle={() => setAppearance({ glass: !appearance.glass })}
         />
@@ -788,6 +796,9 @@ export function SettingsView(props: SettingsViewProps) {
           <div className="scrow-l">
             <b>默认审批模式</b>
             <small>新会话执行命令与写入文件前的默认策略</small>
+            {prefs.default_mode === "FullAccess" && (
+              <small className="mode-warn" role="note">{FULL_ACCESS_WARNING}</small>
+            )}
           </div>
           <div className="scrow-r">
             <div className="sseg" role="radiogroup" aria-label="默认审批模式">
@@ -797,7 +808,7 @@ export function SettingsView(props: SettingsViewProps) {
                   type="button"
                   role="radio"
                   aria-checked={prefs.default_mode === option.value}
-                  className={prefs.default_mode === option.value ? "on" : ""}
+                  className={`${prefs.default_mode === option.value ? "on" : ""} ${option.value === "FullAccess" ? "mode-warn" : ""}`.trim()}
                   onClick={() => void patchPrefs({ default_mode: option.value })}
                 >
                   {option.label}
@@ -1351,21 +1362,12 @@ export function SettingsView(props: SettingsViewProps) {
     );
   }, [navQuery]);
 
-  const goBack = () => {
-    if (props.task) props.openTask(props.task.id, "work");
-    else props.navigate("work");
-  };
-
   return (
-    <section className="view show" id="v-settings">
       <div className="set-shell">
         <aside className="set-side">
-          <button type="button" className="set-back" onClick={goBack}>
-            <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M19 12H5M11 18l-6-6 6-6" />
-            </svg>
-            <span>返回</span>
-          </button>
+          <h2 className="set-title" id={titleId}>
+            设置
+          </h2>
           <div className="set-search">
             <Icon name="search" size={13} />
             <input
@@ -1417,7 +1419,7 @@ export function SettingsView(props: SettingsViewProps) {
             )}
           </div>
         </aside>
-        <main className="set-main" role="tabpanel">
+        <main ref={mainRef} className="set-main" role="tabpanel">
           <div className="set-inner">
             <div className="set-hdr">
               <h1>{navMeta.label}</h1>
@@ -1427,6 +1429,5 @@ export function SettingsView(props: SettingsViewProps) {
           </div>
         </main>
       </div>
-    </section>
   );
 }

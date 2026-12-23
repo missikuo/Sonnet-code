@@ -35,6 +35,7 @@ pub(super) struct TurnRun<'a> {
     pub(super) steering: Option<context::PendingSteer>,
     pub(super) steer_expired: bool,
     pub(super) buffer: String,
+    pub(super) reasoning: ReasoningBuffer,
     pub(super) ready: bool,
     pub(super) send_deadline: Option<tokio::time::Instant>,
     pub(super) last_activity: tokio::time::Instant,
@@ -50,6 +51,53 @@ pub(super) struct TurnRun<'a> {
     pub(super) process_exit: Option<Result<u32>>,
     pub(super) stdout_open: bool,
     pub(super) stderr_open: bool,
+}
+
+/// 推理文本缓冲与计时。
+///
+/// 耗时只统计推理流本身：一段推理从第一个推理增量开始，到下一个非推理输出（正文、工具步骤、
+/// 审批、计划或轮次结束）为止；多段累加。
+#[derive(Default)]
+pub(super) struct ReasoningBuffer {
+    pub(super) text: String,
+    since: Option<tokio::time::Instant>,
+    closed_ms: u64,
+    dirty: bool,
+}
+
+impl ReasoningBuffer {
+    pub(super) fn push(&mut self, text: &str) {
+        if self.since.is_none() {
+            self.since = Some(tokio::time::Instant::now());
+        }
+        self.text.push_str(text);
+    }
+
+    /// 结束当前推理段（如果有）。
+    pub(super) fn close(&mut self) {
+        if let Some(since) = self.since.take() {
+            self.closed_ms = self
+                .closed_ms
+                .saturating_add(since.elapsed().as_millis() as u64);
+            self.dirty = true;
+        }
+    }
+
+    pub(super) fn ms(&self) -> u32 {
+        let open = self
+            .since
+            .map_or(0, |since| since.elapsed().as_millis() as u64);
+        self.closed_ms.saturating_add(open).min(u32::MAX as u64) as u32
+    }
+
+    /// 有未落库的文本或耗时变化时返回 `(文本, 耗时)`，并清空缓冲。
+    pub(super) fn take(&mut self) -> Option<(String, u32)> {
+        if self.text.is_empty() && !self.dirty {
+            return None;
+        }
+        self.dirty = false;
+        Some((std::mem::take(&mut self.text), self.ms()))
+    }
 }
 
 impl TurnRun<'_> {
@@ -93,6 +141,8 @@ impl DesktopService {
         let auto_compaction = run.auto_compaction;
         let percent = run.percent;
         self.flush_text(task_id, turn_id, &mut run.buffer).await?;
+        self.flush_reasoning(task_id, turn_id, &mut run.reasoning)
+            .await?;
         if !run.stop_requested
             && run.send_deadline.is_some_and(|deadline| {
                 run.protocol.compact_available() || tokio::time::Instant::now() >= deadline
@@ -183,11 +233,28 @@ impl DesktopService {
                     if !matches!(&effect, ade_core::providers::Effect::TextDelta(_)) {
                         self.flush_text(task_id, turn_id, &mut run.buffer).await?;
                     }
+                    // 推理之后出现正文 / 工具 / 审批 / 计划 / 结束，即视为这一段推理结束。
+                    if matches!(
+                        &effect,
+                        ade_core::providers::Effect::TextDelta(_)
+                            | ade_core::providers::Effect::Step { .. }
+                            | ade_core::providers::Effect::Approval { .. }
+                            | ade_core::providers::Effect::UserInput { .. }
+                            | ade_core::providers::Effect::ProposedPlan(_)
+                            | ade_core::providers::Effect::Completed
+                            | ade_core::providers::Effect::Stopped { .. }
+                            | ade_core::providers::Effect::Failed(_)
+                    ) {
+                        run.reasoning.close();
+                        self.flush_reasoning(task_id, turn_id, &mut run.reasoning)
+                            .await?;
+                    }
                     if !run.delivered
                         && (!run.compacting || manual_compaction)
                         && matches!(
                             &effect,
                             ade_core::providers::Effect::TextDelta(_)
+                                | ade_core::providers::Effect::ReasoningDelta(_)
                                 | ade_core::providers::Effect::Step { .. }
                                 | ade_core::providers::Effect::Approval { .. }
                                 | ade_core::providers::Effect::UserInput { .. }
@@ -247,6 +314,16 @@ impl DesktopService {
                             run.buffer.push_str(&text);
                             if run.buffer.len() >= 16384 {
                                 self.flush_text(task_id, turn_id, &mut run.buffer).await?;
+                            }
+                        }
+                        ade_core::providers::Effect::ReasoningDelta(text) => {
+                            if run.compacting {
+                                continue;
+                            }
+                            run.reasoning.push(&text);
+                            if run.reasoning.text.len() >= 16384 {
+                                self.flush_reasoning(task_id, turn_id, &mut run.reasoning)
+                                    .await?;
                             }
                         }
                         ade_core::providers::Effect::Step { kind, detail } => {

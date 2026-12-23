@@ -45,7 +45,7 @@ impl Protocol {
                     .context("缺少 ACP 会话标识")?
                     .to_owned();
                 self.bind(&id, out)?;
-                let mode = if self.cfg.mode == Mode::Auto {
+                let mode = if matches!(self.cfg.mode, Mode::Auto | Mode::FullAccess) {
                     "auto"
                 } else {
                     "default"
@@ -188,6 +188,11 @@ impl Protocol {
                                 .extend(s.chars().take(256 - self.acp_reply_prefix.len()));
                         }
                         out.push(Effect::TextDelta(s.into()));
+                    }
+                }
+                "agent_thought_chunk" if update["content"]["type"] == "text" => {
+                    if let Some(s) = update["content"]["text"].as_str() {
+                        self.reasoning(s, false, out);
                     }
                 }
                 kind @ ("tool_call" | "tool_call_update" | "plan") => out.push(step(kind, update)),

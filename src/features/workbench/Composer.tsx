@@ -34,6 +34,7 @@ import {
   refLabel,
   resolveActiveModel,
   supportsMode,
+  unsupportedModeHint,
 } from "./utils";
 
 interface ComposerProps {
@@ -104,7 +105,7 @@ export function openModelPickerMenu(
     }
     for (const { id: model, label } of models) {
       // 右侧标签只放真实数据：上下文窗口（若提供方报告了）。
-      // TODO(qoder): 一行说明 + 倍率（Auto 1× / Efficient 0.3× …）——ModelCapability 没有这两个字段，Menu 也只有单行 hint。
+      // 模型一行说明与倍率（Qoder 的 Auto 1× / Efficient 0.3×）不在计划内，有意不做。
       const ctx = status?.models?.find((item) => item.id === model)?.context_window ?? null;
       entries.push({
         label,
@@ -171,13 +172,13 @@ function fmtContextWindow(tokens: number): string {
   return String(tokens);
 }
 
-/** 输入框左下权限胶囊的短标签。后端只有 Auto / Ask / ReadOnly / Plan 四档。
- *  TODO(qoder): 「完全访问」档位——后端 ApprovalMode 没有对应值（不改 Rust），暂不提供。 */
+/** 输入框左下权限胶囊的短标签。 */
 const MODE_SHORT: Record<ApprovalMode, string> = {
   Ask: "每次询问",
   Auto: "自动审批",
   ReadOnly: "只读",
   Plan: "计划",
+  FullAccess: "完全访问",
 };
 
 function mergeFileRefs(existing: Reference[], paths: string[]): Reference[] {
@@ -884,7 +885,7 @@ export function Composer({
   const handlePermMenu = (anchor: HTMLElement) => {
     const entries: MenuEntry[] = APPROVAL_MODES.map((m) => ({
       label: APPROVAL_MODE_META[m].label,
-      hint: supportsMode(profile, m) ? APPROVAL_MODE_META[m].desc : "当前账号不支持只读",
+      hint: supportsMode(profile, m) ? APPROVAL_MODE_META[m].desc : unsupportedModeHint(m),
       disabled: !supportsMode(profile, m),
       checked: mode === m,
       run: () => applyModeChoice(m),

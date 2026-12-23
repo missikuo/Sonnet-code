@@ -1,13 +1,103 @@
-#v-settings {
-  display: block;
-  padding: 0;
-  overflow: hidden;
+/* 设置对话框（参照 Qoder / Claude 桌面端）：居中弹出在遮罩上，底下的视图保持可见。
+   层级在菜单（.pop 20）之下、确认框遮罩（.scrim 25）之下：设置里弹出的菜单与确认框都能盖在它上面。 */
+.set-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-5);
+  background: var(--scrim);
+  animation: set-scrim-in var(--dur-3) var(--ease-out) both;
 }
 
-/* 设置页（参照 Qoder）：左栏「← 返回」+ 搜索 + 分组导航；右侧内容最大宽 640 居中 */
+.set-modal[data-state='closing'] {
+  pointer-events: none;
+  animation-name: set-scrim-out;
+}
+
+.set-dialog {
+  position: relative;
+  width: min(880px, calc(100vw - 48px));
+  height: min(640px, calc(100vh - 48px));
+  border-radius: var(--r-xl);
+  background: var(--content);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  outline: 0;
+  transform-origin: 50% 50%;
+  animation: set-dialog-in var(--dur-3) var(--ease-out) both;
+}
+
+.set-modal[data-state='closing'] .set-dialog {
+  animation-name: set-dialog-out;
+}
+
+@keyframes set-scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes set-scrim-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes set-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--sp-1)) scale(0.98);
+  }
+}
+
+@keyframes set-dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(var(--sp-1)) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .set-modal,
+  .set-dialog {
+    animation: none;
+  }
+}
+
+.set-close {
+  position: absolute;
+  top: var(--sp-3);
+  right: var(--sp-3);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--clear);
+  color: var(--text-3);
+  cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-std),
+    color var(--dur-1) var(--ease-std);
+}
+
+.set-close:hover {
+  background: var(--sidebar-hover);
+  color: var(--text);
+}
+
+.set-close:focus-visible {
+  outline: 0;
+  box-shadow: var(--shadow-focus);
+}
+
+/* 对话框内：左栏「设置」标题 + 搜索 + 分组导航；右侧内容独立滚动、最大宽 640 */
 .set-shell {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
   height: 100%;
   background: var(--content);
   overflow: hidden;
@@ -17,7 +107,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 12px 10px 16px;
+  padding: 14px 10px 16px;
   background: var(--fill-4);
   box-shadow: inset -1px 0 0 var(--border-4);
   overflow: auto;
@@ -25,37 +115,11 @@
   scrollbar-color: var(--fill-1) var(--clear);
 }
 
-.set-back {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--r-md);
-  background: var(--clear);
-  color: var(--text-2);
-  font: var(--fw-medium) var(--fs-md) / 1 var(--font);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background var(--dur-1) var(--ease-std),
-    color var(--dur-1) var(--ease-std);
-}
-
-.set-back:hover {
-  background: var(--sidebar-hover);
+.set-title {
+  margin: 0;
+  padding: 4px 10px 6px;
+  font: var(--fw-semibold) var(--fs-lg) / var(--lh-tight) var(--font);
   color: var(--text);
-}
-
-.set-back .i {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .set-search {
@@ -151,7 +215,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 40px 40px 48px;
+  padding: 36px 44px 48px;
   scrollbar-width: thin;
   scrollbar-color: var(--fill-1) var(--clear);
 }
@@ -362,6 +426,10 @@
 @media (max-width: 960px) {
   .set-shell {
     grid-template-columns: 184px minmax(0, 1fr);
+  }
+
+  .set-dialog {
+    border-radius: var(--r-lg);
   }
 
   .set-main {

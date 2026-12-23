@@ -6,6 +6,7 @@ import { accountStateLabel, profileModels, useProfileStatuses } from "../../ipc/
 import { providerNames, stateNames, type ViewProps } from "../context";
 import "../../styles/pages.css";
 import "./automations.css";
+import { FULL_ACCESS_WARNING } from "../settings/constants";
 
 const TRIGGER_OPTIONS: Array<{ value: Trigger; label: string }> = [
   { value: "daily0900", label: "每天 09:00" },
@@ -17,6 +18,7 @@ const MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = [
   { value: "Ask", label: "逐项审批" },
   { value: "Auto", label: "自动" },
   { value: "ReadOnly", label: "只读" },
+  { value: "FullAccess", label: "完全访问" },
 ];
 
 const triggerLabel = (trigger: Trigger): string =>
@@ -648,7 +650,7 @@ export function AutomationsView(props: ViewProps) {
                     type="button"
                     role="radio"
                     aria-checked={form.mode === option.value}
-                    className={form.mode === option.value ? "on" : ""}
+                    className={`${form.mode === option.value ? "on" : ""} ${option.value === "FullAccess" ? "mode-warn" : ""}`.trim()}
                     onClick={() =>
                       setForm((prev) =>
                         prev ? { ...prev, mode: option.value } : prev,
@@ -659,6 +661,9 @@ export function AutomationsView(props: ViewProps) {
                   </button>
                 ))}
               </div>
+              {form.mode === "FullAccess" && (
+                <div className="auto-field-note mode-warn" role="note">{FULL_ACCESS_WARNING}</div>
+              )}
             </dd>
             <dt>
               <label htmlFor="aprompt" className="auto-label">

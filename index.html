@@ -23,11 +23,13 @@
       // 外观（配色 / 玻璃 / 对话字体字号宽度 / 视觉效果）首帧预设，与 src/state/appearance.ts 保持一致。
       let look = {};
       try {
-        look = JSON.parse(localStorage.getItem("sonnet:appearance") || "{}") || {};
+        look =
+          JSON.parse(localStorage.getItem("sonnet:appearance") || "{}") || {};
       } catch {
         look = {};
       }
-      root.dataset.palette = look.palette === "parchment" ? "parchment" : "forest";
+      root.dataset.palette =
+        look.palette === "parchment" ? "parchment" : "forest";
       root.dataset.glass = look.glass === false ? "off" : "on";
       root.dataset.chatFont = look.chatFont === "serif" ? "serif" : "sans";
       root.dataset.chatSize =

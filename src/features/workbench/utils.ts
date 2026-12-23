@@ -13,6 +13,7 @@ import type {
   Workspace,
 } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
+import { pruneTurnFeedback } from "./feedback";
 import type { DetailItemDef, ParsedDiffLine, WorkbenchProps } from "./types";
 
 export const DETAIL_ITEMS: DetailItemDef[] = [
@@ -38,16 +39,21 @@ export const DEFAULT_HIDDEN_DETAILS: string[] = DETAIL_ITEMS.filter(
   (d) => !d.defaultOn,
 ).map((d) => d.key);
 
-export const APPROVAL_MODES: ApprovalMode[] = ["Auto", "Ask", "ReadOnly", "Plan"];
+export const APPROVAL_MODES: ApprovalMode[] = ["Auto", "Ask", "ReadOnly", "Plan", "FullAccess"];
 
 export const APPROVAL_MODE_META: Record<
   ApprovalMode,
-  { label: string; desc: string }
+  { label: string; desc: string; warning?: boolean }
 > = {
   Auto: { label: "自动批准 · Auto", desc: "直接执行命令和文件修改" },
   Ask: { label: "逐项审批 · Ask", desc: "执行前请求你的批准" },
   ReadOnly: { label: "只读 · ReadOnly", desc: "只允许读取和分析，禁止修改" },
   Plan: { label: "计划", desc: "先调查和拟定计划，确认后再实施" },
+  FullAccess: {
+    label: "完全访问 · Full access",
+    desc: "不审批、不设沙箱、可联网，可改动工作区外的文件——仅在可信环境中使用",
+    warning: true,
+  },
 };
 
 export const SLASH_COMMANDS: ReadonlyArray<{ cmd: string; desc: string }> = [
@@ -139,11 +145,27 @@ export const limitLevelClass = (pct: number | null): string => {
   return "";
 };
 
-export const supportsMode = (profile: ProviderProfile | null, mode: ApprovalMode): boolean =>
-  !profile || (mode === "ReadOnly" ? profile.provider === "codex" : mode !== "Plan" || profile.provider !== "antigravity");
+export const supportsMode = (profile: ProviderProfile | null, mode: ApprovalMode): boolean => {
+  if (!profile) return true;
+  switch (mode) {
+    case "ReadOnly":
+      return profile.provider === "codex";
+    case "Plan":
+      return profile.provider !== "antigravity";
+    case "Auto":
+    case "Ask":
+    case "FullAccess":
+      return true;
+  }
+};
 
+/** 账号不支持某档位时菜单里的说明。 */
+export const unsupportedModeHint = (mode: ApprovalMode): string =>
+  mode === "ReadOnly" ? "当前账号不支持只读" : mode === "Plan" ? "当前账号不支持计划模式" : "当前账号不支持";
+
+/** Shift Tab 循环切换；完全访问风险高，只能从菜单显式选择，不进入循环。 */
 export const nextApprovalMode = (mode: ApprovalMode, profile: ProviderProfile | null): ApprovalMode => {
-  const modes = APPROVAL_MODES.filter((candidate) => supportsMode(profile, candidate));
+  const modes = APPROVAL_MODES.filter((candidate) => candidate !== "FullAccess" && supportsMode(profile, candidate));
   return modes[(modes.indexOf(mode) + 1) % modes.length];
 };
 
@@ -479,7 +501,13 @@ export const invokeRollback = async (
     return res === true;
   }
   if (isTauri()) {
-    await desktop.rollback(taskId, turnId, mode, revision);
+    const updated = await desktop.rollback(taskId, turnId, mode, revision);
+    if (updated.id === taskId) {
+      pruneTurnFeedback(
+        taskId,
+        updated.turns.map((turn) => turn.id),
+      );
+    }
     await props.refreshTask(taskId);
     return true;
   }

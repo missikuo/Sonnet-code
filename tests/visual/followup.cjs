@@ -94,9 +94,9 @@ async function main() {
 
     // 2. Settings 6 groups & auto-collapse toggle
     await page.locator('.sfoot-bar button[aria-label="设置"]').click();
-    await page.locator("#v-settings .set-shell").waitFor({ state: "visible" });
+    await page.locator(".set-dialog .set-shell").waitFor({ state: "visible" });
     await page.waitForTimeout(260);
-    const tabs = await page.locator('#v-settings [role="tab"]').allTextContents();
+    const tabs = await page.locator('.set-dialog [role="tab"]').allTextContents();
     assert.deepEqual(tabs, ["通用", "对话与交互", "模型与账号", "工作区", "快捷键", "关于"]);
     await page.screenshot({ path: path.join(OUT, "settings-general-dark-1440.png") });
     await page.getByRole("tab", { name: "对话与交互" }).click();
@@ -104,7 +104,7 @@ async function main() {
     assert.equal(await page.getByRole("switch", { name: "滚动时自动收起输入框" }).getAttribute("aria-checked"), "true");
     await page.screenshot({ path: path.join(OUT, "settings-chat-dark-1440.png") });
     await page.getByRole("tab", { name: "工作区" }).click();
-    const wsLabels = await page.locator("#v-settings .scard-label").allTextContents();
+    const wsLabels = await page.locator(".set-dialog .scard-label").allTextContents();
     assert.ok(wsLabels.some((t) => t.includes("权限规则")), "工作区应包含权限规则分组");
     assert.ok(wsLabels.some((t) => t.includes("MCP 工具")), "工作区应包含 MCP 工具分组");
     await page.getByRole("tab", { name: "关于" }).click();

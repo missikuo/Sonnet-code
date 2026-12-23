@@ -31,6 +31,8 @@ pub enum Mode {
     Ask,
     ReadOnly,
     Plan,
+    /// 完全访问：Codex 关闭沙箱；ACP / Pi 的工具审批一律自动放行。
+    FullAccess,
 }
 
 #[derive(Debug, Clone)]
@@ -83,6 +85,8 @@ pub enum Effect {
     Ready,
     NativeSessionId(String),
     TextDelta(String),
+    /// 推理 / 思考文本增量（只来自提供方真实下发的推理流）。
+    ReasoningDelta(String),
     Step {
         kind: String,
         detail: Value,
@@ -174,6 +178,12 @@ pub struct Protocol {
     compacted: Option<Option<u64>>,
     acp_compact_available: bool,
     acp_reply_prefix: String,
+    /// 本轮是否已经下发过推理文本（用于段落分隔与「未流式时用完整内容补齐」）。
+    reasoning_any: bool,
+    /// Codex：已经收到流式推理摘要的推理条目。
+    reasoning_items: HashSet<String>,
+    /// 下一段推理前需要段落分隔（Pi `thinking_start`）。
+    reasoning_break: bool,
 }
 
 fn text<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
@@ -263,6 +273,21 @@ pub fn failure_reason(raw: &str, default: &'static str) -> &'static str {
     }
 }
 
+impl Protocol {
+    /// 产出一段推理文本；`new_block` 为真且本轮已有推理时，先插入段落分隔。
+    fn reasoning(&mut self, text: &str, new_block: bool, out: &mut Vec<Effect>) {
+        if text.is_empty() {
+            return;
+        }
+        let new_block = new_block || std::mem::take(&mut self.reasoning_break);
+        if new_block && self.reasoning_any {
+            out.push(Effect::ReasoningDelta("\n\n".into()));
+        }
+        self.reasoning_any = true;
+        out.push(Effect::ReasoningDelta(text.into()));
+    }
+}
+
 fn step(kind: &str, detail: &Value) -> Effect {
     Effect::Step {
         kind: kind.into(),
@@ -292,6 +317,9 @@ impl Protocol {
             compacted: None,
             acp_compact_available: false,
             acp_reply_prefix: String::new(),
+            reasoning_any: false,
+            reasoning_items: HashSet::new(),
+            reasoning_break: false,
         })
     }
 
@@ -302,8 +330,8 @@ impl Protocol {
     }
 
     pub fn enable_child_commands(&mut self) {
-        self.child_commands =
-            self.cfg.provider == ProviderKind::Codex && self.cfg.mode == Mode::Auto;
+        self.child_commands = self.cfg.provider == ProviderKind::Codex
+            && matches!(self.cfg.mode, Mode::Auto | Mode::FullAccess);
     }
 
     pub fn begin(&mut self) -> Result<Vec<Effect>> {
@@ -332,6 +360,9 @@ impl Protocol {
         self.rejected = false;
         self.streamed = false;
         self.acp_reply_prefix.clear();
+        self.reasoning_any = false;
+        self.reasoning_items.clear();
+        self.reasoning_break = false;
         Ok(vec![match self.cfg.provider {
             ProviderKind::Codex => {
                 let mut params = json!({
@@ -677,7 +708,13 @@ impl Protocol {
             "审批标识无效"
         );
         ensure!(self.seen.insert(id.clone()), "重复审批");
-        if self.phase != Phase::Running || self.cfg.mode != Mode::Ask {
+        if self.phase == Phase::Running
+            && self.cfg.mode == Mode::FullAccess
+            && self.cfg.provider != ProviderKind::Codex
+        {
+            // 完全访问：ACP / Pi 没有沙箱开关，靠逐条自动放行实现；Codex 的审批策略为 never，不应走到这里。
+            out.push(Effect::Send(answers.allow));
+        } else if self.phase != Phase::Running || self.cfg.mode != Mode::Ask {
             out.push(Effect::Send(answers.deny));
             out.push(Effect::Notice("当前模式禁止额外授权，已拒绝请求"));
         } else {

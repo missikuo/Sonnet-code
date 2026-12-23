@@ -47,12 +47,17 @@ import {
   stateNames,
   type InspectorTab,
   type MenuEntry,
+  type NavTarget,
   type ProjectScript,
   type SettingsTab,
   type View,
   type ViewProps,
 } from "./features/context";
 import { Inspector, WorkView } from "./features/workbench";
+import {
+  forgetTurnFeedback,
+  pruneTurnFeedback,
+} from "./features/workbench/feedback";
 import {
   estimateContextPct,
   fmtMmss,
@@ -121,8 +126,9 @@ const OnboardingView = lazy(() =>
 const ReviewView = lazy(() =>
   import("./features/review").then((m) => ({ default: m.ReviewView })),
 );
-const SettingsView = lazy(() =>
-  import("./features/settings").then((m) => ({ default: m.SettingsView })),
+// 设置以弹出式对话框呈现，叠在当前视图之上；首次打开时才加载
+const SettingsDialog = lazy(() =>
+  import("./features/settings").then((m) => ({ default: m.SettingsDialog })),
 );
 const TerminalPane = lazy(() =>
   import("./features/terminal").then((m) => ({ default: m.TerminalPane })),
@@ -141,7 +147,6 @@ const VIEW_LABELS: Record<View, string> = {
   notes: "笔记",
   auto: "自动化",
   usage: "用量",
-  settings: "设置",
   onboarding: "开始",
 };
 
@@ -168,6 +173,9 @@ export default function App() {
   const [ready, setReady] = useState(!isTauri());
   const [view, setView] = useState<View>("work");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // 首次打开后保持挂载（关闭时由对话框自己播完退场动画再卸载内容）
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [inspector, setInspector] = useState<InspectorTab | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   // 任务监控「固定」：只存本机，固定后切换会话 / 回到工作台时保持打开。
@@ -345,6 +353,26 @@ export default function App() {
     };
   }, [theme, resolvedTheme, reduceMotion, appearance]);
 
+  // 窗口级玻璃：只有系统材质确实生效时才把页面背景改透明（data-window-glass="on"），
+  // 否则保持不透明窗口 + 应用内 backdrop-filter 模糊。
+  useEffect(() => {
+    const root = document.documentElement;
+    let cancelled = false;
+    if (!appearance.glass) root.dataset.windowGlass = "off";
+    desktop
+      .setWindowGlass(appearance.glass, resolvedTheme === "dark")
+      .then((applied) => {
+        if (!cancelled) root.dataset.windowGlass = applied ? "on" : "off";
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) root.dataset.windowGlass = "off";
+        console.error("切换窗口玻璃失败", error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appearance.glass, resolvedTheme]);
+
   useEffect(() => {
     if (!ready) return;
     try {
@@ -479,6 +507,7 @@ export default function App() {
           break;
         case "task_removed":
           killTerminal(event.task_id);
+          forgetTurnFeedback(event.task_id);
           setSnapshot((prev) => ({
             ...prev,
             workspaces: prev.workspaces.map((ws) =>
@@ -514,6 +543,32 @@ export default function App() {
                             }
                           : turn,
                       ),
+                    },
+              ),
+            })),
+          }));
+          break;
+        case "reasoning_delta":
+          setSnapshot((prev) => ({
+            ...prev,
+            workspaces: prev.workspaces.map((ws) => ({
+              ...ws,
+              tasks: ws.tasks.map((t) =>
+                t.id !== event.task_id
+                  ? t
+                  : {
+                      ...t,
+                      turns: t.turns.map((turn) => {
+                        if (turn.id !== event.turn_id) return turn;
+                        const current = turn.reasoning ?? "";
+                        return current.length === event.offset
+                          ? {
+                              ...turn,
+                              reasoning: current + event.text,
+                              reasoning_ms: event.reasoning_ms,
+                            }
+                          : turn;
+                      }),
                     },
               ),
             })),
@@ -648,8 +703,15 @@ export default function App() {
   }, [ready, workspace?.id, task?.id]);
 
   const navigate = useCallback(
-    (next: View, tab?: SettingsTab) => {
+    (next: NavTarget, tab?: SettingsTab) => {
       if (tab) setSettingsTab(tab);
+      if (next === "settings") {
+        // 设置不再是一个视图：弹出对话框，底下的视图保持不动
+        setSettingsLoaded(true);
+        setSettingsOpen(true);
+        return;
+      }
+      setSettingsOpen(false);
       setView(next);
       if (next !== "work" && next !== "review") setInspector(null);
       pushHistory(
@@ -660,6 +722,8 @@ export default function App() {
     },
     [pushHistory],
   );
+
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const openTask = useCallback(
     (id: string, targetView: View = "work") => {
@@ -678,6 +742,7 @@ export default function App() {
         })),
       }));
       setReviewTurnId(null);
+      setSettingsOpen(false);
       setView(targetView);
       if (targetView !== "work" && targetView !== "review") setInspector(null);
       pushHistory(
@@ -721,6 +786,7 @@ export default function App() {
     }));
     setCodePath(null);
     setReviewPath(null);
+    setSettingsOpen(false);
     setView("work");
     pushHistory("work", ws.id, created.id);
   }, [notify, pushHistory]);
@@ -1439,6 +1505,7 @@ export default function App() {
             killTerminal(target.id);
             if (isTauri()) {
               await desktop.deleteTask(target.id);
+              forgetTurnFeedback(target.id);
               setSnapshot((prev) => ({
                 ...prev,
                 workspaces: prev.workspaces.map((ws) => ({
@@ -1967,7 +2034,7 @@ export default function App() {
       {
         label: "工作区设置",
         icon: <Icon name="gear" size={14} />,
-        run: () => navigate("settings"),
+        run: () => navigate("settings", "workspace"),
       },
     ];
     menu(anchor, entries);
@@ -2173,6 +2240,12 @@ export default function App() {
       }
       try {
         const updated = await desktop.rollback(taskId, turnId, mode, revision);
+        if (updated.id === taskId) {
+          pruneTurnFeedback(
+            taskId,
+            updated.turns.map((turn) => turn.id),
+          );
+        }
         const owner = snapshotRef.current.workspaces.find((workspace) =>
           workspace.tasks.some((task) => task.id === taskId),
         );
@@ -2905,216 +2978,209 @@ export default function App() {
           </aside>
 
           <div className="mainc">
-          <header data-tauri-drag-region>
-            <button
-              type="button"
-              className="ib sbopen"
-              data-tip="展开侧边栏 · Ctrl B"
-              aria-label="展开侧边栏"
-              onClick={() => setFocusMode(false)}
-            >
-              <Icon name="side" />
-            </button>
-            <div className="crumb" data-tauri-drag-region>
-              {view === "work" &&
-                task?.parent_id &&
-                (() => {
-                  const parent = workspace?.tasks.find(
-                    (item) => item.id === task.parent_id,
-                  );
-                  if (!parent) return null;
-                  return (
-                    <>
-                      <button
-                        type="button"
-                        className="crumb-link"
-                        onClick={() => openTask(parent.id, "work")}
-                      >
-                        {parent.title || "新会话"}
-                      </button>
-                      <i>/</i>
-                    </>
-                  );
-                })()}
-              <b>
-                {view === "work"
-                  ? task?.parent_id
-                    ? task.title ||
-                      (task.kind === "side" ? "新旁聊" : "新子代理任务")
-                    : isNewTask(task)
-                      ? "新会话"
-                      : (task?.title ?? "新会话")
-                  : VIEW_LABELS[view]}
-              </b>
-            </div>
-            <div className="tools">
-              {isExistingConversation && task && (
-                <span className="hacts">
-                  <button
-                    type="button"
-                    className={`ib ${detailsOpen && codePath === null && !showInspectorHere ? "on" : ""}`.trim()}
-                    aria-label="会话详情"
-                    aria-pressed={
-                      detailsOpen && codePath === null && !showInspectorHere
-                    }
-                    data-tip="会话详情"
-                    onClick={toggleDetails}
-                  >
-                    <Icon name="info" />
-                  </button>
-                  <button
-                    type="button"
-                    className={`ib ${codePath !== null ? "on" : ""}`.trim()}
-                    aria-label="代码分栏"
-                    aria-pressed={codePath !== null}
-                    data-tip="代码分栏"
-                    onClick={handleToggleCode}
-                  >
-                    <Icon name="insp" />
-                  </button>
-                  <button
-                    type="button"
-                    className="ib"
-                    aria-label="会话选项"
-                    data-tip="会话选项"
-                    onClick={(event) => taskMenu(event.currentTarget, task)}
-                  >
-                    <Icon name="more" />
-                  </button>
-                  <span className="hsep" aria-hidden="true" />
-                </span>
-              )}
+            <header data-tauri-drag-region>
               <button
                 type="button"
-                className="ib hsearch"
-                data-tip="全局搜索 · Ctrl K"
-                aria-label="全局搜索"
-                onClick={() => setPaletteOpen(true)}
+                className="ib sbopen"
+                data-tip="展开侧边栏 · Ctrl B"
+                aria-label="展开侧边栏"
+                onClick={() => setFocusMode(false)}
               >
-                <Icon name="search" />
+                <Icon name="side" />
               </button>
-              {totals.count > 0 && (
+              <div className="crumb" data-tauri-drag-region>
+                {view === "work" &&
+                  task?.parent_id &&
+                  (() => {
+                    const parent = workspace?.tasks.find(
+                      (item) => item.id === task.parent_id,
+                    );
+                    if (!parent) return null;
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          className="crumb-link"
+                          onClick={() => openTask(parent.id, "work")}
+                        >
+                          {parent.title || "新会话"}
+                        </button>
+                        <i>/</i>
+                      </>
+                    );
+                  })()}
+                <b>
+                  {view === "work"
+                    ? task?.parent_id
+                      ? task.title ||
+                        (task.kind === "side" ? "新旁聊" : "新子代理任务")
+                      : isNewTask(task)
+                        ? "新会话"
+                        : (task?.title ?? "新会话")
+                    : VIEW_LABELS[view]}
+                </b>
+              </div>
+              <div className="tools">
+                {isExistingConversation && task && (
+                  <span className="hacts">
+                    <button
+                      type="button"
+                      className={`ib ${detailsOpen && codePath === null && !showInspectorHere ? "on" : ""}`.trim()}
+                      aria-label="会话详情"
+                      aria-pressed={
+                        detailsOpen && codePath === null && !showInspectorHere
+                      }
+                      data-tip="会话详情"
+                      onClick={toggleDetails}
+                    >
+                      <Icon name="info" />
+                    </button>
+                    <button
+                      type="button"
+                      className={`ib ${codePath !== null ? "on" : ""}`.trim()}
+                      aria-label="代码分栏"
+                      aria-pressed={codePath !== null}
+                      data-tip="代码分栏"
+                      onClick={handleToggleCode}
+                    >
+                      <Icon name="insp" />
+                    </button>
+                    <button
+                      type="button"
+                      className="ib"
+                      aria-label="会话选项"
+                      data-tip="会话选项"
+                      onClick={(event) => taskMenu(event.currentTarget, task)}
+                    >
+                      <Icon name="more" />
+                    </button>
+                    <span className="hsep" aria-hidden="true" />
+                  </span>
+                )}
                 <button
                   type="button"
-                  className={`chg ${showInspectorHere ? "on" : ""}`.trim()}
-                  data-tip="变更栏 · Ctrl Shift B"
-                  onClick={() =>
-                    showInspector(showInspectorHere ? null : "changes")
-                  }
+                  className="ib hsearch"
+                  data-tip="全局搜索 · Ctrl K"
+                  aria-label="全局搜索"
+                  onClick={() => setPaletteOpen(true)}
                 >
-                  <span>变更 {totals.count}</span>
-                  <span className="add">+{totals.plus}</span>
-                  <span className="del">−{totals.minus}</span>
+                  <Icon name="search" />
                 </button>
-              )}
-              <button
-                type="button"
-                className={`ib ${focusMode ? "on" : ""}`.trim()}
-                data-tip="专注模式 · Ctrl B"
-                aria-label="切换专注模式"
-                onClick={() => setFocusMode((v) => !v)}
-              >
-                <Icon name="focus" />
-              </button>
-              <button
-                type="button"
-                className={`ib ${terminalOpen ? "on" : ""}`.trim()}
-                data-tip="终端 · Ctrl `"
-                aria-label="切换终端"
-                aria-pressed={terminalOpen}
-                onClick={() => setTerminalOpen((v) => !v)}
-              >
-                <Icon name="term" />
-              </button>
-              {!showInspectorHere && windowControls}
-            </div>
-          </header>
+                {totals.count > 0 && (
+                  <button
+                    type="button"
+                    className={`chg ${showInspectorHere ? "on" : ""}`.trim()}
+                    data-tip="变更栏 · Ctrl Shift B"
+                    onClick={() =>
+                      showInspector(showInspectorHere ? null : "changes")
+                    }
+                  >
+                    <span>变更 {totals.count}</span>
+                    <span className="add">+{totals.plus}</span>
+                    <span className="del">−{totals.minus}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`ib ${focusMode ? "on" : ""}`.trim()}
+                  data-tip="专注模式 · Ctrl B"
+                  aria-label="切换专注模式"
+                  onClick={() => setFocusMode((v) => !v)}
+                >
+                  <Icon name="focus" />
+                </button>
+                <button
+                  type="button"
+                  className={`ib ${terminalOpen ? "on" : ""}`.trim()}
+                  data-tip="终端 · Ctrl `"
+                  aria-label="切换终端"
+                  aria-pressed={terminalOpen}
+                  onClick={() => setTerminalOpen((v) => !v)}
+                >
+                  <Icon name="term" />
+                </button>
+                {!showInspectorHere && windowControls}
+              </div>
+            </header>
 
-          <main className="views">
-            {view === "work" && (
-              <WorkView
-                {...viewProps}
-                composerMeta={statusMeta}
-                detailsMode={detailsMode}
-                onCloseDetails={() => setDetailsMode("off")}
-                onApprove={handleApprove}
-                onStop={handleStop}
-                onRollback={handleRollback}
-                onListFiles={handleListFiles}
-                onReadFile={handleReadFile}
-                onOpenExternal={handleOpenExternal}
-              />
-            )}
-            {/* 本地加载很快，不显示占位 */}
-            <Suspense fallback={null}>
-              {view === "review" && (
-                <ReviewView
+            <main className="views">
+              {view === "work" && (
+                <WorkView
                   {...viewProps}
-                  onLoadDiff={handleDiff}
-                  onRefreshGit={handleRefreshGit}
+                  composerMeta={statusMeta}
+                  detailsMode={detailsMode}
+                  onCloseDetails={() => setDetailsMode("off")}
+                  onApprove={handleApprove}
+                  onStop={handleStop}
+                  onRollback={handleRollback}
+                  onListFiles={handleListFiles}
+                  onReadFile={handleReadFile}
+                  onOpenExternal={handleOpenExternal}
                 />
               )}
-              {view === "board" && (
-                <BoardView
-                  {...viewProps}
-                  onStop={
-                    handleStop as unknown as (
-                      taskId: string,
-                      turnId: string,
-                    ) => Promise<void>
-                  }
-                  onApprove={
-                    handleApprove as unknown as (
-                      taskId: string,
-                      turnId: string,
-                      requestId: string,
-                      decision: ApprovalDecision,
-                    ) => Promise<void>
-                  }
-                />
-              )}
-              {view === "inbox" && (
-                <InboxView
-                  {...viewProps}
-                  onApprove={
-                    handleApprove as unknown as (
-                      taskId: string,
-                      turnId: string,
-                      requestId: string,
-                      decision: ApprovalDecision,
-                    ) => Promise<void>
-                  }
-                />
-              )}
-              {view === "notes" && <NotesView {...viewProps} />}
-              {view === "auto" && <AutomationsView {...viewProps} />}
-              {view === "usage" && (
-                <UsageView
-                  {...viewProps}
-                  usageSamples={usageSamples}
-                  usageStatus={usageStatus}
-                  refreshing={usageRefreshing}
-                  onRefresh={refreshUsage}
-                  onSwitchProfile={handleSwitchProfile}
-                />
-              )}
-              {view === "settings" && (
-                <SettingsView
-                  {...viewProps}
-                  onUpdateProfile={updateProfile}
-                  onDeleteProfile={deleteProfile}
-                />
-              )}
-            </Suspense>
-            {terminalOpen && (
+              {/* 本地加载很快，不显示占位 */}
               <Suspense fallback={null}>
-                <TerminalPane {...viewProps} {...terminalCallbacks} />
+                {view === "review" && (
+                  <ReviewView
+                    {...viewProps}
+                    onLoadDiff={handleDiff}
+                    onRefreshGit={handleRefreshGit}
+                  />
+                )}
+                {view === "board" && (
+                  <BoardView
+                    {...viewProps}
+                    onStop={
+                      handleStop as unknown as (
+                        taskId: string,
+                        turnId: string,
+                      ) => Promise<void>
+                    }
+                    onApprove={
+                      handleApprove as unknown as (
+                        taskId: string,
+                        turnId: string,
+                        requestId: string,
+                        decision: ApprovalDecision,
+                      ) => Promise<void>
+                    }
+                  />
+                )}
+                {view === "inbox" && (
+                  <InboxView
+                    {...viewProps}
+                    onApprove={
+                      handleApprove as unknown as (
+                        taskId: string,
+                        turnId: string,
+                        requestId: string,
+                        decision: ApprovalDecision,
+                      ) => Promise<void>
+                    }
+                  />
+                )}
+                {view === "notes" && <NotesView {...viewProps} />}
+                {view === "auto" && <AutomationsView {...viewProps} />}
+                {view === "usage" && (
+                  <UsageView
+                    {...viewProps}
+                    usageSamples={usageSamples}
+                    usageStatus={usageStatus}
+                    refreshing={usageRefreshing}
+                    onRefresh={refreshUsage}
+                    onSwitchProfile={handleSwitchProfile}
+                  />
+                )}
               </Suspense>
+              {terminalOpen && (
+                <Suspense fallback={null}>
+                  <TerminalPane {...viewProps} {...terminalCallbacks} />
+                </Suspense>
+              )}
+            </main>
+            {view === "review" && statusMeta && (
+              <div className="cmeta-bar">{statusMeta}</div>
             )}
-          </main>
-          {view === "review" && statusMeta && (
-            <div className="cmeta-bar">{statusMeta}</div>
-          )}
           </div>
 
           {showInspectorHere && (
@@ -3132,7 +3198,6 @@ export default function App() {
               onDiff={handleDiffLines}
             />
           )}
-
         </div>
       )}
 
@@ -3141,6 +3206,17 @@ export default function App() {
         onClose={() => setMenuState(null)}
         onError={reportError}
       />
+      {settingsLoaded && (
+        <Suspense fallback={null}>
+          <SettingsDialog
+            {...viewProps}
+            open={settingsOpen}
+            onClose={closeSettings}
+            onUpdateProfile={updateProfile}
+            onDeleteProfile={deleteProfile}
+          />
+        </Suspense>
+      )}
       <Dialog request={dialog} onClose={() => setDialog(null)} />
       <Palette
         open={paletteOpen}

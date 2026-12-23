@@ -181,6 +181,7 @@ fn protocol_mode(mode: ApprovalMode) -> Mode {
         ApprovalMode::Ask => Mode::Ask,
         ApprovalMode::ReadOnly => Mode::ReadOnly,
         ApprovalMode::Plan => Mode::Plan,
+        ApprovalMode::FullAccess => Mode::FullAccess,
     }
 }
 
@@ -582,7 +583,8 @@ fn validate_approval_mode(mode: ApprovalMode, provider: Provider) -> Result<()> 
         match mode {
             ApprovalMode::ReadOnly => provider == Provider::Codex,
             ApprovalMode::Plan => provider != Provider::Antigravity,
-            _ => true,
+            // 完全访问：Codex 关闭沙箱，ACP 切到 auto，Pi 自动放行审批，三家都能保证语义。
+            ApprovalMode::FullAccess | ApprovalMode::Auto | ApprovalMode::Ask => true,
         },
         "当前账号无法使用选定的权限或计划模式"
     );
@@ -1844,6 +1846,28 @@ impl DesktopService {
         }
         Ok(())
     }
+    async fn flush_reasoning(
+        &self,
+        task_id: Uuid,
+        turn_id: Uuid,
+        buffer: &mut turn_loop::ReasoningBuffer,
+    ) -> Result<()> {
+        if let Some((text, reasoning_ms)) = buffer.take() {
+            let offset = self
+                .inner
+                .store
+                .append_reasoning(task_id, turn_id, &text, reasoning_ms)
+                .await?;
+            self.emit_delta(CoreEvent::ReasoningDelta {
+                task_id,
+                turn_id,
+                offset,
+                text,
+                reasoning_ms,
+            });
+        }
+        Ok(())
+    }
     async fn complete_steer(
         &self,
         task_id: Uuid,
@@ -2046,6 +2070,7 @@ impl DesktopService {
             steering: None,
             steer_expired: false,
             buffer: String::new(),
+            reasoning: Default::default(),
             ready: false,
             send_deadline: None,
             last_activity: tokio::time::Instant::now(),
@@ -2086,6 +2111,7 @@ impl DesktopService {
         }
         let TurnRun {
             mut buffer,
+            mut reasoning,
             mut steering,
             ready,
             stop_requested,
@@ -2097,6 +2123,9 @@ impl DesktopService {
         } = run;
 
         self.flush_text(task_id, turn_id, &mut buffer).await?;
+        reasoning.close();
+        self.flush_reasoning(task_id, turn_id, &mut reasoning)
+            .await?;
         self.complete_steer(task_id, turn_id, ws_id, &mut steering, "uncertain")
             .await?;
         cancellation.cancel();
@@ -2262,6 +2291,19 @@ mod tests {
     use ade_core::{Comment, Turn};
     use tempfile::TempDir;
 
+    #[test]
+    fn full_access_maps_to_protocol_and_is_supported_everywhere() {
+        assert_eq!(protocol_mode(ApprovalMode::FullAccess), Mode::FullAccess);
+        for provider in [Provider::Codex, Provider::Antigravity, Provider::Pi] {
+            assert!(validate_approval_mode(ApprovalMode::FullAccess, provider).is_ok());
+        }
+        assert!(validate_approval_mode(ApprovalMode::ReadOnly, Provider::Pi).is_err());
+        assert_eq!(
+            serde_json::to_string(&ApprovalMode::FullAccess).unwrap(),
+            "\"FullAccess\""
+        );
+    }
+
     fn git_cmd(dir: &Path, args: &[&str]) {
         let out = Command::new("git")
             .current_dir(dir)
@@ -2401,6 +2443,8 @@ diff --git a/x.txt b/x.txt
             time: Utc::now(),
             state: TaskState::Done,
             steps: vec![],
+            reasoning: None,
+            reasoning_ms: None,
             reply: String::new(),
             command: None,
             planned_file: None,
@@ -2527,6 +2571,8 @@ diff --git a/x.txt b/x.txt
                 time: Utc::now(),
                 state: TaskState::Done,
                 steps: vec![],
+                reasoning: None,
+                reasoning_ms: None,
                 reply: reply.into(),
                 command: None,
                 planned_file: None,
