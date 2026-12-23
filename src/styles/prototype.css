@@ -19,6 +19,13 @@ kbd{font:var(--fs-2xs) var(--mono);color:var(--faint)}
 .app.withinsp{--iw:var(--insp-w)}.app.focus{--sw:0px}.app.focus .side{display:none}
 /* 正文卡：header + views (+ meta) 包在一张 --content 卡片里，四周留 shell 缝隙 */
 .mainc{grid-column:2;grid-row:1;display:grid;grid-template-rows:var(--titlebar-h) minmax(0,1fr) auto;min-width:0;min-height:0;margin:var(--shell-gap) var(--shell-gap) var(--shell-gap) 0;background:var(--content);border-radius:var(--r-lg);box-shadow:var(--shadow-border);position:relative;z-index:1;overflow:hidden}
+/* 面板宽度拖拽手柄：骑在侧边栏右缘 / 任务监控左缘，悬停或聚焦时显示一条细线 */
+.pane-resizer{position:absolute;top:0;bottom:0;width:9px;z-index:6;cursor:col-resize;touch-action:none;outline:none}
+.pane-resizer.side{left:calc(var(--side-w) - 5px)}.pane-resizer.insp{right:calc(var(--insp-w) - 4px)}
+.pane-resizer:after{content:"";position:absolute;top:var(--shell-gap);bottom:var(--shell-gap);left:4px;width:1px;border-radius:var(--r-xs);background:var(--clear);transition:background var(--duration-ui-fast)}
+.pane-resizer:hover:after,.pane-resizer.drag:after{background:var(--sb-line)}
+.pane-resizer:focus-visible:after{left:3px;width:3px;background:var(--accent)}
+html.pane-resizing,html.pane-resizing *{cursor:col-resize!important;user-select:none!important}
 .app.focus .mainc{margin-left:var(--shell-gap)}.app.withinsp .mainc{margin-right:0}
 header{grid-row:1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;height:var(--titlebar-h);padding:0 6px 0 16px;background:var(--clear);position:relative;z-index:2;min-width:0}
 .app.focus header{padding-left:8px}

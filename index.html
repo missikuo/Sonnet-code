@@ -38,6 +38,20 @@
         look.chatSize === "sm" || look.chatSize === "lg" ? look.chatSize : "md";
       root.dataset.chatWidth = look.chatWidth === "wide" ? "wide" : "default";
       root.dataset.visualEffects = look.visualEffects === false ? "off" : "on";
+      // 面板宽度（侧边栏 / 任务监控）首帧预设，与 src/state/paneWidths.ts 保持一致。
+      try {
+        const panes =
+          JSON.parse(localStorage.getItem("sonnet:pane-widths") || "{}") || {};
+        const preset = (v, name, min, max, def) => {
+          if (typeof v !== "number" || !isFinite(v)) return;
+          const px = Math.round(Math.min(max, Math.max(min, v)));
+          if (px !== def) root.style.setProperty(name, px + "px");
+        };
+        preset(panes.side, "--side-w", 220, 400, 280);
+        preset(panes.insp, "--insp-w", 240, 420, 280);
+      } catch {
+        // Ignore malformed pane widths.
+      }
     </script>
     <link rel="stylesheet" href="/src/styles/tokens.css" />
   </head>

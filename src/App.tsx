@@ -54,6 +54,7 @@ import {
   type ViewProps,
 } from "./features/context";
 import { Inspector, WorkView } from "./features/workbench";
+import { PaneResizer } from "./components/PaneResizer";
 import {
   forgetTurnFeedback,
   pruneTurnFeedback,
@@ -2976,6 +2977,22 @@ export default function App() {
               </div>
             </div>
           </aside>
+          {!focusMode && (
+            <PaneResizer
+              pane="side"
+              edge="right"
+              label="调整侧边栏宽度"
+              controls="side"
+            />
+          )}
+          {showInspectorHere && (
+            <PaneResizer
+              pane="insp"
+              edge="left"
+              label="调整任务监控宽度"
+              controls="insp"
+            />
+          )}
 
           <div className="mainc">
             <header data-tauri-drag-region>
