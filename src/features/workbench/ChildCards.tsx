@@ -1,4 +1,4 @@
-// 旁聊 / 子代理在父会话里的呈现：对话流里的委派卡片（T3 ProviderSubagentBar）、
+// 旁聊 / 子代理在父会话里的呈现：对话流里的委派卡片（T3 SubagentTimelineLink，结束后仍留在对话里）、
 // 子会话审批冒泡到父会话（T3 ChildThreadApprovals）。
 import { useState } from "react";
 import { Icon, Loader, stepAnimKind } from "../../components/visual";
@@ -33,7 +33,7 @@ export function ChildGlyph({ child, size = 14 }: { child: Task; size?: number })
 }
 
 /** 一行结果：完成取回复首行，失败取错误首行，待审批写出请求标题 */
-function childResultLine(child: Task): string {
+export function childResultLine(child: Task): string {
   const last = child.turns.at(-1);
   const firstLine = (text: string) => text.trim().split("\n").find((line) => line.trim())?.trim() ?? "";
   if (!last) return "尚未开始";

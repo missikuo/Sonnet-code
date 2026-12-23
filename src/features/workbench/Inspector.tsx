@@ -30,6 +30,7 @@ import {
 } from "../../state/rightPanel";
 import { childTitle, pendingApproval } from "./ChildCards";
 import { SideThreadPane } from "./SideThreadPane";
+import { SubagentPanelList } from "./SubagentViews";
 import { TabList } from "../../components/ui/TabList";
 import { PrPanel } from "./PrPanel";
 import type { WorkbenchProps } from "./types";
@@ -56,7 +57,7 @@ function PanelSection(props: { title: string; children: ReactNode }) {
   );
 }
 
-/** 子代理 / 旁聊标签：关联会话列表；点击在右栏以标签打开对话，Ctrl / 中键点击在主区打开 */
+/** 旁聊标签：关联会话列表（子代理列表见 SubagentPanelList）；点击在右栏以标签打开对话，Ctrl / 中键点击在主区打开 */
 function ChildSessionList(props: {
   wb: WorkbenchProps;
   items: Task[];
@@ -583,8 +584,6 @@ export function Inspector(props: WorkbenchProps) {
     Boolean(props.createChildTask) &&
     !activeTask.parent_id &&
     activeTask.turns.length > 0;
-  const canDispatch =
-    Boolean(props.dispatchSubagent) && !activeTask.parent_id && activeTask.turns.length > 0;
   // 子会话标签：只显示属于当前根会话、且不是主区正在看的那个
   const threadChild = (tab: PanelTab) => {
     const id = threadIdOf(tab);
@@ -597,7 +596,7 @@ export function Inspector(props: WorkbenchProps) {
     plan: Boolean(latestPlan) || activeTask.queue.length > 0,
     activity: activeTask.turns.length > 0 || commits.length > 0,
     terminal: Boolean(props.terminalSlot),
-    subagents: canDispatch || relatedChildren.some((t) => t.kind === "subagent"),
+    subagents: relatedChildren.some((t) => t.kind === "subagent"),
     side: canCreateSide || relatedChildren.some((t) => t.kind === "side"),
   };
 
@@ -1036,12 +1035,10 @@ export function Inspector(props: WorkbenchProps) {
     ),
     terminal: props.terminalSlot ?? <div className="blank">当前环境没有可用的终端</div>,
     subagents: (
-      <ChildSessionList
+      <SubagentPanelList
         wb={props}
         items={relatedChildren.filter((t) => t.kind === "subagent")}
-        empty="还没有子代理会话"
-        onCreate={canDispatch ? () => props.dispatchSubagent?.(rootId) : undefined}
-        createLabel="分派子代理…"
+        openIds={new Set(props.panelTabs.map(threadIdOf).filter((id): id is string => Boolean(id)))}
       />
     ),
     side: (

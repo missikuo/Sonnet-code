@@ -9,6 +9,7 @@ const TASK_ASK_ID = '00000000-0000-4000-8000-000000000102'
 const SIDE_ID = '00000000-0000-4000-8000-000000000103'
 const SUB_ASK_ID = '00000000-0000-4000-8000-000000000104'
 const SUB_DONE_ID = '00000000-0000-4000-8000-000000000105'
+const SUB_RUN_ID = '00000000-0000-4000-8000-000000000106'
 const PARENT_TURN_ID = '00000000-0000-4000-8000-000000001001'
 
 const now = () => new Date().toISOString()
@@ -180,7 +181,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
     terminal: [],
   }
 
-  // 子会话：一条旁聊、一个等待审批的子代理（审批冒泡到父会话）、一个已完成的子代理
+  // 子会话：一条旁聊；Agent 在这一轮分派的三个子代理——运行中、等待审批（审批冒泡到父会话）、已完成
   const child = (over: Partial<Task> & Pick<Task, 'id' | 'kind' | 'title' | 'state' | 'turns'>): Task => ({
     updated_at: ago(2),
     branch: '',
@@ -252,7 +253,7 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
       {
         ...turnBase,
         id: '00000000-0000-4000-8000-000000001041',
-        prompt: '给详情卡补响应式测试\n\n相关文件：\n- tests/visual/responsive.cjs\n\n验收标准：1100px 与 1440px 各截一张图',
+        prompt: '给详情卡补响应式测试：tests/visual/responsive.cjs 里 1100px 与 1440px 各截一张图。',
         time: ago(1),
         state: 'ask',
         steps: [{ id: 's41', name: '读取', input: 'tests/visual/responsive.cjs', output: 'ok' }],
@@ -291,13 +292,40 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
     ],
   })
 
+  const subRun = child({
+    id: SUB_RUN_ID,
+    kind: 'subagent',
+    title: '检查 1100px 下详情卡是否溢出',
+    branch: 'sonnet/task-106',
+    dir: 'tree',
+    state: 'run',
+    updated_at: ago(0),
+    started_at: ago(1),
+    elapsed: 48,
+    turns: [
+      {
+        ...turnBase,
+        id: '00000000-0000-4000-8000-000000001061',
+        prompt: '在 1100px 宽度下检查详情卡和对话列是否溢出，只读，不改文件。',
+        time: ago(1),
+        state: 'run',
+        steps: [
+          { id: 's61', name: '读取', input: 'src/styles/responsive.css', output: 'ok' },
+          { id: 's62', name: 'shell', input: 'rg "@media" src/features/workbench', output: null, status: 'running' },
+        ],
+        reply: '',
+        elapsed: 48,
+      },
+    ],
+  })
+
   return {
     workspaces: [
       {
         id: WS_ID,
         name: 'Sonnet',
         path: 'C:\\Projects\\Sonnet',
-        tasks: [taskDone, sideChat, subAsk, subDone, taskAsk],
+        tasks: [taskDone, sideChat, subRun, subAsk, subDone, taskAsk],
         notes: [
           {
             id: '00000000-0000-4000-8000-000000000201',

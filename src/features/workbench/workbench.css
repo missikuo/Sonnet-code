@@ -2268,3 +2268,335 @@ button.lk {
 .wb-child-approve .inline-acts {
   flex-wrap: wrap;
 }
+
+/* 子代理条（T3 后台工作行）：贴在输入框上方，只在子代理运行 / 排队时出现 */
+.wb-subbar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--r-card);
+  background: var(--fill-2);
+  font-size: var(--fs-sm);
+  animation: wb-rise var(--dur-2) var(--ease-out) both;
+}
+.wb-subbar + .wb-runstrip {
+  margin-top: var(--space-2);
+}
+.wb-subbar-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.wb-subbar-title {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+.wb-subbar-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.wb-subbar-head .sp {
+  flex: 1 0 0;
+}
+.wb-subbar-time {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.wb-subbar-all {
+  position: relative;
+  z-index: var(--z-raised);
+  flex: none;
+  padding: 0 var(--space-1);
+  border-radius: var(--r-menu-item);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.wb-subbar-all:hover {
+  color: var(--text);
+  background: var(--fill-3);
+}
+/* 只有一个子代理时整条可点 */
+.wb-subbar-hit {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.wb-subbar-hit:hover {
+  background: var(--fill-1);
+}
+.wb-subbar-hit:focus-visible {
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: calc(-1 * var(--focus-ring-w));
+}
+.wb-subbar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.wb-subchip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 260px;
+  height: var(--control-h-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--r-pill);
+  background: var(--fill-1);
+  box-shadow: var(--shadow-ring-content);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+.wb-subchip:hover {
+  background: var(--fill-3);
+  color: var(--text);
+}
+.wb-subchip.ok,
+.wb-subchip.mute {
+  color: var(--text-3);
+}
+.wb-subchip.bad {
+  color: var(--error);
+}
+.wb-subchip-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 子代理悬停卡（T3 SubagentTooltipContent） */
+.wb-subcard {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: max-content;
+  max-width: min(44ch, var(--overlay-width));
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-popover);
+  background: var(--elevated);
+  box-shadow: var(--shadow-pop);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  pointer-events: none;
+  animation: fade-in var(--dur-enter-tip-fade) var(--ease-out) both;
+}
+.wb-subcard-t {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+.wb-subcard-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-3);
+}
+.wb-subcard-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-subcard-st {
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+.wb-subcard-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: var(--fw-medium);
+}
+.wb-subcard-state.run {
+  color: var(--run-ink);
+}
+.wb-subcard-state.ok {
+  color: var(--success);
+}
+.wb-subcard-state.bad {
+  color: var(--error);
+}
+.wb-subcard-state.warn {
+  color: var(--warning-text);
+}
+.wb-subcard-time {
+  font-variant-numeric: tabular-nums;
+}
+.wb-subcard-mono {
+  font-family: var(--mono);
+}
+
+/* 右栏「子代理」列表（T3 ThreadSubagentsPanel） */
+.wb-sublist {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.wb-sublist-rows {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin: 0 calc(-1 * var(--space-2));
+}
+.wb-subrow {
+  position: relative;
+  border-radius: var(--r);
+}
+.wb-subrow:hover {
+  background: var(--fill-2);
+}
+.wb-subrow-hit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2);
+  border-radius: inherit;
+  text-align: left;
+}
+.wb-subrow-hit:focus-visible {
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: calc(-1 * var(--focus-ring-w));
+}
+.wb-subrow-g {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.wb-subrow-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.wb-subrow-l1,
+.wb-subrow-l2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.wb-subrow-l1 b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+.wb-subrow-open {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+.wb-subrow-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.wb-subrow-trail.run {
+  color: var(--run-ink);
+}
+.wb-subrow-trail.warn {
+  color: var(--warning-text);
+}
+.wb-subrow-trail.bad {
+  color: var(--error);
+}
+.wb-subrow-time {
+  color: var(--text-3);
+}
+.wb-subrow-l2 {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.wb-subrow-prev {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-subrow-prev.bad {
+  color: var(--error);
+}
+.wb-subrow-at {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+/* 行内动作：悬停时换下右侧的状态与时间（T3 HOVER_HIDE） */
+.wb-subrow:hover .wb-subrow-trail,
+.wb-subrow:hover .wb-subrow-at,
+.wb-subrow:has(.wb-subrow-acts:focus-within) .wb-subrow-trail,
+.wb-subrow:has(.wb-subrow-acts:focus-within) .wb-subrow-at {
+  opacity: 0;
+}
+.wb-subrow-acts {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  display: flex;
+  gap: var(--space-1);
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+.wb-subrow:hover .wb-subrow-acts,
+.wb-subrow-acts:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.wb-sublist-foot {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: var(--hairline) solid var(--border-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.wb-subempty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-10) var(--space-4);
+  text-align: center;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.wb-subempty b {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}

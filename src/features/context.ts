@@ -83,18 +83,16 @@ export interface ViewProps {
   openTask: (id: string, view?: View) => void;
   newTask: (worktreeBase?: string) => Promise<void>;
   /**
-   * 新建旁聊 / 子代理并在右侧面板以标签打开（主区不切走）。
-   * reply：把这条回复作为引用放进子会话输入框；prompt：建好后立即发送（手动分派子代理）。
+   * 新建旁聊并在右侧面板以标签打开（主区不切走）。子代理由 Agent 在回合里自行分派，界面不提供手动入口。
+   * reply：把这条回复作为引用放进子会话输入框。
    */
   createChildTask?: (
     parentId: string,
     kind: Exclude<TaskKind, "root">,
     title?: string,
     anchor?: string,
-    opts?: { reply?: { name: string; text: string }; prompt?: string },
+    opts?: { reply?: { name: string; text: string } },
   ) => Promise<void>;
-  /** 打开「分派子代理」对话框（目标 / 相关文件 / 验收标准） */
-  dispatchSubagent?: (parentId: string) => void;
   pickWorkspace: () => Promise<Workspace | null>;
   switchWorkspace: (id: string) => void;
   editTask: (id: string, edit: TaskEdit) => Promise<void>;

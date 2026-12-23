@@ -10,6 +10,7 @@ import { CodeSplit } from "./CodeSplit";
 import { BranchPicker } from "./BranchPicker";
 import { Composer } from "./Composer";
 import { ChildApprovals, DelegationCard, childTitle } from "./ChildCards";
+import { SubagentBar } from "./SubagentViews";
 import { threadTab } from "../../state/rightPanel";
 import { DetailsCard } from "./DetailsCard";
 import { RunStrip } from "./RunStrip";
@@ -1041,6 +1042,7 @@ export function WorkView(props: WorkbenchProps) {
             }}
           >
             <ChildApprovals wb={props} parent={activeTask} />
+            <SubagentBar wb={props} parent={activeTask} />
             {live(activeTask) && <RunStrip task={activeTask} />}
             <Composer
               wb={props}

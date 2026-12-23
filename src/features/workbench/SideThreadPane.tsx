@@ -111,7 +111,7 @@ export function SideThreadPane({ wb, child }: { wb: WorkbenchProps; child: Task 
           <div className="blank sthread-empty">
             {child.kind === "side"
               ? "旁聊带着父会话的上下文，只回答问题、不改文件。"
-              : "子代理在独立工作树里执行，结果会回到父会话。"}
+              : "子代理由 Agent 分派，在独立工作树里执行，结果会回到父会话。"}
           </div>
         ) : (
           child.turns.map((turn, index) => (

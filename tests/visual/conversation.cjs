@@ -71,6 +71,30 @@ async function run() {
     await button("编辑消息").click();
     await button("取消").click();
     await session("101");
+    // 子代理由 Agent 分派（对齐 T3）：输入框上方的子代理条 + 右栏列表，没有手动分派入口
+    const subbar = page.locator(".wb-subbar");
+    await subbar.waitFor();
+    assert.match(await subbar.locator(".wb-subbar-title").innerText(), /3 个子代理 · 1 个运行中/);
+    assert.equal(await subbar.locator(".wb-subchip").count(), 3);
+    await subbar.locator(".wb-subchip").first().hover();
+    await page.locator(".wb-subcard").waitFor();
+    assert.match(await page.locator(".wb-subcard").innerText(), /运行中[\s\S]*sonnet\/task-106/);
+    await page.mouse.move(0, 0);
+    await page.locator("#slist .sess[data-task-id$=\"101\"]").first().click({ button: "right" });
+    assert.equal(await page.locator(".pop.show").getByText("分派子代理").count(), 0);
+    await page.keyboard.press("Escape");
+    await subbar.locator(".wb-subbar-all").click();
+    const sublist = page.locator(".wb-sublist");
+    await sublist.waitFor();
+    assert.equal(await sublist.locator(".wb-subrow").count(), 3);
+    assert.equal(await page.locator(".insp .psec-new", { hasText: "分派" }).count(), 0);
+    assert.match(await sublist.locator(".wb-sublist-foot").innerText(), /共 3 个/);
+    await sublist.locator(".wb-subrow-hit").first().click();
+    await page.locator('.sthread[data-thread-id$="106"]').waitFor();
+    // 应用自己的子代理和 T3 app_owned 子代理一样保留输入框，可以补充说明
+    assert.equal(await page.locator(".sthread .sthread-comp .composer").count(), 1);
+    await shot("subagents");
+    await button("收起右侧面板").click();
     await button("选择模型").click();
     // 模型选择器：一行一个基础模型，没有收藏星标 / 图标栏；推理档位是底部分段控件
     assert.equal(await page.locator(".model-picker .choice-star, .model-picker .choice-rail").count(), 0);
@@ -97,8 +121,13 @@ async function run() {
     await page.locator(".dlg.show .dangerf").click();
     await page.locator(".wb-user-text", { hasText: "重发后的内容" }).waitFor();
     assert.equal(await page.locator(".wb-user-text").count(), 1);
+    // 预览种子里有运行中的子代理，计时每秒刷新；撤回确认框偶尔要再点一次才出现
     await page.locator(".wb-prompt").hover();
     await button("撤回消息").click();
+    if (!(await page.locator(".dlg.show").waitFor({ timeout: 1500 }).then(() => true, () => false))) {
+      await page.locator(".wb-prompt").hover();
+      await button("撤回消息").click();
+    }
     await page.locator(".dlg.show .dangerf").click();
     await page.locator("#v-new").waitFor();
     assert.equal(

@@ -23,7 +23,6 @@ import {
 } from "react";
 import {
   Dialog,
-  dispatchPrompt,
   Menu,
   Palette,
   Toast,
@@ -247,9 +246,6 @@ export default function App() {
   snapshotRef.current = snapshot;
   const viewRef = useRef(view);
   viewRef.current = view;
-  // createChildTask 定义在 send / editTask 之前，经 ref 调用
-  const sendRef = useRef<(input: SendInput) => Promise<boolean>>(async () => false);
-  const editTaskRef = useRef<(id: string, edit: TaskEdit) => Promise<void>>(async () => undefined);
   const prefsSeqRef = useRef(0);
 
   const deletedTaskMetaRef = useRef<
@@ -856,7 +852,7 @@ export default function App() {
       kind: Exclude<TaskKind, "root">,
       title?: string,
       anchor?: string,
-      opts?: { reply?: { name: string; text: string }; prompt?: string },
+      opts?: { reply?: { name: string; text: string } },
     ) => {
       const ownerWs = snapshotRef.current.workspaces.find((ws) =>
         ws.tasks.some((t) => t.id === parentId),
@@ -941,32 +937,7 @@ export default function App() {
       setCodePath(null);
       setPanel((p) => openPanel(p, threadTab(created.id)));
       setPanelFocusToken((n) => n + 1);
-      if (!opts?.prompt) {
-        notify(kind === "side" ? "已新建旁聊" : "已新建子代理会话");
-        return;
-      }
-      // 手动分派：用父会话的账号 / 模型 / 审批模式立即开始
-      const profileId = created.profile_id ?? parent.profile_id;
-      const model = created.model ?? parent.model;
-      if (!profileId || !model) {
-        await editTaskRef
-          .current(created.id, { kind: "draft", text: opts.prompt, refs: [] })
-          .catch(reportError);
-        notify("父会话还没有选定账号和模型，分派内容已放进子代理输入框");
-        return;
-      }
-      const ok = await sendRef.current({
-        task_id: created.id,
-        prompt: opts.prompt,
-        refs: [],
-        profile_id: profileId,
-        model,
-        effort: created.effort ?? parent.effort,
-        mode: parent.mode,
-        dir: "tree",
-        conflict: null,
-      });
-      if (ok) notify("已分派子代理");
+      notify(kind === "side" ? "已新建旁聊" : "已新建子代理会话");
     },
     [notify, pushHistory, reportError],
   );
@@ -1117,7 +1088,6 @@ export default function App() {
     },
     [refreshTask],
   );
-  editTaskRef.current = editTask;
 
   const editWorkspace = useCallback(
     async (edit: WorkspaceEdit, targetWorkspaceId?: string) => {
@@ -1257,31 +1227,6 @@ export default function App() {
         setDialog({ kind: "prompt", title, initial, action, resolve });
       }),
     [],
-  );
-
-  /** 手动「分派子代理」：对话框收集目标 / 相关文件 / 验收标准，建好子代理并立即开始 */
-  const dispatchSubagent = useCallback(
-    (parentId: string) => {
-      const parent = snapshotRef.current.workspaces
-        .flatMap((ws) => ws.tasks)
-        .find((t) => t.id === parentId);
-      if (!parent) return;
-      setDialog({
-        kind: "dispatch",
-        parentTitle: parent.title || "新会话",
-        resolve: (value) => {
-          if (!value) return;
-          void createChildTask(
-            parentId,
-            "subagent",
-            value.goal.slice(0, 64),
-            undefined,
-            { prompt: dispatchPrompt(value) },
-          );
-        },
-      });
-    },
-    [createChildTask],
   );
 
   const send = useCallback(
@@ -1457,7 +1402,6 @@ export default function App() {
     },
     [notify, openTask, pushHistory, refreshTask, reportError],
   );
-  sendRef.current = send;
 
   const unpinInspector = useCallback(() => {
     setInspectorPinned(false);
@@ -1913,11 +1857,6 @@ export default function App() {
                 icon: <Icon name="comment" size={14} />,
                 run: () => void createChildTask(target.id, "side"),
               },
-              {
-                label: "分派子代理…",
-                icon: <Icon name="rel" size={14} />,
-                run: () => dispatchSubagent(target.id),
-              },
             ]
           : []),
         { label: "查看", heading: true },
@@ -1964,7 +1903,6 @@ export default function App() {
     [
       copyTaskId,
       createChildTask,
-      dispatchSubagent,
       deleteTaskFlow,
       menu,
       navigate,
@@ -2069,7 +2007,6 @@ export default function App() {
     openTask,
     newTask,
     createChildTask,
-    dispatchSubagent,
     pickWorkspace,
     switchWorkspace,
     editTask,

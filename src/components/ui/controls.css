@@ -504,27 +504,6 @@ body:has(.dlg.show, .set-modal:not([data-state='closing'])) .app {
   font-size: var(--fs-sm);
   color: var(--text-2);
 }
-/* 分派子代理：标签 + 多行输入，一列排开 */
-.dlg-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-top: var(--space-4);
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-}
-.dlg-field small {
-  color: var(--text-4);
-  font-size: var(--fs-xs);
-}
-.dlg-field textarea.tinput {
-  width: 100%;
-  height: auto;
-  min-height: 0;
-  padding: var(--space-2) var(--space-3);
-  resize: vertical;
-  font: var(--fs-sm) / var(--lh-ui) var(--font);
-}
 .dlg .inline-acts {
   justify-content: flex-end;
   margin-top: var(--space-6);
