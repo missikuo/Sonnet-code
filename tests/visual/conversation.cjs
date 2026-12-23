@@ -30,6 +30,50 @@ async function run() {
     page.locator(`#slist .sess[data-task-id$="${suffix}"]`).first().click();
   try {
     await page.goto("https://sonnet.test/", { waitUntil: "networkidle" });
+    // 侧栏账号菜单：「提供方 · 账号名」，额度用中文窗口名（不出现 session / weekly 枚举）
+    await button("切换账号与查看额度").click();
+    const accountMenu = page.locator(".pop.show");
+    await accountMenu.getByRole("menuitemcheckbox", { name: /^Pi · 工作号/ }).waitFor();
+    const accountText = await accountMenu.innerText();
+    assert.match(accountText, /5 小时 72% · 本周 58%/);
+    assert.doesNotMatch(accountText, /session|weekly/i);
+    await page.keyboard.press("Escape");
+    // 权限开关：四个图标档位 + 计划开关，切档不关浮层；不支持的档位写明是哪一档、为什么
+    const perm = page.locator(".composer .wb-perm").first();
+    await perm.click();
+    const picker = page.locator(".pop.show .perm-picker");
+    await picker.waitFor();
+    assert.equal(await picker.getByRole("radio").count(), 4);
+    assert.equal(await picker.getByRole("switch", { name: /^计划/ }).count(), 1);
+    const readOnly = picker.locator('[data-level="ReadOnly"]');
+    assert.equal(await readOnly.getAttribute("aria-disabled"), "true");
+    await readOnly.hover();
+    assert.match(await picker.locator(".pp-desc").innerText(), /只读[\s\S]*没有只读沙箱/);
+    await readOnly.dispatchEvent("click");
+    assert.equal((await perm.innerText()).trim(), "自动审批");
+    await picker.locator('[data-level="Ask"]').click();
+    assert.equal(await page.locator(".pop.show .perm-picker").count(), 1);
+    assert.equal((await perm.innerText()).trim(), "逐项审批");
+    await picker.getByRole("switch", { name: /^计划/ }).click();
+    assert.equal((await perm.innerText()).trim(), "计划");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".pop.show").count(), 0);
+    // Shift Tab：计划 → 逐项审批 → 自动审批（Pi 不支持只读，跳过；完全访问不进循环）
+    await page.locator(".composer textarea").first().focus();
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press("Shift+Tab");
+      seen.push((await perm.innerText()).trim());
+    }
+    assert.deepEqual(seen, ["逐项审批", "自动审批", "计划", "逐项审批"]);
+    await page.keyboard.press("Shift+Tab"); // 回到预览数据原来的自动审批
+    // 旁聊：审批模式由后端固定，胶囊锁定并说明原因（Pi 没有只读沙箱 → 逐项审批）
+    await session("103");
+    const locked = page.locator(".composer .wb-perm.locked").first();
+    await locked.waitFor();
+    assert.equal((await locked.innerText()).trim(), "逐项审批");
+    assert.match(await locked.getAttribute("data-tip"), /旁聊/);
+    await session("101");
     await button("切换账号与查看额度").click();
     await page.getByRole("menuitem", { name: "管理智能体提供方…" }).click();
     await page.locator(".set-account-row").first().waitFor();
