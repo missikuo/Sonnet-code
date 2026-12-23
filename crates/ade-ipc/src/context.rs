@@ -358,19 +358,15 @@ impl DesktopService {
         let id = child.id;
         match action {
             "wait" => {
-                for _ in 0..120 {
+                for _ in 0..CHILD_WAIT_POLLS {
                     let current = self.inner.store.task_window(id, 1).await?;
-                    if current.state != TaskState::Run {
-                        return Ok(format!(
-                            "状态 {:?}，分支 {}，结果如下：\n{}",
-                            current.state,
-                            current.branch,
-                            summary(&current.turns, 12000)
-                        ));
+                    if let Some(report) = child_wait_report(&current) {
+                        return Ok(report);
                     }
-                    sleep(Duration::from_millis(500)).await;
+                    sleep(Duration::from_millis(CHILD_WAIT_POLL_MS)).await;
                 }
-                Ok("子任务仍在运行，可再次等待".into())
+                let current = self.inner.store.task_window(id, 1).await?;
+                Ok(child_wait_report(&current).unwrap_or_else(|| child_still_running(&current)))
             }
             "stop" => {
                 self.stop_turn(id, child.turns.last().context("子代理未运行")?.id)
@@ -398,7 +394,9 @@ impl DesktopService {
                         effort: child.effort,
                         prompt,
                         refs: vec![],
-                        mode: if start { ApprovalMode::Ask } else { child.mode },
+                        // 自动委派的子代理沿用父会话当前生效的审批模式（父会话此时只能是 Auto / FullAccess），
+                        // 不再固定成 Ask，否则子代理会卡在没人看的审批上。
+                        mode: if start { parent.mode } else { child.mode },
                         dir: TaskDir::Tree,
                         conflict: None,
                     },
@@ -464,6 +462,70 @@ impl DesktopService {
             p.branch,
             summary(&p.turns, 12000)
         ))
+    }
+}
+
+/// `wait` 最多轮询这么多次（× CHILD_WAIT_POLL_MS ≈ 60 秒），超时后返回当前进度，让父会话决定是否再等。
+const CHILD_WAIT_POLLS: u32 = 120;
+const CHILD_WAIT_POLL_MS: u64 = 500;
+
+/// 子代理已经有结论（或卡在需要用户处理的状态）时返回给父会话的说明；仍在运行 / 排队时返回 None。
+pub(super) fn child_wait_report(child: &Task) -> Option<String> {
+    let last = child.turns.last();
+    match child.state {
+        TaskState::Run | TaskState::Wait => None,
+        TaskState::Ask => {
+            let request = last
+                .and_then(|t| t.approval.as_ref())
+                .map(|a| a.title.as_str())
+                .unwrap_or("未知操作");
+            Some(format!(
+                "子代理 {} 正在等待用户在 Sonnet 里审批「{request}」，审批前不会继续。\
+                 请告诉用户需要处理这个审批，稍后再 wait；不要重复 start。",
+                child.id
+            ))
+        }
+        state => Some(format!(
+            "子代理 {} 状态 {}，分支 {}，结果如下：\n{}",
+            child.id,
+            child_state_name(state),
+            child.branch,
+            summary(&child.turns, 12000)
+        )),
+    }
+}
+
+/// `wait` 超时：说明子代理仍在运行、最近一步在做什么，提示父会话可以再次 wait。
+pub(super) fn child_still_running(child: &Task) -> String {
+    let step = child
+        .turns
+        .last()
+        .and_then(|t| t.steps.last())
+        .map(|s| format!("，最近一步：{} {}", s.name, excerpt(&s.input, 200)))
+        .unwrap_or_default();
+    format!(
+        "子代理 {} 仍在{}（已等待约 {} 秒{step}）。可以再次 wait，或先继续其他工作。",
+        child.id,
+        if child.state == TaskState::Wait {
+            "排队"
+        } else {
+            "运行"
+        },
+        u64::from(CHILD_WAIT_POLLS) * CHILD_WAIT_POLL_MS / 1000,
+    )
+}
+
+fn child_state_name(state: TaskState) -> &'static str {
+    match state {
+        TaskState::Draft => "草稿",
+        TaskState::Run => "运行中",
+        TaskState::Ask => "待审批",
+        TaskState::Wait => "排队中",
+        TaskState::Done => "已完成",
+        TaskState::Stop => "已停止",
+        TaskState::Failed => "失败",
+        TaskState::Paused => "已暂停",
+        TaskState::Closed => "已关闭",
     }
 }
 

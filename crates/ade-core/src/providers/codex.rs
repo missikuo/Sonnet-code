@@ -56,27 +56,32 @@ impl Protocol {
                     params["threadId"] = json!(id);
                     "thread/resume"
                 } else {
+                    // 动态工具在 thread/start 时声明；多个工具放进同一个数组，不互相覆盖。
+                    let mut tools = Vec::new();
                     if self.cfg.mode == Mode::Plan {
-                        params["dynamicTools"] = json!([{
+                        tools.push(json!({
                             "type":"function","name":"sonnet_ask_user",
                             "description":"Ask the user a multiple-choice question in Sonnet and wait for their answer. Use this when request_user_input is unavailable.",
                             "inputSchema":{"type":"object","properties":{
                                 "question":{"type":"string"},
                                 "options":{"type":"array","items":{"type":"string"}}
                             },"required":["question","options"],"additionalProperties":false}
-                        }]);
+                        }));
                     }
                     if self.child_commands {
-                        params["dynamicTools"] = json!([{
+                        tools.push(json!({
                             "name":"sonnet_subagent","type":"function",
-                            "description":"Manage an independent Sonnet task only when the user explicitly requests delegation. start creates an isolated git worktree using the current account and model. Specify goal, completion criteria and assigned files. wait returns the child result. followup sends additional instructions. stop stops the child.",
+                            "description":"Manage an independent Sonnet task only when the user explicitly requests delegation. start creates an isolated git worktree using the current account, model and approval mode. Specify goal, completion criteria and assigned files. wait returns the child result, or its progress and any approval it is waiting on; call wait again if it is still running. followup sends additional instructions. stop stops the child.",
                             "inputSchema":{"type":"object","properties":{
                                 "action":{"type":"string","enum":["start","wait","followup","stop"]},
                                 "id":{"type":"string","description":"Child id, empty on start"},
                                 "goal":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},
                                 "completion":{"type":"string"}
                             },"required":["action","id","goal","files","completion"],"additionalProperties":false}
-                        }]);
+                        }));
+                    }
+                    if !tools.is_empty() {
+                        params["dynamicTools"] = json!(tools);
                     }
                     "thread/start"
                 };
