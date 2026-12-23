@@ -129,16 +129,33 @@
 .mp-search input::placeholder {
   color: var(--text-4);
 }
-/* 滚动条只在列表区里（夹在搜索框与推理强度之间，不会被浮层圆角裁掉）；
-   左右内边距对称 = --menu-inset：不滚动时组标题右侧的额度与下方「推理强度」右缘对齐，
-   需要滚动时滚动条落在内边距外侧，和行之间仍隔着一个 inset 的槽。 */
+/* 滚动条只在列表区里（夹在搜索框与推理强度之间，不会被浮层圆角裁掉）。
+   左右各预留一条等宽的滚动槽（stable both-edges），宽度 = --mp-scrollbar = --menu-inset，
+   所以列表左右内边距由槽本身充当：不论滚动条出现与否，行宽不变、左右对称，
+   额度与下方「推理强度」右缘始终对齐。滚动条画在右侧槽里（自绘细条，宽度可控）。 */
 .mp-list {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  padding: var(--menu-inset);
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+  scrollbar-gutter: stable both-edges;
+  padding: var(--menu-inset) 0;
+}
+.mp-list::-webkit-scrollbar {
+  width: var(--mp-scrollbar);
+}
+.mp-list::-webkit-scrollbar-track {
+  background: var(--clear);
+}
+.mp-list::-webkit-scrollbar-thumb {
+  border: 1px solid var(--clear);
+  border-radius: var(--r-full);
+  background: var(--scrollbar-thumb) padding-box;
+}
+.mp-list:hover::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-hover);
 }
 .mp-group + .mp-group {
   margin-top: var(--space-2);
@@ -225,6 +242,25 @@
   font-size: var(--fs-xs);
   color: var(--text-4);
 }
+/* 搜索无结果：一行灰字 + 一行更淡的提示，左缘与行文字对齐 */
+.mp-none {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--mp-x);
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.mp-none small {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+/* 名称里命中搜索词的部分：只加粗 + 提亮，不加底色（底色和高亮行打架） */
+.mp-hit {
+  background: none;
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
 .mp-effort {
   display: flex;
   flex: none;
@@ -255,13 +291,15 @@
   background: var(--fill-2);
   color: var(--text);
 }
+/* 档位宽度跟着文字走：flex-basis = 内容宽，剩余空间平均分给每格 → 每格左右留白相等，
+   「Medium」不再被挤；6 档在 320px 里也放得下（最小留白 = --space-2） */
 .mp-seg.seg {
   display: flex;
 }
 .mp-seg button {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
-  padding: 0 var(--space-1);
+  padding: 0 var(--space-2);
 }
 .mp-manage {
   display: flex;

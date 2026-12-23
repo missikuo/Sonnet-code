@@ -59,7 +59,6 @@ interface ComposerProps {
   onRefsChange: (refs: Reference[]) => void;
   textareaRef?: RefObject<HTMLTextAreaElement | null>;
   onStop?: () => void;
-  onOpenModelMenu?: (anchor: HTMLElement) => void;
   onSendPrompt?: (input: {
   delivery?:"queue"|"steer"|"interrupt";
     prompt: string;
@@ -289,7 +288,6 @@ export function Composer({
   onRefsChange,
   textareaRef,
   onStop,
-  onOpenModelMenu,
   onSendPrompt,
   selectedProfileId,
   selectedModel,
@@ -1196,20 +1194,17 @@ export function Composer({
           className="wb-pill wb-model"
           disabled={isRunning}
           aria-label="选择模型"
+          aria-haspopup="dialog"
           data-tip={isRunning ? "运行中不能切换模型" : `${profile?.label ?? "选择账号"} · ${triggerModel || "切换模型"}${triggerEffort ? ` · 推理 ${triggerEffortTitle}` : ""}`}
           onClick={(e) => {
-            if (onOpenModelMenu) {
-              onOpenModelMenu(e.currentTarget);
-            } else {
-              openModelPickerMenu(wb, task, e.currentTarget, {
-                activeProfileId: profile?.id ?? null,
-                activeModel: model || null,
-                activeEffort: effort,
-                mode,
-                onPick: applyModelChoice,
-                onEffort: applyEffortChoice,
-              });
-            }
+            openModelPickerMenu(wb, task, e.currentTarget, {
+              activeProfileId: profile?.id ?? null,
+              activeModel: model || null,
+              activeEffort: effort,
+              mode,
+              onPick: applyModelChoice,
+              onEffort: applyEffortChoice,
+            });
           }}
         >
           {profile ? <ProviderLogo provider={profile.provider} size={13} /> : <Icon name="spark" size={13} />}

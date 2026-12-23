@@ -1694,12 +1694,26 @@ button.lk {
 .wb-model {
   max-width: 240px;
 }
-/* 「模型 · 档位」：模型名末尾省略，档位始终完整可见 */
+/* 打开态（Menu 写 aria-expanded）= 悬停底色常驻；按下时同一底色，不再另起一种 */
+.wb-pill[aria-expanded='true'],
+.wb-pill:active:not(:disabled) {
+  background: var(--fill-2);
+  color: var(--text);
+}
+.wb-pill:focus-visible {
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: none;
+}
+/* 「模型 · 档位」：模型名末尾省略，档位始终完整可见。
+   图标 / 文字 / 下拉箭头都按盒子居中（不用 baseline：13px 图标和 13px 文字的基线对齐会让图标下沉 1px）；
+   「·」两侧间距相等 = --space-2，和图标与文字之间的原子间距一致。 */
 .wb-model .wb-model-label {
   display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
+  line-height: var(--control-h-xs);
 }
 .wb-model-name {
   min-width: 0;
@@ -1711,6 +1725,13 @@ button.lk {
 .wb-model-effort {
   flex: none;
   color: var(--text-3);
+}
+.wb-model .wb-nopts-dd {
+  margin-left: calc(-1 * var(--space-1));
+  color: var(--text-3);
+}
+.wb-model[aria-expanded='true'] .wb-nopts-dd {
+  color: var(--text-2);
 }
 .branch-picker {
   display: inline-flex;

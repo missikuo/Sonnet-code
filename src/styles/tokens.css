@@ -255,6 +255,10 @@
   --control-h: 28px;
   --control-h-sm: 24px;
   --control-h-xs: 20px;
+  --focus-ring-w: 2px;
+  --focus-ring-color: var(--primary);
+  --focus-ring-offset: 2px;
+  --focus-ring-inset: calc(-1 * var(--focus-ring-w));
   --titlebar-h: 40px;
   --side-w: 280px;
   --insp-w: 280px;
@@ -269,6 +273,7 @@
   --r-menu-item: max(var(--r-floor), calc(var(--r-popover) - var(--menu-inset)));
   --model-picker-w: 320px;
   --model-picker-h: 440px;
+  --mp-scrollbar: var(--menu-inset);
   --r-group: calc(var(--r-sm) + var(--inset-group));
   --r-group-inner: max(var(--r-floor), calc(var(--r-group) - var(--inset-group)));
   --r-settings: calc(var(--r-md) + var(--space-3));
@@ -285,6 +290,8 @@
   --seg-inset: var(--inset-tight);
   --r-seg: var(--r-md);
   --r-seg-item: max(var(--r-floor), calc(var(--r-seg) - var(--seg-inset)));
+  --dur-seg-thumb: var(--dur-3);
+  --ease-seg-thumb: var(--ease-in-out);
   --toolbar-inset: var(--inset-tight);
   --r-toolbar: var(--r-md);
   --r-toolbar-item: max(var(--r-floor), calc(var(--r-toolbar) - var(--toolbar-inset)));

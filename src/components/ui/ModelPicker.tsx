@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Icon } from "../visual";
 import { Segmented } from "./Segmented";
 
@@ -71,6 +71,42 @@ interface Row {
 const matches = (term: string, ...parts: (string | undefined)[]) =>
   parts.filter(Boolean).join(" ").toLowerCase().includes(term);
 
+/** 名称里命中搜索词的片段加 <mark>（不区分大小写，所有命中） */
+function highlight(text: string, term: string): ReactNode {
+  if (!term) return text;
+  const lower = text.toLowerCase();
+  const out: ReactNode[] = [];
+  let from = 0;
+  for (let at = lower.indexOf(term); at >= 0; at = lower.indexOf(term, from)) {
+    if (at > from) out.push(text.slice(from, at));
+    out.push(
+      <mark key={at} className="mp-hit">
+        {text.slice(at, at + term.length)}
+      </mark>,
+    );
+    from = at + term.length;
+  }
+  if (!out.length) return text;
+  if (from < text.length) out.push(text.slice(from));
+  return out;
+}
+
+/**
+ * 把高亮行滚进列表可视区（等同 block: "nearest"，但只滚列表自己，不牵动浮层 / 页面）。
+ * 组里第一行连同组标题一起露出来，免得高亮到了却看不见它属于哪个账号。
+ */
+function revealRow(list: HTMLElement, row: HTMLElement) {
+  const group = row.closest<HTMLElement>(".mp-group");
+  const first = group?.querySelector<HTMLElement>('[role="option"]') === row;
+  const pad = parseFloat(getComputedStyle(list).paddingTop) || 0;
+  const box = list.getBoundingClientRect();
+  const topEl = first && group ? group : row;
+  const top = topEl.getBoundingClientRect().top - box.top - pad;
+  const bottom = row.getBoundingClientRect().bottom - box.bottom + pad;
+  if (top < 0) list.scrollTop += top;
+  else if (bottom > 0) list.scrollTop += bottom;
+}
+
 export function ModelPicker({
   data,
   choose,
@@ -84,6 +120,10 @@ export function ModelPicker({
   const uid = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState<number>(-1);
+  // 高亮只有一个来源：键盘（↑/↓、打开、过滤）或真正移动过的鼠标。
+  // 列表在静止的指针下滚动时浏览器也会补发 mousemove（坐标不变），不能让它抢走键盘高亮。
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const reveal = useRef(true);
   // 推理强度乐观更新：切换后浮层不关，立即显示新档位（真实值随快照回流）
   const [effortOverride, setEffortOverride] = useState<{ key: string; value: string | null } | null>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -122,20 +162,34 @@ export function ModelPicker({
 
   // 打开时 / 过滤后：高亮当前模型（没有搜索时）或第一个可选结果
   useEffect(() => {
+    reveal.current = true;
     setActive(term ? (enabled[0] ?? -1) : selectedRow >= 0 && !view.rows[selectedRow].item.disabled ? selectedRow : (enabled[0] ?? -1));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [term]);
 
-  useEffect(() => {
-    if (active < 0) return;
-    document.getElementById(view.rows[active]?.id ?? "")?.scrollIntoView({ block: "nearest" });
+  // 只有键盘 / 打开 / 过滤带来的高亮才滚动列表；鼠标指着的行本来就在眼前
+  useLayoutEffect(() => {
+    if (active < 0 || !reveal.current || !list.current) return;
+    const row = document.getElementById(view.rows[active]?.id ?? "");
+    if (row) revealRow(list.current, row);
   }, [active, view.rows]);
 
   const move = (delta: number) => {
     if (!enabled.length) return;
     const at = enabled.indexOf(active);
     const next = at < 0 ? (delta > 0 ? 0 : enabled.length - 1) : (at + delta + enabled.length) % enabled.length;
+    reveal.current = true;
     setActive(enabled[next]);
+  };
+
+  const hover = (event: ReactPointerEvent, index: number, item: ModelPickerItem) => {
+    const last = pointer.current;
+    pointer.current = { x: event.clientX, y: event.clientY };
+    // 第一次事件只记坐标（浮层刚在指针下弹出）；坐标没变 = 列表在指针下滚动，不算移动
+    if (!last || (last.x === event.clientX && last.y === event.clientY)) return;
+    if (item.disabled || index === active) return;
+    reveal.current = false;
+    setActive(index);
   };
 
   const pick = (item: ModelPickerItem) => {
@@ -165,15 +219,13 @@ export function ModelPicker({
       aria-disabled={item.disabled || undefined}
       data-active={index === active || undefined}
       data-tip={item.disabled ? item.reason : undefined}
-      onMouseMove={() => {
-        if (!item.disabled && index !== active) setActive(index);
-      }}
+      onPointerMove={(event) => hover(event, index, item)}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => pick(item)}
     >
       <span className="mp-logo">{item.logo}</span>
       <span className="mp-text">
-        <span className="mp-name">{item.label}</span>
+        <span className="mp-name">{highlight(item.label, term)}</span>
         {item.description ? <span className="mp-desc">{item.description}</span> : null}
       </span>
       {item.selected ? <Icon name="check" size={13} className="mp-check" /> : null}
@@ -182,6 +234,7 @@ export function ModelPicker({
 
   // 只有一个档位且不能回到默认（档位写在模型名里）：没得选，只显示文字，不画只有一格的分段控件
   const fixedEffort = selected && selected.efforts.length === 1 && !selected.allowDefault ? selected.efforts[0] : null;
+  const noResults = !view.rows.length && !view.blocks.some((block) => block.empty);
   let rowIndex = 0;
   const listId = `${uid}-list`;
   return (
@@ -227,8 +280,13 @@ export function ModelPicker({
           }}
         />
       </label>
-      <div className="mp-list" id={listId} role="listbox" aria-label="模型" ref={list}>
-        {!view.rows.length && !view.blocks.some((block) => block.empty) ? <div className="mp-empty">没有匹配的模型</div> : null}
+      {noResults ? (
+        <div className="mp-none" role="status">
+          <span>没有匹配「{query.trim()}」的模型</span>
+          <small>可以按账号名搜索，或在「{data.manageLabel.replace(/…$/, "")}」里添加</small>
+        </div>
+      ) : null}
+      <div className="mp-list" id={listId} role="listbox" aria-label="模型" ref={list} hidden={noResults}>
         {view.blocks.map((block) => (
           <div key={block.id} role="group" aria-label={block.label} className="mp-group">
             <div className="mp-sec" aria-hidden="true" data-tip={block.section?.reason}>
@@ -269,7 +327,7 @@ export function ModelPicker({
               </button>
             ) : null}
           </div>
-          {fixedEffort ? null : <Segmented label="推理强度" className="mp-seg">
+          {fixedEffort ? null : <Segmented label="推理强度" className="mp-seg" slide>
             {selected.efforts.map((option) => (
               <button
                 key={option.value}

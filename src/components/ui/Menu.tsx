@@ -70,11 +70,30 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
       close.current()
     }
 
+    // 触发器的打开态：aria-expanded 同时驱动样式（按下底色），关闭时还原
+    const anchorEl = state.anchorEl
+    const prevExpanded = anchorEl?.getAttribute('aria-expanded') ?? null
+    anchorEl?.setAttribute('aria-expanded', 'true')
+
     const onDown = (event: MouseEvent) => {
       const target = event.target as Node | null
       if (!target) return
       if (ref.current?.contains(target)) return
-      if (state.anchorEl?.contains(target)) return
+      if (anchorEl?.contains(target)) {
+        // 再点一次触发器 = 收起：吞掉这次 click，免得触发器的 onClick 又把菜单打开
+        if (event.button !== 0) return
+        const swallow = (click: MouseEvent) => {
+          if (anchorEl.contains(click.target as Node)) {
+            click.stopPropagation()
+            click.preventDefault()
+          }
+        }
+        window.addEventListener('click', swallow, { capture: true, once: true })
+        // 没有产生 click（拖出触发器再松开）时也要撤掉
+        window.addEventListener('mouseup', () => setTimeout(() => window.removeEventListener('click', swallow, true)), { capture: true, once: true })
+        closeWithFocusRestore(true)
+        return
+      }
       closeWithFocusRestore(false)
     }
 
@@ -146,6 +165,9 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
       window.removeEventListener('mousedown', onDown, true)
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('keydown', onKey, true)
+      if (prevExpanded !== null && prevExpanded !== 'true') anchorEl?.setAttribute('aria-expanded', prevExpanded)
+      else if (anchorEl?.hasAttribute('aria-haspopup')) anchorEl.setAttribute('aria-expanded', 'false')
+      else anchorEl?.removeAttribute('aria-expanded')
       const prev = returnFocusRef.current
       const restore = shouldRestoreRef.current
       returnFocusRef.current = null

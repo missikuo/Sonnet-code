@@ -492,6 +492,13 @@ export function componentVars(): Vars {
     "control-h": "28px", // 按钮 / 菜单行 / 输入框（SPEC §5.3）
     "control-h-sm": "24px",
     "control-h-xs": "20px",
+    // 焦点环（键盘 :focus-visible）：按钮 / 行 / 胶囊统一一种，跟随元素自身圆角（outline 不改 border-radius）。
+    // 独立控件向外偏 2px；贴着容器边的行（菜单项、分段格、列表行）向内收 2px，免得被容器裁掉。
+    // 文本输入框不用它，用 --shadow-focus（整框描边）。
+    "focus-ring-w": "2px",
+    "focus-ring-color": "var(--primary)",
+    "focus-ring-offset": "2px",
+    "focus-ring-inset": "calc(-1 * var(--focus-ring-w))",
     "titlebar-h": "40px",
     "side-w": "280px",
     "insp-w": "280px",
@@ -509,6 +516,9 @@ export function componentVars(): Vars {
     // 模型选择器（Codex 式紧凑浮层）：宽 320，限高 440，超出时只有列表区滚动
     "model-picker-w": "320px",
     "model-picker-h": "440px",
+    // 模型列表左右各预留一条等宽滚动槽（scrollbar-gutter: stable both-edges），宽度 = 列表内边距，
+    // 滚动条出现 / 消失都不改变行宽，左右仍对称
+    "mp-scrollbar": "var(--menu-inset)",
     // 分组卡（会话详情卡等）：内边距 6，行圆角 6 → 外圆角 12
     "r-group": "calc(var(--r-sm) + var(--inset-group))",
     "r-group-inner": inner("var(--r-group)", "var(--inset-group)"),
@@ -531,6 +541,9 @@ export function componentVars(): Vars {
     "seg-inset": "var(--inset-tight)",
     "r-seg": "var(--r-md)",
     "r-seg-item": inner("var(--r-seg)", "var(--seg-inset)"),
+    // 分段控件的滑动选中块（vibedesign 015）：在屏幕上移动 + 改宽 → in-out
+    "dur-seg-thumb": "var(--dur-3)",
+    "ease-seg-thumb": "var(--ease-in-out)",
     // 工具条里的按钮
     "toolbar-inset": "var(--inset-tight)",
     "r-toolbar": "var(--r-md)",

@@ -294,6 +294,45 @@ body:has(.dlg.show, .set-modal:not([data-state='closing'])) .app {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
+/* 滑动选中块（Segmented slide）：选中底色由 .seg-thumb 画，按钮自身透明；
+   位置 / 宽度来自 --thumb-x / --thumb-w（Segmented 量出），切档时平移 + 改宽。 */
+.seg-slide {
+  position: relative;
+  isolation: isolate;
+}
+.seg-thumb {
+  position: absolute;
+  z-index: var(--z-below);
+  top: var(--seg-inset);
+  bottom: var(--seg-inset);
+  left: 0;
+  width: var(--thumb-w, 0);
+  transform: translateX(var(--thumb-x, 0));
+  border-radius: var(--r-seg-item);
+  background: var(--content);
+  box-shadow: var(--shadow-border);
+  transition:
+    transform var(--dur-seg-thumb) var(--ease-seg-thumb),
+    width var(--dur-seg-thumb) var(--ease-seg-thumb),
+    opacity var(--dur-1) var(--ease-out);
+  pointer-events: none;
+}
+.seg-thumb[data-shown='false'] {
+  opacity: 0;
+}
+.seg-thumb[data-instant] {
+  transition: none;
+}
+.seg-slide button.on,
+.seg-slide button[aria-checked='true'] {
+  background: var(--clear);
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg-thumb {
+    transition: none;
+  }
+}
 .pop {
   position: fixed;
   z-index: var(--z-popover);
