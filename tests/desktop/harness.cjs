@@ -30,10 +30,25 @@ async function endpoint(dir, proc) {
   throw new Error("未发现独立 WebView2 调试端点");
 }
 
-async function withDesktop(test, mode = "debug") {
+async function withDesktop(test, mode = "debug", afterRestart) {
   assert.ok(["debug", "release"].includes(mode));
   const profile = await mkdtemp(path.join(tmpdir(), "sonnet-e2e-"));
-  const webview = path.join(profile, "webview");
+  try {
+    await runDesktop(test, mode, profile, "webview");
+    if (afterRestart)
+      await runDesktop(afterRestart, mode, profile, "webview-restart");
+  } finally {
+    await rm(profile, {
+      recursive: true,
+      force: true,
+      maxRetries: 8,
+      retryDelay: 200,
+    });
+  }
+}
+
+async function runDesktop(test, mode, profile, webviewName) {
+  const webview = path.join(profile, webviewName);
   await mkdir(output, { recursive: true });
   const proc = spawn(path.join(root, "target", mode, "sonnet.exe"), [], {
     windowsHide: true,
@@ -93,14 +108,11 @@ async function withDesktop(test, mode = "debug") {
           delay(3000, null, { ref: false }),
         ]);
       }
-      if (proc.exitCode === null) proc.kill();
+      if (proc.exitCode === null && proc.signalCode === null) {
+        const exited = new Promise((resolve) => proc.once("exit", resolve));
+        if (proc.kill()) await exited;
+      }
     }
-    await rm(profile, {
-      recursive: true,
-      force: true,
-      maxRetries: 8,
-      retryDelay: 200,
-    });
   }
 }
 

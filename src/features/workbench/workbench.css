@@ -1004,11 +1004,40 @@ button.lk {
   animation: wb-rise var(--dur-stream) var(--ease-out) both;
 }
 
-/* 用户消息：通栏浅色块 */
+.wb-prompt {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+}
+.wb-prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-3);
+}
+.wb-prompt-actions .ib { width: 26px; height: 26px; }
+.wb-prompt-actions .i { width: 14px; height: 14px; }
+@media (hover: hover) {
+  .wb-prompt:not(:hover, :focus-within, :has(textarea)) .wb-prompt-actions { opacity: 0; }
+}
+.wb-prompt .wb-user:has(textarea) { width: 100%; max-width: none; }
+.wb-prompt textarea {
+  display: block;
+  width: 100%;
+  min-height: 6em;
+  max-height: 44vh;
+  field-sizing: content;
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+  background: var(--clear);
+  border: none;
+}
 .user.wb-user {
   margin: 0;
-  width: auto;
-  max-width: none;
+  width: fit-content;
+  max-width: min(88%, 72ch);
+  min-width: 0;
   background: var(--user-bg);
   border: 0;
   border-radius: var(--r-md);
@@ -1025,7 +1054,7 @@ button.lk {
 }
 
 .wb-turn .ahead {
-  margin-top: var(--sp-5);
+  margin-top: var(--sp-1);
   font-size: var(--fs-sm);
 }
 
@@ -1699,6 +1728,22 @@ button.lk {
 .wb-model {
   max-width: 220px;
 }
+.branch-picker {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: min(34vw, 240px);
+  gap: 5px;
+  padding: 4px 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  border-radius: var(--r-sm);
+}
+.branch-picker:hover { background: var(--fill-2); color: var(--text); }
+.branch-picker .i { flex: none; }
+.branch-picker span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nopts:has(.branch-picker) { max-width: 100%; flex-wrap: wrap; }
+.nopts .branch-picker { max-width: min(100%, 240px); }
 
 .wb-send,
 .wb-stop {

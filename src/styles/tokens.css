@@ -511,8 +511,38 @@
   --shadow-comp-mini: var(--shadow-border), var(--shadow-float);
   --shadow-sseg: var(--shadow-raised);
   --review-sticky: color-mix(in srgb, var(--content) 84%, var(--clear));
+  --review-ln-add-bg: color-mix(in srgb, var(--success-border) 55%, var(--success-bg));
+  --review-ln-del-bg: color-mix(in srgb, var(--error-border) 55%, var(--error-bg));
   --inbox-act-border: color-mix(in srgb, var(--primary) 45%, var(--border-3));
   --inbox-act-ring: 0 0 0 1px color-mix(in srgb, var(--primary) 18%, var(--clear));
+  --shadow-ring-border-4: inset 0 0 0 1px var(--border-4);
+  --shadow-ring-content: 0 0 0 2px var(--content);
+  --shadow-ring-outer-2: 0 0 0 1px var(--border-2);
+  --shadow-set-divider: inset -1px 0 0 var(--border-4);
+  --shadow-set-search-focus: inset 0 0 0 1px var(--border-2), var(--shadow-focus);
+  --shadow-todo-dot: inset 0 0 0 1.25px var(--border-1);
+  --ulim-fill-mid: color-mix(in srgb, var(--warn) 84%, var(--text-3));
+  --ascii-bg-mask:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--canvas) 35%, transparent) 0%,
+      transparent 14%,
+      transparent 86%,
+      color-mix(in srgb, var(--canvas) 35%, transparent) 100%
+    ),
+    radial-gradient(
+      ellipse 62% 70% at 52% 48%,
+      color-mix(in srgb, var(--canvas) 82%, transparent) 0%,
+      color-mix(in srgb, var(--canvas) 55%, transparent) 60%,
+      color-mix(in srgb, var(--canvas) 18%, transparent) 100%
+    );
+  --volta-deep: #b84635;
+  --swatch-forest-shell: #f6f6f6;
+  --swatch-forest-content: #ffffff;
+  --swatch-forest-accent: #4b6f5a;
+  --swatch-parchment-shell: #f3f1ec;
+  --swatch-parchment-content: #ffffff;
+  --swatch-parchment-accent: #c96442;
 }
 
 html {

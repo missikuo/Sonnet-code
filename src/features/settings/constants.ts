@@ -3,6 +3,11 @@ import type { SettingsTab } from "../context";
 
 export type CanonicalSettingsTab =
   | "appearance"
+  | "notifications"
+  | "permissions"
+  | "mcp"
+  | "import"
+  | "maintenance"
   | "general"
   | "chat"
   | "accounts"
@@ -12,6 +17,11 @@ export type CanonicalSettingsTab =
 
 export type SettingsNavIconName =
   | "gear"
+  | "shield"
+  | "layers"
+  | "download"
+  | "inbox"
+  | "retry"
   | "sun"
   | "spark"
   | "gauge"
@@ -29,9 +39,9 @@ export interface SettingsNavItem {
 }
 
 export const SETTINGS_GROUPS: Array<{ label: string; items: CanonicalSettingsTab[] }> = [
-  { label: "偏好", items: ["appearance", "general", "chat", "keys"] },
-  { label: "模型与工作区", items: ["accounts", "workspace"] },
-  { label: "其他", items: ["about"] },
+  { label: "偏好设置", items: ["general", "appearance", "chat", "notifications", "keys"] },
+  { label: "智能体", items: ["accounts", "permissions", "mcp"] },
+  { label: "项目与数据", items: ["workspace", "import", "maintenance", "about"] },
 ];
 
 export const SETTINGS_NAV: SettingsNavItem[] = [
@@ -45,9 +55,9 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   {
     id: "general",
     label: "通用",
-    subtitle: "通知、详情卡片与默认行为",
+    subtitle: "自定义会话详情中显示的信息",
     icon: "gear",
-    keywords: ["通知", "勿扰", "审批", "详情", "引导", "重置"],
+    keywords: ["界面", "详情", "卡片"],
   },
   {
     id: "chat",
@@ -58,17 +68,17 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   },
   {
     id: "accounts",
-    label: "模型与账号",
-    subtitle: "管理模型提供方账号与额度",
+    label: "智能体提供方",
+    subtitle: "管理账号、登录状态、可用模型与剩余额度",
     icon: "gauge",
-    keywords: ["账号", "模型", "额度", "用量", "Codex", "Antigravity", "Pi", "导入"],
+    keywords: ["账号", "模型", "额度", "用量", "Codex", "Antigravity", "agy", "Pi", "登录"],
   },
   {
     id: "workspace",
     label: "工作区",
-    subtitle: "工作树隔离、编辑器、权限与 MCP 配置",
+    subtitle: "工作树、编辑器与项目默认值",
     icon: "folder",
-    keywords: ["工作树", "worktree", "编辑器", "权限", "规则", "MCP", "Skills", "项目配置"],
+    keywords: ["工作树", "worktree", "编辑器", "分支", "环境变量", "项目配置", "初始化脚本"],
   },
   {
     id: "keys",
@@ -80,19 +90,24 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   {
     id: "about",
     label: "关于",
-    subtitle: "版本与诊断维护",
+    subtitle: "应用版本",
     icon: "info",
-    keywords: ["版本", "诊断", "日志", "维护"],
+    keywords: ["版本"],
   },
+  { id: "notifications", label: "通知", subtitle: "完成提醒、审批请求与勿扰时段", icon: "inbox", keywords: ["消息", "系统通知"] },
+  { id: "permissions", label: "权限规则", subtitle: "管理已保存的项目和全局审批规则", icon: "shield", keywords: ["授权", "批准"] },
+  { id: "mcp", label: "MCP 与技能", subtitle: "当前工作区可用的工具和技能", icon: "layers", keywords: ["Skills", "服务器", "扫描"] },
+  { id: "import", label: "导入会话", subtitle: "从本地智能体导入历史对话", icon: "download", keywords: ["历史记录", "迁移"] },
+  { id: "maintenance", label: "诊断与维护", subtitle: "存储、日志与恢复默认设置", icon: "retry", keywords: ["清理", "重置", "引导", "缓存"] },
 ];
 
 export function normalizeSettingsTab(tab: SettingsTab): CanonicalSettingsTab {
   switch (tab) {
     case "notifications":
-      return "general";
     case "mcp":
     case "permissions":
-      return "workspace";
+    case "maintenance":
+    case "import":
     case "appearance":
     case "chat":
     case "accounts":

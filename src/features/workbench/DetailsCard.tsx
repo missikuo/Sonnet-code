@@ -210,6 +210,7 @@ export function DetailsCard({
   const { session, weekly } = findLimitsForProfile(
     wb.snapshot,
     profile?.id ?? null,
+    task.model,
   );
   const totals = diffTotals(task.files);
   const contextUsage = estimateContextPct(task);
@@ -638,7 +639,7 @@ export function DetailsCard({
                   <em style={{ left: `${win.pace_pct}%` }} />
                 )}
               </div>
-              <b className={level}>{pct === null ? "本地" : `${pct}%`}</b>
+              <b className={level}>{pct === null ? "—" : `${pct}%`}</b>
             </div>
           );
         })}

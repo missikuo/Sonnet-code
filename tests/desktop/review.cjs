@@ -126,8 +126,9 @@ withDesktop(async ({ page, profile, output }) => {
   await page.screenshot({ path: path.join(output, "review-commit.png") });
 
   await page
-    .getByRole("combobox", { name: "差异范围" })
-    .selectOption("default");
+    .getByRole("radiogroup", { name: "变更来源" })
+    .getByRole("radio", { name: "未提交" })
+    .click();
   await page.getByText("检查第一处修改", { exact: true }).waitFor();
   await page.screenshot({ path: path.join(output, "review-comment.png") });
   console.log("审阅指定提交、按块暂存和恢复、行内评论持久化通过");

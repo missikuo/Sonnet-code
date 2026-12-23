@@ -252,11 +252,7 @@ async fn read_response(
 
 async fn probe_agy(mut command: CommandSpec, profile: &ProviderProfile) -> Result<Value> {
     let home = &profile.isolated_home;
-    ensure!(
-        ade_core::providers::agy_data_dir(home) == "antigravity-cli",
-        "当前版本无法从独立 ACP 目录读取额度"
-    );
-    let storage = home.join("antigravity-cli");
+    let storage = home.join(ade_core::providers::agy_data_dir(home));
     let exists = |path: &std::path::Path| {
         fs::symlink_metadata(path).is_ok_and(|meta| !is_reparse_point(&meta) && meta.is_file())
     };
@@ -270,9 +266,25 @@ async fn probe_agy(mut command: CommandSpec, profile: &ProviderProfile) -> Resul
         unified || exists(&storage.join("antigravity-oauth-token")),
         "Antigravity CLI 无法读取此 ACP 账号的额度"
     );
-    command
-        .env
-        .insert("GEMINI_HOME".into(), home.as_os_str().to_owned());
+    // usage 固定读取用户目录下的 .gemini/antigravity-cli，ACP 则允许自定义目录。
+    let gemini = command.cwd.join(".gemini");
+    fs::create_dir(&gemini)?;
+    let cli = gemini.join("antigravity-cli");
+    #[cfg(windows)]
+    junction::create(&storage, &cli).context("无法关联当前账号的额度目录")?;
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&storage, &cli)?;
+    for key in [
+        "HOME",
+        "USERPROFILE",
+        "GEMINI_HOME",
+        "APPDATA",
+        "LOCALAPPDATA",
+    ] {
+        command
+            .env
+            .insert(key.into(), command.cwd.as_os_str().to_owned());
+    }
     command.env.insert(
         "AGY_UNIFIED_LOGIN".into(),
         if unified { "1" } else { "0" }.into(),
@@ -315,6 +327,60 @@ fn pool_applies(pool: Option<&str>, model: &str) -> bool {
         Some("3p-weekly" | "3p-5h") => model.starts_with("claude-") || model.starts_with("gpt-"),
         _ => false,
     }
+}
+
+#[tokio::test]
+#[ignore = "需要已登录的独立 agy 测试账号"]
+async fn native_agy_usage() -> Result<()> {
+    let home = PathBuf::from(std::env::var_os("SONNET_AGY_USAGE_HOME").context("未指定测试账号")?);
+    let data = tempfile::tempdir()?;
+    let (_, _, result) = probe(data.path().to_owned(), test_agy_profile(home)).await;
+    let limits = result?;
+    let session = limits
+        .iter()
+        .find(|w| w.kind == LimitKind::Session)
+        .context("缺少短期额度")?;
+    let weekly = limits
+        .iter()
+        .find(|w| w.kind == LimitKind::Weekly)
+        .context("缺少每周额度")?;
+    assert!(session.remaining_pct.is_some_and(|pct| pct <= 100));
+    assert!(weekly.remaining_pct.is_some_and(|pct| pct <= 100));
+    assert!(weekly.resets_at.is_some());
+    assert_eq!(fs::read_dir(data.path())?.count(), 0);
+    Ok(())
+}
+
+#[cfg(test)]
+fn test_agy_profile(home: PathBuf) -> ProviderProfile {
+    ProviderProfile {
+        id: Uuid::new_v4(),
+        provider: Provider::Antigravity,
+        label: "agy".into(),
+        models: vec![],
+        auth_strategy: ade_core::AuthStrategy::IsolatedHome,
+        isolated_home: home,
+        plan: String::new(),
+    }
+}
+
+#[test]
+fn agy_usage_preserves_empty_and_exhausted_windows() {
+    let profile = test_agy_profile(PathBuf::new());
+    let sample = json!({"status":"SUCCESS", "command":{"name":"usage", "data":{"groups":[{"buckets":[
+        {"id":"gemini-5h", "window":"5h", "remaining_fraction":0.25, "reset_time":"2026-12-23T11:48:07Z"},
+        {"id":"gemini-weekly", "window":"weekly", "remaining_fraction":0, "reset_time":"2026-12-25T06:42:04Z"},
+        {"id":"3p-5h", "window":"5h", "remaining_fraction":0.99, "reset_time":null}
+    ]}]}}});
+    let parsed = agy_limits(&profile, &sample, Utc::now());
+    for kind in [LimitKind::Session, LimitKind::Weekly] {
+        assert!(parsed
+            .iter()
+            .any(|w| w.kind == kind && w.remaining_pct.is_some() && w.resets_at.is_some()));
+    }
+    assert_eq!(parsed[1].remaining_pct, Some(0));
+    assert_eq!(parsed[2].remaining_pct, Some(99));
+    assert_eq!(parsed[2].resets_at, None);
 }
 
 #[test]

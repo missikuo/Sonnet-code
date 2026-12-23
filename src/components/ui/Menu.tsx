@@ -1,38 +1,49 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../visual'
-import type { MenuEntry } from '../../features/context'
+import { Picker } from './Picker'
+import './picker.css'
+import type { MenuEntry, ViewProps } from '../../features/context'
+import type { DesktopSnapshot } from '../../ipc'
 
 export interface MenuState {
   anchor: DOMRect
   anchorEl?: HTMLElement | null
-  entries: MenuEntry[]
+  entries: Parameters<ViewProps['menu']>[1]
 }
 
 interface MenuProps {
   state: MenuState | null
+  snapshot: DesktopSnapshot
   onClose: () => void
   onError?: (error: unknown) => void
 }
 
-export function Menu({ state, onClose, onError }: MenuProps) {
+export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const entries = typeof state?.entries === 'function' ? state.entries(snapshot) : state?.entries ?? []
+  const picker = entries[0]?.searchPlaceholder
+  const close = useRef(onClose)
+  close.current = onClose
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const shouldRestoreRef = useRef(false)
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: -9999, top: -9999 })
 
   useLayoutEffect(() => {
     if (!state || !ref.current) return
-    const rect = ref.current.getBoundingClientRect()
-    const pad = 8
-    let left = state.anchor.left
-    let top = state.anchor.bottom + 4
-    if (left + rect.width > window.innerWidth - pad) {
-      left = Math.max(pad, state.anchor.right - rect.width)
+    const element = ref.current
+    const position = () => {
+      const rect = element.getBoundingClientRect()
+      const pad = 8
+      const left = Math.max(pad, Math.min(state.anchor.left, window.innerWidth - rect.width - pad))
+      const below = state.anchor.bottom + 4
+      const above = state.anchor.top - rect.height - 4
+      const top = below + rect.height <= window.innerHeight - pad ? below : Math.max(pad, above)
+      setPos({ left, top })
     }
-    if (top + rect.height > window.innerHeight - pad) {
-      top = Math.max(pad, state.anchor.top - rect.height - 4)
-    }
-    setPos({ left, top })
+    position()
+    const observer = new ResizeObserver(position)
+    observer.observe(element)
+    return () => observer.disconnect()
   }, [state])
 
   useEffect(() => {
@@ -47,12 +58,14 @@ export function Menu({ state, onClose, onError }: MenuProps) {
 
     const frame = requestAnimationFrame(() => {
       const items = getItems()
-      if (items.length > 0) items[0].focus()
+      const input = ref.current?.querySelector('input')
+      if (input) input.focus()
+      else items[0]?.focus()
     })
 
     const closeWithFocusRestore = (restore: boolean) => {
       shouldRestoreRef.current = restore
-      onClose()
+      close.current()
     }
 
     const onDown = (event: MouseEvent) => {
@@ -77,6 +90,15 @@ export function Menu({ state, onClose, onError }: MenuProps) {
     const onResize = () => closeWithFocusRestore(false)
 
     const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing) return
+      if (event.target instanceof HTMLInputElement) {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          ref.current?.querySelector<HTMLButtonElement>('.choice-row button[role]:not(:disabled)')?.click()
+          return
+        }
+        if (!['ArrowDown', 'ArrowUp', 'Escape', 'Tab'].includes(event.key)) return
+      }
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
@@ -85,6 +107,13 @@ export function Menu({ state, onClose, onError }: MenuProps) {
         return
       }
       if (event.key === 'Tab') {
+        if (picker) {
+          const focusable = Array.from(ref.current?.querySelectorAll<HTMLElement>('input,button:not(:disabled)') ?? [])
+          const index = focusable.indexOf(document.activeElement as HTMLElement)
+          event.preventDefault()
+          focusable[(index + (event.shiftKey ? -1 : 1) + focusable.length) % focusable.length]?.focus()
+          return
+        }
         closeWithFocusRestore(false)
         return
       }
@@ -128,13 +157,21 @@ export function Menu({ state, onClose, onError }: MenuProps) {
         requestAnimationFrame(() => prev.focus())
       }
     }
-  }, [state, onClose])
+  }, [state, picker])
 
   if (!state) return null
 
+  const choose = (entry: MenuEntry) => {
+    shouldRestoreRef.current = false
+    onClose()
+    void Promise.resolve().then(() => entry.run?.()).catch((error: unknown) => {
+      if (onError) onError(error)
+      else console.error('菜单操作失败', error)
+    })
+  }
   return (
     <div ref={ref} className="pop show" role="menu" style={{ left: pos.left, top: pos.top }}>
-      {state.entries.map((entry, idx) =>
+      {picker ? <Picker key={picker} entries={entries} choose={choose} onError={onError} /> : entries.map((entry, idx) =>
         entry.heading ? (
           <div key={`h-${idx}`} className={idx > 0 ? 'mh mgap' : 'mh'} role="presentation">
             {entry.label}
@@ -147,14 +184,7 @@ export function Menu({ state, onClose, onError }: MenuProps) {
             aria-checked={entry.checked !== undefined ? Boolean(entry.checked) : undefined}
             disabled={entry.disabled}
             className={`mi ${entry.danger ? 'dg' : ''} ${entry.disabled ? 'dis' : ''}`.trim()}
-            onClick={() => {
-              shouldRestoreRef.current = false
-              onClose()
-              void Promise.resolve(entry.run?.()).catch((error: unknown) => {
-                if (onError) onError(error)
-                else console.error('菜单操作失败', error)
-              })
-            }}
+            onClick={() => choose(entry)}
           >
             {entry.icon}
             <span>{entry.label}</span>
@@ -162,9 +192,8 @@ export function Menu({ state, onClose, onError }: MenuProps) {
               <span className="ck" aria-hidden="true">
                 <Icon name="check" size={13} />
               </span>
-            ) : entry.hint ? (
-              <span className="r">{entry.hint}</span>
             ) : null}
+            {entry.hint && (!entry.checked || entry.account) && <span className="r">{entry.hint}</span>}
           </button>
         ),
       )}

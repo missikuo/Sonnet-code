@@ -182,24 +182,27 @@ export const findProfile = (
 export const findLimitsForProfile = (
   snapshot: DesktopSnapshot,
   profileId: string | null,
+  model?: string | null,
 ): { session: LimitWindow | null; weekly: LimitWindow | null } => {
   if (!profileId) return { session: null, weekly: null };
-  const session =
-    snapshot.limits.find(
-      (l) => l.profile_id === profileId && l.kind === "session",
-    ) ?? null;
-  const weekly =
-    snapshot.limits.find(
-      (l) => l.profile_id === profileId && l.kind === "weekly",
-    ) ?? null;
+  const limits = snapshot.limits.filter(limit => {
+    if (limit.profile_id !== profileId) return false;
+    if (!model) return true;
+    if (limit.pool_id?.startsWith("gemini-")) return model.startsWith("gemini-");
+    if (limit.pool_id?.startsWith("3p-")) return /^(claude|gpt)-/.test(model);
+    return true;
+  });
+  const session = limits.find(limit => limit.kind === "session") ?? null;
+  const weekly = limits.find(limit => limit.kind === "weekly") ?? null;
   return { session, weekly };
 };
 
 export const profileRemainingPct = (
   snapshot: DesktopSnapshot,
   profileId: string,
+  model?: string | null,
 ): number | null => {
-  const { session, weekly } = findLimitsForProfile(snapshot, profileId);
+  const { session, weekly } = findLimitsForProfile(snapshot, profileId, model);
   const vals = [session?.remaining_pct, weekly?.remaining_pct].filter(
     (v): v is number => typeof v === "number",
   );
@@ -210,9 +213,10 @@ export const profileRemainingPct = (
 export const isProfileExhausted = (
   snapshot: DesktopSnapshot,
   profileId: string | null,
+  model?: string | null,
 ): boolean => {
   if (!profileId) return false;
-  const pct = profileRemainingPct(snapshot, profileId);
+  const pct = profileRemainingPct(snapshot, profileId, model);
   return pct === 0;
 };
 

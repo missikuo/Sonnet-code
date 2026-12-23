@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import {quote} from "../../ipc/excerpts";
 import { profileModels, useProfileStatuses } from "../../ipc/accounts";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -6,6 +7,7 @@ import { Icon, Loader, stepAnimKind, useDocumentVisible } from "../../components
 import type { ApprovalMode, Reference, Task, TaskDir, Turn } from "../../ipc";
 import { live, providerNames, type MenuEntry } from "../context";
 import { CodeSplit } from "./CodeSplit";
+import { BranchPicker } from "./BranchPicker";
 import { Composer } from "./Composer";
 import { DetailsCard } from "./DetailsCard";
 import { RunStrip } from "./RunStrip";
@@ -18,6 +20,7 @@ import {
   findProfile,
   getElapsedSeconds,
   invokeApprove,
+  invokeRollback,
   invokeStopTurn,
   isNewTask,
   isOverlayOpen,
@@ -87,7 +90,7 @@ export function WorkView(props: WorkbenchProps) {
   const pinnedBottomRef = useRef(true);
   const prevTaskIdRef = useRef<string | null>(task?.id ?? null);
   const prevTurnsLenRef = useRef<number>(task?.turns.length ?? 0);
-  const lastTurnCountByTaskRef = useRef<Map<string, number>>(new Map());
+  const lastHistory = useRef<{ taskId: string; count: number; last?: string } | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const pendingDraftRef = useRef<{
     taskId: string;
@@ -153,14 +156,15 @@ export function WorkView(props: WorkbenchProps) {
   // Clear local draft when backend advances turn count for the same task and clears task.draft
   useEffect(() => {
     if (!task) return;
-    const prev = lastTurnCountByTaskRef.current.get(task.id);
+    const prev = lastHistory.current;
     const count = task.turns.length;
-    if (prev !== undefined && (count < prev || (count > prev && !task.draft))) {
+    const last = task.turns.at(-1)?.id;
+    if (prev?.taskId === task.id && (count < prev.count || last !== prev.last)) {
       cancelDraftSave();
       setDraft(task.draft);
       setRefs(task.refs);
     }
-    lastTurnCountByTaskRef.current.set(task.id, count);
+    lastHistory.current = { taskId: task.id, count, last };
   }, [cancelDraftSave, task]);
 
   // Submit pending prompt immediately once a newly created draft task arrives
@@ -449,6 +453,53 @@ export function WorkView(props: WorkbenchProps) {
     [cancelDraftSave, props, task],
   );
 
+  const reviseMessage = async (turn: Turn, replacement?: string) => {
+    if (!task || live(task) || task.state === "closed") return false;
+    const profileId = task.profile_id ?? turn.profile_id;
+    const model = task.model ?? turn.model;
+    if (replacement !== undefined) {
+      const profile = snapshot.profiles.find(item => item.id === profileId);
+      const status = accountStatuses[profileId];
+      if (!profile || !model || !supportsMode(profile, task.mode) || (isTauri() && status?.state !== "connected")) {
+        props.notify("请先选择可用账号和模型");
+        return false;
+      }
+      if (isProfileExhausted(snapshot, profileId, model)) {
+        props.notify("当前模型额度已用尽，请先切换模型或账号");
+        return false;
+      }
+      const inputs = status?.models?.find(item => item.id === model)?.input_types;
+      if (inputs?.length && !inputs.includes("image") && turn.refs.some(ref => ref.kind !== "note" && /\.(png|webp|jpg|jpeg|gif)$/i.test(ref.kind === "file" ? ref.path : ref.name))) {
+        props.notify("当前模型未声明图片输入能力，请重新选择模型");
+        return false;
+      }
+    }
+    const action = replacement === undefined ? "撤回消息" : "编辑并重发";
+    const count = task.turns.length - task.turns.findIndex(item => item.id === turn.id);
+    const warnings = [
+      `将移除本轮及之后共 ${count} 轮对话，保留文件改动。`,
+      task.queue.length ? `将清空 ${task.queue.length} 条排队消息。` : "",
+      draft || refs.length ? "当前草稿将被替换。" : "",
+      replacement === undefined ? "原消息和引用将放回输入框。" : `使用 ${model} 重新发送，保留原引用。`,
+    ];
+    if (!await props.confirm(action, warnings.filter(Boolean).join("\n"), action, true)) return false;
+    if (pendingDraftRef.current) {
+      cancelDraftSave();
+      await props.editTask(task.id, { kind: "draft", text: draft, refs });
+    }
+    if (!await invokeRollback(props, task.id, turn.id, "conversation", task.turns.at(-1)?.id)) return false;
+    if (prevTaskIdRef.current !== task.id) return true;
+    expandComposer();
+    if (replacement === undefined) return true;
+    setDraft(replacement);
+    setRefs(turn.refs);
+    await props.editTask(task.id, { kind: "draft", text: replacement, refs: turn.refs });
+    const sent = await handleSendPrompt({ prompt: replacement, refs: turn.refs, profile_id: profileId,
+      model, effort: task.effort, mode: task.mode, dir: task.dir });
+    if (!sent) props.notify("消息未发送，已保留编辑后的草稿");
+    return true;
+  };
+
   const handleRetryPrompt = useCallback(
     async (original:Turn) => {
       if (!task) return;
@@ -573,12 +624,14 @@ export function WorkView(props: WorkbenchProps) {
             <button
               type="button"
               className="btn"
+              disabled={task?.branch.startsWith("sonnet/task-") && task.dir === "tree"}
               onClick={(e) => openDirMenu(e.currentTarget)}
             >
               <Icon name="layers" />
               <span>{dir === "tree" ? "新建工作树" : "当前目录"}</span>
               <Icon name="down" className="wb-nopts-dd" />
             </button>
+            {task && <BranchPicker key={task.id} wb={props} task={task} />}
           </div>
           <Composer
             wb={props}
@@ -642,7 +695,7 @@ export function WorkView(props: WorkbenchProps) {
 
   const activeTask: Task = task!;
   const activeProfile = findProfile(snapshot, activeTask.profile_id);
-  const quotaExhausted = isProfileExhausted(snapshot, activeTask.profile_id);
+  const quotaExhausted = isProfileExhausted(snapshot, activeTask.profile_id, activeTask.model);
   const alternativeProfile = snapshot.profiles.find((p) => {
     if (p.id === activeTask.profile_id || !supportsMode(p, activeTask.mode)) return false;
     if (!profileModels(p).length || accountStatuses[p.id]?.state !== "connected") return false;
@@ -866,6 +919,7 @@ export function WorkView(props: WorkbenchProps) {
                         index={row.index}
                         isLast={row.index === turns.length - 1}
                         elapsedSeconds={elapsedSeconds}
+                        onRevise={reviseMessage}
                         onRetry={() => void handleRetryPrompt(turn)}
                       />
                     </div>
@@ -883,6 +937,7 @@ export function WorkView(props: WorkbenchProps) {
                     index={idx}
                     isLast={idx === turns.length - 1}
                     elapsedSeconds={elapsedSeconds}
+                    onRevise={reviseMessage}
                     onRetry={() => void handleRetryPrompt(turn)}
                   />
                 ))}

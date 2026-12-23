@@ -135,6 +135,8 @@ export const desktop = {
   gitHistory: (taskId: string, limit?: number) =>
     invoke<GitCommit[]>("git_history", { taskId, limit: limit ?? null }),
   gitRefs: (taskId: string) => invoke<GitBranchRef[]>("git_refs", { taskId }),
+  gitWorktreeBase: (taskId: string, base: string | null = null) =>
+    invoke<string | null>("git_worktree_base", { taskId, base }),
   gitSwitchBranch: (taskId: string, name: string, create: boolean, base?: string) =>
     invoke<string>("git_switch_branch", { taskId, name, create, base: base ?? null }),
   gitFetch: (taskId: string, remote?: string) =>

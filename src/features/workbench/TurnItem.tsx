@@ -32,6 +32,7 @@ interface TurnItemProps {
   isLast: boolean;
   elapsedSeconds: number;
   onRetry: (prompt: string) => void;
+  onRevise: (turn: Turn, replacement?: string) => Promise<boolean>;
 }
 
 /**
@@ -702,7 +703,7 @@ function ThinkingBlock({
         <Icon name="down" size={12} className="wb-act-chev" />
         {!live && seconds > 0 && (
           <span className="wb-act-time" data-tip={`思考用时 ${fmtDuration(Math.max(1, Math.round(seconds)))}`}>
-            {seconds < 1 ? "<1s" : fmtSecs(seconds)}
+            {seconds < 1 ? "< 1 秒" : fmtSecs(seconds)}
           </span>
         )}
       </button>
@@ -840,7 +841,21 @@ export function TurnItem({
   isLast,
   elapsedSeconds,
   onRetry,
+  onRevise,
 }: TurnItemProps) {
+  const [revision, setRevision] = useState<string | null>(null);
+  const [revising, setRevising] = useState(false);
+  const revise = async (text?: string) => {
+    if (revising || !canRollback) return;
+    setRevising(true);
+    try {
+      if (await onRevise(turn, text)) setRevision(null);
+    } catch (error) {
+      wb.reportError(error);
+    } finally {
+      setRevising(false);
+    }
+  };
   const [logExpanded, setLogExpanded] = useState(false);
   const [approving, setApproving] = useState(false);
   const [executingPlan, setExecutingPlan] = useState(false);
@@ -924,7 +939,7 @@ export function TurnItem({
 
   return (
     <div className="wb-turn" data-turn={index}>
-      {/* 用户消息：通栏浅色块 */}
+      <div className="wb-prompt">
       <div className="user wb-user">
         {turn.refs.length > 0 && (
           <div className="chips wb-chips-inline">
@@ -944,7 +959,27 @@ export function TurnItem({
             ))}
           </div>
         )}
-        <div className="wb-user-text">{turn.prompt}</div>
+        {revision !== null && canRollback ? (
+          <textarea autoFocus aria-label="编辑消息" value={revision} disabled={revising}
+            onChange={event => setRevision(event.target.value)}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing) return;
+              event.stopPropagation();
+              if (event.key === "Escape") setRevision(null);
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && (revision.trim() || turn.refs.length)) void revise(revision);
+            }} />
+        ) : <div className="wb-user-text">{turn.prompt}</div>}
+      </div>
+      <div className="wb-prompt-actions">
+        {revision !== null && canRollback ? <>
+          <button className="btn ghost" disabled={revising} onClick={() => setRevision(null)}>取消</button>
+          <button className="btn pri" disabled={revising || (!revision.trim() && !turn.refs.length)} onClick={() => void revise(revision)}>编辑并重发</button>
+        </> : canRollback && <>
+          <button className="ib" aria-label="撤回消息" data-tip="撤回消息" disabled={revising} onClick={() => void revise()}><Icon name="undo" /></button>
+          <button className="ib" aria-label="编辑消息" data-tip="编辑消息" disabled={revising} onClick={() => setRevision(turn.prompt)}><Icon name="edit" /></button>
+        </>}
+        <button className="ib" aria-label="复制消息" data-tip="复制消息" onClick={() => void navigator.clipboard.writeText(turn.prompt).then(() => wb.notify("已复制消息")).catch(wb.reportError)}><Icon name="copy" /></button>
+      </div>
       </div>
 
       {/* 助手头：模型 + 状态 */}

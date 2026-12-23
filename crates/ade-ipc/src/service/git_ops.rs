@@ -507,8 +507,48 @@ impl DesktopService {
         .await?
     }
 
+    pub async fn git_worktree_base(
+        &self,
+        task_id: Uuid,
+        base: Option<String>,
+    ) -> Result<Option<String>> {
+        let key = format!("worktree_base:{task_id}");
+        let workspace = self.inner.store.workspace_id(task_id).await?;
+        if let Some(name) = base {
+            let _guard = self.inner.git_mutations.lock().await;
+            let task = self.inner.store.task_window(task_id, 1).await?;
+            ensure!(
+                task.state == TaskState::Draft
+                    && task.turns.is_empty()
+                    && task.kind != TaskKind::Side
+                    && !self.inner.worktrees.lock().await.contains_key(&task_id),
+                "此会话已绑定工作目录"
+            );
+            if !name.is_empty() {
+                ensure!(
+                    self.git_refs(task_id).await?.iter().any(|r| {
+                        let ns = if r.remote { "remotes" } else { "heads" };
+                        name == format!("refs/{ns}/{}", r.name)
+                    }),
+                    "基准分支不存在"
+                );
+            }
+            self.inner
+                .store
+                .save_setting(&key, &serde_json::json!(name))
+                .await?;
+        }
+        if let Some(value) = self.inner.store.setting(&key).await? {
+            return Ok(value
+                .as_str()
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned));
+        }
+        Ok(self.workspace_config(workspace).await?.default_base_branch)
+    }
+
     pub async fn git_refs(&self, task_id: Uuid) -> Result<Vec<GitBranchRef>> {
-        let (_, _, root) = self.task_root(task_id).await?;
+        let (_, _, root) = self.resolve_task_root(task_id, true).await?;
         tokio::task::spawn_blocking(move || {
             Ok(git::list_refs(&root)?
                 .into_iter()
@@ -534,8 +574,15 @@ impl DesktopService {
         base: Option<String>,
     ) -> Result<String> {
         let _guard = self.inner.git_mutations.lock().await;
-        self.ensure_idle_worktree(task_id).await?;
-        let (ws, _, root) = self.task_root(task_id).await?;
+        let (ws, task, root) = self.task_root(task_id).await?;
+        ensure!(
+            task.dir == TaskDir::Current
+                && task.kind == TaskKind::Root
+                && !task.state.is_live()
+                && task.state != TaskState::Closed,
+            "仅空闲的本地会话可切换分支，独立工作树请新建会话"
+        );
+        self.ensure_idle_project(task_id).await?;
         let branch = tokio::task::spawn_blocking(move || {
             git::switch_branch(&root, &name, create, base.as_deref())
         })

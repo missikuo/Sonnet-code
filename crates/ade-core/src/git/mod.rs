@@ -16,8 +16,8 @@ pub use snapshot::{
     load_checkpoint, restore, restore_inherited, Checkpoint, WorkspaceState,
 };
 pub use worktree::{
-    create_worktree, default_branch, discard, fork_worktree, merge, prepare_merge, queued_branch,
-    remove_merged, restore_worktree, Discard, MergePlan, Worktree,
+    create_worktree, create_worktree_from, default_branch, discard, fork_worktree, merge,
+    prepare_merge, queued_branch, remove_merged, restore_worktree, Discard, MergePlan, Worktree,
 };
 #[cfg(test)]
 mod tests;
@@ -660,7 +660,7 @@ pub fn switch_branch(root: &Path, name: &str, create: bool, base: Option<&str>) 
         }
         git(root, &args)?;
     } else {
-        git(root, &["checkout", "--", name]).or_else(|_| git(root, &["checkout", name]))?;
+        git(root, &["switch", "--no-guess", "--", name])?;
     }
     git(root, &["symbolic-ref", "--short", "HEAD"])
 }

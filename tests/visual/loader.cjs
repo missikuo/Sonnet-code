@@ -300,6 +300,8 @@ async function main() {
     assert.equal(hiddenCheck.bodyHidden, true);
     assert.deepEqual(hiddenCheck.cssStates, ["paused"]);
     assert.deepEqual(hiddenCheck.animStates, ["paused"]);
+    // 等 Chromium compositor 提交 pause，再采样并确认隐藏期间完全静止
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const sideSel = { side: '.sess .gl.sg[data-loader-kind="waiting"]' };
     const pausedPhase = (await readPhases(page, sideSel)).side;
     await page.waitForTimeout(450);
