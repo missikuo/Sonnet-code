@@ -2269,116 +2269,241 @@ button.lk {
   flex-wrap: wrap;
 }
 
-/* 子代理条（T3 后台工作行）：贴在输入框上方，只在子代理运行 / 排队时出现 */
-.wb-subbar {
-  position: relative;
+/* 后台工作行（T3 ThreadActivityBanners）：贴在输入框上方，子代理全部结束后消失。
+   每行固定两行文字（标题 + 进展），状态推进不改变行高，输入框区域不跳动 */
+.wb-activity {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin: var(--space-3) 0 0;
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-1) 0;
   border-radius: var(--r-card);
   background: var(--fill-2);
   font-size: var(--fs-sm);
   animation: wb-rise var(--dur-2) var(--ease-out) both;
 }
-.wb-subbar + .wb-runstrip {
+.wb-activity + .wb-runstrip {
   margin-top: var(--space-2);
 }
-.wb-subbar-head {
+.wb-bgw-row + .wb-bgw-row {
+  border-top: var(--hairline) solid var(--border-1);
+}
+.wb-bgw-row {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-1) var(--space-4);
+}
+.wb-bgw-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.wb-bgw-g {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-3);
+}
+.wb-bgw-row.is-user .wb-bgw-g {
+  color: var(--info);
+}
+.wb-bgw-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.wb-bgw-t,
+.wb-bgw-d {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: var(--lh-ui);
+}
+.wb-bgw-t {
+  color: var(--text-2);
+}
+.wb-bgw-t b {
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+.wb-bgw-row.is-user .wb-bgw-t {
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+.wb-bgw-d {
+  min-height: calc(var(--fs-xs) * var(--lh-ui));
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.wb-bgw-name {
+  white-space: nowrap;
+}
+.wb-bgw-link {
+  color: inherit;
+  font-size: inherit;
+}
+.wb-bgw-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+.wb-bgw-acts {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+.wb-bgw-time {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.wb-bgw-acts .wb-bgw-time {
+  margin-right: var(--space-1);
+}
+/* 行内按钮（T3 InlineButton）：文字按钮，悬停加底 */
+.wb-bgw-btn {
+  height: var(--control-h-xs);
+  padding: 0 var(--space-2);
+  border-radius: var(--r-menu-item);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.wb-bgw-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--fill-3);
+}
+.wb-bgw-btn.info {
+  color: var(--info);
+}
+.wb-bgw-btn:disabled {
+  opacity: var(--opacity-disabled);
+}
+.wb-bgw-btn:focus-visible,
+.wb-bgw-link:focus-visible,
+.wb-bgw-item:focus-visible {
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: calc(-1 * var(--focus-ring-w));
+}
+/* 展开的详情（T3 BackgroundWorkDetails）：左侧一条脊线连起每个子代理 */
+.wb-bgw-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-1);
+  animation: wb-rise var(--dur-2) var(--ease-out) both;
+}
+.wb-bgw-list {
+  display: flex;
+  flex-direction: column;
+  margin-left: calc(var(--space-2) + var(--space-1));
+  padding-left: var(--space-3);
+  border-left: var(--hairline) solid var(--border-2);
+}
+.wb-bgw-item {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--r-menu-item);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  text-align: left;
 }
-.wb-subbar-title {
+.wb-bgw-item:hover {
+  background: var(--fill-3);
+  color: var(--text-2);
+}
+.wb-bgw-item-g {
+  display: inline-flex;
   flex: none;
-  max-width: 50%;
+}
+.wb-bgw-item-t {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.wb-bgw-item-p {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-bgw-item-s {
+  flex: none;
+  white-space: nowrap;
+}
+.wb-bgw-details .wb-child-approve {
+  background: var(--elevated);
+}
+
+/* 子代理标签底部的只读条（T3 ProviderSubagentBar）：占输入框的位置，没有输入 */
+.wb-robar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--control-h);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--r-composer);
+  background: var(--composer-bg);
+  font-size: var(--fs-sm);
+}
+#w-comp.collapsed .wb-robar {
+  display: none;
+}
+.wb-robar-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-3);
+}
+.wb-robar-lead b {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: var(--fw-medium);
   color: var(--text);
 }
-.wb-subbar-detail {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.wb-robar-mute {
+  flex: none;
   color: var(--text-3);
-  font-size: var(--fs-xs);
 }
-.wb-subbar-head .sp {
-  flex: 1 0 0;
-}
-.wb-subbar-time {
+.wb-robar-status {
   flex: none;
   color: var(--text-3);
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
-.wb-subbar-all {
-  position: relative;
-  z-index: var(--z-raised);
-  flex: none;
-  padding: 0 var(--space-1);
-  border-radius: var(--r-menu-item);
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-}
-.wb-subbar-all:hover {
-  color: var(--text);
-  background: var(--fill-3);
-}
-/* 只有一个子代理时整条可点 */
-.wb-subbar-hit {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-.wb-subbar-hit:hover {
-  background: var(--fill-1);
-}
-.wb-subbar-hit:focus-visible {
-  outline: var(--focus-ring-w) solid var(--focus-ring-color);
-  outline-offset: calc(-1 * var(--focus-ring-w));
-}
-.wb-subbar-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.wb-subchip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  max-width: 260px;
-  height: var(--control-h-sm);
-  padding: 0 var(--space-3);
-  border-radius: var(--r-pill);
-  background: var(--fill-1);
-  box-shadow: var(--shadow-ring-content);
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-}
-.wb-subchip:hover {
-  background: var(--fill-3);
-  color: var(--text);
-}
-.wb-subchip.ok,
-.wb-subchip.mute {
-  color: var(--text-3);
-}
-.wb-subchip.bad {
+.wb-robar-status.bad {
   color: var(--error);
 }
-.wb-subchip-t {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.wb-robar-status.warn {
+  color: var(--warning-text);
+}
+.wb-robar .sp {
+  flex: 1 0 0;
+}
+.wb-robar-btn {
+  flex: none;
+}
+/* 右栏窄：模型名让位给状态（标签头已写明是哪个子代理），停止只留图标 */
+.sthread .wb-robar {
+  gap: var(--space-2);
+}
+.sthread .wb-robar-lead,
+.sthread .wb-robar-stop span {
+  display: none;
 }
 
 /* 子代理悬停卡（T3 SubagentTooltipContent） */

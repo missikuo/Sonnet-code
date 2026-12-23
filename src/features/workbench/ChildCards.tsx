@@ -1,5 +1,5 @@
 // 旁聊 / 子代理在父会话里的呈现：对话流里的委派卡片（T3 SubagentTimelineLink，结束后仍留在对话里）、
-// 子会话审批冒泡到父会话（T3 ChildThreadApprovals）。
+// 旁聊审批冒泡到父会话（T3 ChildThreadApprovals）；子代理审批由后台工作行的「等你处理」承接。
 import { useState } from "react";
 import { Icon, Loader, stepAnimKind } from "../../components/visual";
 import type { ApprovalDecision, ApprovalRequest, Task, Turn } from "../../ipc";
@@ -76,94 +76,99 @@ export function DelegationCard({ wb, child }: { wb: WorkbenchProps; child: Task 
   );
 }
 
-/**
- * 子会话的审批冒泡到父会话：父会话对话末尾出现内联审批卡，按钮直接作用在子会话上。
- * 需要回答问题（questions）的请求只给「在右栏回答」，表单留在子会话里。
- */
-export function ChildApprovals({ wb, parent }: { wb: WorkbenchProps; parent: Task }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const children = (wb.workspace?.tasks ?? []).filter((t) => t.parent_id === parent.id);
-  const pending = children
-    .map((child) => ({ child, pending: pendingApproval(child) }))
-    .filter((item): item is { child: Task; pending: NonNullable<ReturnType<typeof pendingApproval>> } =>
-      Boolean(item.pending),
-    );
-  if (pending.length === 0) return null;
-  const decide = async (child: Task, turn: Turn, request: ApprovalRequest, decision: ApprovalDecision) => {
+/** 一张冒泡上来的审批卡：按钮直接作用在子会话上；需要回答问题的请求只给「在右栏回答」 */
+export function ChildApprovalCard({
+  wb,
+  child,
+  turn,
+  request,
+}: {
+  wb: WorkbenchProps;
+  child: Task;
+  turn: Turn;
+  request: ApprovalRequest;
+}) {
+  const [busy, setBusy] = useState(false);
+  const decide = async (decision: ApprovalDecision) => {
     if (busy) return;
-    setBusy(request.id);
+    setBusy(true);
     try {
       await invokeApprove(wb, child.id, turn.id, request.id, decision);
     } catch (error) {
       wb.reportError(error);
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
   return (
-    <div className="wb-child-approvals">
-      {pending.map(({ child, pending: { turn, request } }) => (
-        <section
-          key={request.id}
-          className="approve wb-child-approve"
-          aria-label={`${childKindLabel(child)}「${childTitle(child)}」请求审批`}
-          data-child-id={child.id}
-        >
-          <div className="q">
-            <span className="wb-pulse-dot" aria-hidden="true" />
-            <Icon name="shield" />
-            <span>
-              {childKindLabel(child)}「{childTitle(child)}」：{request.title}
-            </span>
-          </div>
-          {!request.questions && (
-            <pre className="wb-approve-pre">
-              {request.details || turn.command || (turn.planned_file ? `修改 ${turn.planned_file}` : "执行操作")}
-            </pre>
-          )}
-          <div className="inline-acts">
-            {request.questions ? (
-              <button type="button" className="btn pri" onClick={() => wb.showInspector(threadTab(child.id))}>
-                在右栏回答
+    <section
+      className="approve wb-child-approve"
+      aria-label={`${childKindLabel(child)}「${childTitle(child)}」请求审批`}
+      data-child-id={child.id}
+    >
+      <div className="q">
+        <span className="wb-pulse-dot" aria-hidden="true" />
+        <Icon name="shield" />
+        <span>
+          {childKindLabel(child)}「{childTitle(child)}」：{request.title}
+        </span>
+      </div>
+      {!request.questions && (
+        <pre className="wb-approve-pre">
+          {request.details || turn.command || (turn.planned_file ? `修改 ${turn.planned_file}` : "执行操作")}
+        </pre>
+      )}
+      <div className="inline-acts">
+        {request.questions ? (
+          <button type="button" className="btn pri" onClick={() => wb.showInspector(threadTab(child.id))}>
+            在右栏回答
+          </button>
+        ) : (
+          <>
+            <button type="button" className="btn pri" disabled={busy} onClick={() => void decide("allow_once")}>
+              允许本次
+            </button>
+            {request.can_remember && (
+              <button
+                type="button"
+                className="btn sec"
+                disabled={busy}
+                onClick={() => void decide("allow_session")}
+              >
+                本会话允许
               </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="btn pri"
-                  disabled={busy !== null}
-                  onClick={() => void decide(child, turn, request, "allow_once")}
-                >
-                  允许本次
-                </button>
-                {request.can_remember && (
-                  <button
-                    type="button"
-                    className="btn sec"
-                    disabled={busy !== null}
-                    onClick={() => void decide(child, turn, request, "allow_session")}
-                  >
-                    本会话允许
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn ghost"
-                  disabled={busy !== null}
-                  onClick={() => void decide(child, turn, request, "deny")}
-                >
-                  拒绝
-                </button>
-                <span className="sp" />
-                <button type="button" className="btn ghost" onClick={() => wb.showInspector(threadTab(child.id))}>
-                  在右栏查看
-                </button>
-              </>
             )}
-          </div>
-        </section>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => void decide("deny")}>
+              拒绝
+            </button>
+            <span className="sp" />
+            <button type="button" className="btn ghost" onClick={() => wb.showInspector(threadTab(child.id))}>
+              在右栏查看
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 旁聊的审批冒泡到父会话：父会话对话末尾出现内联审批卡。
+ * 子代理的审批归后台工作行的「等你处理」（T3 userAction），不在这里重复出现。
+ */
+export function ChildApprovals({ wb, parent }: { wb: WorkbenchProps; parent: Task }) {
+  const pending = (wb.workspace?.tasks ?? [])
+    .filter((t) => t.parent_id === parent.id && t.kind !== "subagent")
+    .flatMap((child) => {
+      const item = pendingApproval(child);
+      return item ? [{ child, ...item }] : [];
+    });
+  if (pending.length === 0) return null;
+  return (
+    <div className="wb-child-approvals">
+      {pending.map(({ child, turn, request }) => (
+        <ChildApprovalCard key={request.id} wb={wb} child={child} turn={turn} request={request} />
       ))}
     </div>
   );
 }
-

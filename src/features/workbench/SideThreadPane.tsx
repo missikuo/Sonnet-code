@@ -1,4 +1,4 @@
-// 右侧面板里的子会话对话（T3 SideThreadPane）：完整消息列表 + 自己的输入框。
+// 右侧面板里的子会话对话（T3 SideThreadPane）：完整消息列表；旁聊带自己的输入框，子代理只读。
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/visual";
 import type { Reference, Task } from "../../ipc";
@@ -6,11 +6,12 @@ import { live, stateNames } from "../context";
 import { durationMs } from "../../styles/tokens";
 import { ChildGlyph, childKindLabel, childTitle } from "./ChildCards";
 import { Composer } from "./Composer";
+import { SubagentReadOnlyBar } from "./SubagentViews";
 import { TurnItem } from "./TurnItem";
 import type { WorkbenchProps } from "./types";
 import { asBoolOrVoid, getElapsedSeconds, invokeStopTurn } from "./utils";
 
-/** 右侧面板的子会话标签：完整对话 + 自己的输入框；「在主区打开」切到完整视图 */
+/** 右侧面板的子会话标签：完整对话 + 输入框（子代理换成只读条）；「在主区打开」切到完整视图 */
 export function SideThreadPane({ wb, child }: { wb: WorkbenchProps; child: Task }) {
   const [draft, setDraft] = useState(child.draft);
   const [refs, setRefs] = useState<Reference[]>(child.refs);
@@ -22,6 +23,8 @@ export function SideThreadPane({ wb, child }: { wb: WorkbenchProps; child: Task 
   const refreshRef = useRef(wb.refreshTask);
   refreshRef.current = wb.refreshTask;
   const lastTurnId = child.turns.at(-1)?.id;
+  // 子代理由 Agent 驱动，标签只读（T3 provider-native 子代理）；旁聊保留自己的输入框
+  const readOnly = child.kind === "subagent";
   const turnCount = child.turns.length;
 
   // 打开标签时取一次完整窗口（侧栏快照里的子会话可能只带最近一轮）
@@ -71,7 +74,7 @@ export function SideThreadPane({ wb, child }: { wb: WorkbenchProps; child: Task 
   useEffect(() => {
     const append = (event: Event) => {
       const detail = (event as CustomEvent<{ taskId: string; attachment: Reference }>).detail;
-      if (detail.taskId !== child.id) return;
+      if (detail.taskId !== child.id || readOnly) return;
       event.preventDefault();
       setRefs((prev) => {
         const next = [...prev, detail.attachment];
@@ -81,7 +84,7 @@ export function SideThreadPane({ wb, child }: { wb: WorkbenchProps; child: Task 
     };
     window.addEventListener("sonnet:excerpt", append);
     return () => window.removeEventListener("sonnet:excerpt", append);
-  }, [child.id, draft, saveDraft]);
+  }, [child.id, draft, saveDraft, readOnly]);
 
   const elapsedSeconds = getElapsedSeconds(child, nowMs);
   const last = child.turns.at(-1);
@@ -147,37 +150,43 @@ export function SideThreadPane({ wb, child }: { wb: WorkbenchProps; child: Task 
           ))
         )}
       </div>
-      <div className="sthread-comp">
-        <Composer
-          wb={wb}
-          task={child}
-          draft={draft}
-          refs={refs}
-          onDraftChange={(text) => {
-            setDraft(text);
-            saveDraft(text, refs);
-          }}
-          onRefsChange={(next) => {
-            setRefs(next);
-            saveDraft(draft, next);
-          }}
-          onSendPrompt={async (input) => {
-            if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
-            const { delivery, ...rest } = input;
-            const ok = asBoolOrVoid(await wb.send({ task_id: child.id, ...rest, conflict: null }, delivery));
-            if (ok !== false) {
-              setDraft("");
-              setRefs([]);
+      {readOnly ? (
+        <div className="sthread-comp">
+          <SubagentReadOnlyBar wb={wb} child={child} />
+        </div>
+      ) : (
+        <div className="sthread-comp">
+          <Composer
+            wb={wb}
+            task={child}
+            draft={draft}
+            refs={refs}
+            onDraftChange={(text) => {
+              setDraft(text);
+              saveDraft(text, refs);
+            }}
+            onRefsChange={(next) => {
+              setRefs(next);
+              saveDraft(draft, next);
+            }}
+            onSendPrompt={async (input) => {
+              if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+              const { delivery, ...rest } = input;
+              const ok = asBoolOrVoid(await wb.send({ task_id: child.id, ...rest, conflict: null }, delivery));
+              if (ok !== false) {
+                setDraft("");
+                setRefs([]);
+              }
+              return ok;
+            }}
+            onStop={
+              live(child) && last
+                ? () => void invokeStopTurn(wb, child.id, last.id).catch(wb.reportError)
+                : undefined
             }
-            return ok;
-          }}
-          onStop={
-            live(child) && last
-              ? () => void invokeStopTurn(wb, child.id, last.id).catch(wb.reportError)
-              : undefined
-          }
-        />
-      </div>
+          />
+        </div>
+      )}
     </div>
   );
 }

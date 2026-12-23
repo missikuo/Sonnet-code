@@ -1,6 +1,7 @@
 // Agent 分派的子代理在父会话里的呈现（对齐 T3 Code）：
-// - 输入框上方的子代理条（T3 ThreadActivityBanners 的「后台工作」行）：只在有子代理在跑时出现，
-//   每个子代理一枚胶囊，悬停看最新一步 / 结果（T3 SubagentTooltipContent），点击在右栏以标签打开；
+// - 输入框上方的后台工作行（T3 ThreadActivityBanners）：「运行中 · 标题」+ 一行进展、计时、详情、停止；
+//   等待审批的子代理另起一行「等你处理」（T3 userAction）；悬停看子代理卡（T3 SubagentTooltipContent）；
+// - 子代理标签底部的只读条（T3 ProviderSubagentBar）：子代理由 Agent 驱动，没有输入框；
 // - 右栏「子代理」标签的列表（T3 ThreadSubagentsPanel）：状态、标题、耗时 / 更新时间、一行进展，
 //   没有手动创建入口，底部汇总各状态数量。
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -10,7 +11,7 @@ import type { Task } from "../../ipc";
 import { live, stateNames } from "../context";
 import { threadTab } from "../../state/rightPanel";
 import { durationMs } from "../../styles/tokens";
-import { ChildGlyph, childResultLine, childTitle, pendingApproval } from "./ChildCards";
+import { ChildApprovalCard, ChildGlyph, childResultLine, childTitle, pendingApproval } from "./ChildCards";
 import type { WorkbenchProps } from "./types";
 import { fmtDuration, formatDisplayTime, getElapsedSeconds, invokeStopTurn } from "./utils";
 
@@ -144,99 +145,298 @@ function SubagentHoverCard({ state, tasks, now }: { state: HoverState; tasks: Ta
   );
 }
 
-/* ---------------- 输入框上方的子代理条 ---------------- */
+/* ---------------- 输入框上方的后台工作行（T3 backgroundWorkNowItems） ---------------- */
 
-/** 父会话这一轮的子代理：锚在最后一轮的 + 任何还在跑的 */
-export function currentTurnSubagents(parent: Task, tasks: Task[]): Task[] {
-  const lastTurnId = parent.turns.at(-1)?.id;
-  return tasks.filter(
-    (t) =>
-      t.parent_id === parent.id &&
-      t.kind === "subagent" &&
-      ((lastTurnId && t.parent_turn_id === lastTurnId) || live(t)),
+/** 一行进展（T3 subagent.progress）：最新一步的工具与参数；没有步骤时写出状态 */
+function progressLine(child: Task): string {
+  if (child.state === "wait") return "排队中";
+  const step = child.turns.at(-1)?.steps.at(-1);
+  if (!step) return "正在执行";
+  return [step.name, step.input].filter(Boolean).join(" ").replace(/\s+/gu, " ").trim();
+}
+
+/** 点击在右栏以标签打开；Ctrl / ⌘ 点击或中键在主区打开（T3 sideThreadOpenIntentOf） */
+function openChild(wb: WorkbenchProps, child: Task, event: React.MouseEvent) {
+  if (event.ctrlKey || event.metaKey) wb.openTask(child.id, "work");
+  else wb.showInspector(threadTab(child.id));
+}
+const openChildAux = (wb: WorkbenchProps, child: Task) => (event: React.MouseEvent) => {
+  if (event.button !== 1) return;
+  event.preventDefault();
+  wb.openTask(child.id, "work");
+};
+
+/** 一行后台工作：字形 + 标题 / 一行说明 + 右侧操作；「详情」在行内展开 */
+function ActivityRow({
+  kind,
+  glyph,
+  title,
+  description,
+  actions,
+  details,
+  open,
+  hoverProps,
+}: {
+  kind: "user" | "background";
+  hoverProps?: React.HTMLAttributes<HTMLDivElement> & { "data-child-id"?: string };
+  glyph: ReactNode;
+  title: ReactNode;
+  description: ReactNode;
+  actions: ReactNode;
+  details: ReactNode;
+  open: boolean;
+}) {
+  return (
+    <div className={`wb-bgw-row is-${kind}`} data-row={kind} {...hoverProps}>
+      <div className="wb-bgw-line">
+        <span className="wb-bgw-g" aria-hidden="true">
+          {glyph}
+        </span>
+        <span className="wb-bgw-text">
+          <span className="wb-bgw-t">{title}</span>
+          <span className="wb-bgw-d">{description}</span>
+        </span>
+        <span className="wb-bgw-acts">{actions}</span>
+      </div>
+      {open && (
+        <div className="wb-bgw-details" role="region" aria-label={kind === "user" ? "等你处理" : "后台工作"}>
+          {details}
+        </div>
+      )}
+    </div>
   );
 }
 
 /**
- * 子代理条：只要还有子代理在运行或排队就显示；同一轮已结束的子代理留在条里作为对照。
- * 全部结束后条消失，结果留在对话流的委派卡片里（T3：后台工作行只管进行中的工作）。
- * 待审批的子代理在上方审批卡里处理，这里只标出状态。
+ * 后台工作（T3 ThreadActivityBanners）：子代理在跑时出现在输入框上方，全部结束后消失，
+ * 结果留在对话流的委派卡片里。等待审批的子代理单独一行「等你处理」（T3 userAction），
+ * 「详情」展开后就地允许 / 拒绝，「打开审批」在右栏打开子代理标签。
  */
-export function SubagentBar({ wb, parent }: { wb: WorkbenchProps; parent: Task }) {
+export function SubagentActivity({ wb, parent }: { wb: WorkbenchProps; parent: Task }) {
   const tasks = wb.workspace?.tasks ?? [];
-  const agents = currentTurnSubagents(parent, tasks);
+  const agents = tasks.filter((t) => t.parent_id === parent.id && t.kind === "subagent");
   const running = agents.filter((t) => t.state === "run" || t.state === "wait");
-  const now = useNow(running.length > 0);
+  const waiting = agents.filter((t) => pendingApproval(t));
+  const now = useNow(running.some((t) => t.state === "run"));
   const { hover, bind, hide } = useSubagentHover("above");
-  if (running.length === 0) return null;
-  const only = agents.length === 1 ? agents[0] : null;
-  const latest = running
-    .map((t) => ({ t, step: t.turns.at(-1)?.steps.at(-1) }))
-    .filter((x) => x.step)
-    .at(-1);
-  const startedMs = Math.min(
-    ...running.map((t) => (t.started_at ? Date.parse(t.started_at) : now)).filter((n) => !Number.isNaN(n)),
+  const [openRow, setOpenRow] = useState<"user" | "background" | null>(null);
+  const [stopping, setStopping] = useState(false);
+  if (running.length === 0 && waiting.length === 0) return null;
+
+  // 一个「停止」停下所有后台子代理，只放在一行上（T3：showStop 只给一行）
+  const stoppable = running.length > 0 ? running : waiting;
+  const stopAll = async () => {
+    if (stopping) return;
+    setStopping(true);
+    try {
+      await Promise.all(
+        stoppable.map((child) => {
+          const last = child.turns.at(-1);
+          return last ? invokeStopTurn(wb, child.id, last.id) : undefined;
+        }),
+      );
+    } catch (error) {
+      wb.reportError(error);
+    } finally {
+      setStopping(false);
+    }
+  };
+  const stopButton = (
+    <button type="button" className="wb-bgw-btn" disabled={stopping} onClick={() => void stopAll()}>
+      {stopping ? "正在停止…" : "停止"}
+    </button>
   );
-  const elapsed = Number.isFinite(startedMs) ? Math.max(0, Math.floor((now - startedMs) / 1000)) : 0;
-  const title = only
-    ? `子代理运行中 · ${childTitle(only)}`
-    : `${agents.length} 个子代理 · ${running.length} 个运行中`;
-  const detail = latest?.step
-    ? `${only ? "" : `${childTitle(latest.t)}：`}${latest.step.name}${latest.step.input ? ` ${latest.step.input}` : ""}`
-    : "";
-  const open = (child: Task, event: React.MouseEvent) => {
-    hide();
-    if (event.ctrlKey || event.metaKey) wb.openTask(child.id, "work");
-    else wb.showInspector(threadTab(child.id));
+  const toggle = (row: "user" | "background") => (
+    <button
+      type="button"
+      className="wb-bgw-btn"
+      aria-expanded={openRow === row}
+      onClick={() => setOpenRow((cur) => (cur === row ? null : row))}
+    >
+      {openRow === row ? "收起" : "详情"}
+    </button>
+  );
+
+  let userRow: ReactNode = null;
+  if (waiting.length > 0) {
+    const first = waiting[0];
+    userRow = (
+      <ActivityRow
+        kind="user"
+        open={openRow === "user"}
+        glyph={<Icon name="shield" size={14} />}
+        title="等你处理"
+        description={waiting.map((child, index) => (
+          <span key={child.id} className="wb-bgw-name">
+            {index > 0 && "、"}
+            <button
+              type="button"
+              className="wb-bgw-link"
+              data-child-id={child.id}
+              onClick={(event) => openChild(wb, child, event)}
+              onAuxClick={openChildAux(wb, child)}
+            >
+              {childTitle(child)}
+            </button>
+          </span>
+        ))}
+        actions={
+          <>
+            {toggle("user")}
+            <button
+              type="button"
+              className="wb-bgw-btn info"
+              onClick={(event) => openChild(wb, first, event)}
+              onAuxClick={openChildAux(wb, first)}
+            >
+              打开审批
+            </button>
+            {running.length === 0 && stopButton}
+          </>
+        }
+        details={waiting.map((child) => {
+          const pending = pendingApproval(child);
+          return pending ? (
+            <ChildApprovalCard key={pending.request.id} wb={wb} child={child} {...pending} />
+          ) : null;
+        })}
+      />
+    );
+  }
+
+  let backgroundRow: ReactNode = null;
+  if (running.length > 0) {
+    const only = running.length === 1 ? running[0] : null;
+    const newest = [...running].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0];
+    const seconds = Math.max(...running.map((t) => getElapsedSeconds(t, now)));
+    const allQueued = running.every((t) => t.state === "wait");
+    backgroundRow = (
+      <ActivityRow
+        kind="background"
+        open={openRow === "background"}
+        // 只有一个子代理时整行悬停出卡片（T3 SubagentTooltipContent）
+        hoverProps={only ? { "data-child-id": only.id, ...bind(only) } : undefined}
+        glyph={<Loader kind={allQueued ? "waiting" : "delegating"} size={14} />}
+        title={
+          only ? (
+            <>
+              {only.state === "wait" ? "排队中" : "运行中"} · <b>{childTitle(only)}</b>
+            </>
+          ) : (
+            `${running.length} 个子代理运行中`
+          )
+        }
+        description={only ? progressLine(only) : `${childTitle(newest)}：${progressLine(newest)}`}
+        actions={
+          <>
+            {seconds > 0 && <span className="wb-bgw-time">{fmtDuration(seconds)}</span>}
+            {toggle("background")}
+            {stopButton}
+          </>
+        }
+        details={
+          <div className="wb-bgw-list" role="list" aria-label="子代理">
+            {running.map((child) => {
+              const elapsed = elapsedOf(child, now);
+              return (
+                <button
+                  key={child.id}
+                  type="button"
+                  role="listitem"
+                  className="wb-bgw-item"
+                  data-child-id={child.id}
+                  data-tip-off=""
+                  aria-label={`${childTitle(child)}，${stateNames[child.state]}，在右栏打开`}
+                  onClick={(event) => {
+                    hide();
+                    openChild(wb, child, event);
+                  }}
+                  onAuxClick={openChildAux(wb, child)}
+                  {...bind(child)}
+                >
+                  <span className="wb-bgw-item-g">
+                    <ChildGlyph child={child} size={12} />
+                  </span>
+                  <span className="wb-bgw-item-t">{childTitle(child)}</span>
+                  <span className="wb-bgw-item-p">{progressLine(child)}</span>
+                  <span className="wb-bgw-item-s">
+                    {stateNames[child.state]}
+                    {elapsed && <span className="wb-bgw-time"> · {elapsed}</span>}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        }
+      />
+    );
+  }
+
+  return (
+    <div className="wb-activity" role="region" aria-label="后台工作">
+      {userRow}
+      {backgroundRow}
+      {hover && <SubagentHoverCard state={hover} tasks={tasks} now={now} />}
+    </div>
+  );
+}
+
+/* ---------------- 子代理标签底部的只读条（T3 ProviderSubagentBar） ---------------- */
+
+/** 子代理由 Agent 驱动，标签里没有输入框：模型 · 状态 · 耗时，「独立运行」+「打开父会话」 */
+export function SubagentReadOnlyBar({ wb, child }: { wb: WorkbenchProps; child: Task }) {
+  const active = live(child);
+  const now = useNow(child.state === "run");
+  const [stopping, setStopping] = useState(false);
+  const last = child.turns.at(-1);
+  const elapsed = elapsedOf(child, now);
+  const stop = async () => {
+    if (!last || stopping) return;
+    setStopping(true);
+    try {
+      await invokeStopTurn(wb, child.id, last.id);
+    } catch (error) {
+      wb.reportError(error);
+    } finally {
+      setStopping(false);
+    }
   };
   return (
-    <div className="wb-subbar" role="region" aria-label="子代理">
-      <div className="wb-subbar-head">
-        <Loader kind="delegating" size={14} />
-        <span className="wb-subbar-title">{title}</span>
-        {detail && <span className="wb-subbar-detail">{detail}</span>}
-        <span className="sp" />
-        {elapsed > 0 && <span className="wb-subbar-time">{fmtDuration(elapsed)}</span>}
-        <button type="button" className="wb-subbar-all" onClick={() => wb.showInspector("subagents")}>
-          全部
-        </button>
-      </div>
-      {!only && (
-        <div className="wb-subbar-chips" role="list">
-          {agents.map((child) => (
-            <button
-              key={child.id}
-              type="button"
-              role="listitem"
-              className={`wb-subchip ${subagentTone(child)}`}
-              data-child-id={child.id}
-              aria-label={`${childTitle(child)}，${stateNames[child.state]}，在右栏打开`}
-              data-tip-off=""
-              onClick={(event) => open(child, event)}
-              onAuxClick={(event) => {
-                if (event.button === 1) wb.openTask(child.id, "work");
-              }}
-              {...bind(child)}
-            >
-              <ChildGlyph child={child} size={12} />
-              <span className="wb-subchip-t">{childTitle(child)}</span>
-              {pendingApproval(child) && <span className="ptab-badge" aria-hidden="true" />}
-            </button>
-          ))}
-        </div>
-      )}
-      {only && (
+    <div className="wb-robar" role="group" aria-label="子代理状态">
+      <span className="wb-robar-lead">
+        <Icon name="rel" size={14} />
+        <b title={child.model || undefined}>{child.model ? child.model.split("/").at(-1) : "默认模型"}</b>
+        {child.effort && <span className="wb-robar-mute">{child.effort}</span>}
+      </span>
+      <span className={`wb-robar-status ${subagentTone(child)}`} role="status">
+        {stateNames[child.state]}
+        {elapsed && ` · ${elapsed}`}
+      </span>
+      <span className="sp" />
+      <span className="wb-robar-mute wb-robar-own">独立运行</span>
+      {active && last && (
         <button
           type="button"
-          className="wb-subbar-hit"
-          aria-label={`${childTitle(only)}，在右栏打开`}
-          data-child-id={only.id}
-          data-tip-off=""
-          onClick={(event) => open(only, event)}
-          {...bind(only)}
-        />
+          className="btn ghost wb-robar-btn wb-robar-stop"
+          aria-label="停止子代理"
+          data-tip="停止"
+          disabled={stopping}
+          onClick={() => void stop()}
+        >
+          <Icon name="stop" size={14} />
+          <span>{stopping ? "正在停止…" : "停止"}</span>
+        </button>
       )}
-      {hover && <SubagentHoverCard state={hover} tasks={tasks} now={now} />}
+      {child.parent_id && (
+        <button
+          type="button"
+          className="btn ghost wb-robar-btn"
+          onClick={() => wb.openTask(child.parent_id as string, "work")}
+        >
+          <Icon name="rel" size={14} />
+          <span>打开父会话</span>
+        </button>
+      )}
     </div>
   );
 }

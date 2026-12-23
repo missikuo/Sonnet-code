@@ -10,7 +10,7 @@ import { CodeSplit } from "./CodeSplit";
 import { BranchPicker } from "./BranchPicker";
 import { Composer } from "./Composer";
 import { ChildApprovals, DelegationCard, childTitle } from "./ChildCards";
-import { SubagentBar } from "./SubagentViews";
+import { SubagentActivity, SubagentReadOnlyBar } from "./SubagentViews";
 import { threadTab } from "../../state/rightPanel";
 import { DetailsCard } from "./DetailsCard";
 import { RunStrip } from "./RunStrip";
@@ -1042,19 +1042,24 @@ export function WorkView(props: WorkbenchProps) {
             }}
           >
             <ChildApprovals wb={props} parent={activeTask} />
-            <SubagentBar wb={props} parent={activeTask} />
+            <SubagentActivity wb={props} parent={activeTask} />
             {live(activeTask) && <RunStrip task={activeTask} />}
-            <Composer
-              wb={props}
-              task={activeTask}
-              draft={draft}
-              refs={refs}
-              onDraftChange={handleDraftChange}
-              onRefsChange={handleRefsChange}
-              textareaRef={taRef}
-              onSendPrompt={handleSendPrompt}
-              onStop={live(activeTask) ? handleStopActive : undefined}
-            />
+            {activeTask.kind === "subagent" ? (
+              // 子代理由 Agent 驱动，主区完整视图同样只读（T3 ProviderSubagentBar）
+              <SubagentReadOnlyBar wb={props} child={activeTask} />
+            ) : (
+              <Composer
+                wb={props}
+                task={activeTask}
+                draft={draft}
+                refs={refs}
+                onDraftChange={handleDraftChange}
+                onRefsChange={handleRefsChange}
+                textareaRef={taRef}
+                onSendPrompt={handleSendPrompt}
+                onStop={live(activeTask) ? handleStopActive : undefined}
+              />
+            )}
             {props.composerMeta}
           </div>
           <div
