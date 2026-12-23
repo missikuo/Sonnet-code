@@ -1712,6 +1712,13 @@ button.lk {
   color: var(--primary);
 }
 
+/* 旁聊：后端固定的模式，只显示不选择 */
+.wb-perm.locked {
+  background: var(--clear);
+  box-shadow: var(--shadow-control);
+  cursor: help;
+}
+
 .wb-model {
   max-width: 240px;
 }

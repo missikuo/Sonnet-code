@@ -401,6 +401,21 @@ export const summarizeTurnWork = (turn: Turn): string | null => {
   return parts.length ? parts.join("，") : null;
 };
 
+/**
+ * 发送时后端真正使用的审批模式（ade-core sessions/engine.rs：旁聊在 Codex 下强制只读，其他提供方强制逐项审批）。
+ * 返回 reason 时输入框锁定权限胶囊并显示原因，不让用户选一个不会生效的模式。
+ */
+export const effectiveMode = (
+  task: Task | null,
+  profile: ProviderProfile | null,
+  selected: ApprovalMode,
+): { mode: ApprovalMode; reason: string | null } => {
+  if (task?.kind !== "side") return { mode: selected, reason: null };
+  return profile?.provider === "codex"
+    ? { mode: "ReadOnly", reason: "旁聊只回答问题，不改文件：Codex 下固定为只读沙箱" }
+    : { mode: "Ask", reason: "旁聊只回答问题，不改文件：该提供方没有只读沙箱，固定为逐项审批" };
+};
+
 /** Match file paths mentioned in reply text so users can click to open Code Split. */
 export const FILE_PATH_REGEX =
   /((?:[A-Za-z0-9._-]+\/)+[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,10}|(?:index\.html|vite\.config\.ts|package\.json|tsconfig\.json|Cargo\.toml|SPEC\.md))/g;
