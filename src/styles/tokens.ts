@@ -690,6 +690,9 @@ export const durationMs = {
   settleTook: 900,
   dragClickSuppress: 400,
   themeSwitch: DURATION.base,
+  /** 列表首屏错开入场（vibedesign 027）：最多 8 项，第 8 项之后与第 8 项同时出现；整段结束后撤掉标记 */
+  listStaggerMax: 8,
+  listStaggerTotal: DURATION.enterContentDelay + 7 * DURATION.enterStagger + DURATION.enterContent,
 } as const;
 
 /**

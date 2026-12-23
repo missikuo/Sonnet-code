@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
-import { TabList, hasOpenOverlay } from "../../components/ui";
+import { TabList, hasOpenOverlay, useFirstMountStagger } from "../../components/ui";
 import {
   Icon,
   Loader,
@@ -450,6 +450,9 @@ export function InboxView(props: InboxViewProps): JSX.Element {
       return true;
     });
   }, [allItems, filter]);
+  // 列表首屏错开入场：只在本视图挂载后第一次有条目时播放，切筛选 / 数据刷新不再播
+  const listRef = useRef<HTMLDivElement>(null);
+  useFirstMountStagger(listRef, ".li", items.length > 0);
 
   const [selectedId, setSelectedId] = useState<string | null>(() => {
     if (activeTask && allItems.some((t) => t.id === activeTask.id)) {
@@ -841,6 +844,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         </div>
 
         <div
+          ref={listRef}
           className="list rowl inbox-list-scroll"
           role="listbox"
           aria-label="收件箱列表"

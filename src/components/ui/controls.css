@@ -202,6 +202,16 @@
 .pop.show > :nth-child(n + 8) {
   --stagger-i: 7;
 }
+/* 列表首屏错开入场（useFirstMountStagger）：侧栏会话 / 收件箱只在首次挂载时，前 8 项逐项上移淡入 */
+[data-stagger-in] {
+  animation: content-enter var(--dur-enter-content) var(--ease-enter) both;
+  animation-delay: calc(var(--dur-enter-content-delay) + var(--stagger-i, 0) * var(--dur-enter-stagger));
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-stagger-in] {
+    animation: none;
+  }
+}
 @keyframes content-enter {
   from {
     opacity: 0;
