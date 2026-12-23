@@ -269,8 +269,13 @@
   --focus-ring-offset: 2px;
   --focus-ring-inset: calc(-1 * var(--focus-ring-w));
   --titlebar-h: 40px;
+  --caption-btn-w: 39px;
+  --caption-inset: calc(var(--shell-gap) + var(--space-2));
+  --caption-gap: var(--space-3);
+  --caption-reserve: calc(3 * var(--caption-btn-w) + var(--caption-inset) + var(--caption-gap));
+  --details-card-w: 264px;
   --side-w: 280px;
-  --insp-w: 280px;
+  --insp-w: 300px;
   --shell-gap: var(--space-2);
   --terminal-height: 201px;
   --viewport-inset: var(--space-4);

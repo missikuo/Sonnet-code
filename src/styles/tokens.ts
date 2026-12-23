@@ -514,8 +514,19 @@ export function componentVars(): Vars {
     "focus-ring-offset": "2px",
     "focus-ring-inset": "calc(-1 * var(--focus-ring-w))",
     "titlebar-h": "40px",
+    // Windows 自绘窗口按钮（WindowControls）：固定在整个窗口右上角，与标题行垂直居中。
+    // 让位宽度 = 3 个按钮 + 距窗口右缘的内边距 + 与 app 自己的按钮之间的最小间距（≥ 一档 --space）
+    //         = 3 × 39 + 12 + 9 = 138
+    "caption-btn-w": "39px",
+    "caption-inset": "calc(var(--shell-gap) + var(--space-2))",
+    "caption-gap": "var(--space-3)",
+    "caption-reserve":
+      "calc(3 * var(--caption-btn-w) + var(--caption-inset) + var(--caption-gap))",
+    // 会话详情浮卡（T3 thread details）：浮在主区右上角、标题行下方，不挤占布局
+    "details-card-w": "264px",
     "side-w": "280px",
-    "insp-w": "280px",
+    // 右侧面板默认 300：标题「任务监控」+ 固定 / 收起 + 窗口按钮让位区放得下不截断
+    "insp-w": "300px",
     "shell-gap": "var(--space-2)",
     "terminal-height": "201px",
     // 浮层：视口留白、菜单

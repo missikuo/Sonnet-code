@@ -18,6 +18,16 @@ export const glyphs = {
       <path d="M6 3v10" />
     </>
   ),
+  // 右侧面板开关（右栏）与左侧栏开关（side，左栏）互为镜像，不复用
+  // 代码分栏：尖括号，避免和右侧面板的分栏图标混淆
+  code: <path d="M6 4.5 2.5 8 6 11.5M10 4.5 13.5 8 10 11.5" />,
+  // 会话详情：浮动卡片 + 三行内容
+  details: (
+    <>
+      <rect x="2.5" y="3" width="11" height="10" rx="1.5" />
+      <path d="M5 6h6M5 8h6M5 10h3.5" />
+    </>
+  ),
   focus: <path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3" />,
   plus: <path d="M8 3.5v9M3.5 8h9" />,
   x: <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />,

@@ -4,10 +4,17 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 const appWindow = isTauri() ? getCurrentWindow() : null;
 
+/**
+ * Windows 自绘标题栏按钮（tauri.conf.json decorations:false）。
+ * 主界面里以 className="caption" 固定在整个窗口右上角，位置不随哪一栏在最右边而变化；
+ * 它下方的标题行用 --caption-reserve 让出宽度（见 prototype.css）。
+ */
 export function WindowControls({
   onError,
+  className,
 }: {
   onError: (error: unknown) => void;
+  className?: string;
 }) {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
@@ -53,7 +60,7 @@ export function WindowControls({
     },
   ];
   return (
-    <div className="win" role="group" aria-label="窗口控制">
+    <div className={className ? `win ${className}` : "win"} role="group" aria-label="窗口控制">
       {actions.map(({ id, label, path, run }) => (
         <button
           key={id}
