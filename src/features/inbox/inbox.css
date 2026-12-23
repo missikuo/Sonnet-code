@@ -16,7 +16,7 @@
 
 .inbox-filters .seg2 button {
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
 }
 
 .inbox-list-scroll {
@@ -69,7 +69,7 @@
 
 .inbox-list-empty {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   padding: 18px 6px;
   display: flex;
   flex-direction: column;
@@ -83,7 +83,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 6px 8px 2px;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   flex: none;
 }
@@ -91,7 +91,7 @@
 .inbox-hidden-bar .btn {
   height: 22px;
   padding: 0 6px;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--muted);
 }
 
@@ -116,7 +116,7 @@
 }
 
 .inbox-snippet {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--muted);
   margin-top: 2px;
   overflow: hidden;
@@ -135,13 +135,13 @@
 }
 
 .inbox-sec-label {
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   margin: 18px 0 6px;
 }
 
 .inbox-detail-pre {
-  font: 12px/1.8 var(--mono);
+  font: var(--fs-xs)/1.8 var(--mono);
   color: var(--fg2);
   margin: 8px 0 10px;
   white-space: pre-wrap;
@@ -165,7 +165,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--muted);
   margin-bottom: 16px;
   overflow-wrap: anywhere;
@@ -181,7 +181,7 @@
 
 .inbox-denied-note {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   margin: 10px 0;
 }
 

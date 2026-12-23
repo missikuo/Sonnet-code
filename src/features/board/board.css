@@ -58,7 +58,7 @@
   flex: 1;
   min-width: 0;
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--fs-md);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -68,7 +68,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--muted);
   padding-left: 26px;
   margin-top: 2px;
@@ -100,20 +100,20 @@
 }
 
 .board-state-time {
-  font: 11px var(--mono);
+  font: var(--fs-2xs) var(--mono);
   color: var(--faint);
   flex: none;
 }
 
 .board-tag-elapsed {
-  font: 10.5px var(--mono);
+  font: var(--fs-2xs) var(--mono);
   opacity: 0.85;
 }
 
 .board-item-actions .btn {
   height: 24px;
   padding: 0 9px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .board-item-actions .ib.board-more-btn {
@@ -165,13 +165,13 @@
   align-items: center;
   gap: 8px;
   color: var(--faint);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   padding: 8px 0 12px;
 }
 
 .board-archive-toggle {
   height: 26px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--muted);
 }
 
@@ -181,7 +181,7 @@
 }
 
 .board-modal-meta {
-  font: 12px var(--mono);
+  font: var(--fs-xs) var(--mono);
   color: var(--muted);
   margin-bottom: 10px;
   overflow-wrap: anywhere;
@@ -198,13 +198,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--fg);
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .board-modal-details {
-  font: 12px/1.75 var(--mono);
+  font: var(--fs-xs)/1.75 var(--mono);
   color: var(--fg2);
   margin: 8px 0 0;
   white-space: pre-wrap;

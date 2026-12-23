@@ -25,7 +25,7 @@ header[data-tauri-drag-region] .win button {
   display: inline-grid;
   place-items: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   border-radius: var(--r-none);
 }
 .win button:hover {
@@ -109,7 +109,14 @@ button.mi:disabled {
   display: grid;
 }
 
-/* Reduced motion preference (explicit toggle + OS preference) */
+/* Reduced motion preference (explicit toggle + OS preference)
+ * 「视觉效果」关闭（data-visual-effects="off"）由 App 合并进 .nomotion；这里再兜底一次，保证首帧也生效。 */
+:root[data-visual-effects='off'] *,
+:root[data-visual-effects='off'] *::before,
+:root[data-visual-effects='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
 :root.nomotion {
   --sl-transition-x-fast: var(--duration-none);
   --sl-transition-fast: var(--duration-none);

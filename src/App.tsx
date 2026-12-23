@@ -1,5 +1,6 @@
 import { AsciiBackground } from "./components/background/AsciiBackground";
 import { useAsciiBackground } from "./state/asciiBackground";
+import { applyAppearance, useAppearance } from "./state/appearance";
 import {
   accountStateLabel,
   accountStatus,
@@ -266,8 +267,11 @@ export default function App() {
     pushHistory(view, workspace?.id ?? null, task?.id ?? null);
   }, [ready, view, workspace?.id, task?.id, pushHistory]);
 
-  const { theme, reduce_motion: reduceMotion } = snapshot.preferences;
+  const { theme, reduce_motion: prefersReducedMotion } = snapshot.preferences;
   const [asciiBackground] = useAsciiBackground();
+  const [appearance] = useAppearance();
+  // 「视觉效果」关闭时与「减少动效」合并：都落到 .nomotion。
+  const reduceMotion = prefersReducedMotion || !appearance.visualEffects;
   const resolvedTheme = useSyncExternalStore(subscribeToSystemTheme, () =>
     resolveTheme(theme),
   );
@@ -309,12 +313,28 @@ export default function App() {
   );
   const sidebarOrderRef = useRef<Task[]>([]);
   sidebarOrderRef.current = sidebarPartition.visibleOrder;
+  const lastLookRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     const root = document.documentElement;
+    const look = `${resolvedTheme}/${appearance.palette}/${appearance.glass}`;
+    const prev = lastLookRef.current;
+    lastLookRef.current = look;
     root.dataset.theme = resolvedTheme;
     root.dataset.themeMode = theme;
+    applyAppearance(root, appearance);
     root.classList.toggle("nomotion", reduceMotion);
-  }, [theme, resolvedTheme, reduceMotion]);
+    // 主题 / 配色切换时做 160ms 颜色过渡；首帧和减少动效时跳过。
+    if (prev === null || prev === look || reduceMotion) return;
+    root.classList.add("theming");
+    const id = window.setTimeout(
+      () => root.classList.remove("theming"),
+      durationMs.themeSwitch + 40,
+    );
+    return () => {
+      window.clearTimeout(id);
+      root.classList.remove("theming");
+    };
+  }, [theme, resolvedTheme, reduceMotion, appearance]);
 
   useEffect(() => {
     if (!ready) return;
