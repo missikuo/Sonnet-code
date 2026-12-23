@@ -18,8 +18,9 @@ export type View =
   | "notes"
   | "auto"
   | "usage"
-  | "settings"
   | "onboarding";
+/** 导航目标：普通视图，或以弹出式对话框打开的「设置」（不替换当前视图） */
+export type NavTarget = View | "settings";
 export type InspectorTab = "changes" | "checkpoints" | "history" | "prs";
 export type SettingsTab =
   | "general"
@@ -63,7 +64,7 @@ export interface ViewProps {
     taskId: string;
     command?: string;
   } | null;
-  navigate: (view: View, tab?: SettingsTab) => void;
+  navigate: (target: NavTarget, tab?: SettingsTab) => void;
   openTask: (id: string, view?: View) => void;
   newTask: () => Promise<void>;
   createChildTask?: (parentId: string, kind: Exclude<TaskKind, "root">, title?: string,anchor?:string) => Promise<void>;

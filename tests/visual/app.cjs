@@ -294,7 +294,7 @@ async function main() {
 
     await page.locator('.sfoot-bar button[aria-label="设置"]').click()
     await shot('settings-dark-1440')
-    assert.equal(await page.locator('#v-settings [role="tab"]').count(), 7)
+    assert.equal(await page.locator('.set-dialog [role="tab"]').count(), 7)
     await page.getByRole('tab', { name: '外观' }).click()
     assert.equal(await page.getByText('背景纹理').count(), 0)
     await page.getByRole('radio', { name: '跟随系统' }).click()

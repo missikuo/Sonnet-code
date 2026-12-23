@@ -47,6 +47,7 @@ import {
   stateNames,
   type InspectorTab,
   type MenuEntry,
+  type NavTarget,
   type ProjectScript,
   type SettingsTab,
   type View,
@@ -121,8 +122,9 @@ const OnboardingView = lazy(() =>
 const ReviewView = lazy(() =>
   import("./features/review").then((m) => ({ default: m.ReviewView })),
 );
-const SettingsView = lazy(() =>
-  import("./features/settings").then((m) => ({ default: m.SettingsView })),
+// 设置以弹出式对话框呈现，叠在当前视图之上；首次打开时才加载
+const SettingsDialog = lazy(() =>
+  import("./features/settings").then((m) => ({ default: m.SettingsDialog })),
 );
 const TerminalPane = lazy(() =>
   import("./features/terminal").then((m) => ({ default: m.TerminalPane })),
@@ -141,7 +143,6 @@ const VIEW_LABELS: Record<View, string> = {
   notes: "笔记",
   auto: "自动化",
   usage: "用量",
-  settings: "设置",
   onboarding: "开始",
 };
 
@@ -168,6 +169,9 @@ export default function App() {
   const [ready, setReady] = useState(!isTauri());
   const [view, setView] = useState<View>("work");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // 首次打开后保持挂载（关闭时由对话框自己播完退场动画再卸载内容）
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [inspector, setInspector] = useState<InspectorTab | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   // 任务监控「固定」：只存本机，固定后切换会话 / 回到工作台时保持打开。
@@ -648,8 +652,15 @@ export default function App() {
   }, [ready, workspace?.id, task?.id]);
 
   const navigate = useCallback(
-    (next: View, tab?: SettingsTab) => {
+    (next: NavTarget, tab?: SettingsTab) => {
       if (tab) setSettingsTab(tab);
+      if (next === "settings") {
+        // 设置不再是一个视图：弹出对话框，底下的视图保持不动
+        setSettingsLoaded(true);
+        setSettingsOpen(true);
+        return;
+      }
+      setSettingsOpen(false);
       setView(next);
       if (next !== "work" && next !== "review") setInspector(null);
       pushHistory(
@@ -660,6 +671,8 @@ export default function App() {
     },
     [pushHistory],
   );
+
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const openTask = useCallback(
     (id: string, targetView: View = "work") => {
@@ -678,6 +691,7 @@ export default function App() {
         })),
       }));
       setReviewTurnId(null);
+      setSettingsOpen(false);
       setView(targetView);
       if (targetView !== "work" && targetView !== "review") setInspector(null);
       pushHistory(
@@ -721,6 +735,7 @@ export default function App() {
     }));
     setCodePath(null);
     setReviewPath(null);
+    setSettingsOpen(false);
     setView("work");
     pushHistory("work", ws.id, created.id);
   }, [notify, pushHistory]);
@@ -1967,7 +1982,7 @@ export default function App() {
       {
         label: "工作区设置",
         icon: <Icon name="gear" size={14} />,
-        run: () => navigate("settings"),
+        run: () => navigate("settings", "workspace"),
       },
     ];
     menu(anchor, entries);
@@ -3098,13 +3113,6 @@ export default function App() {
                   onSwitchProfile={handleSwitchProfile}
                 />
               )}
-              {view === "settings" && (
-                <SettingsView
-                  {...viewProps}
-                  onUpdateProfile={updateProfile}
-                  onDeleteProfile={deleteProfile}
-                />
-              )}
             </Suspense>
             {terminalOpen && (
               <Suspense fallback={null}>
@@ -3141,6 +3149,17 @@ export default function App() {
         onClose={() => setMenuState(null)}
         onError={reportError}
       />
+      {settingsLoaded && (
+        <Suspense fallback={null}>
+          <SettingsDialog
+            {...viewProps}
+            open={settingsOpen}
+            onClose={closeSettings}
+            onUpdateProfile={updateProfile}
+            onDeleteProfile={deleteProfile}
+          />
+        </Suspense>
+      )}
       <Dialog request={dialog} onClose={() => setDialog(null)} />
       <Palette
         open={paletteOpen}
