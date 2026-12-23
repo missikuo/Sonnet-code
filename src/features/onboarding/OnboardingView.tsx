@@ -235,7 +235,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           <BrandMark size={34} label="Sonnet" />
           <span>Sonnet</span>
         </div>
-        <p className="obsub">面向 Windows 的多 Agent 工作台。三步完成初始配置。</p>
+        <p className="obsub">三步完成初始配置。</p>
 
         <div className="obstep">
           <em>01</em>
@@ -408,7 +408,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       <aside className="obr" aria-label="状态动效预览">
         <Loader kind={previewKind} size={128} />
         <div className="obr-cap">
-          「{LOADER_META[previewKind].name}」 · Poetic Glyphs 状态字形
+          「{LOADER_META[previewKind].name}」
         </div>
         <div className="px-showcase" role="group" aria-label="切换预览动效">
           {SHOWCASE_KINDS.map((kind) => (

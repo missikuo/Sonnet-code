@@ -531,7 +531,7 @@ export function SettingsView(props: SettingsViewProps) {
         </div>
         <SwitchRow
           title="玻璃外壳（透出动态背景）"
-          description="侧栏与外壳半透明，透出背后的 ASCII 草地；系统支持时（Windows 11 Mica / Windows 10 Acrylic）还会透出桌面。正文卡片始终不透明。关闭后外壳为实色、背景隐藏"
+          description="侧栏与外壳半透明；系统支持时（Windows 11 Mica / Windows 10 Acrylic）还会透出桌面。关闭后外壳为实色、背景隐藏"
           checked={appearance.glass}
           onToggle={() => setAppearance({ glass: !appearance.glass })}
         />
@@ -539,8 +539,8 @@ export function SettingsView(props: SettingsViewProps) {
           title="ASCII 草地背景"
           description={
             appearance.glass
-              ? "外壳后方显示缓慢摆动的 ASCII 草地；切到别的窗口时自动暂停，减少动效时显示静态画面"
-              : "需先打开「玻璃外壳」才能看到；切到别的窗口时自动暂停"
+              ? "外壳后方显示缓慢摆动的 ASCII 草地"
+              : "需先打开「玻璃外壳」才能看到"
           }
           checked={asciiBackground}
           onToggle={() => setAsciiBackground(!asciiBackground)}
@@ -557,7 +557,7 @@ export function SettingsView(props: SettingsViewProps) {
       <div className="scard">
         <SegRow<ChatFont>
           title="对话字体"
-          description="对话内容使用无衬线或衬线字体（Crimson Pro + 宋体回退）"
+          description="对话内容使用无衬线或衬线字体"
           value={appearance.chatFont}
           options={[
             { value: "sans", label: "无衬线" },
@@ -714,9 +714,6 @@ export function SettingsView(props: SettingsViewProps) {
           </div>
           {quietError && <div className="set-field-err">{quietError}</div>}
         </div>
-        <p className="hint">
-          通知偏好已随桌面端配置保存，后台完成或等待审批时会按勿扰时段发送系统通知。
-        </p>
 
         <div className="set-danger-zone">
           <h3>危险区域</h3>
@@ -758,7 +755,7 @@ export function SettingsView(props: SettingsViewProps) {
         <div className="scrow">
           <div className="scrow-l">
             <b>执行中发送消息</b>
-            <small>默认引导：新消息在本轮中途交给模型；排队则等本轮结束后再发送（仅 Codex 支持引导，其他按排队处理）</small>
+            <small>默认引导：新消息在本轮中途交给模型；排队则等本轮结束后再发送</small>
           </div>
           <div className="scrow-r">
             <div className="sseg" role="radiogroup" aria-label="执行中发送消息">
@@ -857,14 +854,14 @@ export function SettingsView(props: SettingsViewProps) {
       <div className="scard">
         <SwitchRow
           title="滚动时自动收起输入框"
-          description="向上浏览历史消息时折叠底部输入框，释放阅读空间"
+          description="向上浏览历史消息时折叠底部输入框"
           checked={autoCollapse}
           onToggle={() => setAutoCollapse(!autoCollapse)}
         />
 
         <SwitchRow
           title="减少动效"
-          description="关闭界面过渡和动态效果，加载图形显示完整静态笔画"
+          description="关闭界面过渡和动态效果，状态字形只显示静帧"
           checked={prefs.reduce_motion}
           onToggle={() =>
             void patchPrefs({ reduce_motion: !prefs.reduce_motion })
@@ -873,7 +870,7 @@ export function SettingsView(props: SettingsViewProps) {
       </div>
 
       <p className="hint">
-        Codex 与 Pi 支持原生轮次插话（turn/steer / RPC steer）；Antigravity 默认排队，选择“中断并发送”才会停止当前轮次。推理力度按各模型实际支持的参数显示。
+        Codex 与 Pi 支持原生轮次插话；Antigravity 默认排队，选择“中断并发送”才会停止当前轮次。推理力度按各模型实际支持的参数显示。
       </p>
     </>
   );
@@ -1075,7 +1072,7 @@ export function SettingsView(props: SettingsViewProps) {
       </div>
 
       <p className="hint">
-        每个账号使用独立的配置目录隔离凭据。拿不到官方额度时显示「本地统计」，不阻塞对话流程。
+        每个账号使用独立的配置目录隔离凭据；拿不到官方额度时显示「本地统计」。
       </p>
 
       <ExternalSessionImportCard props={props} />
@@ -1289,40 +1286,11 @@ export function SettingsView(props: SettingsViewProps) {
             <BrandMark size={32} label="Sonnet" />
             <div>
               <b>版本</b>
-              <small>Sonnet 桌面工作台 · Volta 图标</small>
+              <small>Sonnet 桌面工作台</small>
             </div>
           </div>
           <div className="scrow-r">
             <span className="skey">v0.1.0</span>
-          </div>
-        </div>
-        <div className="scrow">
-          <div className="scrow-l">
-            <b>表面系统</b>
-            <small>森林 / 羊皮纸两套配色，各有亮暗版本；可选玻璃外壳</small>
-          </div>
-          <div className="scrow-r">
-            <span className="skey">Forest · Parchment</span>
-          </div>
-        </div>
-        <div className="scrow">
-          <div className="scrow-l">
-            <b>状态动效</b>
-            <small>Poetic Glyphs 状态字形 · 逐帧切换、共享时钟与后台暂停</small>
-          </div>
-          <div className="scrow-r">
-            <span className="txt-xs txt-muted">已内置</span>
-          </div>
-        </div>
-        <div className="scrow">
-          <div className="scrow-l">
-            <b>品牌标识</b>
-            <small>保留真实模型提供方标识</small>
-          </div>
-          <div className="scrow-r">
-            <span className="txt-xs txt-muted">
-              Codex · Antigravity · Pi
-            </span>
           </div>
         </div>
       </div>
