@@ -16,8 +16,11 @@ import { desktop } from "../../ipc/desktop";
 import { pruneTurnFeedback } from "./feedback";
 import type { DetailItemDef, ParsedDiffLine, WorkbenchProps } from "./types";
 
+/**
+ * 会话详情卡可选显示项——唯一一份（设置页与卡片右键菜单共用）。
+ * 每一项只在有真实数据时渲染；「环境」没有真实来源，已移除（旧偏好里的 env 键会被忽略）。
+ */
 export const DETAIL_ITEMS: DetailItemDef[] = [
-  { key: "env", label: "环境", defaultOn: false },
   { key: "wt", label: "本地检出或工作树", defaultOn: true },
   { key: "editor", label: "在编辑器中打开", defaultOn: false },
   { key: "scripts", label: "项目脚本", defaultOn: true },
@@ -28,7 +31,7 @@ export const DETAIL_ITEMS: DetailItemDef[] = [
   { key: "server", label: "服务器", defaultOn: false },
   { key: "auto", label: "自动化", defaultOn: false },
   { key: "rel", label: "会话关系", defaultOn: true },
-  { key: "side", label: "侧聊", defaultOn: false },
+  { key: "side", label: "旁聊", defaultOn: false },
   { key: "tasks", label: "智能体任务", defaultOn: false },
   { key: "limits", label: "用量限制", defaultOn: true },
   { key: "ctx", label: "上下文窗口", defaultOn: true },

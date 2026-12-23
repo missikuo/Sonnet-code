@@ -10,7 +10,7 @@ import {
   type Task,
   type Workspace,
 } from "../../ipc";
-import { providerNames, type MenuEntry, type ProjectScript } from "../context";
+import { providerNames, type MenuEntry } from "../context";
 import type { WorkbenchProps } from "./types";
 import {
   DEFAULT_HIDDEN_DETAILS,
@@ -35,7 +35,6 @@ interface DetailsCardProps {
   onClose?: () => void;
 }
 
-const SCRIPTS: ProjectScript[] = ["dev", "test", "build"];
 
 function handleRowKey(e: KeyboardEvent<HTMLDivElement>, run: () => void) {
   if (e.key === "Enter" || e.key === " ") {
@@ -224,25 +223,6 @@ export function DetailsCard({
   const card3: ReactNode[] = [];
   const card4: ReactNode[] = [];
 
-  if (show("env")) {
-    const run = () => void invokeOpenExternal(wb, task.id, "folder");
-    card1.push(
-      <div
-        key="env"
-        className="t3r wb-clickable"
-        data-act="env"
-        role="button"
-        tabIndex={0}
-        onClick={run}
-        onKeyDown={(e) => handleRowKey(e, run)}
-      >
-        <Icon name="folder" />
-        <span className="t3l">环境</span>
-        <span className="t3v">本机 · Windows</span>
-      </div>,
-    );
-  }
-
   if (show("editor")) {
     const run = () => void invokeOpenExternal(wb, task.id, "editor");
     card1.push(
@@ -285,7 +265,7 @@ export function DetailsCard({
         <Icon name="layers" />
         <span className="t3l">{task.dir === "tree" ? "工作树" : "本地检出"}</span>
         <span className="t3v">
-          <span className="mono wb-t3-trunc">{wtLabel}</span>
+          <span className="wb-t3-trunc">{wtLabel}</span>
           {canSwitchDir && <Icon name="down" className="dd wb-t3-dd" />}
         </span>
       </div>,
@@ -307,44 +287,35 @@ export function DetailsCard({
         <Icon name="folder" />
         <span className="t3l">仓库</span>
         <span className="t3v">
-          <span className="mono wb-t3-trunc">{workspace.name}</span>
+          <span className="wb-t3-trunc">{workspace.name}</span>
         </span>
       </div>,
     );
   }
 
-  if (show("scripts")) {
+  // 只显示真实识别到的项目脚本；没识别到就不出现这一行（不再退回写死的 dev/test/build）
+  if (show("scripts") && detectedScripts.length > 0) {
     card1.push(
       <div key="scripts" className="t3r t3col">
         <Icon name="term" />
         <span className="t3l">项目脚本</span>
         <span className="t3chips">
-          {detectedScripts.length > 0
-            ? detectedScripts.slice(0, 6).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-tip={`${item.command} (${item.source})`}
-                  onClick={() => wb.showTerminal(true, "dev", item.command)}
-                >
-                  {item.label}
-                </button>
-              ))
-            : SCRIPTS.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => wb.showTerminal(true, name)}
-                >
-                  {name}
-                </button>
-              ))}
+          {detectedScripts.slice(0, 6).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              data-tip={`${item.command} (${item.source})`}
+              onClick={() => wb.showTerminal(true, "dev", item.command)}
+            >
+              {item.label}
+            </button>
+          ))}
         </span>
       </div>,
     );
   }
 
-  if (show("branch")) {
+  if (show("branch") && task.branch) {
     const run = () => wb.showInspector("prs");
     card2.push(
       <div
@@ -359,16 +330,13 @@ export function DetailsCard({
         <Icon name="branch" />
         <span className="t3l">分支与 PR</span>
         <span className="t3v">
-          <span className="mono wb-t3-trunc">{task.branch || "未创建"}</span>
-          {task.dir === "tree" && task.branch && (
-            <span className="t3pr wb-t3-pr">→ main</span>
-          )}
+          <span className="wb-t3-trunc">{task.branch}</span>
         </span>
       </div>,
     );
   }
 
-  if (show("changes")) {
+  if (show("changes") && task.files.length > 0) {
     const run = () => wb.showInspector("changes");
     card2.push(
       <div
@@ -383,17 +351,11 @@ export function DetailsCard({
         <Icon name="file" />
         <span className="t3l">更改</span>
         <span className="t3v">
-          {task.files.length > 0 ? (
-            <>
-              <span>{task.files.length} 个文件</span>
-              <span className="mono wb-t3-pr">
-                <span className="wb-add">+{totals.plus}</span>{" "}
-                <span className="wb-del">−{totals.minus}</span>
-              </span>
-            </>
-          ) : (
-            <span className="mut">无</span>
-          )}
+          <span>{task.files.length} 个文件</span>
+          <span className="t3num wb-t3-pr">
+            <span className="wb-add">+{totals.plus}</span>{" "}
+            <span className="wb-del">−{totals.minus}</span>
+          </span>
         </span>
       </div>,
     );
@@ -422,7 +384,7 @@ export function DetailsCard({
     );
   }
 
-  if (show("auto")) {
+  if (show("auto") && enabledAutos > 0) {
     const run = () => wb.navigate("auto");
     card3.push(
       <div
@@ -441,10 +403,9 @@ export function DetailsCard({
     );
   }
 
-  if (showServer) {
-    const primary = devServers[0] ?? null;
+  if (showServer && devServers.length > 0) {
+    const primary = devServers[0];
     const copyUrl = () => {
-      if (!primary) return;
       void navigator.clipboard
         .writeText(primary.url)
         .then(() => wb.notify(`已复制开发地址 ${primary.url}`))
@@ -453,37 +414,31 @@ export function DetailsCard({
     card3.push(
       <div
         key="server"
-        className={primary ? "t3r wb-clickable" : "t3r"}
-        role={primary ? "button" : undefined}
-        tabIndex={primary ? 0 : undefined}
-        data-tip={primary ? `点击复制 ${primary.url}` : "从终端输出自动识别本地开发服务器"}
-        onClick={primary ? copyUrl : undefined}
-        onKeyDown={primary ? (e) => handleRowKey(e, copyUrl) : undefined}
+        className="t3r wb-clickable"
+        role="button"
+        tabIndex={0}
+        data-tip={`点击复制 ${primary.url}`}
+        onClick={copyUrl}
+        onKeyDown={(e) => handleRowKey(e, copyUrl)}
       >
         <Icon name="term" />
         <span className="t3l">服务器</span>
-        <span className="t3v mono">
-          {primary ? (
-            devServers.length > 1 ? `:${primary.port} (+${devServers.length - 1})` : `:${primary.port}`
-          ) : (
-            <span className="mut">未检测</span>
-          )}
+        <span className="t3v t3num">
+          {devServers.length > 1
+            ? `:${primary.port} (+${devServers.length - 1})`
+            : `:${primary.port}`}
         </span>
       </div>,
     );
   }
 
-  if (showLoad) {
+  if (showLoad && hostLoad) {
     card4.push(
       <div key="load" className="t3r">
         <Icon name="gauge" />
         <span className="t3l">机器负载</span>
-        <span className="t3v mono">
-          {hostLoad ? (
-            `${hostLoad.memory_load_pct}% RAM · ${Math.round(hostLoad.process_working_set_bytes / (1024 * 1024))} MB`
-          ) : (
-            <span className="mut">未采集</span>
-          )}
+        <span className="t3v t3num">
+          {`${hostLoad.memory_load_pct}% RAM · ${Math.round(hostLoad.process_working_set_bytes / (1024 * 1024))} MB`}
         </span>
       </div>,
     );
@@ -522,9 +477,9 @@ export function DetailsCard({
     }
   }
 
-  if (show("side") && !task.parent_id && wb.createChildTask) {
-    const sideCount = childTasks.filter((c) => c.kind === "side").length;
-    const run = () => void wb.createChildTask?.(task.id, "side");
+  const sideCount = childTasks.filter((c) => c.kind === "side").length;
+  if (show("side") && sideCount > 0) {
+    const run = () => wb.showInspector("side");
     card3.push(
       <div
         key="side"
@@ -536,12 +491,12 @@ export function DetailsCard({
       >
         <Icon name="comment" />
         <span className="t3l">旁聊</span>
-        <span className="t3v">{sideCount > 0 ? `${sideCount} 个 · 新建` : "新建"}</span>
+        <span className="t3v">{sideCount} 个</span>
       </div>,
     );
   }
 
-  if (show("tasks")) {
+  if (show("tasks") && task.turns.length > 0) {
     card3.push(
       <div key="tasks" className="t3r">
         <Icon name="review" />
@@ -550,7 +505,7 @@ export function DetailsCard({
           {task.state === "run" ? (
             <>
               <Loader kind={stepAnimKind(task.state, task.title, lastTurn)} size={14} />
-              <span className="mono">{fmtMmss(elapsed)}</span>
+              <span className="t3num">{fmtMmss(elapsed)}</span>
             </>
           ) : task.state === "ask" ? (
             <>
@@ -572,41 +527,43 @@ export function DetailsCard({
     );
   }
 
-  if (show("ctx")) {
+  if (
+    show("ctx") &&
+    contextUsage.used != null &&
+    contextUsage.window != null &&
+    contextUsage.percent != null
+  ) {
+    const used = contextUsage.used;
+    const windowSize = contextUsage.window;
     card4.push(
       <div key="ctx-head" className="t3r t3col">
         <Icon name="layers" />
         <span className="t3l">上下文窗口</span>
         <span
-          className="t3v mono"
-          data-tip={
-            contextUsage.used == null || contextUsage.window == null
-              ? undefined
-              : `${contextUsage.used.toLocaleString()} / ${contextUsage.window.toLocaleString()} Token`
-          }
+          className="t3v t3num"
+          data-tip={`${used.toLocaleString()} / ${windowSize.toLocaleString()} Token`}
         >
-          {contextUsage.used == null || contextUsage.window == null
-            ? "未知"
-            : `${contextUsage.estimated ? "约 " : ""}${compactTokens(contextUsage.used)} / ${compactTokens(contextUsage.window)}`}
+          {`${contextUsage.estimated ? "约 " : ""}${compactTokens(used)} / ${compactTokens(windowSize)}`}
         </span>
       </div>,
       <div key="ctx-bar" className="t3bars">
         <div className="sq">
           <span>已用</span>
           <div className="sqb">
-            <i style={{ width: `${contextUsage.percent ?? 0}%` }} />
+            <i style={{ width: `${contextUsage.percent}%` }} />
           </div>
-          <b>{contextUsage.percent == null ? "—" : `${contextUsage.percent}%`}</b>
+          <b>{`${contextUsage.percent}%`}</b>
         </div>
       </div>,
     );
   }
 
-  if (show("limits")) {
-    const limitRows = [
-      { label: "5 小时", win: session },
-      { label: "本周", win: weekly },
-    ];
+  // 用量限制：只有绑定了账号、且至少一个窗口有剩余额度数据时才显示；没有数据的窗口不画空条
+  const limitRows = [
+    { label: "5 小时", win: session },
+    { label: "本周", win: weekly },
+  ].filter(({ win }) => win != null && win.remaining_pct != null);
+  if (show("limits") && profile && limitRows.length > 0) {
     const run = () => wb.navigate("usage");
     card4.push(
       <div
@@ -621,9 +578,7 @@ export function DetailsCard({
         <Icon name="gauge" />
         <span className="t3l">用量限制</span>
         <span className="t3v mut wb-t3-trunc">
-          {profile
-            ? `${providerNames[profile.provider]} · ${profile.label}`
-            : "未绑定账号"}
+          {`${providerNames[profile.provider]} · ${profile.label}`}
         </span>
       </div>,
       <div key="limits-bars" className="t3bars">
@@ -704,7 +659,7 @@ export function DetailsCard({
       ) : (
         <div className="t3card">
           {headerBar}
-          <div className="blank">所有项目都已隐藏</div>
+          <div className="blank">暂无可显示的内容 · 右键选择显示项</div>
         </div>
       )}
     </div>
