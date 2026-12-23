@@ -246,7 +246,10 @@ function emit() {
 }
 
 function setItems(next: IllustrationMeta[]) {
-  items = [...next].sort((a, b) => a.addedAt - b.addedAt);
+  // 按导入时间排序；时间相同时按 id 兜底，保证顺序稳定——浅色 / 深色两组靠这个顺序一一配对
+  items = [...next].sort(
+    (a, b) => a.addedAt - b.addedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
   emit();
 }
 
@@ -577,7 +580,7 @@ export function illustrationsFor(
   return list.filter((item) => item.role === role && item.tone === tone);
 }
 
-/** 打乱时每个用途用不同的种子，三个位置不会「同步」换图。 */
+/** 打乱时每个用途用不同的种子，三个位置不会「同步」换图；种子与明暗无关，浅色 / 深色两组洗出同样的顺序。 */
 function roleSalt(role: IllustrationRole): number {
   return ILLUSTRATION_ROLES.findIndex((r) => r.value === role) + 1;
 }
@@ -587,6 +590,8 @@ function roleSalt(role: IllustrationRole): number {
  * - 先在「同用途 + 同明暗」的图里选；
  * - 深色主题下这一组没有图时，退回浅色图，并标记 dimmed（由 CSS 整体压暗，不反相）；
  * - 浅色主题从不用深色图。都没有时返回 null。
+ * - 浅色、深色两组用同一个「今天第几张」（同样的日期、同样的种子），所以两组按相同顺序导入、
+ *   张数相同时，切换主题就换成同一幅画的另一版本。
  */
 export function pickToday(
   list: readonly IllustrationMeta[],

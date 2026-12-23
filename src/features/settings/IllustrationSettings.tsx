@@ -102,6 +102,8 @@ export function IllustrationSettings() {
             <small>
               可一次选多张。导入时缩到长边 1600 像素并压缩，按亮度自动标浅色 /
               深色；只保存在这台电脑上，不会上传，也不会打包进应用
+              <br />
+              浅色、深色两版按相同顺序导入即自动配对，切换主题时显示同一幅画
             </small>
           </div>
           <div className="scrow-r">
