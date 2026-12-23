@@ -38,11 +38,12 @@ export interface GlobalShortcutDeps extends Pick<
   menuState: MenuState | null;
   setMenuState: Dispatch<SetStateAction<MenuState | null>>;
   dialog: DialogRequest | null;
-  setDialog: Dispatch<SetStateAction<DialogRequest | null>>;
   paletteOpen: boolean;
   setPaletteOpen: Dispatch<SetStateAction<boolean>>;
   setFocusMode: Dispatch<SetStateAction<boolean>>;
-  setInspector: Dispatch<SetStateAction<InspectorTab | null>>;
+  inspector: InspectorTab | null;
+  showInspector: ViewProps["showInspector"];
+  dismissPane: () => boolean;
   setTerminalOpen: Dispatch<SetStateAction<boolean>>;
   setSnapshot: Dispatch<SetStateAction<DesktopSnapshot>>;
   undoRef: MutableRefObject<(() => Promise<unknown> | void) | null>;
@@ -66,11 +67,12 @@ export function useGlobalShortcuts({
   menuState,
   setMenuState,
   dialog,
-  setDialog,
   paletteOpen,
   setPaletteOpen,
   setFocusMode,
-  setInspector,
+  inspector,
+  showInspector,
+  dismissPane,
   setTerminalOpen,
   setSnapshot,
   undoRef,
@@ -88,7 +90,19 @@ export function useGlobalShortcuts({
 }: GlobalShortcutDeps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (view === "onboarding") return;
+      if (
+        view === "onboarding" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229
+      )
+        return;
+      if (event.repeat && (event.key === "Escape" || event.ctrlKey)) return;
+      if (
+        dialog ||
+        document.querySelector(".set-modal, .scrim.show:not(.clear)")
+      )
+        return;
 
       const target = event.target as HTMLElement | null;
       const inEditable =
@@ -99,14 +113,10 @@ export function useGlobalShortcuts({
       if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
         if (menuState) setMenuState(null);
-        if (dialog) {
-          if (dialog.kind === "confirm") dialog.resolve(false);
-          else dialog.resolve(null);
-          setDialog(null);
-        }
         setPaletteOpen((v) => !v);
         return;
       }
+      if (menuState || paletteOpen) return;
       if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
         void newTask().catch(reportError);
@@ -120,7 +130,7 @@ export function useGlobalShortcuts({
       if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "b") {
         if (view === "work" || view === "review") {
           event.preventDefault();
-          setInspector((v) => (v ? null : "changes"));
+          showInspector(inspector ? null : "changes");
         }
         return;
       }
@@ -167,7 +177,7 @@ export function useGlobalShortcuts({
           historyIdxRef.current = nextIdx;
           setView(entry.view);
           if (entry.view !== "work" && entry.view !== "review") {
-            setInspector(null);
+            showInspector(null);
           }
           setSnapshot((prev) => ({
             ...prev,
@@ -205,6 +215,11 @@ export function useGlobalShortcuts({
         !paletteOpen &&
         !hasOpenOverlay()
       ) {
+        if (target instanceof Element && target.closest(".term")) return;
+        if (dismissPane()) {
+          event.preventDefault();
+          return;
+        }
         if (view === "work" && task && live(task)) {
           const lastTurn = task.turns[task.turns.length - 1];
           if (lastTurn) {
@@ -222,6 +237,9 @@ export function useGlobalShortcuts({
     return () => window.removeEventListener("keydown", onKey);
   }, [
     dialog,
+    dismissPane,
+    inspector,
+    showInspector,
     editTask,
     handleStop,
     menuState,

@@ -5,15 +5,11 @@
  * - .picon   条目左侧 36px 图标方块
  * - .prow-*  条目标题 15/500 + 一行 --text-3 描述
  */
-:root {
-  /* 列表条目标题：规格指定 15px（介于 --fs-md 与 --fs-lg 之间，仅此处使用） */
-  --fs-row-title: 15px;
-}
 
 .ptabs {
   display: flex;
   align-items: center;
-  gap: var(--sp-4);
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -21,7 +17,7 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--space-1);
   height: 28px;
   padding: 0;
   border: 0;
@@ -33,8 +29,10 @@
   transition: color var(--dur-1) var(--ease-std);
 }
 
-.ptabs button:hover {
+@media (hover: hover) {
+  .ptabs button:hover {
   color: var(--text-2);
+}
 }
 
 .ptabs button.on,
@@ -52,15 +50,15 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .pchips button {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--space-1);
   height: 26px;
-  padding: 0 10px;
+  padding: 0 var(--space-3);
   border: 1px solid var(--border-3);
   border-radius: var(--r-full);
   background: var(--clear);
@@ -74,9 +72,11 @@
     color var(--dur-1) var(--ease-std);
 }
 
-.pchips button:hover {
+@media (hover: hover) {
+  .pchips button:hover {
   background: var(--fill-3);
   color: var(--text);
+}
 }
 
 .pchips button.on,
@@ -103,9 +103,9 @@
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: var(--sp-4);
+  gap: var(--space-6);
   flex-wrap: wrap;
-  margin: -6px 0 var(--sp-3);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
 }
 
 .pbar .sp {
@@ -147,7 +147,7 @@
 }
 
 .prow-sub {
-  margin-top: 3px;
+  margin-top: var(--space-1);
   font: var(--fw-regular) var(--fs-sm) / var(--lh-small) var(--font);
   color: var(--text-3);
   overflow: hidden;

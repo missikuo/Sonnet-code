@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { Icon, Loader } from "../../components/visual";
+import { Switch } from "../../components/ui";
 import {
   desktop,
   type PullRequestCheck,
@@ -262,14 +263,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
         />
         <div className="wb-pr-form-row">
           <label className="wb-pr-check-label">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={newDraft}
-              aria-label="创建为草稿"
-              className={`sw ${newDraft ? "on" : ""}`}
-              onClick={() => setNewDraft((v) => !v)}
-            />
+            <Switch label="创建为草稿" checked={newDraft} onToggle={() => setNewDraft((v) => !v)} />
             <span>草稿 PR</span>
           </label>
           <span className="sp" />

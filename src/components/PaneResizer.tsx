@@ -11,7 +11,7 @@ import {
   type PaneId,
 } from "../state/paneWidths";
 
-const KEY_STEP = 8;
+const KEY_STEP = 12;
 
 interface PaneResizerProps {
   pane: PaneId;
@@ -25,6 +25,8 @@ export function PaneResizer({ pane, edge, label, controls }: PaneResizerProps) {
   const spec = PANE_SPECS[pane];
   const [width, setWidth] = useState(() => readPaneWidths()[pane]);
   const widthRef = useRef(width);
+  const handle = useRef<HTMLDivElement>(null);
+  const [maximum, setMaximum] = useState(spec.max);
   const frame = useRef(0);
   const drag = useRef<{
     startX: number;
@@ -35,14 +37,14 @@ export function PaneResizer({ pane, edge, label, controls }: PaneResizerProps) {
 
   const schedule = useCallback(
     (next: number) => {
-      widthRef.current = clampPaneWidth(pane, next);
+      widthRef.current = Math.min(maximum, clampPaneWidth(pane, next));
       if (frame.current) return;
       frame.current = requestAnimationFrame(() => {
         frame.current = 0;
         applyPaneWidth(pane, widthRef.current);
       });
     },
-    [pane],
+    [pane, maximum],
   );
 
   const commit = useCallback(
@@ -58,10 +60,31 @@ export function PaneResizer({ pane, edge, label, controls }: PaneResizerProps) {
 
   useEffect(() => {
     applyPaneWidth(pane, widthRef.current);
-    return () => {
-      if (frame.current) cancelAnimationFrame(frame.current);
+    const app = handle.current?.parentElement;
+    if (!app) return;
+    const measure = () => {
+      const limit = parseFloat(
+        getComputedStyle(app).getPropertyValue(`--${pane}-limit`),
+      );
+      setMaximum(
+        Number.isFinite(limit) ? clampPaneWidth(pane, limit) : spec.max,
+      );
     };
-  }, [pane]);
+    const observer = new ResizeObserver(measure);
+    observer.observe(app);
+    const main = app.querySelector(".mainc");
+    if (main) observer.observe(main);
+    const inspector = app.querySelector("#insp");
+    if (inspector) observer.observe(inspector);
+    measure();
+    return () => {
+      observer.disconnect();
+      if (frame.current) cancelAnimationFrame(frame.current);
+      frame.current = 0;
+      if (drag.current)
+        document.documentElement.classList.remove("pane-resizing");
+    };
+  }, [pane, spec.max]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -69,7 +92,7 @@ export function PaneResizer({ pane, edge, label, controls }: PaneResizerProps) {
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
       startX: event.clientX,
-      startW: widthRef.current,
+      startW: Math.min(widthRef.current, maximum),
       pointerId: event.pointerId,
     };
     document.documentElement.classList.add("pane-resizing");
@@ -104,10 +127,11 @@ export function PaneResizer({ pane, edge, label, controls }: PaneResizerProps) {
     const grow = edge === "right" ? "ArrowRight" : "ArrowLeft";
     const shrink = edge === "right" ? "ArrowLeft" : "ArrowRight";
     let next: number | null = null;
-    if (event.key === grow) next = widthRef.current + KEY_STEP;
-    else if (event.key === shrink) next = widthRef.current - KEY_STEP;
+    const current = Math.min(widthRef.current, maximum);
+    if (event.key === grow) next = Math.min(maximum, current + KEY_STEP);
+    else if (event.key === shrink) next = current - KEY_STEP;
     else if (event.key === "Home") next = spec.min;
-    else if (event.key === "End") next = spec.max;
+    else if (event.key === "End") next = maximum;
     else if (event.key === "Enter") next = spec.def;
     if (next === null) return;
     event.preventDefault();
@@ -116,20 +140,22 @@ export function PaneResizer({ pane, edge, label, controls }: PaneResizerProps) {
 
   return (
     <div
+      ref={handle}
       className={`pane-resizer ${edge} pane-${pane} ${dragging ? "drag" : ""}`.trim()}
       role="separator"
       aria-orientation="vertical"
       aria-label={label}
       aria-controls={controls}
       aria-valuemin={spec.min}
-      aria-valuemax={spec.max}
-      aria-valuenow={width}
+      aria-valuemax={maximum}
+      aria-valuenow={Math.min(width, maximum)}
       tabIndex={0}
-      title={`${label}（拖动调整，双击恢复 ${spec.def}px）`}
+      data-tip={`${label} · 双击恢复 ${spec.def}px`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       onDoubleClick={() => commit(spec.def)}
       onKeyDown={onKeyDown}
     />

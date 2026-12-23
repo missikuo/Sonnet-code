@@ -520,23 +520,27 @@ export function BoardView(props: BoardViewProps): JSX.Element {
         >
           <div className="it1">
             <span className="sti">{renderStatusMark(task)}</span>
-            <b title={task.title}>{task.title}</b>
-            {task.unread && task.state !== "ask" && (
-              <span className="udot" title="未读" />
-            )}
-            {badgeCls ? (
-              <span className={badgeCls}>
-                {stateNames[task.state]}
-                {elapsedText && task.state !== "wait" ? (
-                  <span className="board-tag-elapsed">· {elapsedText}</span>
-                ) : null}
+            <div className="it1-body">
+              <b title={task.title}>{task.title}</b>
+              <span className="it1-meta">
+                {task.unread && task.state !== "ask" && (
+                  <span className="udot" title="未读" />
+                )}
+                {badgeCls ? (
+                  <span className={badgeCls}>
+                    {stateNames[task.state]}
+                    {elapsedText && task.state !== "wait" ? (
+                      <span className="board-tag-elapsed">· {elapsedText}</span>
+                    ) : null}
+                  </span>
+                ) : (
+                  <span className="board-state-time">
+                    {stateNames[task.state]}
+                    {elapsedText ? ` · ${elapsedText}` : ""}
+                  </span>
+                )}
               </span>
-            ) : (
-              <span className="board-state-time">
-                {stateNames[task.state]}
-                {elapsedText ? ` · ${elapsedText}` : ""}
-              </span>
-            )}
+            </div>
           </div>
 
           <div className="it2">

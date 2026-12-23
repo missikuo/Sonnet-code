@@ -295,11 +295,11 @@ function renderListItems(items: ListItem[]): ReactNode[] {
           {renderInline(item.text, item.key)}
           {item.children.length > 0 &&
             (childOrdered ? (
-              <ol style={{ paddingLeft: 20, marginTop: 4 }}>
+              <ol style={{ paddingLeft: "var(--space-7)", marginTop: "var(--space-1)" }}>
                 {renderListItems(item.children)}
               </ol>
             ) : (
-              <ul style={{ marginTop: 4 }}>{renderListItems(item.children)}</ul>
+              <ul style={{ marginTop: "var(--space-1)" }}>{renderListItems(item.children)}</ul>
             ))}
         </span>
       </li>
@@ -443,7 +443,7 @@ export function MarkdownView({ text }: { text: string }) {
       i = parsed.nextIndex;
       blocks.push(
         parsed.ordered ? (
-          <ol key={`ol-${start}`} style={{ paddingLeft: 20 }}>
+          <ol key={`ol-${start}`} style={{ paddingLeft: "var(--space-7)" }}>
             {renderListItems(parsed.items)}
           </ol>
         ) : (

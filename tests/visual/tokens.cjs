@@ -21,6 +21,8 @@ function checkSource() {
       /(?:border(?:-\w+)*-radius|box-shadow|text-shadow|borderRadius|boxShadow|textShadow)\s*:\s*['"]?(?:-?\d|inset\b)/,
       /(?:\d*\.)?\d+(?:ms|s)\b/,
       /\b(?:setTimeout|setInterval)\([^;\n]*,\s*[\d_]+\s*\)/,
+      /(?:^|[;{\s])(?:gap|row-gap|column-gap|(?:padding|margin)(?:-[a-z-]+)?)\s*:[^;{}]*?\b[1-9]\d*px\b/,
+      /\b(?:gap|rowGap|columnGap|(?:margin|padding)(?:Top|Bottom|Left|Right|Inline|Block)?)\s*:\s*-?[1-9]\d*\b/,
     ]
     for (const line of text.split('\n')) {
       if (line.trimStart().startsWith('//')) continue

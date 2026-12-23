@@ -8,7 +8,7 @@ import {
   useProfileStatuses,
 } from "./ipc/accounts";
 import { isTauri } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { WindowControls } from "./components/ui/WindowControls";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   Suspense,
@@ -21,7 +21,6 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
-  type SetStateAction,
 } from "react";
 import {
   Dialog,
@@ -32,6 +31,7 @@ import {
   type DialogRequest,
   type MenuState,
   type PaletteItem,
+  useSidebar,
 } from "./components/ui";
 import {
   BrandMark,
@@ -140,7 +140,6 @@ const UsageView = lazy(() =>
   import("./features/usage").then((m) => ({ default: m.UsageView })),
 );
 
-const tauriWindow = isTauri() ? getCurrentWindow() : null;
 const MAX_TERMINAL_BUFFER = 65_536;
 const VIEW_LABELS: Record<View, string> = {
   work: "工作台",
@@ -180,7 +179,6 @@ export default function App() {
   // 首次打开后保持挂载（关闭时由对话框自己播完退场动画再卸载内容）
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [inspector, setInspector] = useState<InspectorTab | null>(null);
-  const [focusMode, setFocusMode] = useState(false);
   // 任务监控「固定」：只存本机，固定后切换会话 / 回到工作台时保持打开。
   const [inspectorPinned, setInspectorPinned] = useState<boolean>(() => {
     try {
@@ -212,6 +210,14 @@ export default function App() {
   const [menuState, setMenuState] = useState<MenuState | null>(null);
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const showInspectorHere = Boolean(
+    inspector && (view === "work" || view === "review"),
+  );
+  const sidebar = useSidebar(
+    Boolean(menuState || dialog || paletteOpen || settingsOpen),
+    showInspectorHere || (view === "work" && codePath !== null),
+  );
+  const { focusMode, setFocusMode, setClosed: closeDrawer } = sidebar;
 
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
@@ -708,6 +714,7 @@ export default function App() {
 
   const navigate = useCallback(
     (next: NavTarget, tab?: SettingsTab) => {
+      closeDrawer(true);
       if (tab) setSettingsTab(tab);
       if (next === "settings") {
         // 设置以弹出对话框打开，底下的视图保持不动
@@ -724,13 +731,14 @@ export default function App() {
         snapshotRef.current.active_task,
       );
     },
-    [pushHistory],
+    [pushHistory, closeDrawer],
   );
 
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const openTask = useCallback(
     (id: string, targetView: View = "work") => {
+      closeDrawer(true);
       const ownerWs = snapshotRef.current.workspaces.find((ws) =>
         ws.tasks.some((t) => t.id === id),
       );
@@ -758,11 +766,12 @@ export default function App() {
         void desktop.editTask(id, { kind: "read" }).catch(() => {});
       }
     },
-    [pushHistory],
+    [pushHistory, closeDrawer],
   );
 
   const newTask = useCallback(
     async (worktreeBase?: string) => {
+      closeDrawer(true);
       const ws = workspaceRef.current;
       if (!ws) {
         notify("请先选择一个项目文件夹");
@@ -807,7 +816,7 @@ export default function App() {
       setView("work");
       pushHistory("work", ws.id, created.id);
     },
-    [notify, pushHistory],
+    [notify, pushHistory, closeDrawer],
   );
 
   const createChildTask = useCallback(
@@ -1360,18 +1369,6 @@ export default function App() {
     [unpinInspector],
   );
 
-  // 快捷键切换任务监控：收起时同样取消固定。
-  const setInspectorByUser = useCallback(
-    (update: SetStateAction<InspectorTab | null>) => {
-      setInspector((prev) => {
-        const next = typeof update === "function" ? update(prev) : update;
-        if (next === null && prev !== null) queueMicrotask(unpinInspector);
-        return next;
-      });
-    },
-    [unpinInspector],
-  );
-
   const showReview = useCallback((path?: string, turnId?: string) => {
     setReviewPath(path ?? null);
     setReviewTurnId(turnId ?? null);
@@ -1384,16 +1381,17 @@ export default function App() {
     if (path !== null) setInspector(null);
   }, []);
 
+  const detailsOpen =
+    codePath === null &&
+    !showInspectorHere &&
+    (detailsMode === "on" || (detailsMode === "auto" && isWideViewport));
   const toggleDetails = useCallback(() => {
-    setDetailsMode((prev) => {
-      if (prev === "auto") {
-        return typeof window !== "undefined" && window.innerWidth < 1280
-          ? "on"
-          : "off";
-      }
-      return prev === "on" ? "off" : "on";
-    });
-  }, []);
+    if (!detailsOpen) {
+      showCode(null);
+      showInspector(null);
+    }
+    setDetailsMode(detailsOpen ? "off" : "on");
+  }, [detailsOpen, showCode, showInspector]);
 
   const handleToggleCode = useCallback(() => {
     if (codePath !== null) {
@@ -1644,11 +1642,18 @@ export default function App() {
     menuState,
     setMenuState,
     dialog,
-    setDialog,
     paletteOpen,
     setPaletteOpen,
     setFocusMode,
-    setInspector: setInspectorByUser,
+    inspector,
+    showInspector,
+    dismissPane: () => {
+      if (showInspectorHere) showInspector(null);
+      else if (view === "work" && codePath !== null) showCode(null);
+      else if (view === "work" && detailsMode === "on") setDetailsMode("off");
+      else return false;
+      return true;
+    },
     setTerminalOpen,
     setSnapshot,
     undoRef,
@@ -1865,9 +1870,6 @@ export default function App() {
   const totals = diffTotals(task);
   const activeProfile =
     snapshot.profiles.find((p) => p.id === task?.profile_id) ?? null;
-  const showInspectorHere = Boolean(
-    inspector && (view === "work" || view === "review"),
-  );
   const isOnboarding = view === "onboarding";
   const toggleInspectorPin = useCallback(() => {
     setInspectorPinned((prev) => {
@@ -1888,8 +1890,6 @@ export default function App() {
   }, [inspectorPinned, inspector, codePath, view, pinnedTaskId]);
   const isExistingConversation =
     view === "work" && Boolean(task) && !isNewTask(task);
-  const detailsOpen =
-    detailsMode === "on" || (detailsMode === "auto" && isWideViewport);
   const contextUsage = task ? estimateContextPct(task) : null;
 
   const settleTask = useCallback(
@@ -2134,6 +2134,7 @@ export default function App() {
         role="button"
         tabIndex={0}
         draggable={false}
+        aria-current={isActive ? "page" : undefined}
         data-task-id={item.id}
         data-settle-drag={
           !isChild && dragMode === "settle" ? "true" : undefined
@@ -2142,10 +2143,26 @@ export default function App() {
           !isChild && dragMode === "restore" ? "true" : undefined
         }
         className={`sess${isChild ? " child" : ""}${isActive ? " act" : ""}${item.unread ? " unread" : ""}`}
-        data-tip={item.branch || stateNames[item.state]}
+        data-tip={`${item.title || "新会话"} · ${item.branch || stateNames[item.state]}`}
         onClick={() => openTask(item.id, "work")}
         onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
+          if (
+            event.target !== event.currentTarget ||
+            event.nativeEvent.isComposing
+          )
+            return;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            const rows = Array.from(
+              sidebar.panel.current?.querySelectorAll<HTMLElement>(
+                ".sess[data-task-id]",
+              ) ?? [],
+            ).filter((row) => row.getClientRects().length);
+            const next =
+              rows.indexOf(event.currentTarget) +
+              (event.key === "ArrowDown" ? 1 : -1);
+            rows[next]?.focus();
+          } else if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             openTask(item.id, "work");
           }
@@ -2184,7 +2201,7 @@ export default function App() {
         )}
         <span className="tt">{item.title || "新会话"}</span>
         {isPinnedTask(item) && <Icon name="pin" className="pin-ic" />}
-        {item.unread && <span className="udot" />}
+        {item.unread && item.state !== "ask" && <span className="udot" />}
         {meta}
       </div>
     );
@@ -2645,36 +2662,7 @@ export default function App() {
     WebkitAppRegion: "drag",
   } as CSSProperties;
 
-  const noDragStyle: CSSProperties = {
-    WebkitAppRegion: "no-drag",
-  } as CSSProperties;
-
-  const windowControls = tauriWindow ? (
-    <div className="win" style={noDragStyle}>
-      <button
-        type="button"
-        aria-label="最小化"
-        onClick={() => void tauriWindow.minimize()}
-      >
-        ─
-      </button>
-      <button
-        type="button"
-        aria-label="最大化或还原"
-        onClick={() => void tauriWindow.toggleMaximize()}
-      >
-        □
-      </button>
-      <button
-        type="button"
-        className="close"
-        aria-label="关闭"
-        onClick={() => void tauriWindow.close()}
-      >
-        ✕
-      </button>
-    </div>
-  ) : null;
+  const windowControls = <WindowControls onError={reportError} />;
 
   // 输入框下方的一行 meta（审阅页则贴在正文卡底部）：
   // 工作区 · 本地/工作树 · 分支 · 上下文占用%。
@@ -2685,6 +2673,7 @@ export default function App() {
           <>
             <button
               type="button"
+              className="cmeta-ws"
               data-tip="切换项目"
               onClick={(event) => openWorkspaceMenu(event.currentTarget)}
             >
@@ -2740,7 +2729,7 @@ export default function App() {
     <div className={isOnboarding ? "onboarding" : ""}>
       {isOnboarding ? (
         <>
-          {tauriWindow && (
+          {isTauri() && (
             <div data-tauri-drag-region style={dragBarStyle}>
               {windowControls}
             </div>
@@ -2752,9 +2741,24 @@ export default function App() {
       ) : (
         <div
           className={`app ${showInspectorHere ? "withinsp" : ""} ${focusMode ? "focus" : ""} ${terminalOpen ? "tm" : ""}`.trim()}
+          data-sidebar={sidebar.compact ? "overlay" : "docked"}
         >
           {asciiBackground && <AsciiBackground reduceMotion={reduceMotion} />}
-          <aside className="side" id="side">
+          {sidebar.drawer && (
+            <div
+              className="drawer-shade"
+              aria-hidden="true"
+              onClick={() => closeDrawer(true)}
+            />
+          )}
+          <aside
+            className="side"
+            id="side"
+            ref={sidebar.panel}
+            role={sidebar.drawer ? "dialog" : undefined}
+            aria-modal={sidebar.drawer || undefined}
+            aria-label="项目与会话"
+          >
             <div className="sbh" data-tauri-drag-region>
               <button
                 type="button"
@@ -3093,7 +3097,7 @@ export default function App() {
               </div>
             </div>
           </aside>
-          {!focusMode && (
+          {!focusMode && !sidebar.compact && (
             <PaneResizer
               pane="side"
               edge="right"
@@ -3101,7 +3105,7 @@ export default function App() {
               controls="side"
             />
           )}
-          {showInspectorHere && (
+          {showInspectorHere && !sidebar.drawer && (
             <PaneResizer
               pane="insp"
               edge="left"
@@ -3110,11 +3114,14 @@ export default function App() {
             />
           )}
 
-          <div className="mainc">
+          <div className="mainc" inert={sidebar.drawer}>
             <header data-tauri-drag-region>
               <button
                 type="button"
                 className="ib sbopen"
+                ref={sidebar.trigger}
+                aria-expanded={!focusMode}
+                aria-controls="side"
                 data-tip="展开侧边栏 · Ctrl B"
                 aria-label="展开侧边栏"
                 onClick={() => setFocusMode(false)}
@@ -3158,11 +3165,9 @@ export default function App() {
                   <span className="hacts">
                     <button
                       type="button"
-                      className={`ib ${detailsOpen && codePath === null && !showInspectorHere ? "on" : ""}`.trim()}
+                      className={`ib ${detailsOpen ? "on" : ""}`.trim()}
                       aria-label="会话详情"
-                      aria-pressed={
-                        detailsOpen && codePath === null && !showInspectorHere
-                      }
+                      aria-pressed={detailsOpen}
                       data-tip="会话详情"
                       onClick={toggleDetails}
                     >
@@ -3180,7 +3185,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      className="ib"
+                      className="ib task-options"
                       aria-label="会话选项"
                       data-tip="会话选项"
                       onClick={(event) => taskMenu(event.currentTarget, task)}
@@ -3199,11 +3204,13 @@ export default function App() {
                 >
                   <Icon name="search" />
                 </button>
-                {totals.count > 0 && (
+                {totals.count > 0 && (view === "work" || view === "review") && (
                   <button
                     type="button"
                     className={`chg ${showInspectorHere ? "on" : ""}`.trim()}
                     data-tip="变更栏 · Ctrl Shift B"
+                    aria-expanded={showInspectorHere}
+                    aria-controls={showInspectorHere ? "insp" : undefined}
                     onClick={() =>
                       showInspector(showInspectorHere ? null : "changes")
                     }
@@ -3215,7 +3222,7 @@ export default function App() {
                 )}
                 <button
                   type="button"
-                  className={`ib ${focusMode ? "on" : ""}`.trim()}
+                  className={`ib focus-toggle ${focusMode ? "on" : ""}`.trim()}
                   data-tip="专注模式 · Ctrl B"
                   aria-label="切换专注模式"
                   onClick={() => setFocusMode((v) => !v)}
@@ -3224,7 +3231,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className={`ib ${terminalOpen ? "on" : ""}`.trim()}
+                  className={`ib terminal-toggle ${terminalOpen ? "on" : ""}`.trim()}
                   data-tip="终端 · Ctrl `"
                   aria-label="切换终端"
                   aria-pressed={terminalOpen}

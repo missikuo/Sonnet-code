@@ -92,7 +92,7 @@ export function SettingsDialog({ open, onClose, ...props }: SettingsDialogProps)
       const root = dialogRef.current;
       if (!root) return;
       const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        (el) => el.offsetParent !== null || el === document.activeElement,
+        (el) => el.tabIndex >= 0 && (el.offsetParent !== null || el === document.activeElement),
       );
       if (focusables.length === 0) {
         event.preventDefault();

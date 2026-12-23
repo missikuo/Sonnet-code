@@ -19,17 +19,17 @@
 #v-usage .uhead {
   display: flex;
   align-items: baseline;
-  gap: 14px;
-  padding: 14px 0 18px;
+  gap: var(--space-5);
+  padding: var(--space-5) 0 var(--space-6);
 }
 
 #v-usage .uhead .acts {
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 #v-usage .upbar {
-  margin-top: -6px;
-  margin-bottom: var(--sp-3);
+  margin-top: calc(-1 * var(--space-2));
+  margin-bottom: var(--space-4);
 }
 
 #v-usage .ufilters button .k {
@@ -44,14 +44,14 @@
 
 #v-usage .ufilters button .i {
   color: var(--text-3);
-  margin-right: -2px;
+  margin-right: calc(-1 * var(--space-1));
 }
 
 #v-usage .ubody {
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--fill2) var(--clear);
-  padding-right: 4px;
+  padding-right: var(--space-1);
 }
 
 #v-usage .ubody::-webkit-scrollbar {
@@ -79,26 +79,26 @@
   display: inline-flex;
   align-items: center;
   height: 18px;
-  padding: 0 6px;
+  padding: 0 var(--space-2);
   border-radius: var(--r-xs);
   background: var(--fill);
   color: var(--muted);
   font: var(--fs-2xs) var(--font);
   letter-spacing: 0;
-  margin-left: 8px;
+  margin-left: var(--space-3);
   vertical-align: middle;
 }
 
 .usage-empty-hint {
   color: var(--faint);
   font-size: var(--fs-xs);
-  padding: 6px 0;
+  padding: var(--space-2) 0;
 }
 
 .usage-filter-note {
   color: var(--faint);
   font-size: var(--fs-xs);
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 .usage-chart-wrap {
@@ -115,9 +115,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-3);
   flex-wrap: wrap;
-  margin-bottom: 6px;
+  margin-bottom: var(--space-2);
 }
 
 .usage-axis-label {
@@ -142,21 +142,21 @@
 @container usage (max-width: 780px) {
   .ugrid {
     grid-template-columns: 1fr;
-    row-gap: 20px;
+    row-gap: var(--space-7);
   }
   .u5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .u2 {
     grid-template-columns: 1fr;
-    gap: 24px;
+    gap: var(--space-8);
   }
 }
 
 @media (max-width: 1180px) {
   #v-usage .ugrid {
     grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
-    column-gap: 24px;
+    column-gap: var(--space-8);
   }
   #v-usage .u5 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -166,14 +166,14 @@
 @media (max-width: 960px) {
   #v-usage .ugrid {
     grid-template-columns: 1fr;
-    row-gap: 20px;
+    row-gap: var(--space-7);
   }
   #v-usage .u5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   #v-usage .u2 {
     grid-template-columns: 1fr;
-    gap: 24px;
+    gap: var(--space-8);
   }
 }
 
@@ -181,12 +181,12 @@
   text-align: center !important;
   color: var(--faint) !important;
   font-family: var(--font) !important;
-  padding: 20px 0 !important;
+  padding: var(--space-7) 0 !important;
 }
 
 .usage-table-wrap {
   overflow-x: auto;
-  margin-bottom: 28px;
+  margin-bottom: var(--space-9);
 }
 
 /* 限制页签：按提供方分组，每个账号一张卡片；每个额度窗口一行：标签 · 6px 细轨 · 剩余与重置时间。
@@ -194,20 +194,20 @@
 .ulim {
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: 4px 0 32px;
+  gap: var(--space-9);
+  padding: var(--space-1) 0 var(--space-11);
 }
 
 .ulim-group {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .ulim-prov {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-3);
   min-height: 20px;
   font-size: var(--fs-md);
 }
@@ -225,8 +225,8 @@
 .ulim-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px;
+  gap: var(--space-5);
+  padding: var(--space-5);
   border: 1px solid var(--border-3);
   border-radius: var(--r-lg);
   background: var(--content);
@@ -235,7 +235,7 @@
 .ulim-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-width: 0;
   min-height: 28px;
 }
@@ -243,7 +243,7 @@
 .ulim-who {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-3);
   flex: 1;
   min-width: 0;
 }
@@ -271,20 +271,20 @@
 
 .ulim-head .btn {
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--space-3);
   font-size: var(--fs-sm);
 }
 
 .ulim-inuse {
   font-size: var(--fs-sm);
   color: var(--muted);
-  padding: 0 10px;
+  padding: 0 var(--space-3);
 }
 
 .ulim-rows {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-5);
 }
 
 .ulim-row {
@@ -292,7 +292,7 @@
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr) 150px;
   align-items: center;
-  column-gap: 20px;
+  column-gap: var(--space-7);
 }
 
 /* 警告色压一点饱和度：深色主题的 --warn 是纯琥珀，6px 细条上也偏刺眼 */
@@ -331,7 +331,7 @@
   top: -3px;
   bottom: -3px;
   width: 2px;
-  margin-left: -1px;
+  margin-left: calc(-1 * var(--hairline));
   border-radius: var(--r-line);
   background: var(--text-3);
 }
@@ -346,7 +346,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
   text-align: right;
 }
@@ -362,7 +362,7 @@
   font-size: var(--fs-xs);
   font-weight: 400;
   color: var(--muted);
-  margin-left: 4px;
+  margin-left: var(--space-1);
 }
 
 .ulim-val b.unknown {
@@ -388,20 +388,20 @@
 
 .ulim-meta {
   color: var(--faint);
-  margin-top: -2px;
+  margin-top: calc(-1 * var(--space-1));
 }
 
 @container usage (max-width: 760px) {
   .ulim-row {
     grid-template-columns: 96px minmax(0, 1fr) 128px;
-    column-gap: 14px;
+    column-gap: var(--space-5);
   }
 }
 
 @container usage (max-width: 480px) {
   .ulim-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 6px;
+    row-gap: var(--space-2);
   }
   .ulim-track {
     grid-column: 1 / -1;
@@ -410,6 +410,6 @@
   .ulim-val {
     flex-direction: row;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-3);
   }
 }

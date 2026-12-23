@@ -1,10 +1,10 @@
 #v-board .lanes {
   min-height: 0;
   overflow: auto;
-  row-gap: 28px;
-  column-gap: 32px;
+  row-gap: var(--space-9);
+  column-gap: var(--space-11);
   align-content: start;
-  padding: 0 4px 24px 2px;
+  padding: 0 var(--space-1) var(--space-8) var(--space-1);
   scrollbar-width: thin;
   scrollbar-color: var(--fill2) var(--clear);
 }
@@ -14,8 +14,8 @@
 }
 
 #v-board .item {
-  margin: 0 0 10px;
-  padding: 12px;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-4);
   border-radius: var(--rl);
   background: var(--card-bg);
   border: 1px solid var(--card-bd);
@@ -25,7 +25,13 @@
     border-color var(--duration-ui-fast);
 }
 
-#v-board .item:hover,
+@media (hover: hover) {
+  #v-board .item:hover {
+  background: var(--card-bg2);
+  border-color: var(--sb-tree);
+}
+}
+
 #v-board .item:focus-within {
   background: var(--card-bg2);
   border-color: var(--sb-tree);
@@ -41,13 +47,34 @@
 
 #v-board .it1 {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: var(--space-3);
   min-width: 0;
+}
+
+#v-board .it1-body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+#v-board .it1-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+
+#v-board .it1-meta .udot {
+  margin: 0;
 }
 
 #v-board .sti {
   width: 18px;
+  height: 19px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -55,7 +82,7 @@
 }
 
 #v-board .it1 b {
-  flex: 1;
+  flex: 1 1 8em;
   min-width: 0;
   font-weight: 600;
   font-size: var(--fs-md);
@@ -67,11 +94,11 @@
 #v-board .it2 {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-2);
   font-size: var(--fs-xs);
   color: var(--muted);
-  padding-left: 26px;
-  margin-top: 2px;
+  padding-left: var(--space-9);
+  margin-top: var(--space-1);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -86,17 +113,17 @@
 }
 
 #v-board .it3 {
-  padding-left: 26px;
-  margin-top: 4px;
+  padding-left: var(--space-9);
+  margin-top: var(--space-1);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 #v-board .it4.board-item-actions {
-  padding-left: 26px;
-  margin-top: 6px;
+  padding-left: var(--space-9);
+  margin-top: var(--space-2);
   min-width: 0;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .board-state-time {
@@ -112,7 +139,7 @@
 
 .board-item-actions .btn {
   height: 24px;
-  padding: 0 9px;
+  padding: 0 var(--space-3);
   font-size: var(--fs-xs);
 }
 
@@ -122,9 +149,14 @@
   opacity: 0;
 }
 
-#v-board .item:hover .it4 .btn,
+@media (hover: hover) {
+  #v-board .item:hover .it4 .btn,
+#v-board .item:hover .board-more-btn {
+  opacity: 1;
+}
+}
+
 #v-board .item:focus-within .it4 .btn,
-#v-board .item:hover .board-more-btn,
 #v-board .item:focus-within .board-more-btn,
 #v-board .it4 .btn.pri {
   opacity: 1;
@@ -163,10 +195,10 @@
 .board-lane-empty {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-3);
   color: var(--faint);
   font-size: var(--fs-xs);
-  padding: 8px 0 12px;
+  padding: var(--space-3) 0 var(--space-4);
 }
 
 #v-board {
@@ -186,21 +218,21 @@
 .board-modal-meta {
   font: var(--fs-xs) var(--mono);
   color: var(--muted);
-  margin-bottom: 10px;
+  margin-bottom: var(--space-3);
   overflow-wrap: anywhere;
 }
 
 .board-modal-approve {
   background: var(--fill);
   border-radius: var(--rl);
-  padding: 12px 14px;
-  margin-top: 8px;
+  padding: var(--space-4) var(--space-5);
+  margin-top: var(--space-3);
 }
 
 .board-modal-q {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-3);
   font-size: var(--fs-sm);
   color: var(--fg);
   font-weight: 500;
@@ -209,7 +241,7 @@
 .board-modal-details {
   font: var(--fs-xs)/1.75 var(--mono);
   color: var(--fg2);
-  margin: 8px 0 0;
+  margin: var(--space-3) 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -220,9 +252,9 @@
 .board-modal-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex-wrap: wrap;
-  margin-top: 14px;
+  margin-top: var(--space-5);
 }
 
 .board-modal-actions .sp {

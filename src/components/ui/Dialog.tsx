@@ -79,6 +79,7 @@ export function Dialog({ request, onClose }: DialogProps) {
       onClose()
     }
     const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return
       if (event.key === 'Tab') {
         const root = dialogRef.current
         if (!root) return
@@ -114,7 +115,7 @@ export function Dialog({ request, onClose }: DialogProps) {
         })
         return
       }
-      if (event.key === 'Enter' && !event.isComposing) {
+      if (event.key === 'Enter') {
         if (event.target instanceof HTMLButtonElement) return
         event.preventDefault()
         if (request.kind === 'confirm') {
@@ -212,7 +213,7 @@ export function Dialog({ request, onClose }: DialogProps) {
           <>
             <h3 id="dlg-title">当前目录已有运行中的任务</h3>
             <p>「{request.conflictTitle}」正在使用当前工作目录，请选择如何继续：</p>
-            <div className="inline-acts" style={{ flexWrap: 'wrap', gap: 6 }}>
+            <div className="inline-acts" style={{ flexWrap: 'wrap', gap: "var(--space-2)" }}>
               <button type="button" className="btn ghost" onClick={cancel}>
                 取消
               </button>

@@ -1,6 +1,8 @@
 @import './prototype.css';
 @import './background.css';
 @import './shoelace.css';
+@import '../components/ui/controls.css';
+@import './responsive.css';
 
 #root,
 #root > div {
@@ -23,22 +25,31 @@ header[data-tauri-drag-region] .win button,
   -webkit-app-region: no-drag;
 }
 
+.win {
+  -webkit-app-region: no-drag;
+}
 .win button {
-  width: 36px;
+  width: 39px;
   height: 30px;
+  flex: none;
   display: inline-grid;
   place-items: center;
-  color: var(--text-3);
-  font-size: var(--fs-xs);
+  color: var(--text-2);
   border-radius: var(--r-sm);
 }
-.win button:hover {
+.win button svg { pointer-events: none; }
+.win button:active { background: var(--fill-2); }
+@media (hover: hover) {
+  .win button:hover {
   background: var(--hover);
   color: var(--fg);
 }
-.win button.close:hover {
+}
+@media (hover: hover) {
+  .win button.close:hover {
   background: var(--bad);
   color: var(--onaccent);
+}
 }
 
 .chg .add {
@@ -48,22 +59,6 @@ header[data-tauri-drag-region] .win button,
   color: var(--bad);
 }
 
-button.mi {
-  width: 100%;
-  text-align: left;
-  font: inherit;
-}
-button.mi:disabled {
-  opacity: 0.4;
-  pointer-events: none;
-}
-
-.pop {
-  max-height: min(72vh, 520px);
-  overflow: auto;
-  scrollbar-width: thin;
-}
-
 .dstack {
   max-height: calc(100% - 28px);
   overflow: auto;
@@ -71,42 +66,6 @@ button.mi:disabled {
 }
 .dstack::-webkit-scrollbar {
   display: none;
-}
-
-.tip.show {
-  display: block;
-}
-
-.toast.show {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.pal {
-  max-width: calc(100vw - 32px);
-}
-.pal .mi {
-  min-width: 0;
-  overflow: hidden;
-}
-.pal .mi > span {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pal .mi small {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dlg {
-  max-width: calc(100vw - 32px);
 }
 
 .view.show {
@@ -146,5 +105,5 @@ button.mode-warn.on {
 small.mode-warn,
 p.mode-warn {
   display: block;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }

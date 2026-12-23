@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Switch, TabList } from "../../components/ui";
 import { BrandMark, Icon, Loader, ProviderLogo } from "../../components/visual";
 import type {
   ApprovalRule,
@@ -143,14 +144,7 @@ function SwitchRow({
         <small>{description}</small>
       </div>
       <div className="scrow-r">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={checked}
-          aria-label={title}
-          className={`sw ${checked ? "on" : ""}`}
-          onClick={onToggle}
-        />
+        <Switch label={title} checked={checked} onToggle={onToggle} />
       </div>
     </div>
   );
@@ -635,13 +629,10 @@ export function SettingsView(props: SettingsViewProps) {
                       >
                         {item.label}
                       </span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={visible}
-                        aria-label={item.label}
-                        className={`sw ${visible ? "on" : ""}`}
-                        onClick={() => handleToggleDetail(item.key)}
+                      <Switch
+                        label={item.label}
+                        checked={visible}
+                        onToggle={() => handleToggleDetail(item.key)}
                       />
                     </div>
                   );
@@ -976,7 +967,7 @@ export function SettingsView(props: SettingsViewProps) {
             </dd>
           </dl>
           {accountError && <div className="set-field-err">{accountError}</div>}
-          <div className="inline-acts" style={{ justifyContent: "flex-end", marginTop: 12 }}>
+          <div className="inline-acts" style={{ justifyContent: "flex-end", marginTop: "var(--space-4)" }}>
             <button
               type="button"
               className="btn ghost"
@@ -1021,7 +1012,7 @@ export function SettingsView(props: SettingsViewProps) {
           return (
             <div key={profile.id} className="set-account-row">
               <div style={{ minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
                   <ProviderLogo provider={profile.provider} size={15} />
                   <b className="set-account-name">
                     {providerNames[profile.provider]} · {profile.label}
@@ -1075,7 +1066,7 @@ export function SettingsView(props: SettingsViewProps) {
         </div>
       )}
 
-      <div className="inline-acts" style={{ marginTop: 14 }}>
+      <div className="inline-acts" style={{ marginTop: "var(--space-5)" }}>
         <button
           type="button"
           className="btn ghost"
@@ -1206,7 +1197,7 @@ export function SettingsView(props: SettingsViewProps) {
           </div>
         ) : mcpList.length === 0 ? (
           <>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginBottom: "var(--space-2)" }}>
               <Icon name="layers" size={16} />
               <b className="set-account-name">未发现已配置的 MCP 服务器</b>
             </div>
@@ -1390,7 +1381,7 @@ export function SettingsView(props: SettingsViewProps) {
               }}
             />
           </div>
-          <div role="tablist" aria-label="设置分类" aria-orientation="vertical">
+          <TabList label="设置分类">
             {SETTINGS_GROUPS.map((group) => {
               const items = group.items.flatMap(id => SETTINGS_NAV.filter(item =>
                 item.id === id && (!navMatches || navMatches.has(id)),
@@ -1418,7 +1409,7 @@ export function SettingsView(props: SettingsViewProps) {
             {navMatches && navMatches.size === 0 && (
               <div className="set-nav-empty">没有匹配的设置</div>
             )}
-          </div>
+          </TabList>
         </aside>
         <main ref={mainRef} className="set-main" role="tabpanel">
           <div className="set-inner">

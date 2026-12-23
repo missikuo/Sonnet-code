@@ -813,7 +813,7 @@ function StepGroup({ turn, running }: { turn: Turn; running: boolean }) {
                         <>
                           <div
                             className="wb-step-detail-label"
-                            style={step.input ? { marginTop: 6 } : undefined}
+                            style={step.input ? { marginTop: "var(--space-2)" } : undefined}
                           >
                             输出
                           </div>

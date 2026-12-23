@@ -552,7 +552,7 @@ export function ExternalSessionImportCard({ props }: { props: ViewProps }) {
 
   return (
     <>
-      <div className="scard-label" style={{ marginTop: 22 }}>
+      <div className="scard-label" style={{ marginTop: "var(--space-7)" }}>
         <span>导入外部历史会话</span>
         <span className="sp" />
         {isTauriRuntime() && (
@@ -783,7 +783,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
   if (!isTauriRuntime()) {
     return (
       <>
-        <div className="scard-label" style={{ marginTop: 22 }}>
+        <div className="scard-label" style={{ marginTop: "var(--space-7)" }}>
           诊断与数据维护
         </div>
         <div className="scard scard-pad">
@@ -797,7 +797,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
 
   return (
     <>
-      <div className="scard-label" style={{ marginTop: 22 }}>
+      <div className="scard-label" style={{ marginTop: "var(--space-7)" }}>
         <span>诊断、资源与更新</span>
         <span className="sp" />
         <button
@@ -820,7 +820,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
       </div>
 
       {error && (
-        <div className="set-field-err" style={{ padding: "0 0 8px" }} role="alert">
+        <div className="set-field-err" style={{ padding: "0 0 var(--space-3)" }} role="alert">
           {error}
         </div>
       )}
@@ -872,7 +872,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
             {updates.providers.map((p) => (
               <div className="scrow" key={p.provider}>
                 <div className="scrow-l">
-                  <b style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                  <b style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
                     <ProviderLogo provider={p.provider} size={14} />
                     <span>{providerNames[p.provider]}</span>
                     <span className="tag t-queue">
@@ -964,7 +964,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
               {formatBytes(cleanupResult.reclaimed_bytes_estimate)}
             </span>
             {cleanupResult.warnings.length > 0 && (
-              <div className="set-field-err" style={{ padding: "6px 0 0" }}>
+              <div className="set-field-err" style={{ padding: "var(--space-2) 0 0" }}>
                 {cleanupResult.warnings.join("；")}
               </div>
             )}

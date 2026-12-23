@@ -124,6 +124,7 @@ export function Palette({ open, items, onClose, onError, search }: PaletteProps)
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return
       if (event.key === 'Tab') {
         const root = rootRef.current
         if (!root) return
@@ -155,7 +156,6 @@ export function Palette({ open, items, onClose, onError, search }: PaletteProps)
         onClose()
         return
       }
-      if (event.isComposing || event.keyCode === 229) return
       if (event.key === 'ArrowDown') {
         event.preventDefault()
         setActive((prev) => (filtered.length ? (prev + 1) % filtered.length : 0))

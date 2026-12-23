@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { durationMs } from '../styles/tokens'
+import { durationMs, settleEasing } from '../styles/tokens'
 
 export type SettleDragPhase = 'idle' | 'armed' | 'over'
 
@@ -152,7 +152,7 @@ export function useSettleDrag({
         ],
         {
           duration: durationMs.dragSnapBack,
-          easing: 'cubic-bezier(0.3, 0.9, 0.3, 1)',
+          easing: settleEasing('out'),
           fill: 'forwards',
         },
       )
@@ -249,7 +249,7 @@ export function useSettleDrag({
         ],
         {
           duration: durationMs.dragFly,
-          easing: 'cubic-bezier(0.5, 0, 0.25, 1)',
+          easing: settleEasing('fly'),
           fill: 'forwards',
         },
       )
@@ -281,7 +281,7 @@ export function useSettleDrag({
         {
           duration: durationMs.dragCollapse,
           delay: durationMs.dragCollapseDelay,
-          easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+          easing: settleEasing('collapse'),
           fill: 'forwards',
         },
       )

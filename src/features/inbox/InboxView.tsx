@@ -998,10 +998,9 @@ export function InboxView(props: InboxViewProps): JSX.Element {
               <span className={`tag ${stateTagClass(selected.state)}`}>
                 {stateNames[selected.state]}
               </span>
-              <span className="mono">{selected.branch}</span>
+              <span className="inbox-meta-item mono">{selected.branch}</span>
               {selectedProfile && (
-                <>
-                  <span>·</span>
+                <span className="inbox-meta-item">
                   <ProviderLogo
                     provider={selectedProfile.provider}
                     size={13}
@@ -1011,17 +1010,16 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                     {providerNames[selectedProfile.provider]} ·{" "}
                     {selectedProfile.label}
                   </span>
-                </>
+                </span>
               )}
               {(selected.model || selectedTurn?.model) && (
-                <>
-                  <span>·</span>
-                  <span className="mono">
-                    {selected.model ?? selectedTurn?.model}
-                  </span>
-                </>
+                <span className="inbox-meta-item mono">
+                  {selected.model ?? selectedTurn?.model}
+                </span>
               )}
-              <span>· {formatTime(selected.updated_at, nowMs)}</span>
+              <span className="inbox-meta-item">
+                {formatTime(selected.updated_at, nowMs)}
+              </span>
             </div>
 
             {selected.state === "ask" && selectedTurn?.approval && (
