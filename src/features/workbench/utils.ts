@@ -14,6 +14,13 @@ import type {
 } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { pruneTurnFeedback } from "./feedback";
+import { providerNames } from "../context";
+import {
+  APPROVAL_MODE_DESC,
+  APPROVAL_MODE_LABEL,
+  providerSupportsMode,
+  unsupportedModeReason,
+} from "../../state/approvalModes";
 import type { DetailItemDef, ParsedDiffLine, WorkbenchProps } from "./types";
 
 /**
@@ -42,21 +49,18 @@ export const DEFAULT_HIDDEN_DETAILS: string[] = DETAIL_ITEMS.filter(
   (d) => !d.defaultOn,
 ).map((d) => d.key);
 
-export const APPROVAL_MODES: ApprovalMode[] = ["Auto", "Ask", "ReadOnly", "Plan", "FullAccess"];
+/** Shift Tab 循环顺序：权限四档由严到松，再到计划；完全访问不进循环（见 nextApprovalMode）。 */
+export const APPROVAL_MODES: ApprovalMode[] = ["ReadOnly", "Ask", "Auto", "Plan", "FullAccess"];
 
 export const APPROVAL_MODE_META: Record<
   ApprovalMode,
   { label: string; desc: string; warning?: boolean }
 > = {
-  Auto: { label: "自动批准 · Auto", desc: "直接执行命令和文件修改" },
-  Ask: { label: "逐项审批 · Ask", desc: "执行前请求你的批准" },
-  ReadOnly: { label: "只读 · ReadOnly", desc: "只允许读取和分析，禁止修改" },
-  Plan: { label: "计划", desc: "先调查和拟定计划，确认后再实施" },
-  FullAccess: {
-    label: "完全访问 · Full access",
-    desc: "不审批、不设沙箱、可联网，可改动工作区外的文件——仅在可信环境中使用",
-    warning: true,
-  },
+  ReadOnly: { label: APPROVAL_MODE_LABEL.ReadOnly, desc: APPROVAL_MODE_DESC.ReadOnly },
+  Ask: { label: APPROVAL_MODE_LABEL.Ask, desc: APPROVAL_MODE_DESC.Ask },
+  Auto: { label: APPROVAL_MODE_LABEL.Auto, desc: APPROVAL_MODE_DESC.Auto },
+  Plan: { label: APPROVAL_MODE_LABEL.Plan, desc: APPROVAL_MODE_DESC.Plan },
+  FullAccess: { label: APPROVAL_MODE_LABEL.FullAccess, desc: APPROVAL_MODE_DESC.FullAccess, warning: true },
 };
 
 export const SLASH_COMMANDS: ReadonlyArray<{ cmd: string; desc: string }> = [
@@ -148,25 +152,26 @@ export const limitLevelClass = (pct: number | null): string => {
   return "";
 };
 
-export const supportsMode = (profile: ProviderProfile | null, mode: ApprovalMode): boolean => {
-  if (!profile) return true;
-  switch (mode) {
-    case "ReadOnly":
-      return profile.provider === "codex";
-    case "Plan":
-      return profile.provider !== "antigravity";
-    case "Auto":
-    case "Ask":
-    case "FullAccess":
-      return true;
-  }
-};
+export const supportsMode = (profile: ProviderProfile | null, mode: ApprovalMode): boolean =>
+  providerSupportsMode(profile?.provider, mode);
 
-/** 账号不支持某档位时菜单里的说明。 */
-export const unsupportedModeHint = (mode: ApprovalMode): string =>
-  mode === "ReadOnly" ? "当前账号不支持只读" : mode === "Plan" ? "当前账号不支持计划模式" : "当前账号不支持";
+/**
+ * 账号不支持某模式时的说明（按模式区分；给了账号就写明提供方和原因）。
+ * 模型选择器只传 mode（账号组置灰提示），保持原来的短句不变。
+ */
+export const unsupportedModeHint = (mode: ApprovalMode, profile?: ProviderProfile | null): string =>
+  profile
+    ? unsupportedModeReason(mode, providerNames[profile.provider])
+    : mode === "ReadOnly"
+      ? "当前账号不支持只读"
+      : mode === "Plan"
+        ? "当前账号不支持计划模式"
+        : "当前账号不支持";
 
-/** Shift Tab 循环切换；完全访问风险高，只能从菜单显式选择，不进入循环。 */
+/**
+ * Shift Tab 循环：只读 → 逐项审批 → 自动审批 → 计划 → 回到只读，跳过该账号不支持的。
+ * 完全访问风险高，只能在权限开关里显式点选，不进入循环；当前是完全访问时按一次回到最严的一档。
+ */
 export const nextApprovalMode = (mode: ApprovalMode, profile: ProviderProfile | null): ApprovalMode => {
   const modes = APPROVAL_MODES.filter((candidate) => candidate !== "FullAccess" && supportsMode(profile, candidate));
   return modes[(modes.indexOf(mode) + 1) % modes.length];
@@ -211,6 +216,24 @@ export const profileRemainingPct = (
   );
   if (vals.length === 0) return null;
   return Math.min(...vals);
+};
+
+/**
+ * 账号剩余额度的一行中文摘要：「5 小时 72% · 本周 58%」。
+ * 窗口名按 kind 取（不显示 session / weekly 原始枚举）；同一 kind 有多个额度池时（Antigravity 的 Gemini / Claude 与 GPT），
+ * 用后端标签的池名区分，如「Gemini 5 小时 80%」。
+ */
+export const limitSummary = (limits: LimitWindow[]): string => {
+  const known = limits.filter((limit) => typeof limit.remaining_pct === "number");
+  const name = (limit: LimitWindow) =>
+    limit.kind === "session" ? "5 小时" : limit.kind === "weekly" ? "本周" : (limit.label?.split(" · ").at(-1) ?? "额度");
+  return known
+    .map((limit) => {
+      const shared = known.filter((other) => other.kind === limit.kind).length > 1;
+      const pool = shared ? limit.label?.split(" · ")[0] : undefined;
+      return `${pool ? `${pool} ` : ""}${name(limit)} ${limit.remaining_pct}%`;
+    })
+    .join(" · ");
 };
 
 export const isProfileExhausted = (

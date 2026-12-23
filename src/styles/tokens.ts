@@ -549,6 +549,8 @@ export function componentVars(): Vars {
     // 模型列表左右各预留一条等宽滚动槽（scrollbar-gutter: stable both-edges），宽度 = 列表内边距，
     // 滚动条出现 / 消失都不改变行宽，左右仍对称
     "mp-scrollbar": "var(--menu-inset)",
+    // 输入框权限开关（T3 式四档）：宽 300，四个图标档位平分
+    "perm-picker-w": "300px",
     // 分组卡（会话详情卡等）：内边距 6，行圆角 6 → 外圆角 12
     "r-group": "calc(var(--r-sm) + var(--inset-group))",
     "r-group-inner": inner("var(--r-group)", "var(--inset-group)"),

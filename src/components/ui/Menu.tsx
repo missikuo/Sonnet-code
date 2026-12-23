@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { Icon } from '../visual'
 import { Picker } from './Picker'
 import { ModelPicker } from './ModelPicker'
+import { PermissionPicker } from './PermissionPicker'
 import { overlayPosition } from './overlayPosition'
 import './picker.css'
 import type { MenuEntry, ViewProps } from '../../features/context'
@@ -26,7 +27,8 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   const entries = typeof state?.entries === 'function' ? state.entries(snapshot) : state?.entries ?? []
   const modelPicker = entries[0]?.modelPicker
-  const picker = modelPicker ? 'model' : entries[0]?.searchPlaceholder
+  const permissionPicker = entries[0]?.permissionPicker
+  const picker = modelPicker ? 'model' : permissionPicker ? 'permission' : entries[0]?.searchPlaceholder
   const close = useRef(onClose)
   close.current = onClose
   const returnFocusRef = useRef<HTMLElement | null>(null)
@@ -198,11 +200,11 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
       ref={ref}
       className="pop show"
       data-placement={pos.placement}
-      role={modelPicker ? 'dialog' : 'menu'}
-      aria-label={modelPicker ? '选择模型' : undefined}
+      role={modelPicker || permissionPicker ? 'dialog' : 'menu'}
+      aria-label={modelPicker ? '选择模型' : permissionPicker ? '访问权限' : undefined}
       style={{ left: pos.left, top: pos.top, '--pop-room': pos.maxHeight === undefined ? undefined : `${pos.maxHeight}px` } as CSSProperties}
     >
-      {modelPicker ? <ModelPicker data={modelPicker} choose={chooseRun} onError={onError} /> : picker ? <Picker key={picker} entries={entries} choose={choose} onError={onError} /> : entries.map((entry, idx) =>
+      {modelPicker ? <ModelPicker data={modelPicker} choose={chooseRun} onError={onError} /> : permissionPicker ? <PermissionPicker data={permissionPicker} onError={onError} /> : picker ? <Picker key={picker} entries={entries} choose={choose} onError={onError} /> : entries.map((entry, idx) =>
         entry.separator ? (
           <div key={`s-${idx}`} className="msep" role="separator" />
         ) : entry.heading ? (

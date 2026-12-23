@@ -1,5 +1,6 @@
 import type { ApprovalMode, Provider } from "../../ipc";
 import type { SettingsTab } from "../context";
+import { approvalModeOptions } from "../../state/approvalModes";
 
 export type CanonicalSettingsTab =
   | "appearance"
@@ -127,13 +128,8 @@ export const EDITOR_OPTIONS: string[] = [
   "Neovim",
 ];
 
-export const APPROVAL_MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = [
-  { value: "Ask", label: "逐项审批" },
-  { value: "Auto", label: "自动" },
-  { value: "ReadOnly", label: "只读" },
-  { value: "Plan", label: "计划" },
-  { value: "FullAccess", label: "完全访问" },
-];
+/** 与输入框权限开关同名、同顺序（只读 → 逐项审批 → 自动审批 → 计划 → 完全访问）。 */
+export const APPROVAL_MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = approvalModeOptions();
 
 /** 选中「完全访问」时在选项下方显示的告警。 */
 export const FULL_ACCESS_WARNING = "完全访问不审批、不设沙箱、可联网，可改动工作区外的文件，仅在可信环境中使用。";

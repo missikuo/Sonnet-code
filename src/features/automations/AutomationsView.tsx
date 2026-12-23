@@ -8,6 +8,7 @@ import { providerNames, stateNames, type ViewProps } from "../context";
 import "../../styles/pages.css";
 import "./automations.css";
 import { FULL_ACCESS_WARNING } from "../settings/constants";
+import { approvalModeLabel, approvalModeOptions } from "../../state/approvalModes";
 
 const TRIGGER_OPTIONS: Array<{ value: Trigger; label: string }> = [
   { value: "daily0900", label: "每天 09:00" },
@@ -15,18 +16,13 @@ const TRIGGER_OPTIONS: Array<{ value: Trigger; label: string }> = [
   { value: "after_commit", label: "提交后" },
 ];
 
-const MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = [
-  { value: "Ask", label: "逐项审批" },
-  { value: "Auto", label: "自动" },
-  { value: "ReadOnly", label: "只读" },
-  { value: "FullAccess", label: "完全访问" },
-];
+// 与输入框权限开关同名（这里不提供计划）
+const MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = approvalModeOptions(["ReadOnly", "Ask", "Auto", "FullAccess"]);
 
 const triggerLabel = (trigger: Trigger): string =>
   TRIGGER_OPTIONS.find((item) => item.value === trigger)?.label ?? trigger;
 
-const modeLabel = (mode: ApprovalMode): string =>
-  MODE_OPTIONS.find((item) => item.value === mode)?.label ?? mode;
+const modeLabel = approvalModeLabel;
 
 const isTauriRuntime = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

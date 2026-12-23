@@ -291,6 +291,7 @@
   --model-picker-w: 320px;
   --model-picker-h: 440px;
   --mp-scrollbar: var(--menu-inset);
+  --perm-picker-w: 300px;
   --r-group: calc(var(--r-sm) + var(--inset-group));
   --r-group-inner: max(var(--r-floor), calc(var(--r-group) - var(--inset-group)));
   --r-settings: calc(var(--r-md) + var(--space-3));

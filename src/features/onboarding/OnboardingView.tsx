@@ -11,6 +11,7 @@ import { AccountConnection } from "../settings/AccountConnection";
 import { useProfileStatuses } from "../../ipc/accounts";
 import "./onboarding.css";
 import { FULL_ACCESS_WARNING } from "../settings/constants";
+import { approvalModeOptions } from "../../state/approvalModes";
 
 export interface OnboardingViewProps extends ViewProps {
   onOpenWorkspacePath?: (path: string) => Promise<Workspace | null>;
@@ -29,12 +30,8 @@ const SHOWCASE_KINDS: LoaderKind[] = [
   "failed",
 ];
 
-const MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = [
-  { value: "Ask", label: "逐项审批" },
-  { value: "Auto", label: "自动" },
-  { value: "ReadOnly", label: "只读" },
-  { value: "FullAccess", label: "完全访问" },
-];
+// 与输入框权限开关同名（这里不提供计划）
+const MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = approvalModeOptions(["ReadOnly", "Ask", "Auto", "FullAccess"]);
 
 const isTauriRuntime = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
