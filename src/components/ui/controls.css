@@ -30,8 +30,8 @@
   background: var(--on-primary);
 }
 .ib {
-  width: 28px;
-  height: 28px;
+  width: var(--ib-size);
+  height: var(--ib-size);
   display: inline-grid;
   place-items: center;
   border-radius: var(--r);
@@ -46,7 +46,7 @@
   color: var(--text);
 }
 .btn {
-  height: 28px;
+  height: var(--control-h);
   padding: 0 var(--space-4);
   border-radius: var(--r);
   font-size: var(--fs-sm);
@@ -287,12 +287,12 @@ body:has(.dlg.show, .set-modal:not([data-state='closing'])) .app {
   box-shadow: var(--shadow-border);
 }
 .seg button:disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 .seg button:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-inset);
 }
 /* 滑动选中块（Segmented slide）：选中底色由 .seg-thumb 画，按钮自身透明；
    位置 / 宽度来自 --thumb-x / --thumb-w（Segmented 量出），切档时平移 + 改宽。 */
@@ -543,14 +543,14 @@ body:has(.dlg.show, .set-modal:not([data-state='closing'])) .app {
   color: inherit;
 }
 .mi.dis {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   pointer-events: none;
 }
 .mi .r {
   font: var(--fs-xs) var(--mono);
 }
 .btn:disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 .btn.dangerf {
@@ -620,7 +620,7 @@ button.mi {
   font: inherit;
 }
 button.mi:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   pointer-events: none;
 }
 .tip.show {
@@ -658,8 +658,8 @@ button.mi:disabled {
   box-shadow: var(--shadow-control);
 }
 :is(.mi, .choice-row, .sess, .nav button):focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-inset);
 }
 .pop,
 .dlg,
@@ -775,8 +775,8 @@ kbd.kbd-hint {
   color: var(--text);
 }
 .checkbox:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-inset);
 }
 
 /* ── vibedesign 029 文字溢出 ──

@@ -492,6 +492,20 @@ export function componentVars(): Vars {
     "control-h": "28px", // 按钮 / 菜单行 / 输入框（SPEC §5.3）
     "control-h-sm": "24px",
     "control-h-xs": "20px",
+    // 不可用态：所有按钮 / 行 / 胶囊 / 分段统一一档透明度（之前 0.4 / 0.45 / 0.5 / 0.55 / 0.6 各写各的）
+    "opacity-disabled": "0.45",
+    // 图标按钮命中区：标准 28（= --control-h），行内 / 卡片头部的紧凑款 24（= --control-h-sm）；不再有 20 / 22 / 26 / 32
+    "ib-size": "var(--control-h)",
+    "ib-size-sm": "var(--control-h-sm)",
+    // 图标尺寸
+    "icon-md": "16px",
+    "icon-sm": "14px",
+    "icon-xs": "12px",
+    // 图标按钮贴着内容边时的光学对齐：把命中区多出来的一半推到内容边外，图标本身与文字边缘对齐
+    "ib-optical": "calc((var(--icon-sm) - var(--ib-size)) / 2)",
+    "ib-optical-sm": "calc((var(--icon-sm) - var(--ib-size-sm)) / 2)",
+    // 卡片 / 检查器里一行的水平内边距：头部、普通行、进度条块、分节内容共用，保证左缘对齐、左右相等
+    "row-inset-x": "var(--space-3)",
     // 焦点环（键盘 :focus-visible）：按钮 / 行 / 胶囊统一一种，跟随元素自身圆角（outline 不改 border-radius）。
     // 独立控件向外偏 2px；贴着容器边的行（菜单项、分段格、列表行）向内收 2px，免得被容器裁掉。
     // 文本输入框不用它，用 --shadow-focus（整框描边）。

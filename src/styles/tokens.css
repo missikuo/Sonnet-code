@@ -255,6 +255,15 @@
   --control-h: 28px;
   --control-h-sm: 24px;
   --control-h-xs: 20px;
+  --opacity-disabled: 0.45;
+  --ib-size: var(--control-h);
+  --ib-size-sm: var(--control-h-sm);
+  --icon-md: 16px;
+  --icon-sm: 14px;
+  --icon-xs: 12px;
+  --ib-optical: calc((var(--icon-sm) - var(--ib-size)) / 2);
+  --ib-optical-sm: calc((var(--icon-sm) - var(--ib-size-sm)) / 2);
+  --row-inset-x: var(--space-3);
   --focus-ring-w: 2px;
   --focus-ring-color: var(--primary);
   --focus-ring-offset: 2px;

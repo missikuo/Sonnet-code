@@ -66,7 +66,7 @@
   height: 32px;
 }
 .choice-row .mi:disabled {
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
 }
 .choice-row .mi span {
   min-width: 0;
@@ -209,7 +209,7 @@
 }
 .mp-row[aria-disabled='true'] {
   cursor: default;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 }
 .mp-logo {
   display: inline-grid;
@@ -321,8 +321,8 @@
   color: var(--text);
 }
 .mp-manage:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-inset);
 }
 .pop.show:has(.account-option) {
   width: min(370px, var(--overlay-width));

@@ -249,8 +249,8 @@ button.lk {
 }
 
 .wb-md-pre-head .ib {
-  width: 22px;
-  height: 22px;
+  width: var(--ib-size-sm);
+  height: var(--ib-size-sm);
 }
 
 .wb-md-pre {
@@ -1029,8 +1029,8 @@ button.lk {
   gap: var(--space-1);
   color: var(--text-3);
 }
-.wb-prompt-actions .ib { width: 26px; height: 26px; }
-.wb-prompt-actions .i { width: 14px; height: 14px; }
+.wb-prompt-actions .ib { width: var(--ib-size); height: var(--ib-size); }
+.wb-prompt-actions .i { width: var(--icon-sm); height: var(--icon-sm); }
   .wb-prompt:not(:hover, :focus-within, :has(textarea)) .wb-prompt-actions { opacity: 0; }
 .wb-prompt .wb-user:has(textarea) { width: 100%; max-width: none; }
 .wb-prompt textarea {
@@ -1653,7 +1653,7 @@ button.lk {
 }
 
 .wb-pill:disabled {
-  opacity: 0.6;
+  opacity: var(--opacity-disabled);
 }
 
 .wb-pill .i {
@@ -1699,11 +1699,6 @@ button.lk {
 .wb-pill:active:not(:disabled) {
   background: var(--fill-2);
   color: var(--text);
-}
-.wb-pill:focus-visible {
-  outline: var(--focus-ring-w) solid var(--focus-ring-color);
-  outline-offset: var(--focus-ring-offset);
-  box-shadow: none;
 }
 /* 「模型 · 档位」：模型名末尾省略，档位始终完整可见。
    图标 / 文字 / 下拉箭头都按盒子居中（不用 baseline：13px 图标和 13px 文字的基线对齐会让图标下沉 1px）；
@@ -1780,7 +1775,7 @@ button.lk {
 }
 
 .wb-send.empty {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
 }
 
 .wb-send .wb-up {

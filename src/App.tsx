@@ -2677,6 +2677,7 @@ export default function App() {
           <Icon name="layers" size={13} />
           <span>{task.dir === "tree" ? "独立工作树" : "本地"}</span>
         </button>
+        <i aria-hidden="true">·</i>
         <BranchPicker key={task.id} wb={viewProps} task={task} />
         {!isNewTask(task) && (
           <>
