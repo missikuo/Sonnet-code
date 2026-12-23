@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import type { TaskState, Turn } from '../../ipc'
 import { durationMs } from '../../styles/tokens'
 import { getLoaderPhaseMs } from './loaderClock'
+import { INK_DOTS } from './loaderDots'
 
 type StrokeSpec = readonly [path: string] | readonly [path: string, accent: 1]
 
@@ -130,6 +131,18 @@ export interface LoaderProps {
   label?: string
 }
 
+/** 墨点网格：≤16px 用 6×6 粗网格，其余 8×8，保证点与点之间留得出缝、读得出“点阵”。 */
+function inkGrid(size: number): 2 | 3 | 4 {
+  if (size <= 16) return 4
+  return 3
+}
+
+/**
+ * 墨点阵 loader：把每个状态的手绘笔画按落笔顺序栅格化成一串「墨点」，
+ * 每个墨点是一笔沿笔势方向的短墨迹（角度与大小带轻微抖动），
+ * 循环时按落笔顺序渗出 → 停留 → 依次淡去；墨点落定后，一道淡淡的连笔把它们串起来。
+ * done / failed 只写一次：墨点盖章式落下，随后连笔描实。
+ */
 export function Loader({
   kind = 'thinking',
   size = 16,
@@ -140,8 +153,13 @@ export function Loader({
   const safeKind: LoaderKind = kind in LOADER_STROKES ? kind : 'thinking'
   const once = safeKind === 'done' || safeKind === 'failed'
   const strokes = LOADER_STROKES[safeKind]
-  const strokeWidth = size <= 16 ? 2.3 : size <= 24 ? 2 : size <= 48 ? 1.7 : 1.4
+  const grid = inkGrid(size)
+  const dots = INK_DOTS[grid][safeKind] ?? []
+  const trailWidth = grid * 0.36
   const stepUnit = Math.min(durationMs.loaderStepMax, durationMs.loaderStepSpan / strokes.length) / 10
+  const inkStep = once
+    ? Math.min(durationMs.inkStepOnceMax, durationMs.inkSpanOnce / Math.max(dots.length, 1))
+    : Math.min(durationMs.inkStepMax, durationMs.inkSpan / Math.max(dots.length, 1))
   const rootRef = useRef<HTMLSpanElement | null>(null)
 
   useLayoutEffect(() => {
@@ -155,45 +173,56 @@ export function Loader({
     el.style.setProperty('--loader-phase-ms', String(Math.round(phase)))
   }, [once, safeKind])
 
-  const style: CSSProperties & { '--turn'?: string } = {
+  const style: CSSProperties & Record<string, string | number | undefined> = {
     width: size,
     height: size,
+    '--ink-step': Math.round(inkStep),
     ...(turnColor ? { '--turn': turnColor } : undefined),
   }
 
   return (
     <span
       ref={rootRef}
-      className={`gl ks k-${safeKind}${once ? ' once' : ''}${className ? ` ${className}` : ''}`}
+      className={`gl ks ink k-${safeKind}${once ? ' once' : ''}${className ? ` ${className}` : ''}`}
       data-loader-kind={safeKind}
       style={style}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={!label}
     >
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={strokeWidth}
-        aria-hidden="true"
-      >
-        {strokes.map((spec, index) => {
-          const [d, accent] = spec
-          const delayStep = Math.round(index * stepUnit)
-          return (
-            <path
-              key={`${safeKind}-${index}`}
-              d={d}
-              pathLength={1}
-              style={{ '--d-step': delayStep } as CSSProperties}
-              stroke={accent ? 'var(--turn)' : 'currentColor'}
-            />
-          )
-        })}
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" strokeLinecap="round" aria-hidden="true">
+        <g className="ink-trails" strokeWidth={trailWidth} strokeLinejoin="round">
+          {strokes.map((spec, index) => {
+            const [d, accent] = spec
+            return (
+              <path
+                key={`t-${safeKind}-${index}`}
+                d={d}
+                pathLength={1}
+                style={{ '--d-step': Math.round(index * stepUnit) } as CSSProperties}
+                stroke={accent ? 'var(--turn)' : 'currentColor'}
+              />
+            )
+          })}
+        </g>
+        <g className="ink-dots">
+          {dots.map(([x, y, angle, scale, accent, order]) => {
+            const half = grid * 0.17 * scale
+            return (
+              <g key={`d-${safeKind}-${order}`} transform={`translate(${x} ${y}) rotate(${angle})`}>
+                <line
+                  x1={-half}
+                  x2={half}
+                  y1={0}
+                  y2={0}
+                  strokeWidth={grid * 0.56 * scale}
+                  stroke={accent ? 'var(--turn)' : 'currentColor'}
+                  style={{ '--o': order } as CSSProperties}
+                />
+              </g>
+            )
+          })}
+        </g>
       </svg>
     </span>
   )
