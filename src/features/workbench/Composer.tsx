@@ -47,6 +47,7 @@ import {
   resolveActiveModel,
   supportsMode,
   unsupportedModeHint,
+  effectiveMode,
 } from "./utils";
 
 interface ComposerProps {
@@ -334,8 +335,16 @@ export function Composer({
   const triggerEffortValue = modelVariant?.effort ?? effort;
   const triggerEffort = effortShortLabel(triggerEffortValue);
   const triggerEffortTitle = effortLabel(triggerEffortValue);
-  const mode: ApprovalMode =
-    selectedMode ?? task?.mode ?? wb.snapshot.preferences.default_mode;
+  // 旁聊的审批模式由后端固定（只读 / 逐项审批），这里显示实际生效的那个并锁定胶囊
+  const locked = effectiveMode(
+    task,
+    profile,
+    selectedMode ?? task?.mode ?? wb.snapshot.preferences.default_mode,
+  );
+  const mode: ApprovalMode = locked.mode;
+  const modeLockReason = locked.reason;
+  // 锁定时任何账号都可选（后端按提供方决定只读或逐项审批）
+  const pickerMode: ApprovalMode = modeLockReason ? "Ask" : mode;
   const dir: TaskDir =
     selectedDir ?? task?.dir ?? (wb.snapshot.preferences.worktree ? "tree" : "current");
   const enterToSend = wb.snapshot.preferences.enter_to_send;
@@ -599,7 +608,7 @@ export function Composer({
   const applyModelChoice = useCallback(
     async (profileId: string, nextModel: string, pickOpts?: { quiet?: boolean }) => {
       const nextProf = findProfile(wb.snapshot, profileId);
-      if (!nextProf || !supportsMode(nextProf, mode)) return;
+      if (!nextProf || !supportsMode(nextProf, pickerMode)) return;
       const available = statuses[profileId]?.models?.find((item) => item.id === nextModel);
       const nextEffort = normalizeEffortForModel(
         nextProf?.provider,
@@ -638,7 +647,7 @@ export function Composer({
         wb.reportError(err);
       }
     },
-    [mode, onOptionsChange, rawEffort, statuses, task, wb],
+    [mode, onOptionsChange, pickerMode, rawEffort, statuses, task, wb],
   );
 
   const applyEffortChoice = useCallback(
@@ -706,8 +715,9 @@ export function Composer({
   );
 
   const cycleMode = useCallback(() => {
+    if (modeLockReason) return;
     void applyModeChoice(nextApprovalMode(mode, profile));
-  }, [applyModeChoice, mode, profile]);
+  }, [applyModeChoice, mode, modeLockReason, profile]);
 
   const handleSend = useCallback(async () => {
     if (sending||staging) return;
@@ -1177,17 +1187,31 @@ export function Composer({
         >
           <Icon name="clip" />
         </button>
-        <button
-          type="button"
-          className={`wb-pill wb-perm m-${mode}`}
-          data-tip={`${APPROVAL_MODE_META[mode].desc} · Shift Tab 切换`}
-          aria-label={`访问权限：${APPROVAL_MODE_META[mode].label}`}
-          onClick={(e) => handlePermMenu(e.currentTarget)}
-        >
-          <Icon name="shield" size={13} />
-          <span>{MODE_SHORT[mode]}</span>
-          <Icon name="down" className="wb-nopts-dd" />
-        </button>
+        {modeLockReason ? (
+          <button
+            type="button"
+            className={`wb-pill wb-perm locked m-${mode}`}
+            data-tip={modeLockReason}
+            aria-label={`访问权限：${APPROVAL_MODE_META[mode].label}（固定）`}
+            aria-disabled="true"
+            onClick={() => wb.notify(modeLockReason)}
+          >
+            <Icon name="shield" size={13} />
+            <span>{MODE_SHORT[mode]}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`wb-pill wb-perm m-${mode}`}
+            data-tip={`${APPROVAL_MODE_META[mode].desc} · Shift Tab 切换`}
+            aria-label={`访问权限：${APPROVAL_MODE_META[mode].label}`}
+            onClick={(e) => handlePermMenu(e.currentTarget)}
+          >
+            <Icon name="shield" size={13} />
+            <span>{MODE_SHORT[mode]}</span>
+            <Icon name="down" className="wb-nopts-dd" />
+          </button>
+        )}
         <span className="sp" />
         <button
           type="button"
@@ -1201,7 +1225,7 @@ export function Composer({
               activeProfileId: profile?.id ?? null,
               activeModel: model || null,
               activeEffort: effort,
-              mode,
+              mode: pickerMode,
               onPick: applyModelChoice,
               onEffort: applyEffortChoice,
             });

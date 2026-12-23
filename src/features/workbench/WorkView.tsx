@@ -10,6 +10,9 @@ import { CodeSplit } from "./CodeSplit";
 import { BranchPicker } from "./BranchPicker";
 import { Composer } from "./Composer";
 import { HomePrint } from "../../components/illustrations/Illustrations";
+import { ChildApprovals, DelegationCard, childTitle } from "./ChildCards";
+import { SubagentActivity, SubagentReadOnlyBar } from "./SubagentViews";
+import { threadTab } from "../../state/rightPanel";
 import { DetailsCard } from "./DetailsCard";
 import { RunStrip } from "./RunStrip";
 import { ThreadRail } from "./ThreadRail";
@@ -944,42 +947,57 @@ export function WorkView(props: WorkbenchProps) {
                   const kids = workspace.tasks.filter(
                     (item) => item.parent_id === activeTask.id,
                   );
-                  if (kids.length === 0) return null;
+                  // 锚在某一轮上的子代理在那一轮里显示委派卡片，这里只放其余的
+                  const turnIds = new Set(turns.map((t) => t.id));
+                  const loose = kids.filter(
+                    (child) =>
+                      child.kind === "subagent" &&
+                      !(child.parent_turn_id && turnIds.has(child.parent_turn_id)),
+                  );
+                  const sides = kids.filter((child) => child.kind === "side");
+                  if (loose.length === 0 && sides.length === 0) return null;
                   return (
-                    <div className="rel-strip">
-                      <div className="rel-head">
-                        <Icon name="rel" />
-                        <span>关联会话 · {kids.length} 个（点击切换上下文）</span>
-                      </div>
-                      <div className="rel-list">
-                        {kids.map((child) => (
-                          <button
-                            key={child.id}
-                            type="button"
-                            className="rel-item"
-                            onClick={() => props.openTask(child.id, "work")}
-                          >
-                            <Loader
-                              kind={stepAnimKind(
-                                child.state,
-                                child.title,
-                                child.turns[child.turns.length - 1],
-                              )}
-                              size={14}
-                            />
-                            <span
-                              className={`ckind ${child.kind === "side" ? "sidetag" : "subagent"}`}
-                            >
-                              {child.kind === "side" ? "旁聊" : "子代理"}
-                            </span>
-                            <b>{child.title || "新会话"}</b>
-                            <span className="rel-meta">
-                              {child.model || "默认模型"}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <>
+                      {loose.map((child) => (
+                        <DelegationCard key={child.id} wb={props} child={child} />
+                      ))}
+                      {sides.length > 0 && (
+                        <div className="rel-strip">
+                          <div className="rel-head">
+                            <Icon name="comment" />
+                            <span>旁聊 · {sides.length} 个（在右栏打开）</span>
+                          </div>
+                          <div className="rel-list">
+                            {sides.map((child) => (
+                              <button
+                                key={child.id}
+                                type="button"
+                                className="rel-item"
+                                onClick={(event) =>
+                                  event.ctrlKey || event.metaKey
+                                    ? props.openTask(child.id, "work")
+                                    : props.showInspector(threadTab(child.id))
+                                }
+                              >
+                                <Loader
+                                  kind={stepAnimKind(
+                                    child.state,
+                                    child.title,
+                                    child.turns[child.turns.length - 1],
+                                  )}
+                                  size={14}
+                                />
+                                <span className="ckind sidetag">旁聊</span>
+                                <b>{childTitle(child)}</b>
+                                <span className="rel-meta">
+                                  {child.model || "默认模型"}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
                   );
                 })()}
                 <div className="wb-turn-spacer" />
@@ -1026,18 +1044,25 @@ export function WorkView(props: WorkbenchProps) {
               }
             }}
           >
+            <ChildApprovals wb={props} parent={activeTask} />
+            <SubagentActivity wb={props} parent={activeTask} />
             {live(activeTask) && <RunStrip task={activeTask} />}
-            <Composer
-              wb={props}
-              task={activeTask}
-              draft={draft}
-              refs={refs}
-              onDraftChange={handleDraftChange}
-              onRefsChange={handleRefsChange}
-              textareaRef={taRef}
-              onSendPrompt={handleSendPrompt}
-              onStop={live(activeTask) ? handleStopActive : undefined}
-            />
+            {activeTask.kind === "subagent" ? (
+              // 子代理由 Agent 驱动，主区完整视图同样只读（T3 ProviderSubagentBar）
+              <SubagentReadOnlyBar wb={props} child={activeTask} />
+            ) : (
+              <Composer
+                wb={props}
+                task={activeTask}
+                draft={draft}
+                refs={refs}
+                onDraftChange={handleDraftChange}
+                onRefsChange={handleRefsChange}
+                textareaRef={taRef}
+                onSendPrompt={handleSendPrompt}
+                onStop={live(activeTask) ? handleStopActive : undefined}
+              />
+            )}
             {props.composerMeta}
           </div>
           <div

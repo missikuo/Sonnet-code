@@ -249,7 +249,7 @@ async function main() {
         probe.remove();
         return value;
       };
-      const waitGlyph = document.querySelector('.sess .gl.sg[data-loader-kind="waiting"]');
+      const waitGlyph = document.querySelector('.sess:not(.child) .gl.sg[data-loader-kind="waiting"]');
       const doneGlyph = document.querySelector('.ahead .gl.sg[data-loader-kind="done"]');
       return {
         oldLoaders: document.querySelectorAll(".gl.ks, .meter, .ks-ghost").length,
@@ -277,7 +277,7 @@ async function main() {
     await page.keyboard.press("Control+k");
     await page.locator('.pal .gl.sg[data-loader-kind="waiting"]').waitFor({ state: "visible" });
     const appSync = await readPhases(page, {
-      side: '.sess .gl.sg[data-loader-kind="waiting"]',
+      side: '.sess:not(.child) .gl.sg[data-loader-kind="waiting"]',
       pal: '.pal .gl.sg[data-loader-kind="waiting"]',
     });
     const appPhaseDiff = phaseDiff(appSync.side, appSync.pal);
@@ -302,7 +302,7 @@ async function main() {
     assert.deepEqual(hiddenCheck.animStates, ["paused"]);
     // 等 Chromium compositor 提交 pause，再采样并确认隐藏期间完全静止
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const sideSel = { side: '.sess .gl.sg[data-loader-kind="waiting"]' };
+    const sideSel = { side: '.sess:not(.child) .gl.sg[data-loader-kind="waiting"]' };
     const pausedPhase = (await readPhases(page, sideSel)).side;
     await page.waitForTimeout(450);
     const stillPaused = (await readPhases(page, sideSel)).side;
@@ -316,7 +316,7 @@ async function main() {
     await page.keyboard.press("Control+k");
     await page.locator('.pal .gl.sg[data-loader-kind="waiting"]').waitFor({ state: "visible" });
     const resumeSync = await readPhases(page, {
-      side: '.sess .gl.sg[data-loader-kind="waiting"]',
+      side: '.sess:not(.child) .gl.sg[data-loader-kind="waiting"]',
       pal: '.pal .gl.sg[data-loader-kind="waiting"]',
     });
     const resumeDiff = phaseDiff(resumeSync.side, resumeSync.pal);

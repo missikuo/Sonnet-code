@@ -32,15 +32,26 @@ export const PANEL_SURFACES: readonly PanelSurfaceMeta[] = [
 export const surfaceMeta = (id: PanelSurface): PanelSurfaceMeta =>
   PANEL_SURFACES.find((s) => s.id === id) ?? PANEL_SURFACES[0];
 
+/** 子会话标签（旁聊 / 子代理的完整对话）：`thread:<会话 id>`，可同时开多个。 */
+export type ThreadTab = `thread:${string}`;
+/** 右侧面板里的一个标签：固定面板，或某个子会话 */
+export type PanelTab = PanelSurface | ThreadTab;
+
+export const threadTab = (taskId: string): ThreadTab => `thread:${taskId}`;
+export const isThreadTab = (tab: unknown): tab is ThreadTab =>
+  typeof tab === "string" && tab.startsWith("thread:") && tab.length > 7;
+export const threadIdOf = (tab: PanelTab): string | null =>
+  isThreadTab(tab) ? tab.slice(7) : null;
+
 /** 旧入口（转折点 / 提交历史 / PR）落到哪个标签；"launcher" = 打开面板但不选标签。 */
 export type PanelTarget =
-  | PanelSurface
+  | PanelTab
   | "launcher"
   | "checkpoints"
   | "history"
   | "prs";
 
-export function surfaceOf(target: PanelTarget): PanelSurface | null {
+export function surfaceOf(target: PanelTarget): PanelTab | null {
   switch (target) {
     case "launcher":
       return null;
@@ -56,15 +67,15 @@ export function surfaceOf(target: PanelTarget): PanelSurface | null {
 
 export interface RightPanelState {
   open: boolean;
-  tabs: PanelSurface[];
+  tabs: PanelTab[];
   /** 当前标签；null = 显示启动器 */
-  active: PanelSurface | null;
+  active: PanelTab | null;
 }
 
 export const RIGHT_PANEL_STORAGE_KEY = "sonnet:right-panel";
 const CLOSED: RightPanelState = { open: false, tabs: [], active: null };
-const isSurface = (v: unknown): v is PanelSurface =>
-  PANEL_SURFACES.some((s) => s.id === v);
+const isSurface = (v: unknown): v is PanelTab =>
+  PANEL_SURFACES.some((s) => s.id === v) || isThreadTab(v);
 
 export function readRightPanel(): RightPanelState {
   try {
@@ -105,7 +116,7 @@ export function openPanel(
 /** 关闭一个标签：当前标签被关时切到相邻标签，最后一个关掉后回到启动器。 */
 export function closePanelTab(
   state: RightPanelState,
-  surface: PanelSurface,
+  surface: PanelTab,
 ): RightPanelState {
   const index = state.tabs.indexOf(surface);
   if (index < 0) return state;
