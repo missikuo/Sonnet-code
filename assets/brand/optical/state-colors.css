@@ -1,0 +1,19 @@
+/* Optional semantic token suggestions. Prefer the app's existing tokens. */
+:root {
+  --sonnet-volta-accent: #B84635;
+  --sonnet-glyph-running: #276749;
+  --sonnet-glyph-waiting: #8B5800;
+  --sonnet-glyph-success: #276749;
+  --sonnet-glyph-error: #B42318;
+}
+/* Adapt this selector to the host's actual theme mechanism. */
+[data-theme="dark"] {
+  --sonnet-glyph-running: #75B995;
+  --sonnet-glyph-waiting: #E8B04B;
+  --sonnet-glyph-success: #75B995;
+  --sonnet-glyph-error: #F38B84;
+}
+.sonnet-glyph:is([data-state="thinking"],[data-state="searching"],[data-state="reading"],[data-state="planning"],[data-state="writing"]) { color: var(--sonnet-glyph-running); }
+.sonnet-glyph[data-state="waiting"] { color: var(--sonnet-glyph-waiting); }
+.sonnet-glyph[data-state="complete"] { color: var(--sonnet-glyph-success); }
+.sonnet-glyph[data-state="error"] { color: var(--sonnet-glyph-error); }
