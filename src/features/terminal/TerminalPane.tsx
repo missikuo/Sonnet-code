@@ -1,3 +1,4 @@
+import { MiddleEllipsis } from "../../components/ui";
 import {quote} from "../../ipc/excerpts";
 import { isTauri } from "@tauri-apps/api/core";
 import {
@@ -794,7 +795,7 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
         )}
         {!onOpen ? <span className="tag t-queue">预览终端</span> : null}
         {task?.branch ? (
-          <span className="sn-term-branch">{task.branch}</span>
+          <MiddleEllipsis className="sn-term-branch" kind="branch" text={task.branch} />
         ) : null}
         <span className="sp" />
         {devServers.length > 0 && (

@@ -137,7 +137,7 @@ function UserInputForm({
     }}>
       {message && <pre className="wb-approve-pre wb-qmsg">{message}</pre>}
       {questions.length > 1 && (
-        <TabList className="wb-qtabs" label="问题">
+        <TabList className="wb-qtabs edge-fade" label="问题">
           {questions.map((question, qi) => (
             <button
               key={question.id}

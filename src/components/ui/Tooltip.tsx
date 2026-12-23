@@ -16,6 +16,10 @@ const TIP_ID = 'sonnet-tooltip'
 
 /** 文字是否真的被截断：单行省略号看 scrollWidth，多行 line-clamp 看 scrollHeight。 */
 function isCut(el: HTMLElement): boolean {
+  // 中间省略（MiddleEllipsis）：头或尾任一段被截断即视为截断
+  if (el.classList.contains('mid-trunc')) {
+    return Array.from(el.children).some((child) => isCut(child as HTMLElement))
+  }
   if (el.clientWidth === 0) return false
   const style = getComputedStyle(el)
   if (style.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) return true
@@ -37,6 +41,8 @@ function findTip(target: HTMLElement | null): { el: HTMLElement; text: string; o
     if (el.closest('[data-tip-off], .tip, .composer, [contenteditable="true"], input, textarea')) return null
     if (isCut(el)) {
       if (el.closest('[title]')) return null
+      // 中间省略的某一段被截断：提示锚在整段文字上，全文取 data-tip-full
+      el = el.closest<HTMLElement>('.mid-trunc') ?? el
       const text = (el.dataset.tipFull ?? el.textContent ?? '').replace(/\s+/g, ' ').trim()
       return text ? { el, text, overflow: true } : null
     }

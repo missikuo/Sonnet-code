@@ -928,7 +928,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
       </div>
 
       <div className="pbar upbar">
-        <TabList className="ptabs" label="用量页签">
+        <TabList className="ptabs edge-fade" label="用量页签">
           <button
             type="button"
             role="tab"
@@ -953,7 +953,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
         </TabList>
 
         {tab !== "limits" && (
-          <div className="pchips" role="group" aria-label="时间范围">
+          <div className="pchips edge-fade" role="group" aria-label="时间范围">
             {(["24h", "7d", "30d", "90d"] as UsageRange[]).map((r) => (
               <button
                 key={r}
@@ -972,7 +972,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
 
         <span className="sp" />
 
-        <div className="pchips ufilters" aria-label="筛选">
+        <div className="pchips ufilters edge-fade" aria-label="筛选">
           <button
             type="button"
             aria-haspopup="menu"

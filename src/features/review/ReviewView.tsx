@@ -1,5 +1,5 @@
 import {durationMs} from "../../styles/tokens";
-import { Segmented, hasOpenOverlay } from "../../components/ui";
+import { MiddleEllipsis, Segmented, hasOpenOverlay } from "../../components/ui";
 import { profileModels } from "../../ipc/accounts";
 import {
   useCallback,
@@ -1240,7 +1240,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                     <span className="fn" data-tip={file.path}>
                       {name}
                     </span>
-                    {dir ? <small data-tip={dir}>{dir}</small> : null}
+                    {dir ? <small><MiddleEllipsis text={dir} /></small> : null}
                     {file.comments.length > 0 ? (
                       <span className="cc" data-tip={`${file.comments.length} 条评论`}>
                         <Icon name="comment" />
@@ -1265,7 +1265,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         id="dpane"
       >
         <div className="dtitle">
-          <b data-tip={activeFile.path}>{activeFile.path}</b>
+          <b><MiddleEllipsis text={activeFile.path} /></b>
           <span className="rv-title-stats">
             <span className="rv-ok">+{activeFile.plus}</span>
             <span className="rv-bad">−{activeFile.minus}</span>

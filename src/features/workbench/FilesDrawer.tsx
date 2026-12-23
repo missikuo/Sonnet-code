@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { Segmented } from "../../components/ui";
+import { MiddleEllipsis, Segmented } from "../../components/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader } from "../../components/visual";
 import {
@@ -216,7 +216,7 @@ export function FilesDrawer({
                   onClick={() => onSelectFile(path)}
                 >
                   <Icon name="file" size={12} className="wb-ft-ic" />
-                  <span className="wb-t3-trunc">{path}</span>
+                  <MiddleEllipsis className="wb-t3-trunc" text={path} />
                 </button>
               ))
             )
@@ -260,7 +260,7 @@ export function FilesDrawer({
                   onClick={() => onSelectFile(m.path, m.line)}
                 >
                   <div className="wb-ft-match-path">
-                    <span className="wb-t3-trunc">{m.path}</span>
+                    <MiddleEllipsis className="wb-t3-trunc" text={m.path} />
                     <em className="mono">:{m.line}</em>
                   </div>
                   <div className="wb-ft-match-text">{m.text}</div>

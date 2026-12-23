@@ -207,6 +207,7 @@
   --enter-offset-tip: 4px;
   --enter-offset-panel: 8px;
   --stream-blur: 1.5px;
+  --edge-fade: var(--space-8);
   --z-below: var(--p-z-below);
   --z-raised: var(--p-z-raised);
   --z-sticky: var(--p-z-sticky);

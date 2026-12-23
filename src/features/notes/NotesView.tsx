@@ -294,7 +294,7 @@ export function NotesView(props: ViewProps) {
     <section className="view split show" id="v-notes">
       {header}
       <div className="pbar">
-        <TabList className="ptabs" label="笔记范围">
+        <TabList className="ptabs edge-fade" label="笔记范围">
           <button
             type="button"
             role="tab"

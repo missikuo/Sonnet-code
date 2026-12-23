@@ -445,6 +445,8 @@ export function semanticVars(): Vars {
     "enter-offset-tip": "4px",
     "enter-offset-panel": "8px",
     "stream-blur": "1.5px",
+    /** vibedesign 029：横向溢出行两端的渐隐宽度 */
+    "edge-fade": "var(--space-8)",
   });
   for (const k of Object.keys(Z)) v[`z-${k}`] = `var(--p-z-${k})`;
   Object.assign(v, {

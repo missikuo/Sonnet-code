@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
-import { Switch, TabList, Segmented, hasOpenOverlay } from "../../components/ui";
+import { MiddleEllipsis, Switch, TabList, Segmented, hasOpenOverlay } from "../../components/ui";
 import type { ApprovalMode, Automation, Trigger } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { accountStateLabel, profileModels, useProfileStatuses } from "../../ipc/accounts";
@@ -465,7 +465,7 @@ export function AutomationsView(props: ViewProps) {
     <section className="view split show" id="v-auto">
       {header}
       <div className="pbar">
-        <TabList className="ptabs" label="自动化状态">
+        <TabList className="ptabs edge-fade" label="自动化状态">
           {(
             [
               { value: "all", label: "全部", count: automations.length },
@@ -486,7 +486,7 @@ export function AutomationsView(props: ViewProps) {
             </button>
           ))}
         </TabList>
-        <div className="pchips" aria-label="按触发条件筛选">
+        <div className="pchips edge-fade" aria-label="按触发条件筛选">
           {TRIGGER_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -835,9 +835,7 @@ export function AutomationsView(props: ViewProps) {
                             {lastTurn.error}
                           </span>
                         ) : matchedTask.branch ? (
-                          <span className="auto-run-meta" data-tip={matchedTask.branch}>
-                            {matchedTask.branch}
-                          </span>
+                          <MiddleEllipsis className="auto-run-meta" kind="branch" text={matchedTask.branch} />
                         ) : null}
                       </td>
                       <td>

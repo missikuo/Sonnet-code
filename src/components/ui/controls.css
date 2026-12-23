@@ -683,3 +683,89 @@ kbd.kbd-hint {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
+
+/* ── vibedesign 029 文字溢出 ──
+   中间省略：头部可收缩带省略号，尾部（文件名 / 分支最后一段）不收缩；尾部本身放不下时再在末尾省略。 */
+span.mid-trunc {
+  display: inline-flex;
+  gap: 0;
+}
+.mid-trunc {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.mid-trunc-head {
+  flex: 0 1 auto;
+  min-width: 2ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mid-trunc-tail {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* 横向溢出的标签栏 / 胶囊行：可滚动、隐藏滚动条，两端按滚动位置渐隐。
+   用滚动驱动动画切换左右遮罩宽度：放得下时滚动时间线不生效，遮罩为零，不会无故淡掉首尾。 */
+@property --fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.edge-fade {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+  mask-image: linear-gradient(
+    to right,
+    var(--clear),
+    var(--mask-ink) var(--fade-start),
+    var(--mask-ink) calc(100% - var(--fade-end)),
+    var(--clear)
+  );
+  animation: edge-fade linear both;
+  animation-timeline: scroll(self inline);
+}
+.edge-fade::-webkit-scrollbar {
+  display: none;
+}
+@keyframes edge-fade {
+  0% {
+    --fade-start: 0px;
+    --fade-end: var(--edge-fade);
+  }
+  8% {
+    --fade-start: var(--edge-fade);
+  }
+  92% {
+    --fade-end: var(--edge-fade);
+  }
+  100% {
+    --fade-start: var(--edge-fade);
+    --fade-end: 0px;
+  }
+}
+/* 渐隐跟随滚动位置、不随时间播放，不属于「动效」：减少动效时保留 */
+.nomotion .edge-fade {
+  animation: edge-fade linear both !important;
+  animation-timeline: scroll(self inline) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .edge-fade {
+    animation: edge-fade linear both !important;
+    animation-timeline: scroll(self inline) !important;
+  }
+}
