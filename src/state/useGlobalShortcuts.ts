@@ -43,6 +43,7 @@ export interface GlobalShortcutDeps extends Pick<
   setFocusMode: Dispatch<SetStateAction<boolean>>;
   inspector: InspectorTab | null;
   showInspector: ViewProps["showInspector"];
+  toggleRightPanel: () => void;
   dismissPane: () => boolean;
   setTerminalOpen: Dispatch<SetStateAction<boolean>>;
   setSnapshot: Dispatch<SetStateAction<DesktopSnapshot>>;
@@ -56,7 +57,7 @@ export interface GlobalShortcutDeps extends Pick<
 
 /**
  * 全局快捷键（SPEC §7）：Ctrl K 命令面板、Ctrl N 新会话、Ctrl B 专注模式、
- * Ctrl Shift B 检查器、Ctrl ` 终端、Ctrl , 设置、Ctrl Z 撤销、Ctrl 1-9 切换会话、
+ * Ctrl Alt B 右侧面板（Ctrl Shift B 直接打开「变更」标签）、Ctrl ` 终端、Ctrl , 设置、Ctrl Z 撤销、Ctrl 1-9 切换会话、
  * Alt ←/→ 前进后退、F2 重命名、Esc 停止当前轮次或返回工作区。
  */
 export function useGlobalShortcuts({
@@ -72,6 +73,7 @@ export function useGlobalShortcuts({
   setFocusMode,
   inspector,
   showInspector,
+  toggleRightPanel,
   dismissPane,
   setTerminalOpen,
   setSnapshot,
@@ -120,6 +122,19 @@ export function useGlobalShortcuts({
       if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
         void newTask().catch(reportError);
+        return;
+      }
+      // Ctrl Alt B：右侧面板开关（T3 Code）。必须排在 Ctrl B（专注模式）之前。
+      if (
+        event.ctrlKey &&
+        event.altKey &&
+        !event.shiftKey &&
+        event.code === "KeyB"
+      ) {
+        if (view === "work" || view === "review") {
+          event.preventDefault();
+          toggleRightPanel();
+        }
         return;
       }
       if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "b") {
@@ -240,6 +255,7 @@ export function useGlobalShortcuts({
     dismissPane,
     inspector,
     showInspector,
+    toggleRightPanel,
     editTask,
     handleStop,
     menuState,

@@ -155,7 +155,7 @@ async function main() {
       await page.locator("#insp").waitFor();
       await bounds("#insp, #insp .ihead");
       await shot("changes");
-      await click("收起任务监控");
+      await click("收起右侧面板");
       await click("代码分栏");
       const divider = page.locator("#drag");
       await divider.press("End");

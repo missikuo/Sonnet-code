@@ -10,8 +10,10 @@ export interface WorkbenchCallbacks {
   /** 任务监控（Inspector）是否固定：固定后切换会话保持打开 */
   inspectorPinned?: boolean;
   onToggleInspectorPin?: () => void;
-  /** 自绘窗口按钮（无系统标题栏时），在 Inspector 打开时放到它的标题行右侧 */
-  windowControls?: ReactNode;
+  /** 右侧面板「终端」标签的内容（App 传入现有终端；没有终端时不提供，标签置灰） */
+  terminalSlot?: ReactNode;
+  /** 用户主动打开右侧面板时递增：面板据此把焦点移进来（单键快捷键立即可用）；启动时恢复不抢焦点 */
+  panelFocusToken?: number;
   detailsMode?: "auto" | "on" | "off";
   onCloseDetails?: () => void;
   onApprove?: (

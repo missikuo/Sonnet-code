@@ -12,7 +12,7 @@ export interface PaneSpec {
 
 export const PANE_SPECS: Record<PaneId, PaneSpec> = {
   side: { cssVar: "--side-w", min: 220, max: 400, def: 280 },
-  insp: { cssVar: "--insp-w", min: 240, max: 420, def: 280 },
+  insp: { cssVar: "--insp-w", min: 240, max: 420, def: 300 },
 };
 
 export const PANE_WIDTHS_STORAGE_KEY = "sonnet:pane-widths";

@@ -368,10 +368,6 @@ button.lk {
   gap: var(--space-1);
 }
 
-.wb-dcard-close {
-  display: none;
-}
-
 .wb-dcard-scrim {
   display: none;
 }
@@ -553,11 +549,6 @@ button.lk {
   margin-top: var(--space-2);
 }
 
-@media (max-width: 1279px) {
-  .wb-dcard-close {
-    display: inline-grid;
-  }
-}
 
 /* Inspector Git branch switcher & sync */
 .wb-ibr-branch {
@@ -1884,4 +1875,183 @@ button.lk {
   .wb-rail {
     right: calc(var(--space-1) * -1);
   }
+}
+
+/* ───────────── 右侧面板（任务监控）：Qoder 式直接铺在 shell 底色上，T3 式启动器 + 标签页 ───────────── */
+.insp .ibody {
+  padding: var(--space-1) var(--space-3) var(--space-4);
+}
+/* 分组标题：正文字号加粗，不显示计数、不用等宽字 */
+.psec + .psec {
+  margin-top: var(--space-6);
+}
+.psec-h {
+  font: 600 var(--fs-md) / var(--lh-tight) var(--font);
+  color: var(--text);
+  margin: var(--space-2) 0 var(--space-3);
+}
+.psec-new {
+  margin-top: var(--space-2);
+  gap: var(--space-2);
+}
+.insp .blank {
+  padding: var(--space-4) 0;
+  text-align: left;
+  color: var(--text-4);
+}
+
+/* 标签行：已打开的面板 + 「打开一个面板」 */
+.ptabs-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-3) var(--space-2);
+  flex: none;
+  min-width: 0;
+}
+.ptabs-list {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.ptab {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  flex: none;
+}
+.ptab:hover {
+  background: var(--sidebar-hover);
+  color: var(--text-2);
+}
+.ptab.act {
+  background: var(--sidebar-active);
+  color: var(--text);
+}
+.ptab > button[role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 100%;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  font: 500 var(--fs-sm) / 1 var(--font);
+  white-space: nowrap;
+  border-radius: inherit;
+}
+.ptab-x {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-h-xs);
+  height: var(--control-h-xs);
+  margin-right: var(--space-1);
+  border-radius: var(--r-xs);
+  color: var(--text-4);
+}
+.ptab-x:hover {
+  background: var(--fill-2);
+  color: var(--text);
+}
+.ptab-add {
+  flex: none;
+  color: var(--text-3);
+}
+
+/* 启动器：「打开一个面板」，每项带单键快捷键；没有内容的项置灰 */
+.plaunch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+}
+.plaunch-t {
+  font: 600 var(--fs-md) / var(--lh-tight) var(--font);
+  color: var(--text);
+  margin: var(--space-2) 0 var(--space-3);
+}
+.plaunch-i {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--control-h);
+  padding: 0 var(--space-2);
+  margin: 0 calc(-1 * var(--space-2));
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  text-align: left;
+}
+.plaunch-i > span {
+  flex: 1;
+  min-width: 0;
+}
+.plaunch-i .i {
+  color: var(--text-2);
+}
+.plaunch-i kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--control-h-xs);
+  height: var(--control-h-xs);
+  padding: 0 var(--space-1);
+  border-radius: var(--r-xs);
+  background: var(--fill-1);
+  box-shadow: var(--shadow-control);
+  font: 500 var(--fs-2xs) / 1 var(--font);
+  color: var(--text-3);
+}
+.plaunch-i:enabled:hover {
+  background: var(--sidebar-hover);
+}
+.plaunch-i:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
+/* 「终端」标签：复用底部终端，改为铺满面板 */
+.insp .ibody.is-term {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+.term.in-panel {
+  position: static;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  box-shadow: none;
+  background: var(--clear);
+  padding-top: 0;
+}
+
+/* 会话详情里的数值：等宽数字但不用等宽字体（中文不回退到雅黑等宽） */
+.t3num {
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+/* 标签已经写着「终端」，面板里不再重复图标和标题；终端区是一块内容底色的圆角区域 */
+.term.in-panel .th {
+  gap: var(--space-2);
+  min-width: 0;
+}
+.term.in-panel .th > .i,
+.term.in-panel .th > b {
+  display: none;
+}
+.term.in-panel .th > :not(.sp, .sn-term-branch) {
+  flex: none;
+}
+.term.in-panel .sn-term-branch {
+  flex: 0 1 auto;
+}
+.term.in-panel .sn-term-host,
+.term.in-panel > pre {
+  border-radius: var(--r-md);
+  background: var(--content);
+  padding: var(--inset-group);
 }

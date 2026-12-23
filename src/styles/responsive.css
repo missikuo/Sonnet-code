@@ -41,8 +41,28 @@
   overflow: hidden;
   white-space: nowrap;
 }
-header:not(:has(.win)) {
+header {
   padding-right: var(--space-4);
+}
+/* 窗口按钮固定在整个窗口右上角（.win.caption）。哪一栏的标题行在它下面，哪一栏让出 --caption-reserve：
+   右侧面板关着 → 主区 header；打开 → 面板标题行。app 自己的按钮都在让位区左边，与窗口按钮至少隔 --caption-gap。 */
+.win.caption {
+  position: fixed;
+  top: var(--shell-gap);
+  right: var(--caption-inset);
+  height: var(--titlebar-h);
+  align-items: center;
+  margin-left: 0;
+  z-index: var(--z-chrome);
+}
+.win.caption button {
+  width: var(--caption-btn-w);
+}
+:root:has(.win.caption) .app:not(.withinsp) .mainc header {
+  padding-right: calc(var(--caption-reserve) - var(--shell-gap));
+}
+:root:has(.win.caption) .app.withinsp .ihead {
+  padding-right: calc(var(--caption-reserve) - var(--space-3));
 }
 .app[data-sidebar="overlay"] .mainc {
   margin-left: var(--shell-gap);
@@ -173,26 +193,6 @@ header:not(:has(.win)) {
   }
   #insp .ibr .wb-ibr-sync {
     margin-right: auto;
-  }
-}
-@container inspector (max-width: 300px) {
-  #insp .ihead {
-    padding-left: var(--space-1);
-    gap: 0;
-  }
-  #insp .ihead h2 {
-    font-size: var(--fs-sm);
-  }
-  #insp .ihead .win {
-    margin-left: var(--space-1);
-  }
-  #insp .ihead .win button {
-    width: 33px;
-  }
-}
-@container inspector (max-width: 246px) {
-  #insp .ihead h2 span {
-    display: none;
   }
 }
 #v-work .chat {

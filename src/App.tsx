@@ -99,8 +99,16 @@ import {
   emptySnapshot,
   subscribeToSystemTheme,
   subscribeToWideViewport,
+  WIDE_DETAILS_QUERY,
 } from "./state/appDefaults";
 import { useToast } from "./state/useToast";
+import {
+  closePanelTab,
+  openPanel,
+  readRightPanel,
+  writeRightPanel,
+  type RightPanelState,
+} from "./state/rightPanel";
 import {
   useGlobalShortcuts,
   type HistoryEntry,
@@ -178,7 +186,14 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // 首次打开后保持挂载（关闭时由对话框自己播完退场动画再卸载内容）
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [inspector, setInspector] = useState<InspectorTab | null>(null);
+  // 右侧面板：打开 / 关闭与已开标签存本机，启动时恢复
+  const [panel, setPanel] = useState<RightPanelState>(readRightPanel);
+  useEffect(() => writeRightPanel(panel), [panel]);
+  const inspector = panel.open ? (panel.active ?? "launcher") : null;
+  const setInspector = useCallback(
+    (tab: InspectorTab | null) => setPanel((p) => openPanel(p, tab)),
+    [],
+  );
   // 任务监控「固定」：只存本机，固定后切换会话 / 回到工作台时保持打开。
   const [inspectorPinned, setInspectorPinned] = useState<boolean>(() => {
     try {
@@ -303,7 +318,7 @@ export default function App() {
   );
   const isWideViewport = useSyncExternalStore(
     subscribeToWideViewport,
-    () => window.matchMedia("(min-width: 1280px)").matches,
+    () => window.matchMedia(WIDE_DETAILS_QUERY).matches,
     () => true,
   );
   const pageVisible = useDocumentVisible();
@@ -1365,10 +1380,28 @@ export default function App() {
     (tab: InspectorTab | null) => {
       setInspector(tab);
       if (tab) setCodePath(null);
-      // 用户主动收起任务监控时同时取消固定，否则固定逻辑会立刻再打开它。
+      // 用户主动收起右侧面板时同时取消固定，否则固定逻辑会立刻再打开它。
       else unpinInspector();
     },
-    [unpinInspector],
+    [setInspector, unpinInspector],
+  );
+  const panelRef = useRef(panel);
+  panelRef.current = panel;
+  const [panelFocusToken, setPanelFocusToken] = useState(0);
+  /** 右侧面板开关（Ctrl Alt B）：打开时恢复上次的标签，没有标签则显示启动器 */
+  const toggleRightPanel = useCallback(() => {
+    if (panelRef.current.open) {
+      showInspector(null);
+      return;
+    }
+    setCodePath(null);
+    setPanel((p) => ({ ...p, open: true }));
+    setPanelFocusToken((n) => n + 1);
+  }, [showInspector]);
+  const closeTab = useCallback(
+    (surface: Parameters<typeof closePanelTab>[1]) =>
+      setPanel((p) => closePanelTab(p, surface)),
+    [],
   );
 
   const showReview = useCallback((path?: string, turnId?: string) => {
@@ -1377,23 +1410,25 @@ export default function App() {
     setView("review");
   }, []);
 
-  const showCode = useCallback((path: string | null, line?: number | null) => {
-    setCodePath(path);
-    setCodeLine(path !== null ? (line ?? null) : null);
-    if (path !== null) setInspector(null);
-  }, []);
+  const showCode = useCallback(
+    (path: string | null, line?: number | null) => {
+      setCodePath(path);
+      setCodeLine(path !== null ? (line ?? null) : null);
+      if (path !== null) setInspector(null);
+    },
+    [setInspector],
+  );
 
+  // 会话详情与右侧面板不再互斥：「自动」只在宽屏且右侧面板关着时默认展开，
+  // 手动打开后两者可以同时显示（详情卡浮在主区右上角，不挤占布局）。
   const detailsOpen =
     codePath === null &&
-    !showInspectorHere &&
-    (detailsMode === "on" || (detailsMode === "auto" && isWideViewport));
+    (detailsMode === "on" ||
+      (detailsMode === "auto" && isWideViewport && !showInspectorHere));
   const toggleDetails = useCallback(() => {
-    if (!detailsOpen) {
-      showCode(null);
-      showInspector(null);
-    }
+    if (!detailsOpen) showCode(null);
     setDetailsMode(detailsOpen ? "off" : "on");
-  }, [detailsOpen, showCode, showInspector]);
+  }, [detailsOpen, showCode]);
 
   const handleToggleCode = useCallback(() => {
     if (codePath !== null) {
@@ -1649,10 +1684,11 @@ export default function App() {
     setFocusMode,
     inspector,
     showInspector,
+    toggleRightPanel,
     dismissPane: () => {
       if (showInspectorHere) showInspector(null);
       else if (view === "work" && codePath !== null) showCode(null);
-      else if (view === "work" && detailsMode === "on") setDetailsMode("off");
+      else if (view === "work" && detailsOpen) setDetailsMode("off");
       else return false;
       return true;
     },
@@ -1677,6 +1713,8 @@ export default function App() {
     task,
     view,
     inspector,
+    panelTabs: panel.tabs,
+    closePanelTab: closeTab,
     settingsTab,
     codePath,
     codeLine,
@@ -1888,7 +1926,8 @@ export default function App() {
   useEffect(() => {
     if (!inspectorPinned || inspector !== null || codePath !== null) return;
     if ((view !== "work" && view !== "review") || !pinnedTaskId) return;
-    setInspector("changes");
+    // 固定时恢复到上次的标签（没有则显示启动器）
+    setPanel((p) => ({ ...p, open: true }));
   }, [inspectorPinned, inspector, codePath, view, pinnedTaskId]);
   const isExistingConversation =
     view === "work" && Boolean(task) && !isNewTask(task);
@@ -2652,6 +2691,9 @@ export default function App() {
   );
 
   const windowControls = <WindowControls onError={reportError} />;
+  // 终端：右侧面板的「终端」标签显示时，终端挂在面板里，底部抽屉不再重复挂载同一个终端。
+  const terminalInPanel = showInspectorHere && inspector === "terminal";
+  const terminalDrawerOpen = terminalOpen && !terminalInPanel;
 
   // 输入框下方的一行 meta（审阅页则贴在正文卡底部）：
   // 工作区 · 本地/工作树 · 分支 · 上下文占用%。
@@ -2730,7 +2772,7 @@ export default function App() {
         </>
       ) : (
         <div
-          className={`app ${showInspectorHere ? "withinsp" : ""} ${focusMode ? "focus" : ""} ${terminalOpen ? "tm" : ""}`.trim()}
+          className={`app ${showInspectorHere ? "withinsp" : ""} ${focusMode ? "focus" : ""} ${terminalDrawerOpen ? "tm" : ""}`.trim()}
           data-sidebar={sidebar.compact ? "overlay" : "docked"}
         >
           {asciiBackground && <AsciiBackground reduceMotion={reduceMotion} />}
@@ -3158,10 +3200,11 @@ export default function App() {
                       className={`ib ${detailsOpen ? "on" : ""}`.trim()}
                       aria-label="会话详情"
                       aria-pressed={detailsOpen}
+                      aria-controls={detailsOpen ? "dcard" : undefined}
                       data-tip="会话详情"
                       onClick={toggleDetails}
                     >
-                      <Icon name="info" />
+                      <Icon name="details" />
                     </button>
                     <button
                       type="button"
@@ -3171,7 +3214,7 @@ export default function App() {
                       data-tip="代码分栏"
                       onClick={handleToggleCode}
                     >
-                      <Icon name="insp" />
+                      <Icon name="code" />
                     </button>
                     <button
                       type="button"
@@ -3229,7 +3272,19 @@ export default function App() {
                 >
                   <Icon name="term" />
                 </button>
-                {!showInspectorHere && windowControls}
+                {(view === "work" || view === "review") &&
+                  !showInspectorHere && (
+                    <button
+                      type="button"
+                      className="ib rp-toggle"
+                      data-tip="右侧面板 · Ctrl Alt B"
+                      aria-label="打开右侧面板"
+                      aria-expanded={false}
+                      onClick={toggleRightPanel}
+                    >
+                      <Icon name="insp" />
+                    </button>
+                  )}
               </div>
             </header>
 
@@ -3238,7 +3293,7 @@ export default function App() {
                 <WorkView
                   {...viewProps}
                   composerMeta={statusMeta}
-                  detailsMode={detailsMode}
+                  detailsMode={detailsOpen ? "on" : "off"}
                   onCloseDetails={() => setDetailsMode("off")}
                   onApprove={handleApprove}
                   onStop={handleStop}
@@ -3302,7 +3357,7 @@ export default function App() {
                   />
                 )}
               </Suspense>
-              {terminalOpen && (
+              {terminalDrawerOpen && (
                 <Suspense fallback={null}>
                   <TerminalPane {...viewProps} {...terminalCallbacks} />
                 </Suspense>
@@ -3318,7 +3373,17 @@ export default function App() {
               {...viewProps}
               inspectorPinned={inspectorPinned}
               onToggleInspectorPin={toggleInspectorPin}
-              windowControls={windowControls}
+              panelFocusToken={panelFocusToken}
+              terminalSlot={
+                <Suspense fallback={null}>
+                  <TerminalPane
+                    {...viewProps}
+                    {...terminalCallbacks}
+                    terminalOpen
+                    placement="panel"
+                  />
+                </Suspense>
+              }
               onRollback={handleRollback}
               onCommit={handleCommit}
               onMerge={handleMerge}
@@ -3329,6 +3394,10 @@ export default function App() {
             />
           )}
         </div>
+      )}
+      {/* 窗口按钮固定在整个窗口右上角，放在 .app 之外：模态框打开时 .app 会缩放 / 模糊，按钮不跟着动 */}
+      {!isOnboarding && (
+        <WindowControls onError={reportError} className="caption" />
       )}
 
       <Menu

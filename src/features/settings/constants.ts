@@ -138,26 +138,8 @@ export const APPROVAL_MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }
 /** 选中「完全访问」时在选项下方显示的告警。 */
 export const FULL_ACCESS_WARNING = "完全访问不审批、不设沙箱、可联网，可改动工作区外的文件，仅在可信环境中使用。";
 
-export const DETAIL_ITEMS: Array<{ key: string; label: string }> = [
-  { key: "env", label: "环境" },
-  { key: "dir", label: "本地检出或工作树" },
-  { key: "editor", label: "在编辑器中打开" },
-  { key: "scripts", label: "项目脚本" },
-  { key: "branch", label: "分支与 PR" },
-  { key: "git", label: "Git 操作" },
-  { key: "repo", label: "仓库" },
-  { key: "changes", label: "更改" },
-  { key: "server", label: "服务器" },
-  { key: "auto", label: "自动化" },
-  { key: "rel", label: "会话关系" },
-  { key: "side", label: "侧聊" },
-  { key: "agent", label: "智能体任务" },
-  { key: "limits", label: "用量限制" },
-  { key: "ctx", label: "上下文窗口" },
-  { key: "load", label: "机器负载" },
-];
-
-export const DEFAULT_HIDDEN_DETAILS: string[] = ["git", "load"];
+// 会话详情显示项只有一份定义（workbench/utils），这里转出给设置页用
+export { DEFAULT_HIDDEN_DETAILS, DETAIL_ITEMS } from "../workbench/utils";
 
 /** Canonical default models matching `src/state/previewSeed.ts`. */
 export const DEFAULT_PROVIDER_MODELS: Record<

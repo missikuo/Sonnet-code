@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ModelPickerData } from "../components/ui/ModelPicker";
+import type { PanelSurface, PanelTarget } from "../state/rightPanel";
 import type {
   DesktopSnapshot,
   Preferences,
@@ -22,7 +23,8 @@ export type View =
   | "onboarding";
 /** 导航目标：普通视图，或以弹出式对话框打开的「设置」（不替换当前视图） */
 export type NavTarget = View | "settings";
-export type InspectorTab = "changes" | "checkpoints" | "history" | "prs";
+/** 右侧面板的打开目标：某个标签、启动器，或旧入口别名（见 state/rightPanel.ts） */
+export type InspectorTab = PanelTarget;
 export type SettingsTab =
   | "general"
   | "chat"
@@ -58,7 +60,11 @@ export interface ViewProps {
   workspace: Workspace | null;
   task: Task | null;
   view: View;
-  inspector: InspectorTab | null;
+  /** 右侧面板：null = 关闭；"launcher" = 打开但未选标签；否则为当前标签 */
+  inspector: PanelSurface | "launcher" | null;
+  /** 右侧面板已打开的标签（按打开顺序） */
+  panelTabs: PanelSurface[];
+  closePanelTab: (surface: PanelSurface) => void;
   settingsTab: SettingsTab;
   codePath: string | null;
   codeLine?: number | null;
