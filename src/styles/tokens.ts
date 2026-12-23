@@ -14,10 +14,9 @@ export const durationMs = {
   loginPoll: 300,
   hostLoadRefresh: 10_000,
   relativeTimeRefresh: 30_000,
-  loaderLoop: 3400,
-  loaderOnce: 700,
-  loaderStepMax: 220,
-  loaderStepSpan: 1100,
+  /** Poetic Glyphs 逐帧间隔，与 tokens.css 的 --duration-glyph-frame* 一致 */
+  glyphFrame: 180,
+  glyphFrameSlow: 540,
   longPress: 320,
   dragFly: 360,
   dragCollapse: 260,

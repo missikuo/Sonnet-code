@@ -18,14 +18,14 @@ export interface OnboardingViewProps extends ViewProps {
 const PROVIDERS: Provider[] = ["codex", "antigravity", "pi"];
 
 const SHOWCASE_KINDS: LoaderKind[] = [
-  "sonnet",
   "thinking",
   "searching",
   "reading",
   "planning",
   "coding",
   "waiting",
-  "delegating",
+  "done",
+  "failed",
 ];
 
 const MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = [
@@ -408,7 +408,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       <aside className="obr" aria-label="状态动效预览">
         <Loader kind={previewKind} size={128} />
         <div className="obr-cap">
-          「{LOADER_META[previewKind].name}」 · 十四行诗笔画动态语汇
+          「{LOADER_META[previewKind].name}」 · Poetic Glyphs 状态字形
         </div>
         <div className="px-showcase" role="group" aria-label="切换预览动效">
           {SHOWCASE_KINDS.map((kind) => (

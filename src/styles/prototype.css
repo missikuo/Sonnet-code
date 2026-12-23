@@ -140,9 +140,6 @@ body.sdragging .tip{display:none!important}
 .szone .s-cnt.bump{animation:szBump var(--duration-settle-bump) var(--ease-settle-bump)}
 @keyframes szBump{0%{transform:scale(1)}35%{transform:scale(1.55);color:var(--accent)}100%{transform:scale(1)}}
 .szone .sz-ic{width:16px;height:16px;display:inline-grid;place-items:center;color:var(--sb-sec);flex:none}
-.szone .sz-ic .gl.ks path{animation:none;stroke-dashoffset:0}
-.szone.armed .sz-ic .gl.ks path,.szone.took .sz-ic .gl.ks path{animation:ksW var(--duration-settle-fast) var(--ease-loader-loop) infinite;animation-delay:calc(var(--d-step,0) * var(--duration-loader-unit) * .6)}
-body.doc-hidden .szone .sz-ic .gl.ks path{animation-play-state:paused}
 .szone .sz-list{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:0fr;overflow:hidden;transition:grid-template-rows var(--duration-settle-expand) var(--ease-settle-out)}
 .szone .sz-list>*{min-height:0;min-width:0}
 .szone.open .sz-list{grid-template-rows:1fr;max-height:34vh;overflow-y:auto;overflow-x:hidden;padding-top:4px;scrollbar-width:none}
@@ -159,8 +156,7 @@ body.doc-hidden .szone .sz-ic .gl.ks path{animation-play-state:paused}
 .szone.took{animation:szTook var(--duration-settle-took) ease-out}
 @keyframes szTook{0%{background:var(--accentbg)}100%{background:var(--clear)}}
 .nomotion .sghost,.nomotion .szone,.nomotion .szone *{animation:none!important;transition:none!important}
-.nomotion .szone .sz-ic .gl.ks path{animation:none!important;stroke-dashoffset:0!important}
-@media (prefers-reduced-motion:reduce){.sghost,.szone,.szone *{animation:none!important;transition:none!important}.szone .sz-ic .gl.ks path{animation:none!important;stroke-dashoffset:0!important}}
+@media (prefers-reduced-motion:reduce){.sghost,.szone,.szone *{animation:none!important;transition:none!important}}
 /* views */
 .views{grid-row:2;min-height:0;min-width:0;position:relative;z-index:1;padding:0 24px;background:var(--clear)}
 .view{display:none;height:100%;min-height:0}.view.show{display:grid}
@@ -264,7 +260,7 @@ table.grid tr.gh td{padding:18px 0 6px 8px;font-size:var(--fs-xs);color:var(--fa
 .errblk{background:var(--badbg);border-radius:var(--rl);padding:10px 12px;margin:10px 0 14px;max-width:680px}.eh{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm)}.eh .i{color:var(--bad)}.eh span{color:var(--muted);font-size:var(--fs-xs)}.eh .sp{flex:1}
 .elog{font:var(--fs-xs)/1.7 var(--mono);color:var(--fg2);margin:8px 0 10px;white-space:pre;overflow:hidden}.elog .more{display:none}.errblk.open .elog .more{display:inline}
 .banner{display:none;align-items:center;gap:10px;max-width:680px;margin-top:14px;padding:8px 8px 8px 12px;border-radius:var(--r-popover);font-size:var(--fs-sm)}.banner.show{display:flex}.banner .bt{flex:1}.banner.warn{background:var(--warnbg)}.banner.warn .bi{color:var(--warn)}.banner.bad{background:var(--badbg)}.banner.bad .bi{color:var(--bad)}.banner.mut{background:var(--fill)}.banner .btn{height:26px}
-.emptyblock{display:none;grid-column:1/-1;align-items:center;justify-content:center;min-height:50vh}.emptyblock>div{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}.emptyblock .i{width:28px;height:28px;color:var(--faint);margin-bottom:6px}.emptyblock .gl.ks{margin-bottom:6px}.emptyblock b{font-size:15px;font-weight:600}.emptyblock p{color:var(--muted);font-size:var(--fs-sm);margin-bottom:8px}
+.emptyblock{display:none;grid-column:1/-1;align-items:center;justify-content:center;min-height:50vh}.emptyblock>div{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}.emptyblock .i{width:28px;height:28px;color:var(--faint);margin-bottom:6px}.emptyblock .gl.sg{margin-bottom:6px}.emptyblock b{font-size:15px;font-weight:600}.emptyblock p{color:var(--muted);font-size:var(--fs-sm);margin-bottom:8px}
 .view.isempty>:not(.vhead):not(.emptyblock){display:none!important}.view.isempty .emptyblock{display:flex}
 #v-fail,#v-run{grid-template-columns:minmax(0,1fr)}
 #v-new{display:none;place-items:center}#v-new.show{display:grid}.newpage{width:720px;max-width:100%;display:flex;flex-direction:column;align-items:center;transform:translateY(-6vh)}.newpage h1{font:600 30px/1.25 var(--font);letter-spacing:0;margin:14px 0 22px}
@@ -367,25 +363,29 @@ table.grid tr.gh td{padding:18px 0 6px 8px;font-size:var(--fs-xs);color:var(--fa
 .tip{position:fixed;z-index:40;background:var(--pop);box-shadow:var(--popsh);color:var(--fg2);font-size:var(--fs-xs);padding:4px 8px;border-radius:var(--r-menu-item);pointer-events:none;display:none;white-space:nowrap}
 .toast{position:fixed;top:48px;left:0;right:0;bottom:auto;margin:0 auto;width:fit-content;max-width:calc(100vw - 48px);z-index:40;font-size:var(--fs-sm);color:var(--fg);background:var(--pop);box-shadow:var(--popsh);padding:7px 12px;border-radius:var(--r);display:none}.toast.show{display:block}
 
-/* stroke-written loaders */
-.gl.ks{display:inline-grid;place-items:center;flex:none;vertical-align:middle;color:var(--fg);--turn:var(--accent)}
-.gl.ks svg{display:block;overflow:visible}
-.gl.ks path{stroke-dasharray:1 1.3;stroke-dashoffset:1.15;animation:ksW var(--duration-loader-loop) var(--ease-loader-loop) infinite;animation-delay:calc(var(--d-step,0) * var(--duration-loader-unit) - var(--loader-phase-ms,0) * var(--duration-ms))}
-@keyframes ksW{0%{stroke-dashoffset:1.15}24%{stroke-dashoffset:0}70%{stroke-dashoffset:0}92%,100%{stroke-dashoffset:-1.15}}
-.gl.ks.once path{animation:ksO var(--duration-loader-once) var(--ease-loader-once) forwards;animation-delay:calc(var(--d-step,0) * var(--duration-loader-unit))}
-@keyframes ksO{from{stroke-dashoffset:1.15}to{stroke-dashoffset:0}}
-.gl.ks.k-waiting{--turn:var(--warn)}
-.gl.ks.k-done{color:var(--ok);--turn:var(--ok)}
-.gl.ks.k-failed{color:var(--bad);--turn:var(--bad)}
-.sess .gl.ks{color:var(--fg2)}
-.btn .gl.ks{color:currentColor}
-.btn.pri .gl.ks{color:currentColor;--turn:currentColor}
-.nomotion .gl.ks path{animation:none;stroke-dashoffset:0}
-body.doc-hidden .gl.ks path{animation-play-state:paused}
-@media (prefers-reduced-motion:reduce){.gl.ks path{animation:none;stroke-dashoffset:0}}
-/* 手绘笔触：底下垫一层极淡的字形“墨痕”，循环间隙也看得出在动、不像卡住 */
-.gl.ks .ks-ghost path{stroke:currentColor;opacity:.12;animation:none!important;stroke-dasharray:none!important;stroke-dashoffset:0!important}
-.gl.ks.once .ks-ghost{display:none}
+/* Poetic Glyphs 状态字形：逐帧直接切换（无形变、旋转、缩放、光效），共享时钟同相，后台暂停 */
+.gl.sg{display:inline-grid;place-items:center;flex:none;vertical-align:middle;line-height:0;color:var(--accent);--sg-frame:var(--duration-glyph-frame)}
+.gl.sg.slow{--sg-frame:var(--duration-glyph-frame-slow)}
+.gl.sg svg{display:block;overflow:visible}
+.gl.sg path{fill:none;stroke:currentColor;stroke-width:var(--sg-w,2.8);stroke-linecap:round;stroke-linejoin:round}
+.gl.sg circle{fill:currentColor;stroke:currentColor;stroke-width:var(--sg-dot,0)}
+.gl.sg .sgf{visibility:hidden;animation-duration:calc(var(--sg-n) * var(--sg-frame));animation-timing-function:step-end;animation-iteration-count:infinite;animation-delay:calc(var(--sg-i) * var(--sg-frame) - var(--sg-phase,0) * var(--duration-ms))}
+.gl.sg.n4 .sgf{animation-name:sgF4}
+.gl.sg.n5 .sgf{animation-name:sgF5}
+.gl.sg.n7 .sgf{animation-name:sgF7}
+@keyframes sgF4{0%{visibility:visible}25%,100%{visibility:hidden}}
+@keyframes sgF5{0%{visibility:visible}20%,100%{visibility:hidden}}
+@keyframes sgF7{0%{visibility:visible}14.2857%,100%{visibility:hidden}}
+.gl.sg.static .sgf{animation:none;visibility:visible}
+.gl.sg.k-waiting{color:var(--warn)}
+.gl.sg.k-done{color:var(--ok)}
+.gl.sg.k-failed{color:var(--bad)}
+.gl.sg.k-settle{color:inherit}
+.btn .gl.sg,.wb-send .gl.sg{color:inherit}
+body.doc-hidden .gl.sg .sgf{animation-play-state:paused}
+.nomotion .gl.sg .sgf{animation:none;visibility:hidden}
+.nomotion .gl.sg .sgf.rm{visibility:visible}
+@media (prefers-reduced-motion:reduce){.gl.sg .sgf{animation:none;visibility:hidden}.gl.sg .sgf.rm{visibility:visible}}
 
 
 .thread{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--fill2) var(--clear);padding-right:6px}
@@ -423,7 +423,7 @@ body.doc-hidden .gl.ks path{animation-play-state:paused}
 .t3card{width:100%;padding:6px;background:var(--card-bg);border:1px solid var(--card-bd);border-radius:var(--rl);box-shadow:none}
 .t3h{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 4px 8px;font-size:var(--fs-2xs);font-weight:600;color:var(--muted);height:24px}.t3h .ib{width:20px;height:20px}
 .t3r{display:flex;align-items:center;gap:9px;height:28px;padding:0 8px;border-radius:var(--r);font-size:var(--fs-sm);cursor:default;min-width:0}.t3r[data-act],.t3r[data-menu],.t3r[data-go]{cursor:pointer}.t3r[data-act]:hover,.t3r[data-menu]:hover,.t3r[data-go]:hover{background:var(--hover)}
-.t3r>.i{width:14px;height:14px;color:var(--muted)}.t3l{color:var(--muted);white-space:nowrap;flex:none}.t3v{flex:1 1 auto;justify-content:flex-end;margin-left:auto;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px;min-width:0}.t3v>.mono{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.t3v>.mono:has(.wb-add){flex:none}.t3v>.i,.t3v>.t3dot,.t3v>.gl.ks,.t3pr{flex:none;white-space:nowrap}.t3v .i.dd{width:12px;height:12px}
+.t3r>.i{width:14px;height:14px;color:var(--muted)}.t3l{color:var(--muted);white-space:nowrap;flex:none}.t3v{flex:1 1 auto;justify-content:flex-end;margin-left:auto;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px;min-width:0}.t3v>.mono{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.t3v>.mono:has(.wb-add){flex:none}.t3v>.i,.t3v>.t3dot,.t3v>.gl.sg,.t3pr{flex:none;white-space:nowrap}.t3v .i.dd{width:12px;height:12px}
 .mono{font:var(--fs-xs) var(--mono)}.mut{color:var(--faint)}.t3pr{color:var(--faint);font-size:var(--fs-xs)}.t3dot{width:6px;height:6px;border-radius:var(--r-circle);background:var(--ok);flex:none}
 .t3chips{margin-left:auto;display:flex;gap:4px}.t3chips button{height:20px;padding:0 7px;border-radius:var(--r-xs);background:var(--fill);font:var(--fs-2xs) var(--mono);color:var(--fg2)}.t3chips button:hover{background:var(--fill2)}
 .t3bars{padding:2px 8px 6px 8px}.t3bars .sq{grid-template-columns:36px minmax(0,1fr) 32px;margin-top:3px}

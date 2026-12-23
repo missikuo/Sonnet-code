@@ -7,10 +7,11 @@ export {
 } from './Marks'
 export {
   Loader,
+  LOADER_GLYPH,
   LOADER_META,
-  LOADER_STROKES,
   stepAnimKind,
   type LoaderKind,
   type LoaderProps,
 } from './Loader'
 export { useDocumentVisible } from './loaderClock'
+export { GLYPH_FRAMES, type GlyphState } from './glyphFrames'
