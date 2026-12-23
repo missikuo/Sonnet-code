@@ -1140,6 +1140,24 @@ impl DesktopService {
             WorkspaceEdit::DeleteAutomation { id } => {
                 self.inner.store.delete_automation(workspace_id, id).await?;
             }
+            WorkspaceEdit::Rename { name } => {
+                self.inner
+                    .store
+                    .rename_workspace(workspace_id, &name)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// 移除项目：只取消登记，磁盘上的文件、工作树和会话记录都保留；再次添加同一文件夹即恢复。
+    /// 有会话在运行 / 待审批 / 排队时拒绝（见 `SessionStore::remove_workspace`）。
+    pub async fn remove_workspace(&self, workspace_id: Uuid) -> Result<()> {
+        self.inner.store.remove_workspace(workspace_id).await?;
+        let mut active = self.inner.active.lock().await;
+        if active.workspace_id == Some(workspace_id) {
+            active.workspace_id = None;
+            active.task_id = None;
         }
         Ok(())
     }

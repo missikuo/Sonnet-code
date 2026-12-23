@@ -111,6 +111,11 @@ impl SessionStore {
                 .fetch_optional(&mut *tx)
                 .await?;
         let ws = if let Some(id) = existing {
+            // 之前被「移除」过的同一文件夹：恢复登记，历史会话原样回来
+            sqlx::query("UPDATE session_workspaces SET removed=0 WHERE id=?")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
             let mut ws = load_workspace(&mut tx, id).await?;
             let stripped = crate::strip_verbatim(ws.path.clone());
             if stripped != ws.path {
@@ -139,7 +144,7 @@ impl SessionStore {
                 automations: vec![],
                 history: vec![],
             };
-            sqlx::query("INSERT INTO session_workspaces VALUES(?,?,?)")
+            sqlx::query("INSERT INTO session_workspaces(id,path,data) VALUES(?,?,?)")
                 .bind(ws.id)
                 .bind(key)
                 .bind(to_string(&ws)?)
@@ -153,15 +158,86 @@ impl SessionStore {
 
     pub async fn workspaces(&self) -> Result<Vec<Workspace>> {
         let mut tx = self.pool.begin().await?;
-        let ids = sqlx::query_scalar("SELECT id FROM session_workspaces ORDER BY rowid")
-            .fetch_all(&mut *tx)
-            .await?;
+        let ids =
+            sqlx::query_scalar("SELECT id FROM session_workspaces WHERE removed=0 ORDER BY rowid")
+                .fetch_all(&mut *tx)
+                .await?;
         let mut result = Vec::new();
         for id in ids {
             result.push(load_workspace(&mut tx, id).await?);
         }
         tx.commit().await?;
         Ok(result)
+    }
+
+    /// 所有工作区（含已移除的），第二项为是否已移除。只给需要看全量引用的维护逻辑用。
+    pub async fn workspaces_with_removed(&self) -> Result<Vec<(Workspace, bool)>> {
+        let mut tx = self.pool.begin().await?;
+        let rows: Vec<(Uuid, bool)> =
+            sqlx::query_as("SELECT id, removed<>0 FROM session_workspaces ORDER BY rowid")
+                .fetch_all(&mut *tx)
+                .await?;
+        let mut result = Vec::new();
+        for (id, removed) in rows {
+            result.push((load_workspace(&mut tx, id).await?, removed));
+        }
+        tx.commit().await?;
+        Ok(result)
+    }
+
+    /// 已移除工作区的 id（全局搜索据此过滤）。
+    pub async fn removed_workspace_ids(&self) -> Result<Vec<Uuid>> {
+        Ok(
+            sqlx::query_scalar("SELECT id FROM session_workspaces WHERE removed<>0")
+                .fetch_all(&self.pool)
+                .await?,
+        )
+    }
+
+    /// 移除工作区：只取消登记（`removed = 1`），不删除磁盘上的任何文件，也不删会话记录；
+    /// 再次打开同一文件夹即恢复。还有会话在运行 / 待审批 / 排队时拒绝，避免后台轮次失去归属。
+    pub async fn remove_workspace(&self, id: Uuid) -> Result<()> {
+        let mut tx = self.write().await?;
+        let _ = metadata(&mut tx, id).await?;
+        let live: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM session_tasks WHERE workspace=? AND deleted=0
+             AND json_extract(data,'$.state') IN ('run','ask','wait')",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        ensure!(
+            live == 0,
+            "该项目还有 {live} 个会话正在运行、待审批或排队，请先停止后再移除"
+        );
+        sqlx::query("UPDATE session_workspaces SET removed=1 WHERE id=?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// 重命名工作区；传空名称时恢复为文件夹名。返回实际生效的名称。
+    pub async fn rename_workspace(&self, id: Uuid, name: &str) -> Result<String> {
+        let name = name.trim();
+        ensure!(
+            name.chars().count() <= 120 && !name.chars().any(char::is_control),
+            "项目名称不能包含控制字符或超过 120 个字符"
+        );
+        self.edit_metadata(id, |ws| {
+            ws.name = if name.is_empty() {
+                ws.path
+                    .file_name()
+                    .unwrap_or(ws.path.as_os_str())
+                    .to_string_lossy()
+                    .into()
+            } else {
+                name.to_owned()
+            };
+            Ok(ws.name.clone())
+        })
+        .await
     }
 
     pub async fn workspace(&self, id: Uuid) -> Result<Workspace> {

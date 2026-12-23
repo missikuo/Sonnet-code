@@ -336,10 +336,11 @@ impl SessionStore {
     }
     pub async fn workspace_summaries(&self) -> Result<Vec<Workspace>> {
         let mut tx = self.pool.begin().await?;
-        let rows: Vec<String> =
-            sqlx::query_scalar("SELECT data FROM session_workspaces ORDER BY rowid")
-                .fetch_all(&mut *tx)
-                .await?;
+        let rows: Vec<String> = sqlx::query_scalar(
+            "SELECT data FROM session_workspaces WHERE removed=0 ORDER BY rowid",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
         let mut workspaces = Vec::new();
         for row in rows {
             let mut ws: Workspace = from_str(&row)?;

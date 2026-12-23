@@ -67,6 +67,7 @@ fn main() {
             commands::save_preferences,
             commands::open_workspace,
             commands::edit_workspace,
+            commands::remove_workspace,
             commands::add_profile,
             commands::update_profile,
             commands::delete_profile,
