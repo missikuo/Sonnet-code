@@ -527,6 +527,8 @@ export function componentVars(): Vars {
     "side-w": "280px",
     // 右侧面板默认 300：标题「任务监控」+ 固定 / 收起 + 窗口按钮让位区放得下不截断
     "insp-w": "300px",
+    // 右栏打开子会话对话（旁聊 / 子代理）时至少这么宽，输入框和消息才放得下
+    "insp-thread-w": "400px",
     "shell-gap": "var(--space-2)",
     "terminal-height": "201px",
     // 浮层：视口留白、菜单

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { ModelPickerData } from "../components/ui/ModelPicker";
-import type { PanelSurface, PanelTarget } from "../state/rightPanel";
+import type { PanelTab, PanelTarget } from "../state/rightPanel";
 import type {
   DesktopSnapshot,
   Preferences,
@@ -63,10 +63,10 @@ export interface ViewProps {
   task: Task | null;
   view: View;
   /** 右侧面板：null = 关闭；"launcher" = 打开但未选标签；否则为当前标签 */
-  inspector: PanelSurface | "launcher" | null;
+  inspector: PanelTab | "launcher" | null;
   /** 右侧面板已打开的标签（按打开顺序） */
-  panelTabs: PanelSurface[];
-  closePanelTab: (surface: PanelSurface) => void;
+  panelTabs: PanelTab[];
+  closePanelTab: (surface: PanelTab) => void;
   settingsTab: SettingsTab;
   codePath: string | null;
   codeLine?: number | null;
@@ -82,7 +82,19 @@ export interface ViewProps {
   navigate: (target: NavTarget, tab?: SettingsTab) => void;
   openTask: (id: string, view?: View) => void;
   newTask: (worktreeBase?: string) => Promise<void>;
-  createChildTask?: (parentId: string, kind: Exclude<TaskKind, "root">, title?: string,anchor?:string) => Promise<void>;
+  /**
+   * 新建旁聊 / 子代理并在右侧面板以标签打开（主区不切走）。
+   * reply：把这条回复作为引用放进子会话输入框；prompt：建好后立即发送（手动分派子代理）。
+   */
+  createChildTask?: (
+    parentId: string,
+    kind: Exclude<TaskKind, "root">,
+    title?: string,
+    anchor?: string,
+    opts?: { reply?: { name: string; text: string }; prompt?: string },
+  ) => Promise<void>;
+  /** 打开「分派子代理」对话框（目标 / 相关文件 / 验收标准） */
+  dispatchSubagent?: (parentId: string) => void;
   pickWorkspace: () => Promise<Workspace | null>;
   switchWorkspace: (id: string) => void;
   editTask: (id: string, edit: TaskEdit) => Promise<void>;

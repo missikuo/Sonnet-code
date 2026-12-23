@@ -2085,3 +2085,97 @@ button.lk {
   background: var(--content);
   padding: var(--inset-group);
 }
+
+/* ───────────── 子会话（旁聊 / 子代理）：右栏标签里的完整对话 ───────────── */
+.ptab.ptab-thread > button[role="tab"] {
+  max-width: 180px;
+}
+.ptab-l {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 待审批徽标：停顿色圆点，标签和列表共用 */
+.ptab-badge {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--r-circle);
+  background: var(--warning);
+  box-shadow: var(--shadow-ring-content);
+  corner-shape: round;
+}
+.wb-li-btn .ptab-badge {
+  align-self: center;
+}
+.insp .ibody.is-thread {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.sthread {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.sthread-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 var(--space-3);
+  flex: none;
+  font-size: var(--fs-sm);
+}
+.sthread-g {
+  display: inline-grid;
+  place-items: center;
+  color: var(--text-3);
+  flex: none;
+}
+.sthread-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text);
+}
+.sthread-s {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.sthread-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-3) var(--space-4);
+  scrollbar-width: thin;
+}
+.sthread-list .wb-turn {
+  max-width: none;
+}
+.sthread-empty {
+  font-size: var(--fs-sm);
+}
+.sthread-comp {
+  flex: none;
+  padding: 0 var(--space-1);
+}
+.sthread-comp .composer {
+  max-width: none;
+  margin: 0;
+}
+.sthread-comp .wb-perm {
+  flex: none;
+}
+.sthread .approve {
+  max-width: none;
+}
+.sthread .approve .inline-acts {
+  flex-wrap: wrap;
+}

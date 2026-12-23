@@ -25,6 +25,9 @@
 .app.withinsp {
   --iw: min(var(--insp-w), var(--insp-limit));
 }
+.app.withinsp:has(.insp .ibody.is-thread) {
+  --iw: min(max(var(--insp-w), var(--insp-thread-w)), var(--insp-limit));
+}
 .app .pane-resizer.pane-side {
   left: calc(var(--sw) - 5px);
 }

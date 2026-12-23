@@ -36,6 +36,8 @@ interface TurnItemProps {
   elapsedSeconds: number;
   onRetry: (prompt: string) => void;
   onRevise: (turn: Turn, replacement?: string) => Promise<boolean>;
+  /** 在右侧面板的子会话标签里渲染：去掉撤回 / 编辑 / 回滚这些要在主区完成的操作 */
+  inPanel?: boolean;
 }
 
 /**
@@ -848,6 +850,7 @@ export function TurnItem({
   elapsedSeconds,
   onRetry,
   onRevise,
+  inPanel = false,
 }: TurnItemProps) {
   const [revision, setRevision] = useState<string | null>(null);
   const [revising, setRevising] = useState(false);
@@ -875,7 +878,7 @@ export function TurnItem({
   const running = state === "run" && isLast;
   const [workOpen, setWorkOpen] = useState(false);
   const canRollback =
-    !["run", "ask", "wait", "closed"].includes(task.state);
+    !inPanel && !["run", "ask", "wait", "closed"].includes(task.state);
 
   const handleDecision = async (decision: ApprovalDecision) => {
     if (approving || !request || request.questions) return;
@@ -1269,12 +1272,27 @@ export function TurnItem({
               </button>
             </>
           )}
+          {task.kind === "root" && wb.createChildTask && turn.reply && (
+            <button
+              type="button"
+              className="ib"
+              aria-label="就这条回复旁聊"
+              data-tip="就这条回复旁聊（在右栏打开）"
+              onClick={() =>
+                void wb.createChildTask?.(task.id, "side", `回复：${turn.prompt.slice(0, 16)}`, turn.id, {
+                  reply: { name: `回复 · ${displayTime}`, text: turn.reply },
+                })
+              }
+            >
+              <Icon name="comment" />
+            </button>
+          )}
           {task.kind === "root" && wb.createChildTask && (
             <button
               type="button"
               className="ib"
-              aria-label="从此处分支（旁聊）"
-              data-tip="从此处分支（旁聊）"
+              aria-label="从此处分支"
+              data-tip="从此处分支：旁聊带上到这一轮为止的对话（在右栏打开）"
               onClick={() => void wb.createChildTask?.(task.id, "side", undefined, turn.id)}
             >
               <Icon name="branch" />
@@ -1290,7 +1308,7 @@ export function TurnItem({
           >
             <Icon name="retry" />
           </button>
-          <button
+          {!inPanel && <button
             type="button"
             className="ib"
             aria-label="回滚到本轮开始前"
@@ -1301,11 +1319,11 @@ export function TurnItem({
             onClick={(event) => openRollbackMenu(wb, event.currentTarget, task, index)}
           >
             <Icon name="undo" />
-          </button>
-          <span className="volta">
+          </button>}
+          {!inPanel && <span className="volta">
             <Icon name="volta" />
             <span>转折点 {displayTime}</span>
-          </span>
+          </span>}
           <span className="sp" />
           {turn.changed_files.length > 0 && (
             <button
