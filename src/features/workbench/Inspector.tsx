@@ -18,7 +18,13 @@ import {
   type GitBranchRef,
   type Task,
 } from "../../ipc";
-import { live, type InspectorTab, type MenuEntry } from "../context";
+import { live, stateNames, type MenuEntry } from "../context";
+import {
+  PANEL_SURFACES,
+  surfaceMeta,
+  type PanelSurface,
+} from "../../state/rightPanel";
+import { TabList } from "../../components/ui/TabList";
 import { PrPanel } from "./PrPanel";
 import type { WorkbenchProps } from "./types";
 import {
@@ -34,41 +40,62 @@ import {
 import { durationMs } from "../../styles/tokens";
 import "./workbench.css";
 
-type InspSectionId = "review" | "plan" | "activity" | "artifacts" | "prs";
-
-/** 旧的四个标签各自落到哪个分区 */
-const TAB_SECTIONS: Record<InspectorTab, InspSectionId[]> = {
-  changes: ["artifacts"],
-  checkpoints: ["review"],
-  history: ["activity"],
-  prs: ["artifacts", "prs"],
-};
-
-function InspSection(props: {
-  id: InspSectionId;
-  title: string;
-  count?: number;
-  open: boolean;
-  sub?: boolean;
-  onToggle: (id: InspSectionId) => void;
-  children: ReactNode;
-}) {
-  const { id, title, count, open, sub, onToggle, children } = props;
+/** 面板内的分组标题：正文字号加粗，不显示计数（Qoder 任务监控） */
+function PanelSection(props: { title: string; children: ReactNode }) {
   return (
-    <section className={`isec${sub ? " sub" : ""}${open ? " open" : ""}`}>
-      <button
-        type="button"
-        className="isec-h"
-        aria-expanded={open}
-        onClick={() => onToggle(id)}
-      >
-        <span className="isec-t">{title}</span>
-        {count != null && count > 0 && <span className="isec-n">{count}</span>}
-        <span className="sp" />
-        <Icon name="down" className="isec-chev" />
-      </button>
-      {open && <div className="isec-b">{children}</div>}
+    <section className="psec">
+      <h3 className="psec-h">{props.title}</h3>
+      {props.children}
     </section>
+  );
+}
+
+/** 子代理 / 旁聊标签：关联会话列表；点击按现在的方式打开该会话（侧边分栏对话在 PR 3） */
+function ChildSessionList(props: {
+  wb: WorkbenchProps;
+  items: Task[];
+  empty: string;
+  onCreate?: () => void;
+  createLabel?: string;
+}) {
+  const { wb, items, empty, onCreate, createLabel } = props;
+  return (
+    <div className="list">
+      {items.length === 0 ? (
+        <div className="blank">{empty}</div>
+      ) : (
+        items.map((child) => (
+          <button
+            type="button"
+            key={child.id}
+            className="wb-li-btn"
+            onClick={() => wb.openTask(child.id, "work")}
+          >
+            <span className="vg">
+              {live(child) ? (
+                <Loader kind={stepAnimKind(child.state, child.title, child.turns[child.turns.length - 1])} size={14} />
+              ) : (
+                <Icon name={child.kind === "side" ? "comment" : "rel"} />
+              )}
+            </span>
+            <div className="wb-li-body">
+              <div className="t1">
+                {child.title || (child.kind === "side" ? "新旁聊" : "新子代理任务")}
+              </div>
+              <div className="t2">
+                {stateNames[child.state]} · {formatDisplayTime(child.updated_at)}
+              </div>
+            </div>
+          </button>
+        ))
+      )}
+      {onCreate && (
+        <button type="button" className="btn ghost psec-new" onClick={onCreate}>
+          <Icon name="plus" />
+          <span>{createLabel}</span>
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -81,28 +108,6 @@ interface PeekState {
 
 export function Inspector(props: WorkbenchProps) {
   const { task, inspector } = props;
-  const tab: InspectorTab = inspector ?? "changes";
-  // 任务监控分区的展开状态；从快捷键 / 变更按钮打开某个旧「标签」时，展开对应分区。
-  const [openSecs, setOpenSecs] = useState<Set<InspSectionId>>(
-    () => new Set<InspSectionId>(["plan", "artifacts", ...TAB_SECTIONS[tab]]),
-  );
-  useEffect(() => {
-    if (!inspector) return;
-    setOpenSecs((prev) => {
-      const need = TAB_SECTIONS[inspector];
-      if (need.every((id) => prev.has(id))) return prev;
-      return new Set([...prev, ...need]);
-    });
-  }, [inspector]);
-  const toggleSec = useCallback((id: InspSectionId) => {
-    setOpenSecs((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
-
   const [commitMsg, setCommitMsg] = useState(task?.commit_draft ?? "");
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => {
     const set = new Set<string>();
@@ -201,6 +206,26 @@ export function Inspector(props: WorkbenchProps) {
       return next;
     });
   }, [task?.files]);
+
+  // 面板获得焦点时：启动器里按单键打开对应标签；Ctrl+W 关闭当前标签（T3 Code）。
+  const panelRef = useRef<HTMLElement | null>(null);
+  const focusPanel = useCallback(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const target =
+      panel.querySelector<HTMLButtonElement>(".ptab.act [role=tab]") ??
+      panel.querySelector<HTMLButtonElement>(".plaunch-i:enabled");
+    target?.focus({ preventScroll: true });
+  }, []);
+  // 用户主动打开（按钮 / Ctrl Alt B / 「+」）时把焦点移进面板；启动时恢复上次状态不抢输入框焦点
+  const { panelFocusToken = 0 } = props;
+  useEffect(() => {
+    if (panelFocusToken > 0) focusPanel();
+  }, [panelFocusToken, focusPanel]);
+  // 焦点已在面板里时切换标签，焦点跟到新的标签上（Ctrl W / 单键可连续使用）
+  useEffect(() => {
+    if (panelRef.current?.contains(document.activeElement)) focusPanel();
+  }, [inspector, focusPanel]);
 
   if (!inspector || !task) {
     return <aside className="insp" id="insp" />;
@@ -534,227 +559,46 @@ export function Inspector(props: WorkbenchProps) {
 
   const peekParsed = peek ? parseDiffLines(peek.lines).slice(0, 12) : [];
 
-  return (
-    <aside className="insp" id="insp">
-      <div className="ihead" data-tauri-drag-region>
-        <h2 data-tauri-drag-region aria-label="任务监控"><span data-tauri-drag-region>任务</span>监控</h2>
-        <span className="sp" data-tauri-drag-region />
-        {props.onRefreshGit && (
-          <button
-            type="button"
-            className="ib"
-            disabled={refreshing}
-            aria-label="刷新 Git 状态"
-            data-tip="刷新 Git 状态"
-            onClick={() => void handleRefreshGit()}
-          >
-            {refreshing ? <Loader kind="reading" size={13} /> : <Icon name="retry" />}
-          </button>
-        )}
-        {props.onToggleInspectorPin && (
-          <button
-            type="button"
-            className={`ib ${props.inspectorPinned ? "on" : ""}`.trim()}
-            aria-label={props.inspectorPinned ? "取消固定任务监控" : "固定任务监控"}
-            aria-pressed={Boolean(props.inspectorPinned)}
-            data-tip={props.inspectorPinned ? "取消固定" : "固定（切换会话时保持打开）"}
-            onClick={props.onToggleInspectorPin}
-          >
-            <Icon name="pin" />
-          </button>
-        )}
-        <button
-          type="button"
-          className="ib"
-          aria-label="收起任务监控"
-          data-tip="收起 · Ctrl Shift B"
-          onClick={() => props.showInspector(null)}
-        >
-          <Icon name="side" />
-        </button>
-        {props.windowControls}
-      </div>
-      <div className="ibody">
-        {/* 回顾：每一轮的转折点，可回滚 */}
-        <InspSection
-          id="review"
-          title="回顾"
-          count={checkpoints.length}
-          open={openSecs.has("review")}
-          onToggle={toggleSec}
-        >
-              <div className="list">
-                {checkpoints.length === 0 ? (
-                  <div className="blank">发送任务后将自动创建转折点</div>
-                ) : (
-                  checkpoints.map(({ turn, index }) => (
-                    <div className="li" key={turn.id}>
-                      <span className="vg">
-                        <Icon name="volta" />
-                      </span>
-                      <div className="wb-li-body">
-                        <div className="t1">
-                          第 {index + 1} 轮 · {formatDisplayTime(turn.time)}
-                        </div>
-                        <div className="t2 wb-li-sub">
-                          {turn.prompt.slice(0, 60)}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn ghost"
-                        disabled={isRunning || activeTask.state === "closed"}
-                        onClick={(event) => openRollbackMenu(props, event.currentTarget, activeTask, index)}
-                      >
-                        回滚
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-        </InspSection>
+  // 子代理 / 旁聊：同一个根会话下的子会话（当前会话本身除外）
+  const rootId = activeTask.parent_id ?? activeTask.id;
+  const relatedChildren = (props.workspace?.tasks ?? []).filter(
+    (t) => t.parent_id === rootId && t.id !== activeTask.id,
+  );
+  const canCreateSide =
+    Boolean(props.createChildTask) &&
+    !activeTask.parent_id &&
+    activeTask.turns.length > 0;
+  // 启动器里没有内容的项置灰
+  const available: Record<PanelSurface, boolean> = {
+    changes: files.length > 0 || Boolean(activeTask.branch) || commits.length > 0,
+    plan: Boolean(latestPlan) || activeTask.queue.length > 0,
+    activity: activeTask.turns.length > 0 || commits.length > 0,
+    terminal: Boolean(props.terminalSlot),
+    subagents: relatedChildren.some((t) => t.kind === "subagent"),
+    side: canCreateSide || relatedChildren.some((t) => t.kind === "side"),
+  };
 
-        {/* 计划与待办：最近一轮提出的计划 + 排队中的消息 */}
-        <InspSection
-          id="plan"
-          title="计划与待办"
-          count={activeTask.queue.length + (latestPlan ? 1 : 0)}
-          open={openSecs.has("plan")}
-          onToggle={toggleSec}
-        >
-          <div className="list">
-            {!latestPlan && activeTask.queue.length === 0 ? (
-              <div className="blank">暂无计划或排队消息</div>
-            ) : (
-              <>
-                {latestPlan && (
-                  <div className="li wb-plan-li">
-                    <span className="vg">
-                      <Icon name="note" />
-                    </span>
-                    <div className="wb-li-body">
-                      <div className="t1">计划 · 第 {latestPlan.index + 1} 轮</div>
-                      <div className="t2 wb-li-sub wb-plan-text">{latestPlan.text}</div>
-                    </div>
-                  </div>
-                )}
-                {activeTask.queue.map((item, i) => (
-                  <div className="li" key={item.id}>
-                    <span className="vg wb-todo-dot" aria-hidden="true" />
-                    <div className="wb-li-body">
-                      <div className="t1 wb-li-sub">{item.prompt}</div>
-                      <div className="t2">排队 #{i + 1}</div>
-                    </div>
-                  </div>
-                ))}
-              </>
-            )}
-          </div>
-        </InspSection>
+  const handlePanelKey = (e: KeyboardEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("input, textarea, [contenteditable='true'], .term")) return;
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "w") {
+      if (inspector && inspector !== "launcher") {
+        e.preventDefault();
+        props.closePanelTab(inspector);
+      }
+      return;
+    }
+    if (inspector !== "launcher" || e.ctrlKey || e.altKey || e.metaKey) return;
+    const meta = PANEL_SURFACES.find((m) => m.key === e.key.toUpperCase());
+    if (meta && available[meta.id]) {
+      e.preventDefault();
+      props.showInspector(meta.id);
+    }
+  };
 
-        {/* 活动：提交历史 */}
-        <InspSection
-          id="activity"
-          title="活动"
-          count={commits.length}
-          open={openSecs.has("activity")}
-          onToggle={toggleSec}
-        >
-              <>
-                {selectedCommit ? (
-                  <div className="wb-commit-detail">
-                    <button
-                      type="button"
-                      className="btn ghost wb-commit-back"
-                      onClick={() => setSelectedCommit(null)}
-                    >
-                      <Icon name="undo" />
-                      <span>返回提交历史</span>
-                    </button>
-                    <div className="wb-commit-msg">{selectedCommit.message}</div>
-                    <div className="wb-commit-sha">
-                      <span>{selectedCommit.sha.slice(0, 10)}</span>
-                      <button
-                        type="button"
-                        className="ib"
-                        aria-label="复制提交 SHA"
-                        data-tip="复制提交 SHA"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(selectedCommit.sha);
-                            props.notify("已复制提交 SHA");
-                          } catch (err) {
-                            props.reportError(err);
-                          }
-                        }}
-                      >
-                        <Icon name="copy" />
-                      </button>
-                    </div>
-                    <div className="wb-commit-meta">
-                      {formatDisplayTime(selectedCommit.time)}
-                    </div>
-                    <div className="wb-commit-files">
-                      {selectedCommit.files.length === 0 ? (
-                        <div className="wb-commit-meta">无文件明细</div>
-                      ) : (
-                        selectedCommit.files.map((f) => (
-                          <button
-                            type="button"
-                            key={f.path}
-                            className="frow wb-frow-row"
-                            onClick={() => props.showReview(f.path)}
-                          >
-                            <span className="fn wb-t3-trunc">{basename(f.path)}</span>
-                            <small>{dirname(f.path)}</small>
-                            <span className="dl wb-dl-always">
-                              <span className="wb-add">+{f.plus}</span>{" "}
-                              <span className="wb-del">−{f.minus}</span>
-                            </span>
-                            <em className={f.kind}>{f.kind}</em>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="list">
-                    {commits.length === 0 ? (
-                      <div className="blank">暂无提交记录</div>
-                    ) : (
-                      commits.map((commit) => (
-                        <button
-                          type="button"
-                          key={commit.sha}
-                          className="wb-li-btn"
-                          onClick={() => setSelectedCommit(commit)}
-                        >
-                          <span className="vg">
-                            <Icon name="commit" />
-                          </span>
-                          <div className="wb-li-body">
-                            <div className="t1">{commit.message}</div>
-                            <div className="t2">
-                              {commit.sha.slice(0, 7)} ·{" "}
-                              {formatDisplayTime(commit.time)}
-                            </div>
-                          </div>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-              </>
-        </InspSection>
-
-        {/* 产物与来源：变更文件、分支 / 提交，以及 Pull Request */}
-        <InspSection
-          id="artifacts"
-          title="产物与来源"
-          count={files.length}
-          open={openSecs.has("artifacts")}
-          onToggle={toggleSec}
-        >
+  const surfaces: Record<PanelSurface, ReactNode> = {
+    changes: (
+      <>
               <>
                 <div className="ibr">
                   <BranchPicker key={activeTask.id} task={activeTask} wb={props} disabled={Boolean(gitBusy)} />
@@ -836,26 +680,20 @@ export function Inspector(props: WorkbenchProps) {
                   </div>
                 ) : (
                   <>
-                    <div className="checks">
-                      {isRunning ? (
-                        <>
-                          <Loader
-                            kind={stepAnimKind(
-                              activeTask.state,
-                              activeTask.title,
-                              lastTurn,
-                            )}
-                            size={15}
-                          />
-                          <span>任务运行中，结束后再提交</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>构建 未运行</span>
-                          <span>测试 未运行</span>
-                        </>
-                      )}
-                    </div>
+                    {/* 只在运行中提示；构建 / 测试没有真实结果时不显示占位 */}
+                    {isRunning && (
+                      <div className="checks">
+                        <Loader
+                          kind={stepAnimKind(
+                            activeTask.state,
+                            activeTask.title,
+                            lastTurn,
+                          )}
+                          size={15}
+                        />
+                        <span>任务运行中，结束后再提交</span>
+                      </div>
+                    )}
 
                     <div className="commit">
                       <div className="field">
@@ -1012,16 +850,304 @@ export function Inspector(props: WorkbenchProps) {
                   </>
                 )}
               </>
-          <InspSection
-            id="prs"
-            title="Pull Request"
-            sub
-            open={openSecs.has("prs")}
-            onToggle={toggleSec}
+        <PanelSection title="Pull Request">
+          <PrPanel wb={props} task={activeTask} />
+        </PanelSection>
+      </>
+    ),
+    plan: (
+      <PanelSection title="计划与待办">
+          <div className="list">
+            {!latestPlan && activeTask.queue.length === 0 ? (
+              <div className="blank">暂无计划或排队消息</div>
+            ) : (
+              <>
+                {latestPlan && (
+                  <div className="li wb-plan-li">
+                    <span className="vg">
+                      <Icon name="note" />
+                    </span>
+                    <div className="wb-li-body">
+                      <div className="t1">计划 · 第 {latestPlan.index + 1} 轮</div>
+                      <div className="t2 wb-li-sub wb-plan-text">{latestPlan.text}</div>
+                    </div>
+                  </div>
+                )}
+                {activeTask.queue.map((item, i) => (
+                  <div className="li" key={item.id}>
+                    <span className="vg wb-todo-dot" aria-hidden="true" />
+                    <div className="wb-li-body">
+                      <div className="t1 wb-li-sub">{item.prompt}</div>
+                      <div className="t2">排队 #{i + 1}</div>
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+              </PanelSection>
+    ),
+    activity: (
+      <>
+        {checkpoints.length > 0 && (
+          <PanelSection title="转折点">
+              <div className="list">
+                {checkpoints.length === 0 ? (
+                  <div className="blank">发送任务后将自动创建转折点</div>
+                ) : (
+                  checkpoints.map(({ turn, index }) => (
+                    <div className="li" key={turn.id}>
+                      <span className="vg">
+                        <Icon name="volta" />
+                      </span>
+                      <div className="wb-li-body">
+                        <div className="t1">
+                          第 {index + 1} 轮 · {formatDisplayTime(turn.time)}
+                        </div>
+                        <div className="t2 wb-li-sub">
+                          {turn.prompt.slice(0, 60)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        disabled={isRunning || activeTask.state === "closed"}
+                        onClick={(event) => openRollbackMenu(props, event.currentTarget, activeTask, index)}
+                      >
+                        回滚
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+                  </PanelSection>
+        )}
+        <PanelSection title="提交">
+              <>
+                {selectedCommit ? (
+                  <div className="wb-commit-detail">
+                    <button
+                      type="button"
+                      className="btn ghost wb-commit-back"
+                      onClick={() => setSelectedCommit(null)}
+                    >
+                      <Icon name="undo" />
+                      <span>返回提交历史</span>
+                    </button>
+                    <div className="wb-commit-msg">{selectedCommit.message}</div>
+                    <div className="wb-commit-sha">
+                      <span>{selectedCommit.sha.slice(0, 10)}</span>
+                      <button
+                        type="button"
+                        className="ib"
+                        aria-label="复制提交 SHA"
+                        data-tip="复制提交 SHA"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(selectedCommit.sha);
+                            props.notify("已复制提交 SHA");
+                          } catch (err) {
+                            props.reportError(err);
+                          }
+                        }}
+                      >
+                        <Icon name="copy" />
+                      </button>
+                    </div>
+                    <div className="wb-commit-meta">
+                      {formatDisplayTime(selectedCommit.time)}
+                    </div>
+                    <div className="wb-commit-files">
+                      {selectedCommit.files.length === 0 ? (
+                        <div className="wb-commit-meta">无文件明细</div>
+                      ) : (
+                        selectedCommit.files.map((f) => (
+                          <button
+                            type="button"
+                            key={f.path}
+                            className="frow wb-frow-row"
+                            onClick={() => props.showReview(f.path)}
+                          >
+                            <span className="fn wb-t3-trunc">{basename(f.path)}</span>
+                            <small>{dirname(f.path)}</small>
+                            <span className="dl wb-dl-always">
+                              <span className="wb-add">+{f.plus}</span>{" "}
+                              <span className="wb-del">−{f.minus}</span>
+                            </span>
+                            <em className={f.kind}>{f.kind}</em>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="list">
+                    {commits.length === 0 ? (
+                      <div className="blank">暂无提交记录</div>
+                    ) : (
+                      commits.map((commit) => (
+                        <button
+                          type="button"
+                          key={commit.sha}
+                          className="wb-li-btn"
+                          onClick={() => setSelectedCommit(commit)}
+                        >
+                          <span className="vg">
+                            <Icon name="commit" />
+                          </span>
+                          <div className="wb-li-body">
+                            <div className="t1">{commit.message}</div>
+                            <div className="t2">
+                              {commit.sha.slice(0, 7)} ·{" "}
+                              {formatDisplayTime(commit.time)}
+                            </div>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </>
+                </PanelSection>
+      </>
+    ),
+    terminal: props.terminalSlot ?? <div className="blank">当前环境没有可用的终端</div>,
+    subagents: (
+      <ChildSessionList
+        wb={props}
+        items={relatedChildren.filter((t) => t.kind === "subagent")}
+        empty="还没有子代理会话"
+      />
+    ),
+    side: (
+      <ChildSessionList
+        wb={props}
+        items={relatedChildren.filter((t) => t.kind === "side")}
+        empty="还没有旁聊"
+        onCreate={
+          canCreateSide
+            ? () => void props.createChildTask?.(rootId, "side")
+            : undefined
+        }
+        createLabel="新建旁聊"
+      />
+    ),
+  };
+
+  const activeSurface = inspector === "launcher" ? null : inspector;
+
+  return (
+    <aside
+      className="insp"
+      id="insp"
+      aria-label="任务监控"
+      ref={panelRef}
+      onKeyDown={handlePanelKey}
+    >
+      <div className="ihead" data-tauri-drag-region>
+        <h2 data-tauri-drag-region>任务监控</h2>
+        <span className="sp" data-tauri-drag-region />
+        {props.onToggleInspectorPin && (
+          <button
+            type="button"
+            className={`ib ${props.inspectorPinned ? "on" : ""}`.trim()}
+            aria-label={props.inspectorPinned ? "取消固定右侧面板" : "固定右侧面板"}
+            aria-pressed={Boolean(props.inspectorPinned)}
+            data-tip={props.inspectorPinned ? "取消固定" : "固定（切换会话时保持打开）"}
+            onClick={props.onToggleInspectorPin}
           >
-            <PrPanel wb={props} task={activeTask} />
-          </InspSection>
-        </InspSection>
+            <Icon name="pin" />
+          </button>
+        )}
+        <button
+          type="button"
+          className="ib on rp-toggle"
+          aria-label="收起右侧面板"
+          aria-expanded="true"
+          aria-controls="insp"
+          data-tip="收起右侧面板 · Ctrl Alt B"
+          onClick={() => props.showInspector(null)}
+        >
+          <Icon name="insp" />
+        </button>
+      </div>
+      {props.panelTabs.length > 0 && (
+        <div className="ptabs-row">
+          <TabList label="已打开的面板" className="ptabs-list edge-fade">
+            {props.panelTabs.map((id) => {
+              const meta = surfaceMeta(id);
+              const selected = id === activeSurface;
+              return (
+                <div
+                  key={id}
+                  className={`ptab ${selected ? "act" : ""}`.trim()}
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    id={`ptab-${id}`}
+                    aria-selected={selected}
+                    aria-controls="insp-body"
+                    data-surface={id}
+                    onClick={() => props.showInspector(id)}
+                  >
+                    <Icon name={meta.icon} size={14} />
+                    <span>{meta.label}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ptab-x"
+                    aria-label={`关闭${meta.label}`}
+                    data-tip={selected ? "关闭 · Ctrl W" : "关闭"}
+                    onClick={() => props.closePanelTab(id)}
+                  >
+                    <Icon name="x" size={12} />
+                  </button>
+                </div>
+              );
+            })}
+          </TabList>
+          <button
+            type="button"
+            className={`ib ptab-add ${activeSurface === null ? "on" : ""}`.trim()}
+            aria-label="打开一个面板"
+            data-tip="打开一个面板"
+            onClick={() => props.showInspector("launcher")}
+          >
+            <Icon name="plus" />
+          </button>
+        </div>
+      )}
+      <div
+        className={`ibody ${activeSurface === "terminal" ? "is-term" : ""}`.trim()}
+        id="insp-body"
+        role={activeSurface ? "tabpanel" : undefined}
+        aria-labelledby={activeSurface ? `ptab-${activeSurface}` : undefined}
+      >
+        {activeSurface ? (
+          surfaces[activeSurface]
+        ) : (
+          <div className="plaunch" role="group" aria-labelledby="plaunch-t">
+            <b className="plaunch-t" id="plaunch-t">
+              打开一个面板
+            </b>
+            {PANEL_SURFACES.map((meta) => (
+              <button
+                key={meta.id}
+                type="button"
+                className="plaunch-i"
+                data-surface={meta.id}
+                disabled={!available[meta.id]}
+                aria-keyshortcuts={meta.key}
+                onClick={() => props.showInspector(meta.id)}
+              >
+                <Icon name={meta.icon} />
+                <span>{meta.label}</span>
+                <kbd>{meta.key}</kbd>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Hover diff peek popover */}

@@ -35,6 +35,8 @@ export interface TerminalExtras {
   onResize?: (taskId: string, cols: number, rows: number) => Promise<void> | void;
   onClose?: (taskId: string) => Promise<void> | void;
   shellName?: string;
+  /** drawer = 主区底部抽屉（默认）；panel = 右侧面板的「终端」标签 */
+  placement?: "drawer" | "panel";
 }
 
 const SCRIPT_COMMANDS: Record<ProjectScript, string> = {
@@ -763,7 +765,12 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
   };
 
   return (
-    <div className="term sn-term" id="term" role="region" aria-label="终端">
+    <div
+      className={`term sn-term ${props.placement === "panel" ? "in-panel" : ""}`.trim()}
+      id="term"
+      role="region"
+      aria-label="终端"
+    >
       <div className="th">
         <Icon name="term" />
         <b>终端</b>
@@ -849,15 +856,17 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
         >
           <Icon name="trash" />
         </button>
-        <button
-          type="button"
-          className="ib"
-          data-tip="收起终端 · Ctrl `"
-          aria-label="收起终端"
-          onClick={() => showTerminal(false)}
-        >
-          <Icon name="x" />
-        </button>
+        {props.placement !== "panel" && (
+          <button
+            type="button"
+            className="ib"
+            data-tip="收起终端 · Ctrl `"
+            aria-label="收起终端"
+            onClick={() => showTerminal(false)}
+          >
+            <Icon name="x" />
+          </button>
+        )}
       </div>
       {fallbackMode ? (
         <>

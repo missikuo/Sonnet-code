@@ -20,8 +20,14 @@ export function subscribeToSystemTheme(onChange: () => void) {
   return () => query.removeEventListener("change", onChange);
 }
 
+/**
+ * 会话详情「自动」展开的视口宽度：浮卡不挤占布局，所以只在居中的对话列右侧放得下整张卡时才默认展开
+ * （侧栏 280 + 对话列 732 + 两侧各一张卡 ≈ 1640）；更窄时由用户手动打开、浮在对话上方。
+ */
+export const WIDE_DETAILS_QUERY = "(min-width: 1640px)";
+
 export function subscribeToWideViewport(onChange: () => void) {
-  const query = window.matchMedia("(min-width: 1280px)");
+  const query = window.matchMedia(WIDE_DETAILS_QUERY);
   query.addEventListener("change", onChange);
   return () => query.removeEventListener("change", onChange);
 }
