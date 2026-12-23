@@ -47,6 +47,8 @@ import "../../styles/pages.css";
 import "./settings.css";
 
 export interface SettingsViewProps extends ViewProps {
+  onRefreshLimits?: () => Promise<void>;
+  refreshingLimits?: boolean;
   onDeleteProfile?: (profileId: string) => Promise<boolean | void>;
   onUpdateProfile?: (profile: ProviderProfile) => Promise<boolean | void>;
   /** 左栏「设置」标题的 id，供外层对话框 aria-labelledby 使用 */
@@ -100,7 +102,7 @@ function QuotaLine({
             textAlign: "right",
           }}
         >
-          本地统计
+          {limit?.error || "尚未获取额度"}
         </span>
       </div>
     );
@@ -118,6 +120,7 @@ function QuotaLine({
         )}
       </div>
       <b className={level}>{pct}%</b>
+      <small>{resetText || "未提供重置时间"}</small>
     </div>
   );
 }
@@ -255,7 +258,7 @@ export function SettingsView(props: SettingsViewProps) {
   const scanTaskId = props.task?.id ?? props.workspace?.tasks[0]?.id ?? null;
 
   useEffect(() => {
-    if (activeTab !== "workspace" || !isTauriRuntime()) return;
+    if (activeTab !== "permissions" || !isTauriRuntime()) return;
     let current = true;
     setLoadingRules(true);
     setRulesError(null);
@@ -267,7 +270,7 @@ export function SettingsView(props: SettingsViewProps) {
   }, [activeTab]);
 
   useEffect(() => {
-    if (activeTab !== "workspace" || !isTauriRuntime() || !scanTaskId) {
+    if (activeTab !== "mcp" || !isTauriRuntime() || !scanTaskId) {
       setMcpList([]);
       setSkills([]);
       return;
@@ -662,6 +665,12 @@ export function SettingsView(props: SettingsViewProps) {
           )}
         </div>
 
+      </>
+    );
+  };
+
+  const renderNotifications = () => (
+      <>
         <div className="scard-label">通知与提醒</div>
         <div className="scard">
           <SwitchRow
@@ -715,6 +724,13 @@ export function SettingsView(props: SettingsViewProps) {
           {quietError && <div className="set-field-err">{quietError}</div>}
         </div>
 
+      </>
+  );
+
+  const renderMaintenance = () => {
+    return (
+      <>
+        <DiagnosticsMaintenanceSection props={props} />
         <div className="set-danger-zone">
           <h3>危险区域</h3>
           <div className="set-danger-row">
@@ -878,8 +894,11 @@ export function SettingsView(props: SettingsViewProps) {
   const renderAccounts = () => (
     <>
       <div className="scard-label">
-        <span>已配置的账号</span>
+        <span>已配置的账号 · {snapshot.profiles.length}</span>
         <span className="sp" />
+        {isTauriRuntime() && props.onRefreshLimits && <button className="btn ghost" disabled={props.refreshingLimits} onClick={() => void props.onRefreshLimits?.()}>
+          <Icon name="retry" />{props.refreshingLimits ? "刷新中…" : "刷新额度"}
+        </button>}
         <button
           type="button"
           className="btn sec"
@@ -985,6 +1004,7 @@ export function SettingsView(props: SettingsViewProps) {
           key={loginProfile.id}
           profile={loginProfile}
           status={accountStatuses[loginProfile.id]}
+          onStatusChange={props.onRefreshLimits}
           onClose={() => setLoginGuideProfileId(null)}
         />
       )}
@@ -996,12 +1016,8 @@ export function SettingsView(props: SettingsViewProps) {
       ) : (
         <div className="scard">
           {snapshot.profiles.map((profile) => {
-          const sessionLimit = snapshot.limits.find(
-            (limit) => limit.profile_id === profile.id && limit.kind === "session",
-          );
-          const weeklyLimit = snapshot.limits.find(
-            (limit) => limit.profile_id === profile.id && limit.kind === "weekly",
-          );
+          const limits = snapshot.limits.filter(limit => limit.profile_id === profile.id);
+          const models = profileModels(profile);
           return (
             <div key={profile.id} className="set-account-row">
               <div style={{ minWidth: 0 }}>
@@ -1010,23 +1026,21 @@ export function SettingsView(props: SettingsViewProps) {
                   <b className="set-account-name">
                     {providerNames[profile.provider]} · {profile.label}
                   </b>
-                  <span className="tag t-queue">{accountStateLabel(accountStatuses[profile.id])}</span>
+                  <span className="tag t-queue">{isTauriRuntime() ? accountStateLabel(accountStatuses[profile.id]) : "预览"}</span>
                   {profile.plan && (
                     <span className="tag t-queue">{profile.plan}</span>
                   )}
                 </div>
-                <div className="set-account-models">
-                  {profileModels(profile).map((model) => model.label).join(" / ") || "未指定模型"}
-                </div>
-                {profile.isolated_home && (
-                  <div className="set-account-path" title={profile.isolated_home}>
-                    {profile.isolated_home}
-                  </div>
-                )}
+                {accountStatuses[profile.id]?.identity && <div className="set-account-models">{accountStatuses[profile.id].identity}</div>}
+                <details className="set-account-models">
+                  <summary>{models.length} 个模型 · 配置目录</summary>
+                  {models.map(model => <div key={model.id} title={model.id}>{model.label}</div>)}
+                  {profile.isolated_home && <code>{profile.isolated_home}</code>}
+                </details>
               </div>
-              <div>
-                <QuotaLine label="5 小时" window={sessionLimit} />
-                <QuotaLine label="本周" window={weeklyLimit} />
+              <div className="set-limits">
+                {limits.length ? limits.map((limit, index) => <QuotaLine key={`${limit.pool_id}:${index}`} label={limit.label || (limit.kind === "weekly" ? "本周" : "5 小时")} window={limit} />)
+                  : <span>{profile.provider === "pi" ? "用量来自本地 Token 统计" : "尚未获取额度"}</span>}
               </div>
               <div className="set-account-acts">
                 <button
@@ -1072,10 +1086,9 @@ export function SettingsView(props: SettingsViewProps) {
       </div>
 
       <p className="hint">
-        每个账号使用独立的配置目录隔离凭据；拿不到官方额度时显示「本地统计」。
+        每个账号使用独立的配置目录。百分比表示提供方报告的剩余额度。
       </p>
 
-      <ExternalSessionImportCard props={props} />
     </>
   );
 
@@ -1117,6 +1130,12 @@ export function SettingsView(props: SettingsViewProps) {
         </div>
       </div>
 
+      <ProjectConfigCard props={props} />
+    </>
+  );
+
+  const renderPermissions = () => (
+    <>
       <div className="scard-label">权限规则</div>
       <div className="scard scard-pad">
         {loadingRules && <p className="hint">正在读取权限规则…</p>}
@@ -1151,6 +1170,11 @@ export function SettingsView(props: SettingsViewProps) {
         )}
       </div>
 
+    </>
+  );
+
+  const renderTools = () => (
+    <>
       <div className="scard-label">
         <span>MCP 工具</span>
         <span className="sp" />
@@ -1259,7 +1283,6 @@ export function SettingsView(props: SettingsViewProps) {
         )}
       </div>
 
-      <ProjectConfigCard props={props} />
     </>
   );
 
@@ -1295,7 +1318,6 @@ export function SettingsView(props: SettingsViewProps) {
         </div>
       </div>
 
-      <DiagnosticsMaintenanceSection props={props} />
     </>
   );
 
@@ -1311,6 +1333,16 @@ export function SettingsView(props: SettingsViewProps) {
         return renderAccounts();
       case "workspace":
         return renderWorkspace();
+      case "notifications":
+        return renderNotifications();
+      case "permissions":
+        return renderPermissions();
+      case "mcp":
+        return renderTools();
+      case "import":
+        return <ExternalSessionImportCard props={props} />;
+      case "maintenance":
+        return renderMaintenance();
       case "keys":
         return renderKeys();
       case "about":
@@ -1360,11 +1392,9 @@ export function SettingsView(props: SettingsViewProps) {
           </div>
           <div role="tablist" aria-label="设置分类" aria-orientation="vertical">
             {SETTINGS_GROUPS.map((group) => {
-              const items = SETTINGS_NAV.filter(
-                (item) =>
-                  group.items.includes(item.id) &&
-                  (!navMatches || navMatches.has(item.id)),
-              );
+              const items = group.items.flatMap(id => SETTINGS_NAV.filter(item =>
+                item.id === id && (!navMatches || navMatches.has(id)),
+              ));
               if (items.length === 0) return null;
               return (
                 <div key={group.label} className="set-nav-group">

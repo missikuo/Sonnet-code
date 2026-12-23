@@ -115,6 +115,7 @@ fn main() {
             commands::git_undo_discard,
             commands::git_history,
             commands::git_refs,
+            commands::git_worktree_base,
             commands::git_switch_branch,
             commands::git_fetch,
             commands::git_pull,

@@ -16,9 +16,15 @@ impl DesktopService {
             if let Some(wt) = existing {
                 tokio::task::spawn_blocking(move || verify_worktree_path(&project, &wt)).await??
             } else {
+                let base = self.git_worktree_base(task_id, None).await?;
                 let created = tokio::task::spawn_blocking(move || {
-                    git::create_worktree(&project, &task_id.to_string(), false)
-                        .context("独立工作树准备失败")
+                    match base {
+                        Some(base) => {
+                            git::create_worktree_from(&project, &task_id.to_string(), &base)
+                        }
+                        None => git::create_worktree(&project, &task_id.to_string(), false),
+                    }
+                    .context("独立工作树准备失败")
                 })
                 .await??;
                 let path = created.path.clone();

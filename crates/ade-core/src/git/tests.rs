@@ -320,6 +320,22 @@ fn merge_supports_master_default_branch() -> Result<()> {
 }
 
 #[test]
+fn worktree_base_is_independent_of_checkout() -> Result<()> {
+    let local = fixture()?;
+    let root = local.path();
+    git(root, &["branch", "release"])?;
+    fs::write(root.join("release"), "same name as the branch")?;
+    git(root, &["add", "release"])?;
+    git(root, &["commit", "-m", "local only"])?;
+    let tree = create_worktree_from(root, "base-test", "refs/heads/release")?;
+    assert!(!tree.verified_path()?.join("release").exists());
+    assert!(root.join("release").exists());
+    assert!(create_worktree_from(root, "bad-base", "--detach").is_err());
+    assert_eq!(switch_branch(root, "release", false, None)?, "release");
+    Ok(())
+}
+
+#[test]
 fn refs_sync_and_worktree_restore() -> Result<()> {
     let bare_dir = tempdir()?;
     git(bare_dir.path(), &["init", "--bare", "-b", "main"])?;

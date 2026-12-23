@@ -1,4 +1,5 @@
 import { quote } from "../../ipc/excerpts";
+import { BranchPicker } from "./BranchPicker";
 import { isTauri } from "@tauri-apps/api/core";
 import {
   useCallback,
@@ -181,7 +182,7 @@ export function Inspector(props: WorkbenchProps) {
   useEffect(() => {
     if (!inspector || !task?.id || !isTauri()) return;
     void loadGitRefs(task.id);
-  }, [inspector, task?.id, loadGitRefs]);
+  }, [inspector, task?.id, task?.branch, loadGitRefs]);
 
   // Keep selectedPaths synced with added/removed files
   useEffect(() => {
@@ -408,106 +409,6 @@ export function Inspector(props: WorkbenchProps) {
     } finally {
       setGitBusy(null);
     }
-  };
-
-  const openBranchMenu = async (anchor: HTMLElement) => {
-    if (!isTauri()) {
-      props.notify("浏览器预览不支持切换分支");
-      return;
-    }
-    const refs = branchRefs.length > 0 ? branchRefs : await loadGitRefs(activeTask.id);
-    const localRefs = refs.filter((r) => !r.remote);
-    const remoteRefs = refs.filter((r) => r.remote);
-    const entries: MenuEntry[] = [
-      {
-        label: "新建分支并切换…",
-        icon: <Icon name="plus" />,
-        disabled: isRunning || Boolean(gitBusy),
-        run: async () => {
-          const name = await props.prompt("新建分支名称", "", "创建并切换");
-          const trimmed = name?.trim();
-          if (!trimmed) return;
-          setGitBusy("branch");
-          try {
-            const branch = await desktop.gitSwitchBranch(
-              activeTask.id,
-              trimmed,
-              true,
-              currentRef?.name,
-            );
-            await props.refreshTask(activeTask.id);
-            await loadGitRefs(activeTask.id);
-            props.notify(`已创建并切换到分支 ${branch}`);
-          } catch (err) {
-            props.reportError(err);
-          } finally {
-            setGitBusy(null);
-          }
-        },
-      },
-    ];
-    if (localRefs.length > 0) {
-      entries.push({ heading: true, label: "本地分支" });
-      for (const r of localRefs.slice(0, 20)) {
-        const sync =
-          r.ahead || r.behind
-            ? `↑${r.ahead} ↓${r.behind}`
-            : r.last_commit.slice(0, 7);
-        entries.push({
-          label: r.name,
-          hint: sync,
-          checked: r.current,
-          disabled: isRunning || r.current || Boolean(gitBusy),
-          run: async () => {
-            setGitBusy("branch");
-            try {
-              const branch = await desktop.gitSwitchBranch(
-                activeTask.id,
-                r.name,
-                false,
-              );
-              await props.refreshTask(activeTask.id);
-              await loadGitRefs(activeTask.id);
-              props.notify(`已切换到分支 ${branch}`);
-            } catch (err) {
-              props.reportError(err);
-            } finally {
-              setGitBusy(null);
-            }
-          },
-        });
-      }
-    }
-    if (remoteRefs.length > 0) {
-      entries.push({ heading: true, label: "远端分支" });
-      for (const r of remoteRefs.slice(0, 12)) {
-        entries.push({
-          label: r.name,
-          hint: r.last_commit.slice(0, 7),
-          disabled: isRunning || Boolean(gitBusy),
-          run: async () => {
-            const localName = r.name.replace(/^[^/]+\//, "");
-            setGitBusy("branch");
-            try {
-              const branch = await desktop.gitSwitchBranch(
-                activeTask.id,
-                localName,
-                true,
-                r.name,
-              );
-              await props.refreshTask(activeTask.id);
-              await loadGitRefs(activeTask.id);
-              props.notify(`已检出分支 ${branch}`);
-            } catch (err) {
-              props.reportError(err);
-            } finally {
-              setGitBusy(null);
-            }
-          },
-        });
-      }
-    }
-    props.menu(anchor, entries);
   };
 
   const openMoreMenu = (anchor: HTMLElement) => {
@@ -842,20 +743,7 @@ export function Inspector(props: WorkbenchProps) {
         >
               <>
                 <div className="ibr">
-                  <button
-                    type="button"
-                    className="wb-ibr-branch"
-                    data-tip="切换或新建分支"
-                    onClick={(e) => void openBranchMenu(e.currentTarget)}
-                  >
-                    <Icon name="branch" />
-                    <span className="wb-t3-trunc">
-                      {currentRef?.name ||
-                        activeTask.branch ||
-                        (activeTask.dir === "tree" ? "未创建分支" : "当前目录")}
-                    </span>
-                    <Icon name="down" className="wb-t3-dd" />
-                  </button>
+                  <BranchPicker key={activeTask.id} task={activeTask} wb={props} disabled={Boolean(gitBusy)} />
                   <span className="sp" style={{ flex: 1 }} />
                   {isTauri() && (
                     <span className="wb-ibr-sync">

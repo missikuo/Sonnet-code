@@ -49,6 +49,25 @@ pub fn create_worktree(project: &Path, id: &str, automation: bool) -> Result<Wor
     )
 }
 
+pub fn create_worktree_from(project: &Path, id: &str, base: &str) -> Result<Worktree> {
+    let refs = list_refs(project)?;
+    let branch = refs
+        .iter()
+        .find(|r| {
+            let prefix = if r.remote {
+                "refs/remotes/"
+            } else {
+                "refs/heads/"
+            };
+            base == format!("{prefix}{}", r.name) || (base == r.name && !base.starts_with("refs/"))
+        })
+        .context("基准分支已不存在，请重新选择")?;
+    let namespace = if branch.remote { "remotes" } else { "heads" };
+    let reference = format!("refs/{namespace}/{}", branch.name);
+    let commit = git(project, &["rev-parse", "--verify", &reference])?;
+    create(project, id, "sonnet/task-", Some(commit.trim()))
+}
+
 fn create(project: &Path, id: &str, prefix: &str, base: Option<&str>) -> Result<Worktree> {
     identifier(id)?;
     let r = repo(project)?;

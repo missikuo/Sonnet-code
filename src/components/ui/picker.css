@@ -1,0 +1,133 @@
+.pop.show:has(.choice-picker) {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  padding: 0;
+  overflow: hidden;
+}
+.choice-picker {
+  display: flex;
+  width: min(380px, calc(100vw - 18px));
+  max-height: min(390px, 50vh);
+  color: var(--text);
+}
+.choice-rail {
+  display: flex;
+  flex-direction: column;
+  max-height: min(390px, 50vh);
+  gap: 5px;
+  overflow-y: auto;
+  padding: 8px 6px;
+  border-right: 1px solid var(--border-4);
+  background: var(--fill-3);
+}
+.choice-rail button,
+.choice-star {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  flex: none;
+  font-size: var(--fs-lg);
+}
+.choice-rail button:hover,
+.choice-star:hover,
+.choice-rail button[aria-pressed="true"] {
+  background: var(--fill-1);
+  color: var(--text);
+}
+.choice-panel {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  max-height: min(390px, 50vh);
+  flex-direction: column;
+  padding: 5px;
+}
+.choice-panel label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0 9px;
+  border-bottom: 1px solid var(--border-4);
+  color: var(--text-3);
+}
+.choice-panel input {
+  width: 100%;
+  height: 35px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  outline: none;
+  font: inherit;
+}
+.choice-panel label:focus-within {
+  border-color: var(--accent);
+}
+.choice-list {
+  overflow-y: auto;
+  flex: 1 1 auto;
+  scrollbar-width: thin;
+  padding-top: 3px;
+}
+.choice-list .mh {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  padding: 8px;
+}
+.choice-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--r-sm);
+}
+.choice-row:hover,
+.choice-row:focus-within {
+  background: var(--fill-2);
+}
+.choice-row .mi {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+}
+.choice-row .mi:disabled {
+  opacity: 0.55;
+}
+.choice-row .mi span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.choice-row small {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.choice-star[aria-pressed="true"] {
+  color: var(--warn);
+}
+.choice-footer {
+  border-top: 1px solid var(--border-4);
+  flex: none;
+}
+.pop.show:has(.account-option) {
+  width: min(370px, calc(100vw - 16px));
+  max-height: 60vh;
+  overflow: auto;
+}
+.pop .mi:has(.account-option) {
+  height: auto;
+  min-height: 44px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+}
+.pop .mi:has(.account-option) .r {
+  width: 100%;
+  padding-left: 22px;
+  white-space: normal;
+  line-height: 1.5;
+  font-family: inherit;
+}

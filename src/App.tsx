@@ -5,6 +5,7 @@ import {
   accountStateLabel,
   accountStatus,
   profileModels,
+  useProfileStatuses,
 } from "./ipc/accounts";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -54,6 +55,7 @@ import {
   type ViewProps,
 } from "./features/context";
 import { Inspector, WorkView } from "./features/workbench";
+import { BranchPicker } from "./features/workbench/BranchPicker";
 import { PaneResizer } from "./components/PaneResizer";
 import {
   forgetTurnFeedback,
@@ -299,6 +301,7 @@ export default function App() {
     () => true,
   );
   const pageVisible = useDocumentVisible();
+  const profileStatuses = useProfileStatuses(snapshot.profiles);
   const profileKeys = snapshot.profiles.map((profile) => profile.id).join(",");
   const {
     usageSamples,
@@ -758,7 +761,7 @@ export default function App() {
     [pushHistory],
   );
 
-  const newTask = useCallback(async () => {
+  const newTask = useCallback(async (worktreeBase?: string) => {
     const ws = workspaceRef.current;
     if (!ws) {
       notify("请先选择一个项目文件夹");
@@ -767,6 +770,12 @@ export default function App() {
     let created: Task;
     if (isTauri()) {
       created = await desktop.createTask(ws.id);
+      if (worktreeBase) {
+        await desktop.gitWorktreeBase(created.id, worktreeBase);
+        await desktop.editTask(created.id, { kind: "options", profile_id: created.profile_id,
+          model: created.model, effort: created.effort, mode: created.mode, dir: "tree" });
+        created = { ...created, dir: "tree" };
+      }
     } else {
       created = createDraftTask(snapshotRef.current);
     }
@@ -1412,7 +1421,7 @@ export default function App() {
     setScript((prev) => (prev?.id === id ? null : prev));
   }, []);
 
-  const menu = useCallback((anchor: HTMLElement, entries: MenuEntry[]) => {
+  const menu = useCallback<ViewProps["menu"]>((anchor, entries) => {
     setMenuState((prev) =>
       prev?.anchorEl === anchor
         ? null
@@ -2235,6 +2244,20 @@ export default function App() {
       mode: "conversation" | "files" | "fork",
       revision?: string,
     ): Promise<boolean> => {
+      if (!isTauri() && mode === "conversation") {
+        const current = taskRef.current;
+        if (!current || current.id !== taskId || live(current) || current.state === "closed" ||
+            (revision && revision !== current.turns.at(-1)?.id)) return false;
+        const index = current.turns.findIndex(turn => turn.id === turnId);
+        if (index < 0) return false;
+        const removed = current.turns[index];
+        const turns = current.turns.slice(0, index);
+        setSnapshot(prev => ({ ...prev, workspaces: prev.workspaces.map(ws => ({ ...ws,
+          tasks: ws.tasks.map(item => item.id !== taskId ? item : { ...item, turns,
+            state: turns.at(-1)?.state ?? "draft", draft: removed.prompt, refs: removed.refs, queue: [] }),
+        })) }));
+        return true;
+      }
       if (!isTauri()) {
         notify("浏览器预览未连接真实 Git 转折点");
         return false;
@@ -2644,16 +2667,13 @@ export default function App() {
         )}
         <button
           type="button"
-          data-tip="变更与分支"
+          data-tip="查看工作区变更"
           onClick={() => showInspector(showInspectorHere ? null : "changes")}
         >
-          <Icon name="branch" size={13} />
-          <span>
-            {isNewTask(task)
-              ? "新会话 · 发送后创建工作树"
-              : `${task.dir === "tree" ? "工作树" : "本地"} · ${task.branch || "未创建分支"}`}
-          </span>
+          <Icon name="layers" size={13} />
+          <span>{task.dir === "tree" ? "独立工作树" : "本地"}</span>
         </button>
+        <BranchPicker key={task.id} wb={viewProps} task={task} />
         {!isNewTask(task) && (
           <>
             <i aria-hidden="true">·</i>
@@ -2938,8 +2958,30 @@ export default function App() {
                 <button
                   type="button"
                   className="acct-me"
-                  data-tip="用量与限制"
-                  onClick={() => navigate("usage")}
+                  aria-label="切换账号与查看额度"
+                  data-tip={activeProfile ? `${providerNames[activeProfile.provider]} · ${activeProfile.label}` : "选择账号"}
+                  onClick={event => {
+                    const entries: MenuEntry[] = snapshot.profiles.map(profile => {
+                      const limits = snapshot.limits.filter(limit => limit.profile_id === profile.id && limit.remaining_pct !== null);
+                      const remaining = limits.map(limit => `${limit.label ?? limit.kind} ${limit.remaining_pct}%`).join(" · ");
+                      return {
+                        label: `${profile.label} · ${providerNames[profile.provider]}`,
+                        account: true,
+                        icon: <span className="account-option"><ProviderLogo provider={profile.provider} size={15} /></span>,
+                        hint: remaining || accountStateLabel(profileStatuses[profile.id]),
+                        checked: profile.id === activeProfile?.id,
+                        disabled: !task || live(task) || task.state === "closed",
+                        run: async () => {
+                          if (profile.id === activeProfile?.id) return;
+                          if (task?.turns.length && !await confirm("切换账号并交接上下文？", `下次发送将向 ${profile.label} 提供历史消息、工具结果和引用摘要。`, "确认切换")) return;
+                          await handleSwitchProfile(profile.id);
+                        },
+                      };
+                    });
+                    entries.push({ label: "用量与限制", icon: <Icon name="gauge" />, run: () => navigate("usage") },
+                      { label: "管理智能体提供方…", icon: <Icon name="gear" />, run: () => navigate("settings", "accounts") });
+                    menu(event.currentTarget, entries);
+                  }}
                 >
                   <span className="av">
                     {activeProfile ? (
@@ -2953,8 +2995,8 @@ export default function App() {
                   </span>
                   <span>
                     {activeProfile
-                      ? providerNames[activeProfile.provider]
-                      : "未添加账号"}
+                      ? activeProfile.label
+                      : snapshot.profiles.length ? "选择账号" : "添加账号"}
                   </span>
                 </button>
                 <button
@@ -3219,6 +3261,7 @@ export default function App() {
       )}
 
       <Menu
+        snapshot={snapshot}
         state={menuState}
         onClose={() => setMenuState(null)}
         onError={reportError}
@@ -3229,6 +3272,8 @@ export default function App() {
             {...viewProps}
             open={settingsOpen}
             onClose={closeSettings}
+            onRefreshLimits={refreshUsage}
+            refreshingLimits={usageRefreshing}
             onUpdateProfile={updateProfile}
             onDeleteProfile={deleteProfile}
           />

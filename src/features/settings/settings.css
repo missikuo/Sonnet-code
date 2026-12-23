@@ -18,8 +18,8 @@
 
 .set-dialog {
   position: relative;
-  width: min(880px, calc(100vw - 48px));
-  height: min(640px, calc(100vh - 48px));
+  width: min(1040px, calc(100vw - 40px));
+  height: min(780px, calc(100vh - 40px));
   border-radius: var(--r-xl);
   background: var(--content);
   box-shadow: var(--shadow-pop);
@@ -122,7 +122,14 @@
   color: var(--text);
 }
 
+.set-side > [role="tablist"] {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
 .set-search {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -221,7 +228,7 @@
 }
 
 .set-inner {
-  max-width: 640px;
+  max-width: 720px;
   margin: 0 auto;
 }
 
@@ -515,10 +522,10 @@
 
 .set-account-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 210px auto;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 16px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 18px 16px;
   border-bottom: 1px solid var(--border-4);
 }
 
@@ -526,11 +533,29 @@
   border-bottom: 0;
 }
 
-@media (max-width: 1060px) {
-  .set-account-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
+.set-limits {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.set-limits .sq {
+  grid-template-columns: minmax(100px, 1.1fr) minmax(64px, 1fr) 40px minmax(96px, .9fr);
+  min-height: 24px;
+  height: auto;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.set-limits .sq small { text-align: right; font-size: inherit; }
+.set-limits .sq > span:only-of-type { overflow-wrap: anywhere; }
+.set-limits .sq:has(> span + span) { display: flex; justify-content: space-between; }
+.set-account-models summary { cursor: pointer; }
+.set-account-row .set-account-models { white-space: normal; overflow-wrap: anywhere; line-height: 1.7; }
+.set-account-models code { font-size: var(--fs-xs); }
+@media (max-width: 900px) {
+  .set-account-row { grid-template-columns: minmax(0, 1fr); }
+  .set-limits .sq { grid-template-columns: minmax(0, 1fr) minmax(56px, 1fr) 38px; }
+  .set-limits .sq small { grid-column: 1 / -1; }
 }
 
 .set-account-acts {

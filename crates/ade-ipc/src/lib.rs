@@ -565,6 +565,15 @@ pub mod commands {
     }
 
     #[tauri::command]
+    pub async fn git_worktree_base(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        base: Option<String>,
+    ) -> Result<Option<String>, String> {
+        service.git_worktree_base(task_id, base).await.map_err(err)
+    }
+
+    #[tauri::command]
     pub async fn git_refs(
         service: State<'_, DesktopService>,
         task_id: Uuid,

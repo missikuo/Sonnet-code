@@ -32,7 +32,9 @@ export type SettingsTab =
   | "appearance"
   | "mcp"
   | "permissions"
-  | "notifications";
+  | "notifications"
+  | "import"
+  | "maintenance";
 export type ProjectScript = "dev" | "test" | "build";
 
 export interface MenuEntry {
@@ -43,6 +45,10 @@ export interface MenuEntry {
   disabled?: boolean;
   danger?: boolean;
   heading?: boolean;
+  searchPlaceholder?: string;
+  providerGroup?: { id: string; name: string; active: boolean };
+  modelKey?: string;
+  account?: boolean;
   run?: () => void | Promise<unknown>;
 }
 
@@ -66,7 +72,7 @@ export interface ViewProps {
   } | null;
   navigate: (target: NavTarget, tab?: SettingsTab) => void;
   openTask: (id: string, view?: View) => void;
-  newTask: () => Promise<void>;
+  newTask: (worktreeBase?: string) => Promise<void>;
   createChildTask?: (parentId: string, kind: Exclude<TaskKind, "root">, title?: string,anchor?:string) => Promise<void>;
   pickWorkspace: () => Promise<Workspace | null>;
   switchWorkspace: (id: string) => void;
@@ -87,7 +93,7 @@ export interface ViewProps {
   ) => void;
   scriptConsumed: (id: string) => void;
   taskMenu: (anchor: HTMLElement, task: Task) => void;
-  menu: (anchor: HTMLElement, entries: MenuEntry[]) => void;
+  menu: (anchor: HTMLElement, entries: MenuEntry[] | ((snapshot: DesktopSnapshot) => MenuEntry[])) => void;
   confirm: (
     title: string,
     body: string,

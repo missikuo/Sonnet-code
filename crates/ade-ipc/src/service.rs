@@ -2667,6 +2667,50 @@ diff --git a/x.txt b/x.txt
     }
 
     #[tokio::test]
+    async fn draft_branch_selection_keeps_project_and_worktree_separate() -> Result<()> {
+        let data = TempDir::new()?;
+        let repo = TempDir::new()?;
+        init_repo(repo.path());
+        git_cmd(repo.path(), &["branch", "release"]);
+        let svc = DesktopService::open(data.path().to_owned(), None).await?;
+        let ws = svc
+            .open_workspace(repo.path().to_string_lossy().into_owned())
+            .await?;
+        let task = svc.create_task(ws.id).await?;
+        let options = |dir| TaskEdit::Options {
+            profile_id: None,
+            model: None,
+            effort: None,
+            mode: ApprovalMode::Ask,
+            dir,
+        };
+        svc.edit_task(task.id, options(TaskDir::Current)).await?;
+        svc.git_switch_branch(task.id, "release".into(), false, None)
+            .await?;
+        fs::write(repo.path().join("a.txt"), "release\n")?;
+        git_cmd(repo.path(), &["commit", "-am", "release"]);
+        svc.edit_task(task.id, options(TaskDir::Tree)).await?;
+        let base = Some("refs/heads/main".to_string());
+        assert_eq!(svc.git_worktree_base(task.id, base.clone()).await?, base);
+        assert_eq!(svc.git_worktree_base(task.id, None).await?, base);
+        let tree = svc
+            .prepare_turn_cwd(&svc.get_task(task.id).await?, &ws)
+            .await?;
+        assert_eq!(fs::read_to_string(tree.join("a.txt"))?, "base\n");
+        assert_eq!(fs::read_to_string(repo.path().join("a.txt"))?, "release\n");
+        assert!(svc
+            .git_switch_branch(task.id, "main".into(), false, None)
+            .await
+            .is_err());
+        assert!(svc
+            .git_worktree_base(task.id, Some(String::new()))
+            .await
+            .is_err());
+        svc.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn missing_worktree_errors_and_review_allows_untracked_or_uncommitted_files() {
         let data = TempDir::new().unwrap();
         let repo = TempDir::new().unwrap();

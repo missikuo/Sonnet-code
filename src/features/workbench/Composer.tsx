@@ -82,7 +82,15 @@ export function openModelPickerMenu(
     mode?: ApprovalMode;
   },
 ) {
-  const { snapshot } = wb;
+  wb.menu(anchor, snapshot => buildModelEntries(wb, snapshot, task, opts));
+}
+
+function buildModelEntries(
+  wb: WorkbenchProps,
+  snapshot: WorkbenchProps["snapshot"],
+  task: Task | null,
+  opts: Parameters<typeof openModelPickerMenu>[3],
+) {
   const activeProfileId =
     opts?.activeProfileId ?? task?.profile_id ?? null;
   const activeModel =
@@ -90,9 +98,11 @@ export function openModelPickerMenu(
 
   const entries: MenuEntry[] = [];
   for (const profile of snapshot.profiles) {
-    const remaining = profileRemainingPct(snapshot, profile.id);
-    const quotaText = remaining === null ? "本地统计" : `剩余 ${remaining}%`;
+    const remaining = profileRemainingPct(snapshot, profile.id, profile.id === activeProfileId ? activeModel : undefined);
+    const quotaText = remaining === null ? "额度未知" : `剩余 ${remaining}%`;
     entries.push({
+      providerGroup: { id: profile.id, name: `${providerNames[profile.provider]} · ${profile.label}`, active: profile.id === activeProfileId },
+      icon: <ProviderLogo provider={profile.provider} size={16} />,
       heading: true,
       label: `${providerNames[profile.provider]} · ${profile.label}  ${quotaText}`,
     });
@@ -107,16 +117,16 @@ export function openModelPickerMenu(
       // 右侧标签只放真实数据：上下文窗口（若提供方报告了）。
       // 模型一行说明与倍率（Qoder 的 Auto 1× / Efficient 0.3×）不在计划内，有意不做。
       const ctx = status?.models?.find((item) => item.id === model)?.context_window ?? null;
+      const modelQuota = profile.provider === "antigravity" ? profileRemainingPct(snapshot, profile.id, model) : null;
       entries.push({
         label,
+        modelKey: `${profile.id}:${model}`,
         icon: <ProviderLogo provider={profile.provider} size={13} />,
         hint: blocked
           ? accountStateLabel(status)
           : !compatible
             ? "当前账号不支持只读"
-            : ctx
-              ? fmtContextWindow(ctx)
-              : undefined,
+            : [modelQuota === null ? null : `剩余 ${modelQuota}%`, ctx ? fmtContextWindow(ctx) : null].filter(Boolean).join(" · "),
         disabled: blocked || !compatible,
         checked: profile.id === activeProfileId && model === activeModel,
         run: async () => {
@@ -159,11 +169,12 @@ export function openModelPickerMenu(
     }
   }
   entries.push({
-    label: "账号与额度…",
+    label: "管理智能体提供方…",
     icon: <Icon name="gear" />,
     run: () => wb.navigate("settings", "accounts"),
   });
-  wb.menu(anchor, entries);
+  entries[0].searchPlaceholder = "搜索模型或账号";
+  return entries;
 }
 
 function fmtContextWindow(tokens: number): string {
@@ -255,6 +266,7 @@ export function Composer({
     selectedModel ?? resolveActiveModel(task, profile);
   const statuses = useProfileStatuses(wb.snapshot.profiles);
   const status = profile ? statuses[profile.id] : undefined;
+  const checkingAccount = isTauri() && Boolean(profile) && !status;
   const capability=status?.models?.find(item=>item.id===model);
   const modelEfforts=capability?.efforts;
   const effortOptions = supportedEfforts(profile?.provider, model, modelEfforts);
@@ -1023,6 +1035,10 @@ export function Composer({
                 }}>保存</button>
                 <button className="btn ghost" type="button" onClick={()=>setEditing(null)}>取消</button>
               </>:<span className="qt">{entry.prompt}</span>}
+              <button type="button" className="ib" aria-label="复制排队消息" data-tip="复制排队消息"
+                onClick={() => void navigator.clipboard.writeText(entry.prompt).then(() => wb.notify("已复制消息")).catch(wb.reportError)}>
+                <Icon name="copy" />
+              </button>
               {isTauri()&&task.state==="run"&&nativeSteer&&profile&&model&&<button type="button" disabled={sending||!!editing} className="btn ghost" onClick={async()=>{
                 setSending(true);
                 try{
@@ -1134,7 +1150,8 @@ export function Composer({
           type="button"
           className="wb-pill wb-model"
           disabled={isRunning}
-          data-tip={isRunning ? "运行中不能切换模型" : "切换模型"}
+          aria-label="选择模型"
+          data-tip={isRunning ? "运行中不能切换模型" : `${profile?.label ?? "选择账号"} · ${model || "切换模型"}`}
           onClick={(e) => {
             if (onOpenModelMenu) {
               onOpenModelMenu(e.currentTarget);
@@ -1149,7 +1166,7 @@ export function Composer({
           }}
         >
           {profile ? <ProviderLogo provider={profile.provider} size={13} /> : <Icon name="spark" size={13} />}
-          <span>{model || "选择模型"}</span>
+          <span>{(profile && profileModels(profile).find(item => item.id === model)?.label) || model || "选择模型"}</span>
           <Icon name="down" className="wb-nopts-dd" />
         </button>
         {effortOptions.length > 0 && (
@@ -1170,12 +1187,13 @@ export function Composer({
           <button
             type="button"
             className={`wb-send ${hasDraft ? "" : "empty"}`.trim()}
-            disabled={sending||staging}
+            disabled={sending || staging || checkingAccount}
+            aria-busy={checkingAccount || sending || staging}
             aria-label={big ? "开始" : canSteerNow ? "插话" : isRunning ? "加入队列" : "发送"}
-            data-tip={`${big ? "开始" : canSteerNow ? "插话" : isRunning ? "加入队列" : "发送"} · ${enterToSend ? "Enter" : "Ctrl Enter"}`}
+            data-tip={checkingAccount ? "正在检测账号" : `${big ? "开始" : canSteerNow ? "插话" : isRunning ? "加入队列" : "发送"} · ${enterToSend ? "Enter" : "Ctrl Enter"}`}
             onClick={() => void handleSend()}
           >
-            {sending || staging ? <Loader kind="sonnet" size={14} /> : <Icon name="arrowdown" size={14} className="wb-up" />}
+            {sending || staging || checkingAccount ? <Loader kind="sonnet" size={14} /> : <Icon name="arrowdown" size={14} className="wb-up" />}
           </button>
         )}
         {isRunning && onStop && (

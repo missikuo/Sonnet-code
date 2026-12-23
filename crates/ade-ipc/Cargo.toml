@@ -17,3 +17,6 @@ tempfile.workspace = true
 tokio.workspace = true
 ts-rs.workspace = true
 uuid.workspace = true
+
+[target."cfg(windows)".dependencies]
+junction = "1"

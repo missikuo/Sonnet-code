@@ -15,9 +15,10 @@ interface Props {
   profile: ProviderProfile;
   status: AccountStatus | undefined;
   onClose: () => void;
+  onStatusChange?: () => Promise<void>;
 }
 
-export function AccountConnection({ profile, status, onClose }: Props) {
+export function AccountConnection({ profile, status, onClose, onStatusChange }: Props) {
   const [busy, setBusy] = useState<"login" | "logout" | "refresh" | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -54,6 +55,7 @@ export function AccountConnection({ profile, status, onClose }: Props) {
     try {
       if (operation === "refresh") await refreshAccount(profile.id);
       else await accounts[operation](profile.id);
+      void onStatusChange?.();
     } catch (cause) {
       if (mounted.current) setError(String(cause));
     } finally {
