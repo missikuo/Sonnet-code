@@ -277,7 +277,7 @@
 }
 
 .scard-pad {
-  padding: var(--space-4) var(--space-4);
+  padding: var(--inset-card);
 }
 
 /* 行：标题 14/600 + 说明 13 text-3；分隔线左右内缩 16px */
@@ -361,7 +361,7 @@
 /* 对话排版预览：直接读 --chat-font / --chat-fs，切换即时可见 */
 .set-chat-preview {
   position: relative;
-  padding: var(--space-4) var(--space-4) var(--space-4);
+  padding: var(--inset-card);
 }
 
 .set-chat-preview-label {
@@ -427,7 +427,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: var(--space-8);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--inset-card);
 }
 
 @media (max-width: 960px) {
@@ -448,7 +448,7 @@
 .set-panel {
   background: var(--fill-3);
   border-radius: var(--rl);
-  padding: var(--space-4) var(--space-4);
+  padding: var(--inset-card);
   margin: var(--space-3) 0 var(--space-6);
 }
 
@@ -471,10 +471,10 @@
 .set-cmd-box {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-3);
+  gap: var(--inset-card);
   background: var(--raised);
   border-radius: var(--r);
-  padding: var(--space-3) var(--space-3);
+  padding: var(--inset-card);
   margin: var(--space-3) 0;
 }
 
@@ -491,8 +491,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: var(--space-3);
-  padding: var(--space-6) var(--space-4);
+  gap: var(--inset-card);
+  padding: var(--inset-card);
   border-bottom: 1px solid var(--border-4);
 }
 
@@ -554,7 +554,7 @@
 
 .set-danger-zone {
   margin-top: var(--space-6);
-  padding: var(--space-4) var(--space-4);
+  padding: var(--inset-card);
   background: var(--error-bg);
   border-radius: var(--r-card);
 }

@@ -320,8 +320,8 @@
 /* 按时间进度应剩的位置：2px 细刻度，比轨道上下各出 3px；加宽透明命中区方便悬停看说明 */
 .ulim-pace {
   position: absolute;
-  top: -3px;
-  bottom: -3px;
+  top: calc(-1 * var(--space-1));
+  bottom: calc(-1 * var(--space-1));
   width: 2px;
   margin-left: calc(-1 * var(--hairline));
   border-radius: var(--r-line);
