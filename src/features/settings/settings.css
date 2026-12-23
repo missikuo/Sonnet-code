@@ -18,9 +18,10 @@
 
 .set-dialog {
   position: relative;
-  width: min(1040px, calc(100vw - 40px));
-  height: min(780px, calc(100vh - 40px));
-  border-radius: var(--r-xl);
+  width: min(1040px, var(--overlay-width));
+  height: min(780px, var(--overlay-height));
+  /* 同心：侧栏内边距 9 + 导航项圆角 9 = 18 */
+  border-radius: var(--r-settings);
   background: var(--content);
   box-shadow: var(--shadow-pop);
   overflow: hidden;
@@ -30,7 +31,8 @@
 }
 
 .set-modal[data-state='closing'] .set-dialog {
-  animation-name: set-dialog-out;
+  /* 离开：ease-in、比进入更短（vibedesign 011） */
+  animation: set-dialog-out var(--dur-1) var(--ease-in) both;
 }
 
 @keyframes set-scrim-in {

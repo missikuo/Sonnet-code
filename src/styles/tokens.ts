@@ -448,8 +448,14 @@ export function componentVars(): Vars {
     "overlay-height": "calc(100vh - 2 * var(--viewport-inset))",
     "menu-inset": "var(--inset-group)",
     "menu-offset": "var(--space-2)", // 菜单与触发器的距离
-    "r-popover": "var(--r-lg)",
+    // 外圆角由「内层圆角 + 内边距」推导：菜单 6 + 6 = 12
+    "r-popover": "calc(var(--r-sm) + var(--menu-inset))",
     "r-menu-item": inner("var(--r-popover)", "var(--menu-inset)"),
+    // 分组卡（会话详情卡等）：内边距 6，行圆角 6 → 外圆角 12
+    "r-group": "calc(var(--r-sm) + var(--inset-group))",
+    "r-group-inner": inner("var(--r-group)", "var(--inset-group)"),
+    // 设置对话框：侧栏内边距 9 + 导航项圆角 9
+    "r-settings": "calc(var(--r-md) + var(--space-3))",
     // 对话框：内边距 18，外圆角 = 子控件圆角(6) + 18
     "dialog-inset": "var(--inset-surface)",
     "r-dialog": "calc(var(--r-sm) + var(--dialog-inset))",

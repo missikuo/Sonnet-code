@@ -222,8 +222,11 @@
   --overlay-height: calc(100vh - 2 * var(--viewport-inset));
   --menu-inset: var(--inset-group);
   --menu-offset: var(--space-2);
-  --r-popover: var(--r-lg);
+  --r-popover: calc(var(--r-sm) + var(--menu-inset));
   --r-menu-item: max(var(--r-floor), calc(var(--r-popover) - var(--menu-inset)));
+  --r-group: calc(var(--r-sm) + var(--inset-group));
+  --r-group-inner: max(var(--r-floor), calc(var(--r-group) - var(--inset-group)));
+  --r-settings: calc(var(--r-md) + var(--space-3));
   --dialog-inset: var(--inset-surface);
   --r-dialog: calc(var(--r-sm) + var(--dialog-inset));
   --r-dialog-inner: max(var(--r-floor), calc(var(--r-dialog) - var(--dialog-inset)));
