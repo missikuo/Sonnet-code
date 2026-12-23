@@ -1,7 +1,7 @@
 # 前端设计系统改造报告（hark/ui-design-system-refactor）
 
 基线：`d5a0812`。范围：Tauri 2 + React 19 + Vite 的 Windows 桌面前端（无移动端）。
-参考规范：[vibedesign.tips](https://vibedesign.tips/zh/) 004 / 017 / 025 / 026 / 027 / 028 / 029 / 030 / 031、README 的 Poetic Glyphs 规则。
+参考规范：[vibedesign.tips](https://vibedesign.tips/zh/) 004 / 009 / 015 / 017 / 025 / 026 / 027 / 028 / 029 / 030 / 031、README 的 Poetic Glyphs 规则。
 
 ## 1. 审计清单（问题 → 修复 → 文件）
 
@@ -27,6 +27,14 @@
 | 18 | 流式回答新块只做 5px 上移淡入 | 030 Blur in：400ms，模糊在前 60% 清掉；只动 opacity / filter，不改折行；`aria-busy` | `workbench.css`、`TurnItem.tsx` |
 | 19 | 回答前同时出现旋转 spinner + 跳动三点，与轮次头部字形重复；运行中步骤用旋转 spinner（违反 Poetic Glyphs 不旋转规则） | 等待态只留一行文字占位（300ms 内首块到达则不出现，同位同高）；运行中步骤改用逐帧字形 | `TurnItem.tsx`、`workbench.css` |
 | 20 | 67 处省略号截断没有任何查看全文的方式 | TooltipHost 自动识别「真正被截断」的文字（省略号 / line-clamp），仅截断时显示全文，贴在文字上方、与起点对齐；放得下的文字不弹 | `Tooltip.tsx`、`controls.css` |
+| 21 | 文件路径 / 分支名末尾省略，真正有区分度的文件名、扩展名、分支最后一段反而被切掉（029） | 新增 `MiddleEllipsis`：省略号落在中间，尾部始终可见；纯 CSS（只有头部收缩，尾部最多占「整宽 − 1em」），DOM 里仍是全文；TooltipHost 识别 `.mid-trunc`，只有真被截断才弹全文。用于审阅标题 / 文件目录、文件抽屉、详情卡 / 收件箱 / 终端 / 自动化里的分支 | `ui/MiddleEllipsis.tsx`、`Tooltip.tsx`、6 个视图 |
+| 22 | 标签栏 / 胶囊行在窄窗口下换行挤乱或被裁掉，看不出还能滚（029） | `.edge-fade`：横向滚动、隐藏滚动条、两端按滚动位置渐隐（滚动驱动动画，放得下时无遮罩；它不随时间播放，减少动效时保留）。用于 `.ptabs` / `.pchips` / 问题卡 Q1·Q2 标签；`.pchips` 改为不换行 | `controls.css`、`pages.css`、6 个视图 |
+| 23 | 流式回答一阵一阵到：卡一下、跳一大段（030） | `useSmoothStream`：缓冲后匀速放字（60 字/秒），积压多时提速、最多落后约 400ms；完成 / 停止立即放完；减少动效不缓冲；挂载时已有文字直接显示 | `ui/useSmoothStream.ts`、`TurnItem.tsx`、`tokens.ts`（`STREAM`） |
+| 24 | 流式 Markdown 末尾的半截 `**`、`[链接](`、``` 先按普通文字画出、闭合时整段跳变（030） | `prepareStreamingMarkdown` 只处理最后一行：补齐未闭合的 `**` / `~~` / 行内代码，半截链接只显示文字，半截围栏 / 只有 `#` 的行先不画，代码块里半截闭合围栏先藏 | `workbench/streamMarkdown.ts`、`TurnItem.tsx` |
+| 25 | 浮层容器和内容同时出现，没有层次（027 / 009） | 确认框 / 命令面板 / 菜单 / 设置：容器先到，内容晚 40ms、逐项错开 20ms（菜单最多 8 项；命令面板只错开输入框与结果区） | `controls.css`、`tokens.ts` |
+| 26 | 模态框打开时背后界面原样清晰，注意力不集中（015） | 确认框 / 设置打开时 `.app` 缩到 0.985、模糊 2px、降饱和，关闭同一过渡回位；命令面板不后退；减少动效时不缩放只模糊 | `controls.css`、`tokens.ts` |
+| 27 | Esc 关闭设置后立即按 Ctrl+N 没反应（loader 测试超时的真正原因） | 全局快捷键把**正在退场**的 `.set-modal[data-state=closing]` 也当成打开的模态框；改为只拦截未退场的。Ctrl+N 新建会话在 SPEC §7 有列出、本来已实现，测试无需改动 | `useGlobalShortcuts.ts` |
+| 28 | prototype.css 里块级容器仍是「上下 9 / 左右 12」 | 空状态、关联条、错误块、评论、用量提示改为四边 `--inset-card`；横幅内边距与 gap 统一；`.quota` 修正 `calc(100% + 16px)` 与 2×9px 外扩不一致 | `prototype.css` |
 
 ## 2. 令牌架构
 
@@ -47,7 +55,9 @@ src/styles/tokens.css  ← 生成物，禁止手改；pnpm tokens:check 校验�
 
 JS 侧通过 `import { durationMs, DURATION } from 'src/styles/tokens'` 取同一份数值（tooltip / toast / 拖拽 / 字形时钟），不再 `getComputedStyle` 回读。
 
-本轮新增动效令牌：`--ease-enter`、`--ease-enter-bounce`（约 6.6% 过冲）、`--ease-enter-spring`（阻尼比 0.68 弹簧采样为 `linear()`）、`--dur-enter-menu/-fade`（360/170）、`--dur-enter-tip/-fade`（140/100）、`--dur-enter-panel/-fade`（180/80）、`--dur-stream-in`（400）、`--dur-wait-delay`（300）、`--dur-wait-in`（280）、`--enter-squash-main/-cross`（0.86/0.96）、`--enter-offset-*`、`--stream-blur`（1.5px）。
+第一轮新增动效令牌：`--ease-enter`、`--ease-enter-bounce`（约 6.6% 过冲）、`--ease-enter-spring`（阻尼比 0.68 弹簧采样为 `linear()`）、`--dur-enter-menu/-fade`（360/170）、`--dur-enter-tip/-fade`（140/100）、`--dur-enter-panel/-fade`（180/80）、`--dur-stream-in`（400）、`--dur-wait-delay`（300）、`--dur-wait-in`（280）、`--enter-squash-main/-cross`（0.86/0.96）、`--enter-offset-*`、`--stream-blur`（1.5px）。
+
+第二轮新增：`--dur-enter-content`（160）、`--dur-enter-content-delay`（40）、`--dur-enter-stagger`（20）、`--dur-recede`（220）、`--enter-offset-content`（4px）、`--recede-scale`（0.985）、`--recede-blur`（2px）、`--recede-saturate`（0.9）、`--edge-fade`（= `--space-8`）；运行时常量 `STREAM = { baseCps: 60, lagMs: 400, maxFrameMs: 50 }`（JS 专用，不进 CSS）。
 
 ## 3. 间距与圆角规则
 
@@ -71,7 +81,7 @@ JS 侧通过 `import { durationMs, DURATION } from 'src/styles/tokens'` 取同�
 padding(container) = gap(children) = --inset-<level>
 ```
 
-例外（刻意保留不等距）：页面级外边距（引导页、设置主区）、聊天气泡（文字光学对齐）、行内药丸 / 芯片 / 表格单元格（垂直方向由行高决定）、图标与文字之间的原子间距（固定 `--space-2`）。
+例外（刻意保留不等距）：页面级外边距（引导页、设置主区）、聊天气泡（文字光学对齐）、行内药丸 / 芯片 / 表格单元格（垂直方向由行高决定）、固定高度的行（`padding: 0 x`，垂直由 `height` 决定）、需要与同级行左对齐的详情卡头部（`.t3h` / `.t3bars` / `.isec-b`）、图标与文字之间的原子间距（固定 `--space-2`）。
 
 ### 同心圆角
 
@@ -98,7 +108,10 @@ padding(container) = gap(children) = --inset-<level>
 | `Menu` / `Picker` | 浮层定位不再处理 visualViewport；放不下时限高内部滚动；新增 `data-placement` 驱动入场方向 |
 | `overlayPosition` | 菜单 / 选择器 / tooltip 共用定位；新增返回 `placement`（below / above） |
 | `overlayState.hasOpenOverlay()` | 合并 8 份「是否有浮层打开」判断 |
-| `Tooltip`（TooltipHost） | 首次 500ms / 同组暖启动 / 按下抑制；新增截断全文提示 |
+| `Tooltip`（TooltipHost） | 首次 500ms / 同组暖启动 / 按下抑制；截断全文提示；识别中间省略 `.mid-trunc` |
+| `MiddleEllipsis` | 新增。路径 / 分支中间省略（`kind="path" \| "branch"`），`mid-trunc-block` 用于独占一行的场景；`splitMiddle()` 可单独用 |
+| `useSmoothStream` | 新增。流式文字缓冲匀速输出 hook |
+| `.edge-fade`（CSS 工具类） | 新增。横向溢出行的滚动 + 两端渐隐 |
 | `Dialog` | 危险确认默认聚焦取消；脏输入保护；弹簧入场 |
 | `Palette` | 命令面板；弹簧入场并修复横向跳动 |
 | `Toast` | 错误态 `role=alert` 常驻；同心圆角 |
@@ -115,7 +128,7 @@ padding(container) = gap(children) = --inset-<level>
 
 ## 6. 测试状态
 
-环境：Linux 沙箱、Playwright 自带 Chromium（测试脚本默认 `channel: "msedge"`，本机没有 Edge；`loader` / `settle` 用 `PW_CHANNEL=chromium`，`responsive` / `conversation` 用临时去掉 channel 的副本运行，副本已删除）。
+环境：Linux 沙箱、Playwright 自带 Chromium。所有可视化测试现在读 `PW_CHANNEL`（默认仍是 `msedge`，给 Windows 本机用；沙箱 / CI 用 `PW_CHANNEL=chromium`）。
 
 | 检查 | 结果 |
 |---|---|
@@ -123,18 +136,17 @@ padding(container) = gap(children) = --inset-<level>
 | `vite build` | ✅ 通过 |
 | `pnpm tokens:check` | ✅ 生成物与 tokens.ts 一致 |
 | `tokens.cjs` 源码规则（不许颜色 / 时长 / 间距字面量） | ✅ 通过 |
-| `responsive` | ✅ 800 / 960 / 1100 / 1280 / 1440 全部通过 |
-| `conversation` | ✅ 通过 |
-| `settle` | ⚠️ 已知问题：第 100 行配色检查（`.thseg` 选中态背景等于固定 rgb）超时，基线上同样存在；跳过该检查的版本全部通过 |
-| `loader` | ⚠️ 字面量检查（`--duration-glyph-frame: 180ms`）与样式契约、字形颜色、静帧、减少动效检查已通过；在「Ctrl+N 打开新会话」一步超时 —— **基线 d5a0812 在同一步同样失败**（应用里没有 Ctrl+N 快捷键处理），不是本次改动引入 |
+| `responsive`（PW_CHANNEL=chromium） | ✅ 800 / 960 / 1100 / 1280 / 1440 全部通过 |
+| `conversation`（PW_CHANNEL=chromium） | ✅ 通过 |
+| `settle`（PW_CHANNEL=chromium） | ✅ 通过（选中态背景改为探针解析 `--raised` / `--clear` 后比对，不再写死 rgb） |
+| `loader`（PW_CHANNEL=chromium） | ✅ 通过（Ctrl+N 一步已修复）。偶发一次「后台恢复后晚挂载字形同步」计时断言超差（66ms，阈值更小），连续重跑 2 次均通过，属沙箱负载下的计时抖动，与本轮改动无关 |
 
 ## 7. 未完成 / 后续
 
-- **loader 测试 Ctrl+N 步骤**：应用里找不到 Ctrl+N 绑定，需要确认是补快捷键还是改测试（改为点击「新会话」按钮）。
-- **settle 配色检查**：断言写死了选中态 rgb，三层化后颜色来源变了，需要按新令牌更新期望值或改为读令牌。
-- **测试脚本的浏览器通道**：`responsive` / `conversation` / `app` / `features` / `followup` / `prototype` 仍写死 `channel: "msedge"`，建议统一读 `PW_CHANNEL`，方便 CI 用 Chromium。
-- **间距**：卡片 / 面板 / 提示块已统一；`prototype.css` 里压缩成单行的旧原型样式（会话列表、详情行等）还有不少「垂直 ≠ 水平」的行级内边距，属于行高光学对齐，未逐一改动。
-- **029 其余建议**：相近编号 / 路径的「中间省略、保留尾部」、可滚动标签栏的边缘渐隐、数字紧凑简写，本轮未做。
-- **030 其余建议**：缓冲匀速输出（按积压量调速、落后约 0.4s）、流式 Markdown 未闭合标记预处理，本轮未做（只做了块级 Blur in）。
-- **027 其余建议**：容器先到、内容错开 20–30ms，列表前 8 项错开入场，弹窗背后内容后退模糊，本轮未做。
+- 已完成（第二轮）：loader 的 Ctrl+N、settle 配色断言、测试浏览器通道、029 中间省略与边缘渐隐、030 匀速输出与 Markdown 预处理、027 内容错开、015 背后后退、prototype.css 块级内边距。
+- **029 数字紧凑简写**（1.2k / 3.4M）未做：用量页数字目前是完整千分位，需要先确认产品上是否要简写。
+- **027 列表前 8 项错开入场**只做在菜单里；侧栏会话列表 / 收件箱列表首屏错开未做（列表会频繁重渲染，需要只在首次挂载时触发）。
+- **030**：流式中途出现的表格（表头行到了、分隔行还没到）仍会先按段落画、再变成表格；可以在预处理里暂缓「含 `|` 的最后一行」。
+- 中间省略目前用固定尾长（路径 28 / 分支 22 字符，超长时保留最后 14 / 12 个字符），没有按实际宽度测量；极窄空间下尾部本身也会被末尾省略。
+- 详情卡头部（`.t3h` / `.t3bars`）与检查器分节（`.isec-b`）的不等距内边距刻意保留（与同级行左对齐），如需改要连同行一起调整。
 - 未使用的旧动效令牌（`--dur-spin`、`--dur-answer-dot`、`--dur-dot-stagger`、`--spin-track`）暂留，因为主题对照测试会比对原型里的变量集合。
