@@ -3,14 +3,14 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  padding-right: 4px;
+  padding-right: var(--space-1);
 }
 
 .rv-list-controls {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
   flex: none;
 }
 
@@ -18,7 +18,7 @@
   height: 28px;
   font-size: var(--fs-xs);
   margin: 0;
-  padding: 0 8px;
+  padding: 0 var(--space-3);
 }
 
 .rv-filter-bar {
@@ -28,7 +28,7 @@
 }
 
 .rv-filter-bar button {
-  padding: 0 8px;
+  padding: 0 var(--space-3);
   font-size: var(--fs-xs);
 }
 
@@ -41,9 +41,9 @@
 }
 
 .rv-list .frow {
-  gap: 6px;
+  gap: var(--space-2);
   margin: 0;
-  padding: 0 6px;
+  padding: 0 var(--space-2);
   min-width: 0;
 }
 
@@ -62,7 +62,7 @@
 .rv-file-btn {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -95,17 +95,17 @@
   color: var(--faint);
   flex: none;
   display: inline-flex;
-  gap: 3px;
+  gap: var(--space-1);
 }
 
 .rv-list-empty {
   color: var(--muted);
   font-size: var(--fs-xs);
-  padding: 18px 6px;
+  padding: var(--space-6) var(--space-2);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .rv-ok {
@@ -124,7 +124,7 @@
   overflow-x: hidden;
   scrollbar-width: thin;
   scrollbar-color: var(--fill2) var(--clear);
-  padding-right: 6px;
+  padding-right: var(--space-2);
 }
 
 .rv-dpane .dtitle {
@@ -134,11 +134,11 @@
   background: var(--bg);
   background: var(--review-sticky);
   /* 标题条有底色，左右留白，避免文件名贴边 */
-  padding: 8px 12px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--r);
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   flex-wrap: wrap;
-  row-gap: 6px;
+  row-gap: var(--space-2);
 }
 
 .rv-dpane .dtitle b {
@@ -153,7 +153,7 @@
   font: var(--fs-xs) var(--mono);
   color: var(--muted);
   display: inline-flex;
-  gap: 6px;
+  gap: var(--space-2);
   flex: none;
 }
 
@@ -161,7 +161,7 @@
   display: inline-flex;
   align-items: center;
   height: 18px;
-  padding: 0 6px;
+  padding: 0 var(--space-2);
   border-radius: var(--r-xs);
   font-size: var(--fs-2xs);
   background: var(--fill);
@@ -172,9 +172,9 @@
 .rv-stage-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   height: 24px;
-  padding: 0 8px;
+  padding: 0 var(--space-3);
   border-radius: var(--r);
   font-size: var(--fs-xs);
   color: var(--muted);
@@ -182,9 +182,11 @@
   flex: none;
 }
 
-.rv-stage-btn:hover {
+@media (hover: hover) {
+  .rv-stage-btn:hover {
   background: var(--hover);
   color: var(--fg);
+}
 }
 
 .rv-stage-btn.on {
@@ -203,7 +205,7 @@
   scrollbar-width: thin;
   scrollbar-color: var(--fill2) var(--clear);
   min-width: 0;
-  padding-bottom: 8px;
+  padding-bottom: var(--space-3);
 }
 
 .rv-uni-inner,
@@ -226,7 +228,7 @@
 .rv-ln {
   width: 34px;
   text-align: right;
-  padding-right: 6px;
+  padding-right: var(--space-2);
   color: var(--faint);
   font: inherit;
   flex: none;
@@ -234,7 +236,12 @@
   cursor: pointer;
 }
 
-.rv-ln:hover,
+@media (hover: hover) {
+  .rv-ln:hover {
+  color: var(--accent);
+}
+}
+
 .rv-ln:focus-visible {
   color: var(--accent);
 }
@@ -248,37 +255,42 @@
 .rv-dpane .sc .rv-code {
   min-width: 0;
   flex: 1;
-  padding-right: 16px;
+  padding-right: var(--space-5);
 }
 
 .rv-dpane .hunk {
-  padding: 8px 0 4px 68px;
+  padding: var(--space-3) 0 var(--space-1) var(--space-23);
 }
 
 .rv-dpane.sbsmode .hunk {
-  padding-left: 34px;
+  padding-left: var(--space-11);
 }
 
 .rv-dpane .cmt {
-  margin: 6px 0 8px 68px;
+  margin: var(--space-2) 0 var(--space-3) var(--space-23);
   max-width: min(580px, calc(100% - 76px));
   position: sticky;
   left: 0;
 }
 
 .rv-dpane.sbsmode .cmt {
-  margin: 6px 0 8px 34px;
+  margin: var(--space-2) 0 var(--space-3) var(--space-11);
   max-width: min(640px, calc(100% - 42px));
 }
 
 .rv-dpane .cmt .ch .rv-cmt-act {
   opacity: 0;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 var(--space-2);
   font-size: var(--fs-xs);
 }
 
-.rv-dpane .cmt:hover .ch .rv-cmt-act,
+@media (hover: hover) {
+  .rv-dpane .cmt:hover .ch .rv-cmt-act {
+  opacity: 1;
+}
+}
+
 .rv-dpane .cmt:focus-within .ch .rv-cmt-act {
   opacity: 1;
 }
@@ -286,7 +298,7 @@
 .rv-cmt-err {
   color: var(--bad);
   font-size: var(--fs-xs);
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .rv-empty-diff,
@@ -296,14 +308,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-3);
   color: var(--muted);
   font-size: var(--fs-sm);
-  padding: 36px 16px;
+  padding: var(--space-12) var(--space-5);
   text-align: center;
   background: var(--tier1);
   border-radius: var(--rl);
-  margin-top: 8px;
+  margin-top: var(--space-3);
 }
 
 .rv-error-notice b {
@@ -314,25 +326,25 @@
 .rv-diff-loading {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-2);
 }
 
 .rv-binary-notice {
-  margin: 8px 0;
-  padding: 20px 16px;
+  margin: var(--space-3) 0;
+  padding: var(--space-7) var(--space-5);
   position: sticky;
   left: 0;
 }
 
 .rv-unmatched {
-  margin-top: 18px;
-  padding-top: 8px;
+  margin-top: var(--space-6);
+  padding-top: var(--space-3);
 }
 
 .rv-unmatched-head {
   font-size: var(--fs-xs);
   color: var(--faint);
-  margin-bottom: 6px;
+  margin-bottom: var(--space-2);
 }
 
 .rv-unmatched .cmt {
@@ -346,7 +358,7 @@
 
 .rfoot {
   flex-wrap: wrap;
-  row-gap: 6px;
+  row-gap: var(--space-2);
 }
 
 .tk-k {
@@ -372,15 +384,15 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
   align-self: center;
 }
 
 /* 变更来源分段控件：未提交 / 最后一轮 / 全会话 */
 .rv-source {
   display: inline-flex;
-  padding: 2px;
-  gap: 2px;
+  padding: var(--space-1);
+  gap: var(--space-1);
   border-radius: var(--r-md);
   background: var(--fill-3);
   box-shadow: var(--shadow-ring-border-4);
@@ -388,7 +400,7 @@
 
 .rv-source button {
   height: 24px;
-  padding: 0 10px;
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--r-sm);
   background: var(--clear);
@@ -401,8 +413,10 @@
     color var(--dur-1) var(--ease-std);
 }
 
-.rv-source button:hover:not(:disabled) {
+@media (hover: hover) {
+  .rv-source button:hover:not(:disabled) {
   color: var(--text);
+}
 }
 
 .rv-source button.on {
@@ -424,7 +438,7 @@
   border: 1px solid var(--border-3);
   border-radius: var(--r-md);
   font: var(--fs-xs) / 1 var(--font);
-  padding: 0 6px;
+  padding: 0 var(--space-2);
   min-width: 0;
 }
 
@@ -437,13 +451,13 @@
 .rv-file-actions, .rv-hunk-actions {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 2px;
-  margin-inline-start: 8px;
+  gap: var(--space-1);
+  margin-inline-start: var(--space-3);
 }
 
 .rv-hunk-actions .btn {
   min-height: 20px;
-  padding: 0 6px;
+  padding: 0 var(--space-2);
   font-size: inherit;
 }
 
@@ -454,13 +468,13 @@
 
 .rv-list .fhead .btn, .rv-list-controls .rv-file-actions .btn {
   font-size: var(--fs-xs);
-  padding-inline: 5px;
+  padding-inline: var(--space-2);
 }
 
 .rv-list-controls .rv-file-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .rv-list .fhead .btn[aria-pressed="true"] {

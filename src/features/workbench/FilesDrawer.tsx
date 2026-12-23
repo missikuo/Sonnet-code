@@ -125,7 +125,7 @@ export function FilesDrawer({
       return (
         <div
           className="wb-ft-note"
-          style={{ paddingLeft: `${10 + depth * 12}px` }}
+          style={{ paddingLeft: `calc(var(--space-3) + ${depth} * var(--space-4))` }}
         >
           <Loader kind="reading" size={12} />
           <span>加载中…</span>
@@ -140,7 +140,7 @@ export function FilesDrawer({
           <button
             type="button"
             className={`wb-ft-row ${isActive ? "act" : ""}`.trim()}
-            style={{ paddingLeft: `${8 + depth * 12}px` }}
+            style={{ paddingLeft: `calc(var(--space-3) + ${depth} * var(--space-4))` }}
             title={entry.is_dir ? entry.path : `${entry.path} (${formatSize(entry.size)})`}
             onClick={() =>
               entry.is_dir ? toggleDir(entry.path) : onSelectFile(entry.path)

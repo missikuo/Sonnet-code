@@ -523,7 +523,7 @@ export function Inspector(props: WorkbenchProps) {
   return (
     <aside className="insp" id="insp">
       <div className="ihead" data-tauri-drag-region>
-        <h2 data-tauri-drag-region>任务监控</h2>
+        <h2 data-tauri-drag-region aria-label="任务监控"><span data-tauri-drag-region>任务</span>监控</h2>
         <span className="sp" data-tauri-drag-region />
         {props.onRefreshGit && (
           <button
@@ -744,7 +744,7 @@ export function Inspector(props: WorkbenchProps) {
               <>
                 <div className="ibr">
                   <BranchPicker key={activeTask.id} task={activeTask} wb={props} disabled={Boolean(gitBusy)} />
-                  <span className="sp" style={{ flex: 1 }} />
+                  <span className="sp" />
                   {isTauri() && (
                     <span className="wb-ibr-sync">
                       <button
@@ -958,8 +958,10 @@ export function Inspector(props: WorkbenchProps) {
                           <div
                             className="frow"
                             key={file.path}
-                            onMouseEnter={(e) => void handleRowEnter(e, file)}
-                            onMouseLeave={handleRowLeave}
+                            onPointerEnter={(e) => {
+                              if (e.pointerType === "mouse") void handleRowEnter(e, file);
+                            }}
+                            onPointerLeave={handleRowLeave}
                           >
                             <button
                               type="button"

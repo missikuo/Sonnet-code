@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../visual'
 import { Picker } from './Picker'
+import { overlayPosition } from './overlayPosition'
 import './picker.css'
 import type { MenuEntry, ViewProps } from '../../features/context'
 import type { DesktopSnapshot } from '../../ipc'
@@ -32,18 +33,21 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
     if (!state || !ref.current) return
     const element = ref.current
     const position = () => {
-      const rect = element.getBoundingClientRect()
-      const pad = 8
-      const left = Math.max(pad, Math.min(state.anchor.left, window.innerWidth - rect.width - pad))
-      const below = state.anchor.bottom + 4
-      const above = state.anchor.top - rect.height - 4
-      const top = below + rect.height <= window.innerHeight - pad ? below : Math.max(pad, above)
-      setPos({ left, top })
+      const anchor = state.anchorEl?.getBoundingClientRect() ?? state.anchor
+      setPos(overlayPosition(element, anchor))
     }
     position()
     const observer = new ResizeObserver(position)
     observer.observe(element)
-    return () => observer.disconnect()
+    window.addEventListener('resize', position)
+    window.visualViewport?.addEventListener('resize', position)
+    window.visualViewport?.addEventListener('scroll', position)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', position)
+      window.visualViewport?.removeEventListener('resize', position)
+      window.visualViewport?.removeEventListener('scroll', position)
+    }
   }, [state])
 
   useEffect(() => {
@@ -72,11 +76,7 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
       const target = event.target as Node | null
       if (!target) return
       if (ref.current?.contains(target)) return
-      if (state.anchorEl && state.anchorEl.contains(target)) {
-        // Ignore mousedown on the trigger itself so click toggles instead of reopen-bounce
-        closeWithFocusRestore(false)
-        return
-      }
+      if (state.anchorEl?.contains(target)) return
       closeWithFocusRestore(false)
     }
 
@@ -87,10 +87,8 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
       closeWithFocusRestore(false)
     }
 
-    const onResize = () => closeWithFocusRestore(false)
-
     const onKey = (event: KeyboardEvent) => {
-      if (event.isComposing) return
+      if (event.isComposing || event.keyCode === 229) return
       if (event.target instanceof HTMLInputElement) {
         if (event.key === 'Enter') {
           event.preventDefault()
@@ -142,13 +140,11 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
 
     window.addEventListener('mousedown', onDown, true)
     window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', onResize)
     window.addEventListener('keydown', onKey, true)
     return () => {
       cancelAnimationFrame(frame)
       window.removeEventListener('mousedown', onDown, true)
       window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', onResize)
       window.removeEventListener('keydown', onKey, true)
       const prev = returnFocusRef.current
       const restore = shouldRestoreRef.current
@@ -163,6 +159,7 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
 
   const choose = (entry: MenuEntry) => {
     shouldRestoreRef.current = false
+    state.anchorEl?.focus({ preventScroll: true })
     onClose()
     void Promise.resolve().then(() => entry.run?.()).catch((error: unknown) => {
       if (onError) onError(error)

@@ -8,7 +8,7 @@
   min-height: 0;
   width: 100%;
   overflow: hidden;
-  padding: 0 2px;
+  padding: 0 var(--space-1);
 }
 
 .sn-term-host .xterm {
@@ -39,8 +39,8 @@
 
 .sn-term-shell {
   height: 22px;
-  padding: 0 6px;
+  padding: 0 var(--space-2);
   font-size: var(--fs-xs);
   color: var(--muted);
-  gap: 3px;
+  gap: var(--space-1);
 }

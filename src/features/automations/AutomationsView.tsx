@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
+import { Switch } from "../../components/ui";
 import type { ApprovalMode, Automation, Trigger } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { accountStateLabel, profileModels, useProfileStatuses } from "../../ipc/accounts";
@@ -545,13 +546,10 @@ export function AutomationsView(props: ViewProps) {
                     </div>
                   </div>
                 </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={item.enabled}
-                  aria-label={item.enabled ? `暂停 ${item.title}` : `启用 ${item.title}`}
-                  className={`sw ${item.enabled ? "on" : ""}`}
-                  onClick={() => void handleToggle(item)}
+                <Switch
+                  checked={item.enabled}
+                  label={item.enabled ? `暂停 ${item.title}` : `启用 ${item.title}`}
+                  onToggle={() => void handleToggle(item)}
                 />
               </div>
             );
@@ -721,7 +719,7 @@ export function AutomationsView(props: ViewProps) {
               {activeAuto.prompt}
             </dd>
             <dt>账号与模型</dt>
-            <dd style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <dd style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
               {activeProfile ? (
                 <>
                   <ProviderLogo provider={activeProfile.provider} size={13} />

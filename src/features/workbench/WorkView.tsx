@@ -294,14 +294,24 @@ export function WorkView(props: WorkbenchProps) {
     });
   }, [lastReplyLen, shouldVirtualize, turns.length, virtualizer]);
 
+  useEffect(() => {
+    const thread = threadRef.current;
+    if (!thread) return;
+    const observer = new ResizeObserver(() => {
+      if (pinnedBottomRef.current) thread.scrollTop = thread.scrollHeight;
+    });
+    observer.observe(thread);
+    return () => observer.disconnect();
+  }, [task?.id, turns.length > 0]);
+
   const syncCompCollapse = useCallback(
     (el: HTMLDivElement | null, focused = composerFocused) => {
-      if (!el || !autoCollapse || isNewTask(task) || focused) {
+      if (!el || !autoCollapse || isNewTask(task) || focused || pinnedBottomRef.current) {
         setCompCollapsed(false);
         return;
       }
       const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-      setCompCollapsed(dist > 32 && el.scrollHeight > el.clientHeight + 20);
+      setCompCollapsed(dist >= 48);
     },
     [autoCollapse, composerFocused, task],
   );
@@ -344,20 +354,6 @@ export function WorkView(props: WorkbenchProps) {
       }
     });
   };
-
-  // Close narrow-width DetailsCard on Escape
-  useEffect(() => {
-    if (detailsMode !== "on" || codePath) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (isOverlayOpen()) return;
-      if (typeof window !== "undefined" && window.innerWidth >= 1280) return;
-      e.preventDefault();
-      onCloseDetails?.();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [codePath, detailsMode, onCloseDetails]);
 
   // Keyboard shortcuts Y / A / N for inline approval (gated on no open overlay)
   useEffect(() => {
@@ -1077,6 +1073,7 @@ export function WorkView(props: WorkbenchProps) {
             task={activeTask}
             path={codePath}
             line={props.codeLine}
+            width={codeWidth}
             onWidthChange={setCodeWidth}
           />
         )}

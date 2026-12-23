@@ -360,7 +360,7 @@ export function NotesView(props: ViewProps) {
             <button
               type="button"
               className="btn ghost"
-              style={{ marginTop: 6 }}
+              style={{ marginTop: "var(--space-2)" }}
               onClick={() => setQuery("")}
             >
               清除筛选
@@ -495,7 +495,7 @@ export function NotesView(props: ViewProps) {
 
           <div
             className="inline-acts"
-            style={{ maxWidth: editorTab === "split" ? 900 : 680, marginTop: 10 }}
+            style={{ maxWidth: editorTab === "split" ? 900 : 680, marginTop: "var(--space-3)" }}
           >
             {edit.mode === "edit" && activeNote && (
               <button
@@ -532,7 +532,7 @@ export function NotesView(props: ViewProps) {
           <h2 className="notes-detail-title">{activeNote.title}</h2>
           <div className="meta">编辑于 {formatEditedAt(activeNote.edited_at)}</div>
           <MarkdownView text={activeNote.body_md} />
-          <div className="inline-acts" style={{ marginTop: 18 }}>
+          <div className="inline-acts" style={{ marginTop: "var(--space-6)" }}>
             <button
               type="button"
               className="btn sec"

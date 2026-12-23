@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test:prototype": "node tests/visual/prototype.cjs",
     "test:desktop": "node tests/desktop/harness.cjs",
+    "test:responsive": "node tests/visual/responsive.cjs",
     "bindings": "cargo run --quiet -p ade-ipc --bin bindings --",
     "bindings:check": "pnpm bindings --check",
     "format:check": "prettier --check index.html package.json tsconfig.json vite.config.ts src/main.tsx src/App.tsx src/ipc/index.ts src-tauri/*.json src-tauri/capabilities/*.json && cargo fmt --all -- --check"

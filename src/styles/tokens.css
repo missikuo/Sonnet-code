@@ -7,6 +7,16 @@
  *   视觉效果：data-visual-effects="off" 关闭装饰性动效（与 .nomotion 合并）。
  * - 旧变量名（--bg --fg --accent …）在文件末尾统一映射到新 token，feature css 无需改动。
  */
+@property --viewport-inset {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --menu-inset {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
 :root {
   /* 字体 */
   /* 拉丁字符用打包的 Instrument Sans / JetBrains Mono / Crimson Pro；中文交给系统字体。
@@ -54,16 +64,18 @@
   --r-track: 2px;
   --r-xs: 4px;
   --r-sm: 6px;
-  --r-md: 8px;
+  --r-md: 9px;
   --r-lg: 12px;
-  --r-xl: 16px;
-  --r-composer: 20px;
+  --r-xl: 18px;
+  --r-composer: calc(var(--r-md) + var(--composer-inset));
+  --r-dialog: calc(var(--r-sm) + var(--dialog-inset));
+  --curve: superellipse(1.25);
   --r-full: 999px;
   --r-circle: 50%;
   /* 旧名别名（过渡用） */
   --r: var(--r-sm);
-  --r-menu-item: var(--r-sm);
-  --r-popover: var(--r-md);
+  --r-popover: var(--r-lg);
+  --r-menu-item: max(var(--r-xs), calc(var(--r-popover) - var(--menu-inset)));
   --rl: var(--r-md);
   --r-card: var(--r-lg);
   --r-comp-mini: var(--r-lg);
@@ -71,15 +83,39 @@
   --r-pill: var(--r-full);
 
   /* 间距 */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 24px;
-  --sp-6: 32px;
+  --unit: 3px;
+  --space-1: var(--unit);
+  --space-2: calc(2 * var(--unit));
+  --space-3: calc(3 * var(--unit));
+  --space-4: calc(4 * var(--unit));
+  --space-5: calc(5 * var(--unit));
+  --space-6: calc(6 * var(--unit));
+  --space-7: calc(7 * var(--unit));
+  --space-8: calc(8 * var(--unit));
+  --space-9: calc(9 * var(--unit));
+  --space-10: calc(10 * var(--unit));
+  --space-11: calc(11 * var(--unit));
+  --space-12: calc(12 * var(--unit));
+  --space-13: calc(13 * var(--unit));
+  --space-15: calc(15 * var(--unit));
+  --space-16: calc(16 * var(--unit));
+  --space-17: calc(17 * var(--unit));
+  --space-19: calc(19 * var(--unit));
+  --space-23: calc(23 * var(--unit));
+  --space-24: calc(24 * var(--unit));
+  --space-29: calc(29 * var(--unit));
+  --menu-inset: var(--space-2);
+  --composer-inset: var(--space-4);
+  --dialog-inset: var(--space-6);
+  --viewport-inset: var(--space-4);
+  --overlay-width: calc(100vw - 2 * var(--viewport-inset));
+  --overlay-height: calc(100vh - 2 * var(--viewport-inset));
+  --terminal-height: 201px;
+  --hairline: 1px;
+  --fs-row-title: 15px;
 
   /* 窗口骨架尺寸 */
-  --shell-gap: 8px;
+  --shell-gap: var(--space-2);
   --side-w: 280px;
   --insp-w: 280px;
   --titlebar-h: 40px;

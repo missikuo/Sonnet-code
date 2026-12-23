@@ -1,7 +1,8 @@
 import {quote} from "../../ipc/excerpts";
 import { isTauri } from "@tauri-apps/api/core";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { hasOpenOverlay } from "../../state/appDefaults";
 import { Icon, Loader } from "../../components/visual";
 import type { Task } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
@@ -19,6 +20,7 @@ interface CodeSplitProps {
   task: Task;
   path: string;
   line?: number | null;
+  width: number;
   onWidthChange: (width: number) => void;
 }
 
@@ -84,7 +86,7 @@ const RANGE_PAGE_SIZE = 500;
 const MIN_WIDTH = 320;
 const MAX_WIDTH = 760;
 
-export function CodeSplit({ wb, task, path, line, onWidthChange }: CodeSplitProps) {
+export function CodeSplit({ wb, task, path, line, width, onWidthChange }: CodeSplitProps) {
   const [wrap, setWrap] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(() => !path);
   const [content, setContent] = useState<string>("");
@@ -95,7 +97,8 @@ export function CodeSplit({ wb, task, path, line, onWidthChange }: CodeSplitProp
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [tokens, setTokens] = useState<HighlightToken[][] | null>(null);
-  const [panelWidth, setPanelWidth] = useState(420);
+  const [limit, setLimit] = useState(MAX_WIDTH);
+  const panelWidth = Math.min(width, limit);
   const dragStartRef = useRef<{ x: number; width: number } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -103,6 +106,32 @@ export function CodeSplit({ wb, task, path, line, onWidthChange }: CodeSplitProp
   useEffect(() => {
     if (!path) setDrawerOpen(true);
   }, [path]);
+
+  useLayoutEffect(() => {
+    const work = panelRef.current?.closest<HTMLElement>('#v-work');
+    if (!work) return;
+    const measure = () => {
+      const style = getComputedStyle(work);
+      const available = work.clientWidth - parseFloat(style.columnGap) - parseFloat(style.getPropertyValue('--chat-min'));
+      setLimit(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.floor(available))));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(work);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!drawerOpen || !path) return;
+    const dismiss = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || hasOpenOverlay()) return;
+      event.preventDefault();
+      setDrawerOpen(false);
+      panelRef.current?.querySelector<HTMLButtonElement>('.ctabs .ib')?.focus();
+    };
+    document.addEventListener('keydown', dismiss);
+    return () => document.removeEventListener('keydown', dismiss);
+  }, [drawerOpen, path]);
 
   // Only recompute preview hunk string when the specific active path changes
   const matchedFile = task.files.find((f) => f.path === path);
@@ -261,8 +290,7 @@ export function CodeSplit({ wb, task, path, line, onWidthChange }: CodeSplitProp
       const start = dragStartRef.current;
       if (!start) return;
       const delta = start.x - e.clientX;
-      const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, start.width + delta));
-      setPanelWidth(clamped);
+      const clamped = Math.max(MIN_WIDTH, Math.min(limit, start.width + delta));
       onWidthChange(clamped);
     };
     window.addEventListener("mousemove", onMove);
@@ -274,7 +302,7 @@ export function CodeSplit({ wb, task, path, line, onWidthChange }: CodeSplitProp
       window.removeEventListener("mouseup", endDrag);
       window.removeEventListener("blur", endDrag);
     };
-  }, [onWidthChange]);
+  }, [limit, onWidthChange]);
 
   const lines = useMemo(
     () => (content ? content.split("\n") : []),
@@ -330,13 +358,13 @@ export function CodeSplit({ wb, task, path, line, onWidthChange }: CodeSplitProp
 
   const handleDragKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     let next = panelWidth;
-    if (e.key === "ArrowLeft") next = Math.min(MAX_WIDTH, panelWidth + 24);
+    if (e.key === "ArrowLeft") next = Math.min(limit, panelWidth + 24);
     else if (e.key === "ArrowRight") next = Math.max(MIN_WIDTH, panelWidth - 24);
     else if (e.key === "Home") next = MIN_WIDTH;
-    else if (e.key === "End") next = MAX_WIDTH;
+    else if (e.key === "End") next = limit;
+    else if (e.key === "Enter") next = 420;
     else return;
     e.preventDefault();
-    setPanelWidth(next);
     onWidthChange(next);
   };
 
@@ -380,10 +408,13 @@ export function CodeSplit({ wb, task, path, line, onWidthChange }: CodeSplitProp
         aria-orientation="vertical"
         aria-label="调整代码分栏宽度"
         aria-valuemin={MIN_WIDTH}
-        aria-valuemax={MAX_WIDTH}
+        aria-valuemax={limit}
         aria-valuenow={Math.round(panelWidth)}
         onKeyDown={handleDragKeyDown}
+        onDoubleClick={() => onWidthChange(420)}
+        data-tip="拖动调整代码分栏，双击恢复默认宽度"
         onMouseDown={(e) => {
+          if (e.button !== 0) return;
           e.preventDefault();
           const current =
             panelRef.current?.getBoundingClientRect().width ?? panelWidth;
@@ -397,14 +428,15 @@ export function CodeSplit({ wb, task, path, line, onWidthChange }: CodeSplitProp
           type="button"
           className={`ib ${drawerOpen ? "on" : ""}`.trim()}
           aria-label="文件浏览与内容搜索"
+          aria-expanded={drawerOpen}
           data-tip="文件浏览与内容搜索"
           onClick={() => setDrawerOpen((v) => !v)}
         >
           <Icon name="folder" />
         </button>
-        <button type="button" className="tab act">
+        <span className="tab act" data-tip={path || undefined}>
           <span>{path ? basename(path) : "浏览文件"}</span>
-        </button>
+        </span>
         <span className="sp" />
         {path && (
           <>
@@ -446,6 +478,7 @@ export function CodeSplit({ wb, task, path, line, onWidthChange }: CodeSplitProp
             <button
               type="button"
               className={`ib ${wrap ? "on" : ""}`.trim()}
+              aria-pressed={wrap}
               aria-label={wrap ? "不换行" : "自动换行"}
               data-tip={wrap ? "不换行" : "自动换行"}
               onClick={() => setWrap((w) => !w)}
@@ -458,7 +491,7 @@ export function CodeSplit({ wb, task, path, line, onWidthChange }: CodeSplitProp
           type="button"
           className="ib"
           aria-label="关闭代码分栏"
-          data-tip="关闭代码分栏"
+          data-tip="关闭代码分栏 · Esc"
           onClick={() => wb.showCode(null)}
         >
           <Icon name="x" />

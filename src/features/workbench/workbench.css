@@ -27,10 +27,10 @@
 #w-comp .comp-mini {
   display: none;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
   height: 38px;
-  padding: 0 12px;
-  margin: 8px 0 14px;
+  padding: 0 var(--space-4);
+  margin: var(--space-3) 0 var(--space-5);
   border-radius: var(--r-comp-mini);
   background: var(--card-bg);
   border: 1px solid var(--card-bd);
@@ -44,9 +44,11 @@
     color var(--duration-ui-fast);
 }
 
-#w-comp .comp-mini:hover {
+@media (hover: hover) {
+  #w-comp .comp-mini:hover {
   border-color: var(--accent);
   color: var(--fg);
+}
 }
 
 #w-comp .comp-mini .cm-txt {
@@ -60,9 +62,9 @@
 #w-comp .comp-mini .cm-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   height: 24px;
-  padding: 0 9px;
+  padding: 0 var(--space-3);
   border-radius: var(--r);
   border: 1px solid var(--line);
   background: var(--fill);
@@ -73,10 +75,12 @@
   flex: none;
 }
 
-#w-comp .comp-mini .cm-btn:hover {
+@media (hover: hover) {
+  #w-comp .comp-mini .cm-btn:hover {
   background: var(--accentbg);
   color: var(--accent);
   border-color: var(--clear);
+}
 }
 
 #w-comp.collapsed .composer {
@@ -120,11 +124,11 @@
   top: 0;
   left: 0;
   width: 100%;
-  padding-bottom: 18px;
+  padding-bottom: var(--space-6);
 }
 
 .wb-turn {
-  padding-bottom: 18px;
+  padding-bottom: var(--space-6);
 }
 
 .wb-turn-spacer {
@@ -132,11 +136,11 @@
 }
 
 .wb-chips-inline {
-  padding-bottom: 6px;
+  padding-bottom: var(--space-2);
 }
 
 .wb-reply-para {
-  margin: 6px 0;
+  margin: var(--space-2) 0;
   color: var(--fg2);
   white-space: pre-wrap;
   word-break: break-word;
@@ -160,7 +164,7 @@ button.lk {
 .wb-err-acts {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -172,7 +176,7 @@ button.lk {
 .wb-approve-note {
   font-size: var(--fs-xs);
   color: var(--muted);
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .wb-key-hint {
@@ -193,13 +197,13 @@ button.lk {
   color: var(--fg2);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .wb-md-h {
   color: var(--fg);
   font-weight: 600;
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   line-height: 1.4;
 }
 
@@ -217,16 +221,16 @@ button.lk {
 }
 
 .wb-md-list {
-  margin: 2px 0;
-  padding-left: 20px;
+  margin: var(--space-1) 0;
+  padding-left: var(--space-7);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-1);
 }
 
 .wb-md-quote {
-  margin: 2px 0;
-  padding: 4px 10px;
+  margin: var(--space-1) 0;
+  padding: var(--space-1) var(--space-3);
   background: var(--tier2);
   border-radius: var(--r);
   color: var(--muted);
@@ -236,14 +240,14 @@ button.lk {
   background: var(--fill);
   border-radius: var(--r);
   overflow: hidden;
-  margin: 2px 0;
+  margin: var(--space-1) 0;
 }
 
 .wb-md-pre-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px 0 10px;
+  padding: var(--space-1) var(--space-3) 0 var(--space-3);
   font: var(--fs-2xs) var(--mono);
   color: var(--faint);
 }
@@ -255,7 +259,7 @@ button.lk {
 
 .wb-md-pre {
   margin: 0;
-  padding: 6px 10px 8px;
+  padding: var(--space-2) var(--space-3) var(--space-3);
   font: var(--fs-xs)/1.65 var(--mono);
   color: var(--fg);
   overflow-x: auto;
@@ -265,14 +269,14 @@ button.lk {
 .wb-md-code {
   font: var(--fs-xs) var(--mono);
   background: var(--fill);
-  padding: 1px 5px;
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--r-xs);
   color: var(--fg);
 }
 
 .wb-md-table-wrap {
   overflow-x: auto;
-  margin: 2px 0;
+  margin: var(--space-1) 0;
 }
 
 .wb-md-table {
@@ -284,7 +288,7 @@ button.lk {
 
 .wb-md-table th,
 .wb-md-table td {
-  padding: 4px 10px 4px 0;
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
   text-align: left;
   color: var(--fg2);
   vertical-align: top;
@@ -302,19 +306,21 @@ button.lk {
   text-align: left;
   font: inherit;
   color: inherit;
-  padding: 1px 4px;
-  margin: 0 -4px;
+  padding: var(--space-1);
+  margin: 0 calc(-1 * var(--space-1));
   border-radius: var(--r-xs);
 }
 
-.wb-step-btn:hover {
+@media (hover: hover) {
+  .wb-step-btn:hover {
   background: var(--hover);
   color: var(--fg2);
+}
 }
 
 .wb-step-btn .wb-step-mark {
   color: var(--ok);
-  margin-right: 8px;
+  margin-right: var(--space-3);
   flex: none;
 }
 
@@ -326,8 +332,8 @@ button.lk {
 }
 
 .wb-step-detail {
-  margin: 4px 0 6px 18px;
-  padding: 6px 10px;
+  margin: var(--space-1) 0 var(--space-2) var(--space-6);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--r);
   background: var(--tier2);
   font: var(--fs-xs)/1.6 var(--mono);
@@ -341,7 +347,7 @@ button.lk {
 .wb-step-detail-label {
   color: var(--faint);
   font-size: var(--fs-2xs);
-  margin-bottom: 2px;
+  margin-bottom: var(--space-1);
 }
 
 .wb-t3-trunc {
@@ -365,7 +371,7 @@ button.lk {
 .wb-dcard-acts {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .wb-dcard-close {
@@ -407,10 +413,10 @@ button.lk {
 .wb-code-note {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   font: var(--fs-xs) var(--mono);
   color: var(--faint);
-  padding: 12px 0;
+  padding: var(--space-4) 0;
 }
 
 .wb-ln-text {
@@ -425,22 +431,22 @@ button.lk {
 .wb-commit-detail {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .wb-commit-back {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   color: var(--muted);
   font-size: var(--fs-xs);
-  margin-left: -6px;
+  margin-left: calc(-1 * var(--space-2));
 }
 
 .wb-commit-sha {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-3);
   font: var(--fs-xs) var(--mono);
   color: var(--muted);
 }
@@ -461,12 +467,12 @@ button.lk {
 .wb-commit-files {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .wb-insp-empty-acts {
   justify-content: center;
-  margin-top: 12px;
+  margin-top: var(--space-4);
 }
 
 .wb-peek-lines {
@@ -475,7 +481,7 @@ button.lk {
 }
 
 .wb-peek-line {
-  padding: 0 12px;
+  padding: 0 var(--space-4);
   white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -509,14 +515,16 @@ button.lk {
   display: flex;
   width: 100%;
   text-align: left;
-  gap: 10px;
-  padding: 7px 6px;
-  margin: 0 -6px;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2);
+  margin: 0 calc(-1 * var(--space-2));
   border-radius: var(--r);
 }
 
-.wb-li-btn:hover {
+@media (hover: hover) {
+  .wb-li-btn:hover {
   background: var(--hover);
+}
 }
 
 .wb-frow-btn {
@@ -550,7 +558,7 @@ button.lk {
 }
 
 .wb-live-reply {
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 @media (max-width: 1279px) {
@@ -563,26 +571,28 @@ button.lk {
 .wb-ibr-branch {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-2);
   min-width: 0;
   max-width: 100%;
   height: 24px;
-  padding: 0 6px;
-  margin-left: -6px;
+  padding: 0 var(--space-2);
+  margin-left: calc(-1 * var(--space-2));
   border-radius: var(--r);
   color: var(--fg2);
   font: var(--fs-xs) var(--mono);
 }
 
-.wb-ibr-branch:hover {
+@media (hover: hover) {
+  .wb-ibr-branch:hover {
   background: var(--hover);
   color: var(--fg);
+}
 }
 
 .wb-ibr-sync {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: var(--space-1);
   flex: none;
 }
 
@@ -620,7 +630,7 @@ button.lk {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-3);
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
@@ -632,7 +642,7 @@ button.lk {
 .wb-pr-form-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .wb-pr-toolbar .sp,
@@ -642,14 +652,14 @@ button.lk {
 }
 
 .wb-pr-seg button {
-  padding: 0 7px;
+  padding: 0 var(--space-2);
   font-size: var(--fs-xs);
 }
 
 .wb-pr-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .wb-pr-item-title {
@@ -675,7 +685,7 @@ button.lk {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-2);
   font-size: var(--fs-md);
   color: var(--fg);
   line-height: 1.45;
@@ -684,7 +694,7 @@ button.lk {
 .wb-pr-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .wb-pr-meta {
@@ -694,7 +704,7 @@ button.lk {
 }
 
 .wb-pr-body {
-  padding: 8px 10px;
+  padding: var(--space-3) var(--space-3);
   border-radius: var(--r);
   background: var(--card-bg);
   border: 1px solid var(--card-bd);
@@ -710,8 +720,8 @@ button.lk {
 .wb-pr-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .wb-pr-sec-head {
@@ -723,13 +733,13 @@ button.lk {
 .wb-pr-checks {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .wb-pr-check-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   font-size: var(--fs-xs);
   color: var(--fg2);
 }
@@ -764,7 +774,7 @@ button.lk {
 
 .wb-pr-acts {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .wb-pr-diff {
@@ -773,13 +783,13 @@ button.lk {
   border: 1px solid var(--card-bd);
   max-height: 260px;
   overflow: auto;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
 }
 
 .wb-pr-check-label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-3);
   font-size: var(--fs-sm);
   color: var(--fg2);
 }
@@ -788,8 +798,8 @@ button.lk {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--r);
   background: var(--badbg);
   color: var(--bad);
@@ -802,8 +812,8 @@ button.lk {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 20px 8px;
+  gap: var(--space-3);
+  padding: var(--space-7) var(--space-3);
   font-size: var(--fs-sm);
   color: var(--muted);
 }
@@ -812,9 +822,9 @@ button.lk {
 .wb-ft-drawer {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-  padding: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
   border-radius: var(--r-popover);
   background: var(--card-bg);
   border: 1px solid var(--card-bd);
@@ -827,7 +837,7 @@ button.lk {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .wb-ft-list {
@@ -841,19 +851,21 @@ button.lk {
 .wb-ft-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   width: 100%;
   height: 24px;
-  padding: 0 8px;
+  padding: 0 var(--space-3);
   border-radius: var(--r-xs);
   text-align: left;
   font: var(--fs-xs) var(--mono);
   color: var(--fg2);
 }
 
-.wb-ft-row:hover {
+@media (hover: hover) {
+  .wb-ft-row:hover {
   background: var(--hover);
   color: var(--fg);
+}
 }
 
 .wb-ft-row.act {
@@ -879,7 +891,7 @@ button.lk {
 .wb-ft-search-pane {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
   min-height: 0;
   flex: 1;
 }
@@ -887,7 +899,7 @@ button.lk {
 .wb-ft-search-box {
   height: 26px;
   font-size: var(--fs-xs);
-  padding: 0 8px;
+  padding: 0 var(--space-3);
 }
 
 .wb-ft-search-box input {
@@ -903,15 +915,17 @@ button.lk {
 .wb-ft-match {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--space-1);
   width: 100%;
-  padding: 4px 6px;
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--r-xs);
   text-align: left;
 }
 
-.wb-ft-match:hover {
+@media (hover: hover) {
+  .wb-ft-match:hover {
   background: var(--hover);
+}
 }
 
 .wb-ft-match-path {
@@ -938,8 +952,8 @@ button.lk {
 .wb-ft-note {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   font-size: var(--fs-xs);
   color: var(--faint);
 }
@@ -949,7 +963,7 @@ button.lk {
 }
 
 .wb-code-more {
-  padding: 12px 0;
+  padding: var(--space-4) 0;
   display: flex;
   justify-content: center;
 }
@@ -969,7 +983,7 @@ button.lk {
 }
 
 .wb-thread-wrap .thread {
-  width: calc(100% + var(--sp-3));
+  width: calc(100% + var(--space-4));
 }
 
 /* 入场 */
@@ -1007,12 +1021,12 @@ button.lk {
 .wb-prompt {
   display: grid;
   justify-items: end;
-  gap: 3px;
+  gap: var(--space-1);
 }
 .wb-prompt-actions {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-1);
   color: var(--text-3);
 }
 .wb-prompt-actions .ib { width: 26px; height: 26px; }
@@ -1041,7 +1055,7 @@ button.lk {
   background: var(--user-bg);
   border: 0;
   border-radius: var(--r-md);
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--space-4) var(--space-6);
   font-family: var(--chat-font);
   font-size: var(--chat-fs);
   line-height: var(--lh-chat);
@@ -1054,7 +1068,7 @@ button.lk {
 }
 
 .wb-turn .ahead {
-  margin-top: var(--sp-1);
+  margin-top: var(--space-1);
   font-size: var(--fs-sm);
 }
 
@@ -1064,8 +1078,8 @@ button.lk {
   font-size: var(--chat-fs);
   line-height: var(--lh-chat);
   color: var(--text);
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .wb-md:empty {
@@ -1084,24 +1098,26 @@ button.lk {
 
 /* 工具组 / 思考块 */
 .wb-act {
-  margin: var(--sp-2) 0 var(--sp-1);
+  margin: var(--space-2) 0 var(--space-1);
 }
 
 .wb-act-head {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   height: 24px;
-  padding: 0 6px;
-  margin-left: -6px;
+  padding: 0 var(--space-2);
+  margin-left: calc(-1 * var(--space-2));
   border-radius: var(--r-sm);
   font-size: var(--fs-sm);
   color: var(--text-3);
 }
 
-.wb-act-head:hover {
+@media (hover: hover) {
+  .wb-act-head:hover {
   background: var(--fill-2);
   color: var(--text-2);
+}
 }
 
 .wb-act-chev {
@@ -1131,15 +1147,15 @@ button.lk {
 }
 
 .wb-act-time {
-  margin-left: 2px;
+  margin-left: var(--space-1);
   font: var(--fs-xs) var(--mono);
   font-variant-numeric: tabular-nums;
   color: var(--text-4);
 }
 
 .wb-act-body {
-  margin: var(--sp-1) 0 0 12px;
-  padding-left: var(--sp-3);
+  margin: var(--space-1) 0 0 var(--space-4);
+  padding-left: var(--space-4);
   border-left: 1px solid var(--border-3);
   animation: wb-drop var(--dur-3) var(--ease-out) both;
 }
@@ -1154,22 +1170,22 @@ button.lk {
 .wb-act-scroll {
   max-height: 240px;
   overflow: auto;
-  padding: var(--sp-2) var(--sp-3);
+  padding: var(--space-2) var(--space-4);
   scrollbar-width: thin;
   scrollbar-color: var(--fill-1) var(--clear);
   /* 上下边缘渐隐 */
   -webkit-mask-image: linear-gradient(
     to bottom,
     var(--clear) 0,
-    var(--mask-ink) var(--sp-2),
-    var(--mask-ink) calc(100% - var(--sp-2)),
+    var(--mask-ink) var(--space-2),
+    var(--mask-ink) calc(100% - var(--space-2)),
     var(--clear) 100%
   );
   mask-image: linear-gradient(
     to bottom,
     var(--clear) 0,
-    var(--mask-ink) var(--sp-2),
-    var(--mask-ink) calc(100% - var(--sp-2)),
+    var(--mask-ink) var(--space-2),
+    var(--mask-ink) calc(100% - var(--space-2)),
     var(--clear) 100%
   );
 }
@@ -1192,10 +1208,10 @@ button.lk {
 .wb-act-item .wb-step-btn {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--space-2);
   height: 26px;
   margin: 0;
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   font-size: var(--fs-sm);
   color: var(--text-2);
 }
@@ -1205,8 +1221,10 @@ button.lk {
   cursor: default;
 }
 
-.wb-act-item .wb-step-btn:disabled:hover {
+@media (hover: hover) {
+  .wb-act-item .wb-step-btn:disabled:hover {
   background: var(--clear);
+}
 }
 
 .wb-act-item .wb-step-mark {
@@ -1244,7 +1262,7 @@ button.lk {
 }
 
 .wb-act-item .wb-step-detail {
-  margin: 2px 0 6px 22px;
+  margin: var(--space-1) 0 var(--space-2) var(--space-7);
 }
 
 /* 灰色 tertiary 小 spinner：0.9s 一圈 */
@@ -1269,7 +1287,7 @@ button.lk {
 .wb-answer-wait {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--space-2);
   height: 34px;
   font-size: var(--fs-xs);
   color: var(--text-3);
@@ -1277,7 +1295,7 @@ button.lk {
 
 .wb-dots {
   display: inline-flex;
-  gap: 3px;
+  gap: var(--space-1);
 }
 
 .wb-dots i {
@@ -1332,18 +1350,22 @@ button.lk {
 
 /* 回复操作行 */
 .wb-actions {
-  margin-top: var(--sp-2);
+  margin-top: var(--space-2);
 }
 
 /* 赞 / 踩：选中态用强调色 */
-.wb-fb.on,
-.wb-fb.on:hover {
+@media (hover: hover) {
+  .wb-fb.on:hover {
+  color: var(--accent);
+}
+}
+.wb-fb.on {
   color: var(--accent);
 }
 
 .wb-elapsed {
-  margin-left: var(--sp-2);
-  padding-right: 6px;
+  margin-left: var(--space-2);
+  padding-right: var(--space-2);
   font: var(--fs-xs) var(--mono);
   font-variant-numeric: tabular-nums;
   color: var(--text-4);
@@ -1353,8 +1375,8 @@ button.lk {
 .wb-skel-group {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-2) 0 var(--sp-4);
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-6);
 }
 
 .wb-skel {
@@ -1394,13 +1416,13 @@ button.lk {
 
 .wb-earlier {
   align-self: center;
-  margin: 0 auto var(--sp-3);
+  margin: 0 auto var(--space-4);
 }
 
 /* 问题卡 */
 .wb-qcard {
-  margin: var(--sp-3) 0;
-  padding: var(--sp-3);
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
   background: var(--act-card);
   border: 1px solid var(--border-3);
   border-radius: var(--r-lg);
@@ -1409,31 +1431,33 @@ button.lk {
 }
 
 .wb-qmsg {
-  margin: 0 0 var(--sp-2);
+  margin: 0 0 var(--space-2);
   font: var(--fs-xs) / 1.7 var(--mono);
   color: var(--text-2);
 }
 
 .wb-qtabs {
   display: flex;
-  gap: var(--sp-1);
-  margin-bottom: var(--sp-2);
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
 }
 
 .wb-qtab {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-1);
   height: 20px;
-  padding: 0 6px;
+  padding: 0 var(--space-2);
   border-radius: var(--r-xs);
   font: var(--fw-medium) var(--fs-2xs) var(--mono);
   color: var(--text-3);
   background: var(--fill-3);
 }
 
-.wb-qtab:hover {
+@media (hover: hover) {
+  .wb-qtab:hover {
   color: var(--text);
+}
 }
 
 .wb-qtab.on {
@@ -1447,7 +1471,7 @@ button.lk {
 
 .wb-qbody {
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -1456,7 +1480,7 @@ button.lk {
 
 .wb-qtitle {
   padding: 0;
-  margin-bottom: var(--sp-2);
+  margin-bottom: var(--space-2);
   font-size: var(--chat-fs);
   font-weight: var(--fw-medium);
   color: var(--text);
@@ -1466,17 +1490,19 @@ button.lk {
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 7px var(--sp-2);
+  gap: var(--space-3);
+  padding: var(--space-2);
   border-radius: var(--r-md);
   font-size: var(--fs-md);
   color: var(--text-2);
   cursor: pointer;
 }
 
-.wb-qopt:hover {
+@media (hover: hover) {
+  .wb-qopt:hover {
   background: var(--fill-2);
   color: var(--text);
+}
 }
 
 .wb-qopt.on {
@@ -1499,7 +1525,7 @@ button.lk {
   place-items: center;
   width: 18px;
   height: 18px;
-  margin-top: 1px;
+  margin-top: var(--space-1);
   border-radius: var(--r-xs);
   font: var(--fw-medium) var(--fs-2xs) var(--mono);
   background: var(--fill-2);
@@ -1514,7 +1540,7 @@ button.lk {
 
 .wb-qlabel small {
   display: block;
-  margin-top: 1px;
+  margin-top: var(--space-1);
   font-size: var(--fs-xs);
   color: var(--text-3);
 }
@@ -1522,9 +1548,9 @@ button.lk {
 .wb-qother {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: var(--sp-2);
-  padding-top: var(--sp-2);
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
   border-top: 1px solid var(--border-4);
 }
 
@@ -1548,10 +1574,10 @@ button.lk {
 .wb-runstrip {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--space-2);
   min-width: 0;
-  margin: 10px 0 calc(var(--sp-3) * -1);
-  padding: var(--sp-2) var(--sp-4) calc(var(--sp-2) + var(--sp-3));
+  margin: var(--space-3) 0 calc(var(--space-4) * -1);
+  padding: var(--space-2) var(--space-6) calc(var(--space-2) + var(--space-4));
   border-radius: var(--r-lg) var(--r-lg) 0 0;
   background: var(--run-bg);
   color: var(--run-fg);
@@ -1615,7 +1641,7 @@ button.lk {
 }
 
 .wb-rs-sp {
-  flex: 1 0 var(--sp-2);
+  flex: 1 0 var(--space-2);
 }
 
 .wb-rs-time {
@@ -1628,9 +1654,8 @@ button.lk {
 /* 输入框 */
 .composer {
   background: var(--composer-bg);
-  border-color: var(--border-2);
   border-radius: var(--r-composer);
-  padding: var(--sp-3) var(--sp-3) 10px;
+  padding: var(--composer-inset);
 }
 
 .composer .ta:focus-visible {
@@ -1644,11 +1669,12 @@ button.lk {
 }
 
 .crow.wb-crow {
-  gap: 6px;
-  margin-top: 2px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .wb-cbtn {
+  flex: none;
   width: 28px;
   height: 28px;
   border-radius: var(--r-circle);
@@ -1656,9 +1682,11 @@ button.lk {
   color: var(--text-2);
 }
 
-.wb-cbtn:hover {
+@media (hover: hover) {
+  .wb-cbtn:hover {
   background: var(--fill-2);
   color: var(--text);
+}
 }
 
 .wb-cbtn .i {
@@ -1669,10 +1697,10 @@ button.lk {
 .wb-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-width: 0;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--space-3);
   border-radius: var(--r-full);
   background: var(--clear);
   font: inherit;
@@ -1681,9 +1709,11 @@ button.lk {
   white-space: nowrap;
 }
 
-.wb-pill:hover:not(:disabled) {
+@media (hover: hover) {
+  .wb-pill:hover:not(:disabled) {
   background: var(--fill-2);
   color: var(--text);
+}
 }
 
 .wb-pill:disabled {
@@ -1733,13 +1763,15 @@ button.lk {
   align-items: center;
   min-width: 0;
   max-width: min(34vw, 240px);
-  gap: 5px;
-  padding: 4px 8px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
   font-size: var(--fs-sm);
   color: var(--text-3);
   border-radius: var(--r-sm);
 }
-.branch-picker:hover { background: var(--fill-2); color: var(--text); }
+@media (hover: hover) {
+  .branch-picker:hover { background: var(--fill-2); color: var(--text); }
+}
 .branch-picker .i { flex: none; }
 .branch-picker span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nopts:has(.branch-picker) { max-width: 100%; flex-wrap: wrap; }
@@ -1764,8 +1796,10 @@ button.lk {
   color: var(--on-primary);
 }
 
-.wb-send:hover:not(:disabled) {
+@media (hover: hover) {
+  .wb-send:hover:not(:disabled) {
   background: var(--primary-hover);
+}
 }
 
 .wb-send:active:not(:disabled),
@@ -1785,8 +1819,10 @@ button.lk {
   background: var(--run-stop);
 }
 
-.wb-stop:hover {
+@media (hover: hover) {
+  .wb-stop:hover {
   background: var(--run-fg);
+}
 }
 
 .wb-stop-sq {
@@ -1799,9 +1835,9 @@ button.lk {
 /* 右侧会话快速定位条 */
 .wb-rail {
   position: absolute;
-  top: var(--sp-4);
-  bottom: var(--sp-4);
-  right: calc(var(--sp-5) * -1 - var(--sp-1));
+  top: var(--space-6);
+  bottom: var(--space-6);
+  right: calc(var(--space-8) * -1 - var(--space-1));
   width: 14px;
   display: flex;
   align-items: center;
@@ -1814,7 +1850,7 @@ button.lk {
   display: flex;
   flex-direction: column;
   max-height: 100%;
-  padding: var(--sp-1) 0;
+  padding: var(--space-1) 0;
   pointer-events: auto;
 }
 
@@ -1843,7 +1879,13 @@ button.lk {
   background: var(--primary);
 }
 
-.wb-rail-tick:hover i,
+@media (hover: hover) {
+  .wb-rail-tick:hover i {
+  width: 10px;
+  background: var(--text-2);
+}
+}
+
 .wb-rail-tick:focus-visible i {
   width: 10px;
   background: var(--text-2);
@@ -1855,10 +1897,10 @@ button.lk {
   transform: translateY(-50%);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   width: max-content;
   max-width: 260px;
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--r-md);
   background: var(--elevated);
   box-shadow: var(--shadow-pop);
@@ -1877,6 +1919,6 @@ button.lk {
 /* 窄窗口：定位条收进对话区内侧，避免被裁 */
 @media (max-width: 1100px) {
   .wb-rail {
-    right: calc(var(--sp-1) * -1);
+    right: calc(var(--space-1) * -1);
   }
 }

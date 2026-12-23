@@ -1,3 +1,4 @@
+import { Switch } from "../../components/ui";
 import { AsciiBackground } from "../../components/background/AsciiBackground";
 import { useEffect, useRef, useState } from "react";
 import { BrandMark, Icon, Loader, ProviderLogo } from "../../components/visual";
@@ -341,15 +342,12 @@ export function OnboardingView(props: OnboardingViewProps) {
               </form>
             )}
             {pathError && <div className="ob-inline-err">{pathError}</div>}
-            <div className="obrow" style={{ marginTop: 8, height: 30 }}>
+            <div className="obrow" style={{ marginTop: "var(--space-3)", height: 30 }}>
               <span style={{ color: "var(--fg2)" }}>每个会话使用独立工作树</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={preferences.worktree}
-                aria-label="每个会话使用独立工作树"
-                className={`sw ${preferences.worktree ? "on" : ""}`}
-                onClick={() => void handleToggleWorktree()}
+              <Switch
+                checked={preferences.worktree}
+                label="每个会话使用独立工作树"
+                onToggle={() => void handleToggleWorktree()}
               />
             </div>
           </div>

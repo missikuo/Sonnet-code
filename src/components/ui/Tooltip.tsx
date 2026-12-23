@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { durationMs } from '../../styles/tokens'
+import { overlayPosition } from './overlayPosition'
 
 interface TipState {
   text: string
@@ -17,15 +18,7 @@ export function TooltipHost() {
 
   useLayoutEffect(() => {
     if (!tip || !tipRef.current) return
-    const rect = tipRef.current.getBoundingClientRect()
-    const pad = 8
-    let left = tip.anchor.left + tip.anchor.width / 2 - rect.width / 2
-    left = Math.min(Math.max(pad, left), Math.max(pad, window.innerWidth - rect.width - pad))
-    const belowTop = tip.anchor.bottom + 8
-    const top =
-      belowTop + rect.height > window.innerHeight - pad
-        ? Math.max(pad, tip.anchor.top - rect.height - 8)
-        : belowTop
+    const { left, top } = overlayPosition(tipRef.current, tip.anchor, true)
     if (Math.abs(left - tip.left) > 0.5 || Math.abs(top - tip.top) > 0.5) {
       setTip((prev) => (prev ? { ...prev, left, top } : null))
     }
@@ -70,7 +63,7 @@ export function TooltipHost() {
           match.setAttribute('aria-describedby', TIP_ID)
           describedElRef.current = match
         }
-        setTip({ text, anchor, left: anchor.left, top: anchor.bottom + 8 })
+        setTip({ text, anchor, left: anchor.left, top: anchor.bottom })
       }, delay)
     }
 

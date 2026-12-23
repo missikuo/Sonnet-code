@@ -1,13 +1,13 @@
 .notes-search-wrap {
-  padding: 0 0 10px;
+  padding: 0 0 var(--space-3);
 }
 
 .notes-search {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   height: 30px;
-  padding: 0 8px;
+  padding: 0 var(--space-3);
   border-radius: var(--r);
   background: var(--fill);
   color: var(--muted);
@@ -40,17 +40,19 @@
 .notes-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-4);
   width: calc(100% + 16px);
-  padding: 10px 8px;
-  margin: 0 -8px 2px;
+  padding: var(--space-3) var(--space-3);
+  margin: 0 calc(-1 * var(--space-3)) var(--space-1);
   border-radius: var(--r-lg);
   text-align: left;
   transition: background var(--dur-1) var(--ease-std);
 }
 
-.notes-row:hover {
+@media (hover: hover) {
+  .notes-row:hover {
   background: var(--fill-3);
+}
 }
 
 .notes-row.act {
@@ -86,8 +88,8 @@
 .notes-editor-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
   max-width: 680px;
 }
 
@@ -100,7 +102,7 @@
 .notes-split-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--space-5);
   max-width: 900px;
 }
 
@@ -113,7 +115,7 @@
 .notes-preview-box {
   background: var(--tier1);
   border-radius: var(--r);
-  padding: 10px 14px;
+  padding: var(--space-3) var(--space-5);
   min-height: 260px;
   overflow: auto;
 }
@@ -134,14 +136,14 @@
 .notes-no-match {
   color: var(--muted);
   font-size: var(--fs-sm);
-  padding: 18px 0;
+  padding: var(--space-6) 0;
   text-align: center;
 }
 
 .md-code-block {
   background: var(--fill);
   border-radius: var(--r);
-  margin: 10px 0;
+  margin: var(--space-3) 0;
   overflow: hidden;
 }
 
@@ -149,7 +151,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px 4px 12px;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4);
   background: var(--tier2);
   font: var(--fs-2xs) var(--mono);
   color: var(--faint);
@@ -157,12 +159,12 @@
 
 .md-code-head .btn {
   height: 22px;
-  padding: 0 7px;
+  padding: 0 var(--space-2);
   font-size: var(--fs-xs);
 }
 
 .md-code-block pre {
-  padding: 10px 12px;
+  padding: var(--space-3) var(--space-4);
   margin: 0;
   font: var(--fs-xs)/1.75 var(--mono);
   color: var(--fg2);
@@ -170,8 +172,8 @@
 }
 
 .md-blockquote {
-  margin: 10px 0;
-  padding: 4px 0 4px 12px;
+  margin: var(--space-3) 0;
+  padding: var(--space-1) 0 var(--space-1) var(--space-4);
   border-left: 2px solid var(--accent);
   color: var(--muted);
 }
@@ -180,7 +182,7 @@
   border: 0;
   height: 1px;
   background: var(--fill2);
-  margin: 16px 0;
+  margin: var(--space-5) 0;
 }
 
 .md-del {
@@ -193,13 +195,15 @@
   text-decoration: none;
 }
 
-.md-link:hover {
+@media (hover: hover) {
+  .md-link:hover {
   text-decoration: underline;
+}
 }
 
 .md-table-wrap {
   overflow-x: auto;
-  margin: 10px 0;
+  margin: var(--space-3) 0;
 }
 
 .md-table {
@@ -210,7 +214,7 @@
 
 .md-table th,
 .md-table td {
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   text-align: left;
 }
 
@@ -226,10 +230,10 @@
 
 .md-task-item {
   list-style: none;
-  margin-left: -18px;
+  margin-left: calc(-1 * var(--space-6));
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .md-task-box {
@@ -267,7 +271,7 @@
 }
 
 .notes-empty-detail {
-  padding-top: 12px;
+  padding-top: var(--space-4);
 }
 
 /* Markdown 排版：h1–h3 = 20/16/14，正文 --chat-fs/1.65，代码 12 */
@@ -291,26 +295,26 @@
   font-size: var(--fs-xl);
   font-weight: var(--fw-semibold);
   letter-spacing: var(--ls-display);
-  margin: 20px 0 8px;
+  margin: var(--space-7) 0 var(--space-3);
 }
 
 .note .md-h2 {
   font-size: var(--fs-lg);
   font-weight: var(--fw-semibold);
-  margin: 18px 0 6px;
+  margin: var(--space-6) 0 var(--space-2);
 }
 
 .note .md-h3 {
   font-size: var(--fs-md);
   font-weight: var(--fw-semibold);
-  margin: 16px 0 4px;
+  margin: var(--space-5) 0 var(--space-1);
 }
 
 .note .md-h4 {
   font-size: var(--fs-sm);
   font-weight: var(--fw-semibold);
   color: var(--text-2);
-  margin: 14px 0 4px;
+  margin: var(--space-5) 0 var(--space-1);
 }
 
 .note code,
