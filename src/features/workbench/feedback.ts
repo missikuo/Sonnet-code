@@ -73,7 +73,7 @@ export function pruneTurnFeedback(
   load(taskId, true);
 }
 
-/** 会话被删除时丢弃其缓存；撤销删除后重新打开会话会再读一次。 */
+/** 会话被删除时丢弃其缓存；评价已在后端当场删除，撤销删除后也不会恢复。 */
 export function forgetTurnFeedback(taskId: string) {
   bump(taskId);
   if (!(taskId in byTask)) return;

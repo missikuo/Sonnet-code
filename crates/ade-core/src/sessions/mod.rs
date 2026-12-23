@@ -458,8 +458,8 @@ impl SessionStore {
         .await
     }
 
-    /// 软删除会话：评价随会话隐藏（`turn_feedback` 不再返回），撤销删除时原样恢复；
-    /// 下次打开会话库时由 `ledger::prune_feedback` 物理清除。
+    /// 软删除会话，并在同一事务里物理删除它的赞/踩评价。
+    /// 撤销删除只恢复会话本身，评价不会回来（产品决定，2026-12-23）。
     pub async fn delete_task(&self, id: Uuid) -> Result<()> {
         let mut tx = self.write().await?;
         let (ws, task) = load(&mut tx, id).await?;
@@ -473,6 +473,10 @@ impl SessionStore {
         .await?;
         ensure!(!child_live, "请先停止运行中的子会话");
         sqlx::query("UPDATE session_tasks SET deleted=1 WHERE id=?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM session_feedback WHERE task=?")
             .bind(id)
             .execute(&mut *tx)
             .await?;

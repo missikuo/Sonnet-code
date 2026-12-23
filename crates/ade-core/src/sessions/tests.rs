@@ -1079,22 +1079,19 @@ async fn deleting_task_removes_its_feedback() -> Result<()> {
     db.set_turn_feedback(b, other, Some(TurnFeedback::Up))
         .await?;
 
-    // 删除后立即不可见、不可写；撤销删除时评价原样回来。
+    // 删除时当场物理删除评价；撤销删除只恢复会话，评价不回来；其他会话不受影响。
     db.delete_task(a).await?;
-    assert!(db.turn_feedback(a).await?.is_empty());
+    assert_eq!(feedback_rows(&db).await?, 1);
     assert!(db
         .set_turn_feedback(a, t1, Some(TurnFeedback::Down))
         .await
         .is_err());
     db.restore_task(a).await?;
-    assert_eq!(db.turn_feedback(a).await?.len(), 2);
-
-    // 撤销窗口随进程结束：再次删除后重开会话库，评价行被物理清除，其他会话不受影响。
-    db.delete_task(a).await?;
+    assert!(db.turn_feedback(a).await?.is_empty());
+    assert_eq!(db.turn_feedback(b).await?, vec![(other, TurnFeedback::Up)]);
     drop(db);
     let db = SessionStore::open(dir.path().join("test.db")).await?;
     assert_eq!(feedback_rows(&db).await?, 1);
-    assert_eq!(db.turn_feedback(b).await?, vec![(other, TurnFeedback::Up)]);
 
     // 会话行被硬删除时由外键级联清理（v3）。
     sqlx::query("DELETE FROM session_tasks WHERE id=?")
