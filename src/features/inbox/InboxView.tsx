@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
-import { MiddleEllipsis, TabList, hasOpenOverlay } from "../../components/ui";
+import { TabList, hasOpenOverlay } from "../../components/ui";
 import {
   Icon,
   Loader,
@@ -929,7 +929,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                     </div>
                     <div className="t2">
                       <span className="t2-main">
-                        <MiddleEllipsis className="mono" kind="branch" text={item.branch} />
+                        <span className="mono">{item.branch}</span>
                         {profile ? ` · ${profile.label}` : ""}
                       </span>
                       <span className="t2-time">
@@ -993,7 +993,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
               <span className={`tag ${stateTagClass(selected.state)}`}>
                 {stateNames[selected.state]}
               </span>
-              <MiddleEllipsis className="inbox-meta-item mono" kind="branch" text={selected.branch} />
+              <span className="inbox-meta-item mono">{selected.branch}</span>
               {selectedProfile && (
                 <span className="inbox-meta-item">
                   <ProviderLogo

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
-import { MiddleEllipsis, Switch, TabList, Segmented, hasOpenOverlay } from "../../components/ui";
+import { Switch, TabList, Segmented, hasOpenOverlay } from "../../components/ui";
 import type { ApprovalMode, Automation, Trigger } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { accountStateLabel, profileModels, useProfileStatuses } from "../../ipc/accounts";
@@ -835,7 +835,9 @@ export function AutomationsView(props: ViewProps) {
                             {lastTurn.error}
                           </span>
                         ) : matchedTask.branch ? (
-                          <MiddleEllipsis className="auto-run-meta mid-trunc-block" kind="branch" text={matchedTask.branch} />
+                          <span className="auto-run-meta">
+                            {matchedTask.branch}
+                          </span>
                         ) : null}
                       </td>
                       <td>

@@ -741,14 +741,10 @@ kbd.kbd-hint {
 }
 
 /* ── vibedesign 029 文字溢出 ──
-   中间省略：头部可收缩带省略号，尾部（文件名 / 分支最后一段）尽量不收缩；尾部本身放不下时再在末尾省略。 */
+   中间省略（只用于文件路径）：头部可收缩带省略号，尾部（文件名）尽量不收缩；尾部本身放不下时再在末尾省略。 */
 span.mid-trunc {
   display: inline-flex;
   gap: 0;
-}
-/* 独占一行的场景（原来是 display: block 的说明行） */
-span.mid-trunc.mid-trunc-block {
-  display: flex;
 }
 .mid-trunc {
   min-width: 0;

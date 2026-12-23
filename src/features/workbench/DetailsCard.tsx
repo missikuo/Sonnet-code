@@ -1,4 +1,3 @@
-import { MiddleEllipsis } from "../../components/ui";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon, Loader, stepAnimKind } from "../../components/visual";
@@ -360,11 +359,7 @@ export function DetailsCard({
         <Icon name="branch" />
         <span className="t3l">分支与 PR</span>
         <span className="t3v">
-          {task.branch ? (
-            <MiddleEllipsis className="mono wb-t3-trunc" kind="branch" text={task.branch} />
-          ) : (
-            <span className="mono wb-t3-trunc">未创建</span>
-          )}
+          <span className="mono wb-t3-trunc">{task.branch || "未创建"}</span>
           {task.dir === "tree" && task.branch && (
             <span className="t3pr wb-t3-pr">→ main</span>
           )}

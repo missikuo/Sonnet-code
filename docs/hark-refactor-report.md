@@ -27,7 +27,7 @@
 | 18 | 流式回答新块只做 5px 上移淡入 | 030 Blur in：400ms，模糊在前 60% 清掉；只动 opacity / filter，不改折行；`aria-busy` | `workbench.css`、`TurnItem.tsx` |
 | 19 | 回答前同时出现旋转 spinner + 跳动三点，与轮次头部字形重复；运行中步骤用旋转 spinner（违反 Poetic Glyphs 不旋转规则） | 等待态只留一行文字占位（300ms 内首块到达则不出现，同位同高）；运行中步骤改用逐帧字形 | `TurnItem.tsx`、`workbench.css` |
 | 20 | 67 处省略号截断没有任何查看全文的方式 | TooltipHost 自动识别「真正被截断」的文字（省略号 / line-clamp），仅截断时显示全文，贴在文字上方、与起点对齐；放得下的文字不弹 | `Tooltip.tsx`、`controls.css` |
-| 21 | 文件路径 / 分支名末尾省略，真正有区分度的文件名、扩展名、分支最后一段反而被切掉（029） | 新增 `MiddleEllipsis`：省略号落在中间，尾部始终可见；纯 CSS（只有头部收缩，尾部最多占「整宽 − 1em」），DOM 里仍是全文；TooltipHost 识别 `.mid-trunc`，只有真被截断才弹全文。用于审阅标题 / 文件目录、文件抽屉、详情卡 / 收件箱 / 终端 / 自动化里的分支 | `ui/MiddleEllipsis.tsx`、`Tooltip.tsx`、6 个视图 |
+| 21 | 文件路径末尾省略，真正有区分度的文件名、扩展名反而被切掉（029） | 新增 `MiddleEllipsis`：省略号落在中间，尾部始终可见；纯 CSS（只有头部收缩，尾部最多占「整宽 − 1em」），DOM 里仍是全文；TooltipHost 识别 `.mid-trunc`，只有真被截断才弹全文。**只用于文件路径**（审阅标题 / 文件目录、文件抽屉）。第三轮按产品意见回退：详情卡「分支与 PR」、收件箱、终端、自动化里的**分支名恢复末尾省略**（如 `sonnet/sideb…`），截断时由 TooltipHost 弹全文（自动化运行行去掉常驻 `data-tip`，改为只在截断时提示） | `ui/MiddleEllipsis.tsx`、`Tooltip.tsx`、审阅 / 文件抽屉 |
 | 22 | 标签栏 / 胶囊行在窄窗口下换行挤乱或被裁掉，看不出还能滚（029） | `.edge-fade`：横向滚动、隐藏滚动条、两端按滚动位置渐隐（滚动驱动动画，放得下时无遮罩；它不随时间播放，减少动效时保留）。用于 `.ptabs` / `.pchips` / 问题卡 Q1·Q2 标签；`.pchips` 改为不换行 | `controls.css`、`pages.css`、6 个视图 |
 | 23 | 流式回答一阵一阵到：卡一下、跳一大段（030） | `useSmoothStream`：缓冲后匀速放字（60 字/秒），积压多时提速、最多落后约 400ms；完成 / 停止立即放完；减少动效不缓冲；挂载时已有文字直接显示 | `ui/useSmoothStream.ts`、`TurnItem.tsx`、`tokens.ts`（`STREAM`） |
 | 24 | 流式 Markdown 末尾的半截 `**`、`[链接](`、``` 先按普通文字画出、闭合时整段跳变（030） | `prepareStreamingMarkdown` 只处理最后一行：补齐未闭合的 `**` / `~~` / 行内代码，半截链接只显示文字，半截围栏 / 只有 `#` 的行先不画，代码块里半截闭合围栏先藏 | `workbench/streamMarkdown.ts`、`TurnItem.tsx` |
@@ -109,7 +109,7 @@ padding(container) = gap(children) = --inset-<level>
 | `overlayPosition` | 菜单 / 选择器 / tooltip 共用定位；新增返回 `placement`（below / above） |
 | `overlayState.hasOpenOverlay()` | 合并 8 份「是否有浮层打开」判断 |
 | `Tooltip`（TooltipHost） | 首次 500ms / 同组暖启动 / 按下抑制；截断全文提示；识别中间省略 `.mid-trunc` |
-| `MiddleEllipsis` | 新增。路径 / 分支中间省略（`kind="path" \| "branch"`），`mid-trunc-block` 用于独占一行的场景；`splitMiddle()` 可单独用 |
+| `MiddleEllipsis` | 新增。文件路径中间省略；`splitMiddle()` 可单独用。第三轮去掉 `kind="branch"` 与 `mid-trunc-block`（分支名改回末尾省略） |
 | `useSmoothStream` | 新增。流式文字缓冲匀速输出 hook |
 | `.edge-fade`（CSS 工具类） | 新增。横向溢出行的滚动 + 两端渐隐 |
 | `Dialog` | 危险确认默认聚焦取消；脏输入保护；弹簧入场 |
@@ -147,6 +147,6 @@ padding(container) = gap(children) = --inset-<level>
 - **029 数字紧凑简写**（1.2k / 3.4M）未做：用量页数字目前是完整千分位，需要先确认产品上是否要简写。
 - **027 列表前 8 项错开入场**只做在菜单里；侧栏会话列表 / 收件箱列表首屏错开未做（列表会频繁重渲染，需要只在首次挂载时触发）。
 - **030**：流式中途出现的表格（表头行到了、分隔行还没到）仍会先按段落画、再变成表格；可以在预处理里暂缓「含 `|` 的最后一行」。
-- 中间省略目前用固定尾长（路径 28 / 分支 22 字符，超长时保留最后 14 / 12 个字符），没有按实际宽度测量；极窄空间下尾部本身也会被末尾省略。
+- 中间省略目前用固定尾长（路径 28 字符，超长时保留最后 14 个字符），没有按实际宽度测量；极窄空间下尾部本身也会被末尾省略。
 - 详情卡头部（`.t3h` / `.t3bars`）与检查器分节（`.isec-b`）的不等距内边距刻意保留（与同级行左对齐），如需改要连同行一起调整。
 - 未使用的旧动效令牌（`--dur-spin`、`--dur-answer-dot`、`--dur-dot-stagger`、`--spin-track`）暂留，因为主题对照测试会比对原型里的变量集合。
