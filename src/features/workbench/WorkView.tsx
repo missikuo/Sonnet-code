@@ -605,6 +605,7 @@ export function WorkView(props: WorkbenchProps) {
               }
             }}
           />
+          {/* 新会话页上方已有项目 / 工作树选择，不再重复 meta 行 */}
           <div className="starts">
             {STARTER_PROMPTS.map((text) => (
               <button
@@ -959,6 +960,7 @@ export function WorkView(props: WorkbenchProps) {
               onSendPrompt={handleSendPrompt}
               onStop={live(activeTask) ? handleStopActive : undefined}
             />
+            {props.composerMeta}
           </div>
           <div
             className="comp-mini"

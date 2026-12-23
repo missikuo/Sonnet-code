@@ -7,6 +7,7 @@ import {
   useState,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import { Icon, Loader, stepAnimKind } from "../../components/visual";
 import {
@@ -32,6 +33,44 @@ import {
 import { durationMs } from "../../styles/tokens";
 import "./workbench.css";
 
+type InspSectionId = "review" | "plan" | "activity" | "artifacts" | "prs";
+
+/** 旧的四个标签各自落到哪个分区 */
+const TAB_SECTIONS: Record<InspectorTab, InspSectionId[]> = {
+  changes: ["artifacts"],
+  checkpoints: ["review"],
+  history: ["activity"],
+  prs: ["artifacts", "prs"],
+};
+
+function InspSection(props: {
+  id: InspSectionId;
+  title: string;
+  count?: number;
+  open: boolean;
+  sub?: boolean;
+  onToggle: (id: InspSectionId) => void;
+  children: ReactNode;
+}) {
+  const { id, title, count, open, sub, onToggle, children } = props;
+  return (
+    <section className={`isec${sub ? " sub" : ""}${open ? " open" : ""}`}>
+      <button
+        type="button"
+        className="isec-h"
+        aria-expanded={open}
+        onClick={() => onToggle(id)}
+      >
+        <span className="isec-t">{title}</span>
+        {count != null && count > 0 && <span className="isec-n">{count}</span>}
+        <span className="sp" />
+        <Icon name="down" className="isec-chev" />
+      </button>
+      {open && <div className="isec-b">{children}</div>}
+    </section>
+  );
+}
+
 interface PeekState {
   file: FileChange;
   lines: string[];
@@ -42,6 +81,26 @@ interface PeekState {
 export function Inspector(props: WorkbenchProps) {
   const { task, inspector } = props;
   const tab: InspectorTab = inspector ?? "changes";
+  // 任务监控分区的展开状态；从快捷键 / 变更按钮打开某个旧「标签」时，展开对应分区。
+  const [openSecs, setOpenSecs] = useState<Set<InspSectionId>>(
+    () => new Set<InspSectionId>(["plan", "artifacts", ...TAB_SECTIONS[tab]]),
+  );
+  useEffect(() => {
+    if (!inspector) return;
+    setOpenSecs((prev) => {
+      const need = TAB_SECTIONS[inspector];
+      if (need.every((id) => prev.has(id))) return prev;
+      return new Set([...prev, ...need]);
+    });
+  }, [inspector]);
+  const toggleSec = useCallback((id: InspSectionId) => {
+    setOpenSecs((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
 
   const [commitMsg, setCommitMsg] = useState(task?.commit_draft ?? "");
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => {
@@ -549,448 +608,516 @@ export function Inspector(props: WorkbenchProps) {
 
   const commits = activeTask.log;
 
-  const tabs: ReadonlyArray<{ key: InspectorTab; label: string }> = [
-    { key: "changes", label: `变更 ${files.length}` },
-    { key: "checkpoints", label: "转折点" },
-    { key: "history", label: "历史" },
-    { key: "prs", label: "PR" },
-  ];
+  // 最近一轮提出的计划（只读展示，执行入口仍在对话里）
+  const latestPlan = (() => {
+    for (let i = activeTask.turns.length - 1; i >= 0; i -= 1) {
+      const plan = activeTask.turns[i].proposed_plan;
+      if (plan && plan.trim()) return { index: i, text: plan.trim() };
+    }
+    return null;
+  })();
 
   const peekParsed = peek ? parseDiffLines(peek.lines).slice(0, 12) : [];
 
   return (
     <aside className="insp" id="insp">
-      <div className="ipane show">
-        <div className="itabs">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              className={`tab ${tab === t.key ? "act" : ""}`.trim()}
-              onClick={() => props.showInspector(t.key)}
-            >
-              {t.label}
-            </button>
-          ))}
-          <span className="sp" />
-          {props.onRefreshGit && (
-            <button
-              type="button"
-              className="ib"
-              disabled={refreshing}
-              aria-label="刷新 Git 状态"
-              data-tip="刷新 Git 状态"
-              onClick={() => void handleRefreshGit()}
-            >
-              {refreshing ? <Loader kind="reading" size={13} /> : <Icon name="retry" />}
-            </button>
-          )}
+      <div className="ihead" data-tauri-drag-region>
+        <h2 data-tauri-drag-region>任务监控</h2>
+        <span className="sp" data-tauri-drag-region />
+        {props.onRefreshGit && (
           <button
             type="button"
             className="ib"
-            aria-label="关闭变更栏"
-            data-tip="关闭变更栏 · Ctrl Shift B"
-            onClick={() => props.showInspector(null)}
+            disabled={refreshing}
+            aria-label="刷新 Git 状态"
+            data-tip="刷新 Git 状态"
+            onClick={() => void handleRefreshGit()}
           >
-            <Icon name="x" />
+            {refreshing ? <Loader kind="reading" size={13} /> : <Icon name="retry" />}
           </button>
-        </div>
-
-        {/* Changes tab */}
-        {tab === "changes" && (
-          <>
-            <div className="ibr">
-              <button
-                type="button"
-                className="wb-ibr-branch"
-                data-tip="切换或新建分支"
-                onClick={(e) => void openBranchMenu(e.currentTarget)}
-              >
-                <Icon name="branch" />
-                <span className="wb-t3-trunc">
-                  {currentRef?.name ||
-                    activeTask.branch ||
-                    (activeTask.dir === "tree" ? "未创建分支" : "当前目录")}
-                </span>
-                <Icon name="down" className="wb-t3-dd" />
-              </button>
-              <span className="sp" style={{ flex: 1 }} />
-              {isTauri() && (
-                <span className="wb-ibr-sync">
-                  <button
-                    type="button"
-                    className="ib"
-                    disabled={Boolean(gitBusy)}
-                    aria-label="Fetch"
-                    data-tip="Fetch 远端更新"
-                    onClick={() => void handleGitFetch()}
-                  >
-                    {gitBusy === "fetch" ? <Loader kind="reading" size={12} /> : <Icon name="retry" size={13} />}
-                  </button>
-                  <button
-                    type="button"
-                    className="ib wb-sync-btn"
-                    disabled={Boolean(gitBusy) || isRunning}
-                    aria-label="Pull"
-                    data-tip={currentRef?.behind ? `Pull (${currentRef.behind} 个待拉取)` : "Pull 拉取"}
-                    onClick={() => void handleGitPull()}
-                  >
-                    {gitBusy === "pull" ? <Loader kind="reading" size={12} /> : <Icon name="download" size={13} />}
-                    {currentRef && currentRef.behind > 0 && (
-                      <em className="wb-sync-cnt">{currentRef.behind}</em>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="ib wb-sync-btn"
-                    disabled={Boolean(gitBusy)}
-                    aria-label="Push"
-                    data-tip={currentRef?.ahead ? `Push (${currentRef.ahead} 个待推送)` : "Push 推送"}
-                    onClick={() => void handleGitPush()}
-                  >
-                    {gitBusy === "push" ? <Loader kind="reading" size={12} /> : <Icon name="upload" size={13} />}
-                    {currentRef && currentRef.ahead > 0 && (
-                      <em className="wb-sync-cnt">{currentRef.ahead}</em>
-                    )}
-                  </button>
-                </span>
-              )}
-              <button
-                type="button"
-                className="ib"
-                aria-label="变更选项"
-                data-tip="变更选项"
-                onClick={(e) => openMoreMenu(e.currentTarget)}
-              >
-                <Icon name="more" />
-              </button>
-            </div>
-
-            {files.length === 0 ? (
-              <div className="blank">
-                <div>{isRunning ? "任务结束后可提交变更" : "没有未提交的变更"}</div>
-                {activeTask.dir === "tree" &&
-                  !isRunning &&
-                  activeTask.state !== "closed" && (
-                    <div className="inline-acts wb-insp-empty-acts">
+        )}
+        {props.onToggleInspectorPin && (
+          <button
+            type="button"
+            className={`ib ${props.inspectorPinned ? "on" : ""}`.trim()}
+            aria-label={props.inspectorPinned ? "取消固定任务监控" : "固定任务监控"}
+            aria-pressed={Boolean(props.inspectorPinned)}
+            data-tip={props.inspectorPinned ? "取消固定" : "固定（切换会话时保持打开）"}
+            onClick={props.onToggleInspectorPin}
+          >
+            <Icon name="pin" />
+          </button>
+        )}
+        <button
+          type="button"
+          className="ib"
+          aria-label="收起任务监控"
+          data-tip="收起 · Ctrl Shift B"
+          onClick={() => props.showInspector(null)}
+        >
+          <Icon name="side" />
+        </button>
+        {props.windowControls}
+      </div>
+      <div className="ibody">
+        {/* 回顾：每一轮的转折点，可回滚 */}
+        <InspSection
+          id="review"
+          title="回顾"
+          count={checkpoints.length}
+          open={openSecs.has("review")}
+          onToggle={toggleSec}
+        >
+              <div className="list">
+                {checkpoints.length === 0 ? (
+                  <div className="blank">发送任务后将自动创建转折点</div>
+                ) : (
+                  checkpoints.map(({ turn, index }) => (
+                    <div className="li" key={turn.id}>
+                      <span className="vg">
+                        <Icon name="volta" />
+                      </span>
+                      <div className="wb-li-body">
+                        <div className="t1">
+                          第 {index + 1} 轮 · {formatDisplayTime(turn.time)}
+                        </div>
+                        <div className="t2 wb-li-sub">
+                          {turn.prompt.slice(0, 60)}
+                        </div>
+                      </div>
                       <button
                         type="button"
-                        className="btn sec"
-                        onClick={() => void handleMerge()}
+                        className="btn ghost"
+                        disabled={isRunning || activeTask.state === "closed"}
+                        onClick={(event) => openRollbackMenu(props, event.currentTarget, activeTask, index)}
                       >
-                        合并到 main
-                      </button>
-                      <button
-                        type="button"
-                        className="btn ghost danger"
-                        onClick={() => void handleDiscard()}
-                      >
-                        丢弃工作树
+                        回滚
                       </button>
                     </div>
-                  )}
+                  ))
+                )}
               </div>
+        </InspSection>
+
+        {/* 计划与待办：最近一轮提出的计划 + 排队中的消息 */}
+        <InspSection
+          id="plan"
+          title="计划与待办"
+          count={activeTask.queue.length + (latestPlan ? 1 : 0)}
+          open={openSecs.has("plan")}
+          onToggle={toggleSec}
+        >
+          <div className="list">
+            {!latestPlan && activeTask.queue.length === 0 ? (
+              <div className="blank">暂无计划或排队消息</div>
             ) : (
               <>
-                <div className="checks">
-                  {isRunning ? (
-                    <>
-                      <Loader
-                        kind={stepAnimKind(
-                          activeTask.state,
-                          activeTask.title,
-                          lastTurn,
-                        )}
-                        size={15}
-                      />
-                      <span>任务运行中，结束后再提交</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>构建 未运行</span>
-                      <span>测试 未运行</span>
-                    </>
-                  )}
-                </div>
+                {latestPlan && (
+                  <div className="li wb-plan-li">
+                    <span className="vg">
+                      <Icon name="note" />
+                    </span>
+                    <div className="wb-li-body">
+                      <div className="t1">计划 · 第 {latestPlan.index + 1} 轮</div>
+                      <div className="t2 wb-li-sub wb-plan-text">{latestPlan.text}</div>
+                    </div>
+                  </div>
+                )}
+                {activeTask.queue.map((item, i) => (
+                  <div className="li" key={item.id}>
+                    <span className="vg wb-todo-dot" aria-hidden="true" />
+                    <div className="wb-li-body">
+                      <div className="t1 wb-li-sub">{item.prompt}</div>
+                      <div className="t2">排队 #{i + 1}</div>
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        </InspSection>
 
-                <div className="commit">
-                  <div className="field">
-                    <input
-                      placeholder="提交信息"
-                      aria-label="提交信息"
-                      value={commitMsg}
-                      onChange={(e) => scheduleCommitDraft(e.target.value)}
-                      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-                        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                          e.preventDefault();
-                          void handleCommit();
-                        }
-                      }}
-                    />
+        {/* 活动：提交历史 */}
+        <InspSection
+          id="activity"
+          title="活动"
+          count={commits.length}
+          open={openSecs.has("activity")}
+          onToggle={toggleSec}
+        >
+              <>
+                {selectedCommit ? (
+                  <div className="wb-commit-detail">
                     <button
                       type="button"
-                      className="ib"
-                      aria-label="生成提交信息"
-                      data-tip="生成提交信息"
-                      onClick={handleGenerateMessage}
+                      className="btn ghost wb-commit-back"
+                      onClick={() => setSelectedCommit(null)}
                     >
-                      <Icon name="spark" />
+                      <Icon name="undo" />
+                      <span>返回提交历史</span>
                     </button>
+                    <div className="wb-commit-msg">{selectedCommit.message}</div>
+                    <div className="wb-commit-sha">
+                      <span>{selectedCommit.sha.slice(0, 10)}</span>
+                      <button
+                        type="button"
+                        className="ib"
+                        aria-label="复制提交 SHA"
+                        data-tip="复制提交 SHA"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(selectedCommit.sha);
+                            props.notify("已复制提交 SHA");
+                          } catch (err) {
+                            props.reportError(err);
+                          }
+                        }}
+                      >
+                        <Icon name="copy" />
+                      </button>
+                    </div>
+                    <div className="wb-commit-meta">
+                      {formatDisplayTime(selectedCommit.time)}
+                    </div>
+                    <div className="wb-commit-files">
+                      {selectedCommit.files.length === 0 ? (
+                        <div className="wb-commit-meta">无文件明细</div>
+                      ) : (
+                        selectedCommit.files.map((f) => (
+                          <button
+                            type="button"
+                            key={f.path}
+                            className="frow wb-frow-row"
+                            onClick={() => props.showReview(f.path)}
+                          >
+                            <span className="fn wb-t3-trunc">{basename(f.path)}</span>
+                            <small>{dirname(f.path)}</small>
+                            <span className="dl wb-dl-always">
+                              <span className="wb-add">+{f.plus}</span>{" "}
+                              <span className="wb-del">−{f.minus}</span>
+                            </span>
+                            <em className={f.kind}>{f.kind}</em>
+                          </button>
+                        ))
+                      )}
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="list">
+                    {commits.length === 0 ? (
+                      <div className="blank">暂无提交记录</div>
+                    ) : (
+                      commits.map((commit) => (
+                        <button
+                          type="button"
+                          key={commit.sha}
+                          className="wb-li-btn"
+                          onClick={() => setSelectedCommit(commit)}
+                        >
+                          <span className="vg">
+                            <Icon name="commit" />
+                          </span>
+                          <div className="wb-li-body">
+                            <div className="t1">{commit.message}</div>
+                            <div className="t2">
+                              {commit.sha.slice(0, 7)} ·{" "}
+                              {formatDisplayTime(commit.time)}
+                            </div>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </>
+        </InspSection>
 
-                <div className="crow2">
+        {/* 产物与来源：变更文件、分支 / 提交，以及 Pull Request */}
+        <InspSection
+          id="artifacts"
+          title="产物与来源"
+          count={files.length}
+          open={openSecs.has("artifacts")}
+          onToggle={toggleSec}
+        >
+              <>
+                <div className="ibr">
                   <button
                     type="button"
-                    className="btn ghost"
-                    onClick={(e) => {
-                      const entries: MenuEntry[] = [
-                        {
-                          label: "生成提交信息",
-                          icon: <Icon name="spark" />,
-                          run: handleGenerateMessage,
-                        },
-                        {
-                          label: "提交所选文件",
-                          hint: "Ctrl Enter",
-                          run: handleCommit,
-                        },
-                      ];
-                      if (
-                        activeTask.dir === "tree" &&
-                        activeTask.state !== "closed"
-                      ) {
-                        entries.push(
-                          {
-                            label: "合并到 main",
-                            icon: <Icon name="branch" />,
-                            run: handleMerge,
-                          },
-                          {
-                            label: "丢弃工作树",
-                            icon: <Icon name="trash" />,
-                            danger: true,
-                            run: handleDiscard,
-                          },
-                        );
-                      }
-                      props.menu(e.currentTarget, entries);
-                    }}
+                    className="wb-ibr-branch"
+                    data-tip="切换或新建分支"
+                    onClick={(e) => void openBranchMenu(e.currentTarget)}
                   >
-                    <span>更多</span>
-                    <Icon name="down" className="wb-nopts-dd" />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn pri"
-                    disabled={isRunning || committing}
-                    onClick={() => void handleCommit()}
-                  >
-                    {committing && <Loader kind="coding" size={13} />}
-                    <span>
-                      提交{" "}
-                      {allSelected || selectedPaths.size === 0
-                        ? ""
-                        : `${selectedPaths.size} 个文件 `}
+                    <Icon name="branch" />
+                    <span className="wb-t3-trunc">
+                      {currentRef?.name ||
+                        activeTask.branch ||
+                        (activeTask.dir === "tree" ? "未创建分支" : "当前目录")}
                     </span>
-                    <kbd className="wb-key-hint">Ctrl Enter</kbd>
+                    <Icon name="down" className="wb-t3-dd" />
                   </button>
-                </div>
-
-                <div className="fhead">
-                  <button
-                    type="button"
-                    className={`cb ${allSelected ? "on" : ""}`.trim()}
-                    aria-label="全选文件"
-                    onClick={toggleAll}
-                  />
-                  <span>
-                    {files.length} 个文件 ·{" "}
-                    <span className="wb-add">+{totals.plus}</span>{" "}
-                    <span className="wb-del">−{totals.minus}</span>
-                  </span>
-                  <span className="sp" />
+                  <span className="sp" style={{ flex: 1 }} />
+                  {isTauri() && (
+                    <span className="wb-ibr-sync">
+                      <button
+                        type="button"
+                        className="ib"
+                        disabled={Boolean(gitBusy)}
+                        aria-label="Fetch"
+                        data-tip="Fetch 远端更新"
+                        onClick={() => void handleGitFetch()}
+                      >
+                        {gitBusy === "fetch" ? <Loader kind="reading" size={12} /> : <Icon name="retry" size={13} />}
+                      </button>
+                      <button
+                        type="button"
+                        className="ib wb-sync-btn"
+                        disabled={Boolean(gitBusy) || isRunning}
+                        aria-label="Pull"
+                        data-tip={currentRef?.behind ? `Pull (${currentRef.behind} 个待拉取)` : "Pull 拉取"}
+                        onClick={() => void handleGitPull()}
+                      >
+                        {gitBusy === "pull" ? <Loader kind="reading" size={12} /> : <Icon name="download" size={13} />}
+                        {currentRef && currentRef.behind > 0 && (
+                          <em className="wb-sync-cnt">{currentRef.behind}</em>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="ib wb-sync-btn"
+                        disabled={Boolean(gitBusy)}
+                        aria-label="Push"
+                        data-tip={currentRef?.ahead ? `Push (${currentRef.ahead} 个待推送)` : "Push 推送"}
+                        onClick={() => void handleGitPush()}
+                      >
+                        {gitBusy === "push" ? <Loader kind="reading" size={12} /> : <Icon name="upload" size={13} />}
+                        {currentRef && currentRef.ahead > 0 && (
+                          <em className="wb-sync-cnt">{currentRef.ahead}</em>
+                        )}
+                      </button>
+                    </span>
+                  )}
                   <button
                     type="button"
                     className="ib"
-                    aria-label="审阅全部变更"
-                    data-tip="审阅全部变更"
-                    onClick={() => props.showReview()}
+                    aria-label="变更选项"
+                    data-tip="变更选项"
+                    onClick={(e) => openMoreMenu(e.currentTarget)}
                   >
-                    <Icon name="review" />
+                    <Icon name="more" />
                   </button>
                 </div>
 
-                <div>
-                  {files.map((file) => {
-                    const checked = selectedPaths.has(file.path);
-                    return (
-                      <div
-                        className="frow"
-                        key={file.path}
-                        onMouseEnter={(e) => void handleRowEnter(e, file)}
-                        onMouseLeave={handleRowLeave}
-                      >
-                        <button
-                          type="button"
-                          className={`cb ${checked ? "on" : ""}`.trim()}
-                          aria-label={`选择 ${file.path}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleFile(file.path);
+                {files.length === 0 ? (
+                  <div className="blank">
+                    <div>{isRunning ? "任务结束后可提交变更" : "没有未提交的变更"}</div>
+                    {activeTask.dir === "tree" &&
+                      !isRunning &&
+                      activeTask.state !== "closed" && (
+                        <div className="inline-acts wb-insp-empty-acts">
+                          <button
+                            type="button"
+                            className="btn sec"
+                            onClick={() => void handleMerge()}
+                          >
+                            合并到 main
+                          </button>
+                          <button
+                            type="button"
+                            className="btn ghost danger"
+                            onClick={() => void handleDiscard()}
+                          >
+                            丢弃工作树
+                          </button>
+                        </div>
+                      )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="checks">
+                      {isRunning ? (
+                        <>
+                          <Loader
+                            kind={stepAnimKind(
+                              activeTask.state,
+                              activeTask.title,
+                              lastTurn,
+                            )}
+                            size={15}
+                          />
+                          <span>任务运行中，结束后再提交</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>构建 未运行</span>
+                          <span>测试 未运行</span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="commit">
+                      <div className="field">
+                        <input
+                          placeholder="提交信息"
+                          aria-label="提交信息"
+                          value={commitMsg}
+                          onChange={(e) => scheduleCommitDraft(e.target.value)}
+                          onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                              e.preventDefault();
+                              void handleCommit();
+                            }
                           }}
                         />
                         <button
                           type="button"
-                          className="wb-frow-btn fn"
-                          onClick={() => props.showReview(file.path)}
+                          className="ib"
+                          aria-label="生成提交信息"
+                          data-tip="生成提交信息"
+                          onClick={handleGenerateMessage}
                         >
-                          {basename(file.path)}
+                          <Icon name="spark" />
                         </button>
-                        <small>{dirname(file.path)}</small>
-                        <span className="dl wb-dl-always">
-                          <span className="wb-add">+{file.plus}</span>{" "}
-                          <span className="wb-del">−{file.minus}</span>
-                        </span>
-                        <button className="ib" aria-label="引用变更" onClick={async()=>{
-                          try{
-                            const diff=await props.onDiff?.(activeTask.id,file.path)??file.hunks;
-                            await quote(props,activeTask,"Diff · "+file.path,diff.join("\n"));
-                          }catch(error){props.reportError(error)}
-                        }}><Icon name="clip"/></button>
-                        <em className={file.kind}>{file.kind}</em>
                       </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </>
-        )}
-
-        {/* Checkpoints tab */}
-        {tab === "checkpoints" && (
-          <div className="list">
-            {checkpoints.length === 0 ? (
-              <div className="blank">发送任务后将自动创建转折点</div>
-            ) : (
-              checkpoints.map(({ turn, index }) => (
-                <div className="li" key={turn.id}>
-                  <span className="vg">
-                    <Icon name="volta" />
-                  </span>
-                  <div className="wb-li-body">
-                    <div className="t1">
-                      第 {index + 1} 轮 · {formatDisplayTime(turn.time)}
                     </div>
-                    <div className="t2 wb-li-sub">
-                      {turn.prompt.slice(0, 60)}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    disabled={isRunning || activeTask.state === "closed"}
-                    onClick={(event) => openRollbackMenu(props, event.currentTarget, activeTask, index)}
-                  >
-                    回滚
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        )}
 
-        {/* History tab */}
-        {tab === "history" && (
-          <>
-            {selectedCommit ? (
-              <div className="wb-commit-detail">
-                <button
-                  type="button"
-                  className="btn ghost wb-commit-back"
-                  onClick={() => setSelectedCommit(null)}
-                >
-                  <Icon name="undo" />
-                  <span>返回提交历史</span>
-                </button>
-                <div className="wb-commit-msg">{selectedCommit.message}</div>
-                <div className="wb-commit-sha">
-                  <span>{selectedCommit.sha.slice(0, 10)}</span>
-                  <button
-                    type="button"
-                    className="ib"
-                    aria-label="复制提交 SHA"
-                    data-tip="复制提交 SHA"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(selectedCommit.sha);
-                        props.notify("已复制提交 SHA");
-                      } catch (err) {
-                        props.reportError(err);
-                      }
-                    }}
-                  >
-                    <Icon name="copy" />
-                  </button>
-                </div>
-                <div className="wb-commit-meta">
-                  {formatDisplayTime(selectedCommit.time)}
-                </div>
-                <div className="wb-commit-files">
-                  {selectedCommit.files.length === 0 ? (
-                    <div className="wb-commit-meta">无文件明细</div>
-                  ) : (
-                    selectedCommit.files.map((f) => (
+                    <div className="crow2">
                       <button
                         type="button"
-                        key={f.path}
-                        className="frow wb-frow-row"
-                        onClick={() => props.showReview(f.path)}
+                        className="btn ghost"
+                        onClick={(e) => {
+                          const entries: MenuEntry[] = [
+                            {
+                              label: "生成提交信息",
+                              icon: <Icon name="spark" />,
+                              run: handleGenerateMessage,
+                            },
+                            {
+                              label: "提交所选文件",
+                              hint: "Ctrl Enter",
+                              run: handleCommit,
+                            },
+                          ];
+                          if (
+                            activeTask.dir === "tree" &&
+                            activeTask.state !== "closed"
+                          ) {
+                            entries.push(
+                              {
+                                label: "合并到 main",
+                                icon: <Icon name="branch" />,
+                                run: handleMerge,
+                              },
+                              {
+                                label: "丢弃工作树",
+                                icon: <Icon name="trash" />,
+                                danger: true,
+                                run: handleDiscard,
+                              },
+                            );
+                          }
+                          props.menu(e.currentTarget, entries);
+                        }}
                       >
-                        <span className="fn wb-t3-trunc">{basename(f.path)}</span>
-                        <small>{dirname(f.path)}</small>
-                        <span className="dl wb-dl-always">
-                          <span className="wb-add">+{f.plus}</span>{" "}
-                          <span className="wb-del">−{f.minus}</span>
-                        </span>
-                        <em className={f.kind}>{f.kind}</em>
+                        <span>更多</span>
+                        <Icon name="down" className="wb-nopts-dd" />
                       </button>
-                    ))
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="list">
-                {commits.length === 0 ? (
-                  <div className="blank">暂无提交记录</div>
-                ) : (
-                  commits.map((commit) => (
-                    <button
-                      type="button"
-                      key={commit.sha}
-                      className="wb-li-btn"
-                      onClick={() => setSelectedCommit(commit)}
-                    >
-                      <span className="vg">
-                        <Icon name="commit" />
+                      <button
+                        type="button"
+                        className="btn pri"
+                        disabled={isRunning || committing}
+                        onClick={() => void handleCommit()}
+                      >
+                        {committing && <Loader kind="coding" size={13} />}
+                        <span>
+                          提交{" "}
+                          {allSelected || selectedPaths.size === 0
+                            ? ""
+                            : `${selectedPaths.size} 个文件 `}
+                        </span>
+                        <kbd className="wb-key-hint">Ctrl Enter</kbd>
+                      </button>
+                    </div>
+
+                    <div className="fhead">
+                      <button
+                        type="button"
+                        className={`cb ${allSelected ? "on" : ""}`.trim()}
+                        aria-label="全选文件"
+                        onClick={toggleAll}
+                      />
+                      <span>
+                        {files.length} 个文件 ·{" "}
+                        <span className="wb-add">+{totals.plus}</span>{" "}
+                        <span className="wb-del">−{totals.minus}</span>
                       </span>
-                      <div className="wb-li-body">
-                        <div className="t1">{commit.message}</div>
-                        <div className="t2">
-                          {commit.sha.slice(0, 7)} ·{" "}
-                          {formatDisplayTime(commit.time)}
-                        </div>
-                      </div>
-                    </button>
-                  ))
+                      <span className="sp" />
+                      <button
+                        type="button"
+                        className="ib"
+                        aria-label="审阅全部变更"
+                        data-tip="审阅全部变更"
+                        onClick={() => props.showReview()}
+                      >
+                        <Icon name="review" />
+                      </button>
+                    </div>
+
+                    <div>
+                      {files.map((file) => {
+                        const checked = selectedPaths.has(file.path);
+                        return (
+                          <div
+                            className="frow"
+                            key={file.path}
+                            onMouseEnter={(e) => void handleRowEnter(e, file)}
+                            onMouseLeave={handleRowLeave}
+                          >
+                            <button
+                              type="button"
+                              className={`cb ${checked ? "on" : ""}`.trim()}
+                              aria-label={`选择 ${file.path}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleFile(file.path);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="wb-frow-btn fn"
+                              onClick={() => props.showReview(file.path)}
+                            >
+                              {basename(file.path)}
+                            </button>
+                            <small>{dirname(file.path)}</small>
+                            <span className="dl wb-dl-always">
+                              <span className="wb-add">+{file.plus}</span>{" "}
+                              <span className="wb-del">−{file.minus}</span>
+                            </span>
+                            <button className="ib" aria-label="引用变更" onClick={async()=>{
+                              try{
+                                const diff=await props.onDiff?.(activeTask.id,file.path)??file.hunks;
+                                await quote(props,activeTask,"Diff · "+file.path,diff.join("\n"));
+                              }catch(error){props.reportError(error)}
+                            }}><Icon name="clip"/></button>
+                            <em className={file.kind}>{file.kind}</em>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
                 )}
-              </div>
-            )}
-          </>
-        )}
-        {/* Pull Requests tab */}
-        {tab === "prs" && <PrPanel wb={props} task={activeTask} />}
+              </>
+          <InspSection
+            id="prs"
+            title="Pull Request"
+            sub
+            open={openSecs.has("prs")}
+            onToggle={toggleSec}
+          >
+            <PrPanel wb={props} task={activeTask} />
+          </InspSection>
+        </InspSection>
       </div>
 
       {/* Hover diff peek popover */}

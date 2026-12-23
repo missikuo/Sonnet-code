@@ -10,23 +10,27 @@
 }
 
 /* Keep drag region clean without blocking interactive header buttons */
-header[data-tauri-drag-region] {
+header[data-tauri-drag-region],
+.sbh[data-tauri-drag-region],
+.ihead[data-tauri-drag-region] {
   -webkit-app-region: drag;
   user-select: none;
 }
 header[data-tauri-drag-region] button,
-header[data-tauri-drag-region] .win button {
+header[data-tauri-drag-region] .win button,
+[data-tauri-drag-region] .win button,
+[data-tauri-drag-region] button {
   -webkit-app-region: no-drag;
 }
 
 .win button {
-  width: 40px;
-  height: 48px;
+  width: 36px;
+  height: 30px;
   display: inline-grid;
   place-items: center;
-  color: var(--muted);
+  color: var(--text-3);
   font-size: var(--fs-xs);
-  border-radius: var(--r-none);
+  border-radius: var(--r-sm);
 }
 .win button:hover {
   background: var(--hover);
