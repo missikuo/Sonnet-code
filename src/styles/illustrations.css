@@ -1,0 +1,141 @@
+/* 导入插画（SPEC §5.5）。所有颜色、混合方式、时长都来自 tokens.ts 的语义 / 组件令牌，按明暗主题切换。
+ *
+ * 明暗处理的思路：每张图自己标了浅色 / 深色，各主题只用自己那一组，不再对画做任何反相。
+ * - 浅色主题 + 浅色图：mix-blend-mode: multiply（正片叠底）。米白画纸乘上应用底色后几乎看不出纸；
+ * - 深色主题 + 深色图：按原色显示（深青色画纸本来就接近应用底色），靠渐隐遮罩和透明度让纸边消失；
+ * - 深色主题但这个用途还没有深色图（容器带 data-dim）：借用浅色图，整体压暗、正常混合，不反相。
+ * 混合和透明度放在外层容器上：容器作为一个整体和背后的底色混合；渐隐遮罩可以放在里面的 img 上。 */
+
+.illus-img {
+  display: block;
+  opacity: 0;
+  transition: opacity var(--dur-illus-fade) var(--ease-out);
+}
+.illus-img.on {
+  opacity: 1;
+}
+
+/* ───────── a. 侧栏底部 ─────────
+ * 侧栏（.side）有自己的层叠上下文；z-index 取 --z-below 时画在侧栏底色之上、所有内容之下，
+ * 加上 pointer-events: none，会话列表照常点击、悬停、拖拽。 */
+.side-art {
+  position: absolute;
+  inset: auto 0 var(--illus-side-bottom) 0;
+  height: var(--illus-side-h);
+  z-index: var(--z-below);
+  pointer-events: none;
+  overflow: hidden;
+  mask-image: var(--illus-side-mask);
+  mix-blend-mode: var(--illus-blend);
+  filter: var(--illus-filter);
+  opacity: var(--illus-side-opacity);
+}
+.side-art[data-dim] {
+  mix-blend-mode: var(--illus-dim-blend);
+  filter: var(--illus-dim-filter);
+}
+/* 这些画的树和小马都在画面底部，所以贴底裁切 */
+.side-art .illus-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+/* 窄窗口的抽屉侧栏（底色不同、内容更密）和矮窗口（列表空间本就紧张）不显示 */
+.side[role="dialog"] .side-art {
+  display: none;
+}
+@media (max-height: 650px) {
+  .side-art {
+    display: none;
+  }
+}
+
+/* ───────── b. 新任务页的装裱画 ─────────
+ * 新任务页（#v-new）里有画时改成两列：左边标题 + 输入框，右边装裱画。 */
+#v-new.show:has(> .home-print) {
+  grid-template-columns: minmax(0, 720px) auto;
+  justify-content: center;
+  align-items: center;
+  column-gap: var(--space-16);
+}
+.home-print {
+  width: var(--illus-print-w);
+  box-sizing: content-box;
+  padding: var(--illus-mat);
+  background: var(--illus-mat-bg);
+  border-radius: var(--r-xs);
+  box-shadow: var(--shadow-print);
+  transform: translateY(-6vh);
+  pointer-events: none;
+}
+.home-print .illus-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* 画与卡纸之间的一道细压痕，像卡纸开窗的斜边 */
+  outline: var(--hairline) solid var(--illus-bevel);
+  outline-offset: calc(-1 * var(--hairline));
+  filter: var(--illus-print-filter);
+}
+.home-print[data-dim] .illus-img {
+  filter: var(--illus-dim-filter);
+}
+/* 正文卡变窄时去掉装裱画，把空间还给输入框（720 输入框 + 间距 + 最小画宽 + 两侧留白） */
+@container workspace (max-width: 1080px) {
+  #v-new.show:has(> .home-print) {
+    grid-template-columns: minmax(0, 720px);
+  }
+  .home-print {
+    display: none;
+  }
+}
+@media (max-height: 650px) {
+  #v-new.show:has(> .home-print) {
+    grid-template-columns: minmax(0, 720px);
+  }
+  .home-print {
+    display: none;
+  }
+}
+
+/* ───────── c. 正文背景（背景内容 = 插画） ─────────
+ * 放在正文卡（.mainc）里、所有视图下面。画按原比例贴在右下角，高度占满正文卡，左侧和上方渐隐。
+ * 默认是很浅的一层（会话、笔记等页面）；新任务页和空状态时全强度。 */
+.illus-bg {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-below);
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+  mix-blend-mode: var(--illus-blend);
+  filter: var(--illus-filter);
+  opacity: var(--illus-bg-wash);
+  transition: opacity var(--dur-illus-fade) var(--ease-in-out);
+}
+.illus-bg[data-dim] {
+  mix-blend-mode: var(--illus-dim-blend);
+  filter: var(--illus-dim-filter);
+}
+.illus-bg .illus-img {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  object-fit: cover;
+  object-position: right bottom;
+  /* 渐隐按图片自己的边算（而不是按整张正文卡），画纸的左边和上边才不会留下一道硬边 */
+  mask-image: var(--illus-bg-mask);
+  mask-composite: intersect;
+}
+/* 横图（3:2）：铺满正文卡、锚在右下角——画块落在右侧，左侧被裁掉的部分本来也会被渐隐，留给文字 */
+.illus-bg[data-shape="landscape"] .illus-img {
+  width: 100%;
+  max-width: none;
+}
+.mainc:has(#v-new.show, .view.show .emptyblock) > .illus-bg {
+  opacity: var(--illus-bg-strength);
+}

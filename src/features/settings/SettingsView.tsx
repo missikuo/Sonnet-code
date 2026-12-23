@@ -20,7 +20,12 @@ import {
   ProjectConfigCard,
 } from "./P3Sections";
 import { useAutoCollapse } from "../../state/autoCollapse";
-import { useAsciiBackground } from "../../state/asciiBackground";
+import {
+  useAsciiBackground,
+  useBackgroundKind,
+  type BackgroundKind,
+} from "../../state/asciiBackground";
+import { IllustrationSettings } from "./IllustrationSettings";
 import {
   useAppearance,
   type ChatFont,
@@ -216,6 +221,7 @@ export function SettingsView(props: SettingsViewProps) {
   const prefs = snapshot.preferences;
   const [autoCollapse, setAutoCollapse] = useAutoCollapse();
   const [asciiBackground, setAsciiBackground] = useAsciiBackground();
+  const [backgroundKind, setBackgroundKind] = useBackgroundKind();
   const [appearance, setAppearance] = useAppearance();
   const [navQuery, setNavQuery] = useState("");
   const mainRef = useRef<HTMLElement>(null);
@@ -526,15 +532,29 @@ export function SettingsView(props: SettingsViewProps) {
           onToggle={() => setAppearance({ glass: !appearance.glass })}
         />
         <SwitchRow
-          title="ASCII 草地背景"
+          title="背景"
           description={
-            appearance.glass
-              ? "外壳后方显示缓慢摆动的 ASCII 草地"
-              : "需先打开「玻璃外壳」才能看到"
+            backgroundKind === "illustration"
+              ? "正文背后显示今天的背景插画：新任务页和空页面完整显示，打开会话后淡成很浅的一层"
+              : appearance.glass
+                ? "外壳后方显示缓慢摆动的 ASCII 草地"
+                : "需先打开「玻璃外壳」才能看到 ASCII 草地"
           }
           checked={asciiBackground}
           onToggle={() => setAsciiBackground(!asciiBackground)}
         />
+        {asciiBackground && (
+          <SegRow<BackgroundKind>
+            title="背景内容"
+            description="选「插画」但还没有标为「背景」的图、或插画开关关着时，仍显示 ASCII 草地"
+            value={backgroundKind}
+            options={[
+              { value: "ascii", label: "ASCII 草地" },
+              { value: "illustration", label: "插画" },
+            ]}
+            onChange={setBackgroundKind}
+          />
+        )}
         <SwitchRow
           title="视觉效果"
           description="入场、扫光、呼吸点等装饰性动效。关闭后与「减少动效」效果相同，状态信息不受影响"
@@ -542,6 +562,8 @@ export function SettingsView(props: SettingsViewProps) {
           onToggle={() => setAppearance({ visualEffects: !appearance.visualEffects })}
         />
       </div>
+
+      <IllustrationSettings />
 
       <div className="scard-label">对话</div>
       <div className="scard">

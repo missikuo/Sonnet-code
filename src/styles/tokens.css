@@ -81,6 +81,7 @@
   --p-dur-enter-content-delay: 40ms;
   --p-dur-enter-stagger: 20ms;
   --p-dur-recede: 220ms;
+  --p-dur-illus-fade: 600ms;
   --p-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --p-ease-out-strong: cubic-bezier(0.16, 1, 0.3, 1);
   --p-ease-in: cubic-bezier(0.4, 0, 1, 1);
@@ -209,6 +210,7 @@
   --dur-enter-content-delay: var(--p-dur-enter-content-delay);
   --dur-enter-stagger: var(--p-dur-enter-stagger);
   --dur-recede: var(--p-dur-recede);
+  --dur-illus-fade: var(--p-dur-illus-fade);
   --enter-squash-main: 0.86;
   --enter-squash-cross: 0.96;
   --enter-offset-menu: var(--space-2);
@@ -341,6 +343,16 @@
   --ease-settle-out: var(--p-ease-settle-out);
   --ease-settle-fly: var(--p-ease-settle-fly);
   --ease-settle-collapse: var(--ease-in-out);
+  --illus-side-h: 48%;
+  --illus-side-bottom: 96px;
+  --illus-side-mask: linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 12%, var(--mask-ink) 38%, var(--clear) 100%);
+  --illus-bg-mask: linear-gradient(to right, var(--clear) 0%, var(--mask-ink) 55%), linear-gradient(to bottom, var(--clear) 0%, var(--mask-ink) 22%);
+  --illus-print-w: clamp(220px, 24cqw, 340px);
+  --illus-mat: var(--space-4);
+  --illus-chip-light-bg: #f6f1e8;
+  --illus-chip-light-fg: #3b3a36;
+  --illus-chip-dark-bg: #1c2a2c;
+  --illus-chip-dark-fg: #d9e2e0;
 }
 
 :root[data-chat-font='serif'] {
@@ -614,6 +626,17 @@
   --review-ln-add-bg: color-mix(in srgb, var(--success-border) 55%, var(--success-bg));
   --review-ln-del-bg: color-mix(in srgb, var(--error-border) 55%, var(--error-bg));
   --ulim-fill-mid: color-mix(in srgb, var(--warning-text) 84%, var(--text-3));
+  --illus-blend: multiply;
+  --illus-filter: none;
+  --illus-side-opacity: 0.7;
+  --illus-bg-strength: 1;
+  --illus-bg-wash: 0.1;
+  --illus-print-filter: none;
+  --illus-dim-blend: var(--illus-blend);
+  --illus-dim-filter: none;
+  --illus-mat-bg: color-mix(in srgb, var(--content) 40%, #f6f1e8);
+  --illus-bevel: color-mix(in srgb, var(--text) 10%, transparent);
+  --shadow-print: var(--shadow-border), 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent), 0 24px 48px -24px color-mix(in srgb, var(--text) 38%, transparent);
   --ascii-bg-mask: linear-gradient(180deg, color-mix(in srgb, var(--shell) 35%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--shell) 35%, transparent) 100%), radial-gradient(ellipse 62% 70% at 52% 48%, color-mix(in srgb, var(--shell) 82%, transparent) 0%, color-mix(in srgb, var(--shell) 55%, transparent) 60%, color-mix(in srgb, var(--shell) 18%, transparent) 100%);
 }
 [data-theme='dark'] {
@@ -622,6 +645,17 @@
   --composer-bg: var(--elevated);
   --run-ink: var(--run-fg);
   --run-shine: color-mix(in srgb, var(--run-fg) 35%, white);
+  --illus-blend: normal;
+  --illus-filter: none;
+  --illus-side-opacity: 0.8;
+  --illus-bg-strength: 0.9;
+  --illus-bg-wash: 0.12;
+  --illus-print-filter: none;
+  --illus-dim-blend: normal;
+  --illus-dim-filter: brightness(0.55) saturate(0.85);
+  --illus-mat-bg: var(--elevated);
+  --illus-bevel: color-mix(in srgb, white 8%, transparent);
+  --shadow-print: var(--shadow-border), 0 1px 2px color-mix(in srgb, black 30%, transparent), 0 24px 48px -20px color-mix(in srgb, black 70%, transparent);
 }
 [data-theme][data-glass='on'] {
   --shell-glass: color-mix(in srgb, var(--shell-solid) 64%, transparent);

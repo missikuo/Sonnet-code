@@ -53,3 +53,53 @@ export function useAsciiBackground(): [boolean, (next: boolean) => void] {
 
   return [enabled, update];
 }
+
+/* ───────── 背景内容：ASCII 草地 / 插画 ─────────
+ * 上面的开关管「要不要背景」，这里管「背景放什么」。
+ * 选了「插画」但还没导入图片（或插画总开关关着）时，App 会退回显示 ASCII 草地，不会变成空白。 */
+export type BackgroundKind = "ascii" | "illustration";
+
+const KIND_KEY = "sonnet:background-kind";
+const KIND_EVENT = "sonnet:background-kind-change";
+
+export function readBackgroundKind(): BackgroundKind {
+  try {
+    return localStorage.getItem(KIND_KEY) === "illustration"
+      ? "illustration"
+      : "ascii";
+  } catch {
+    return "ascii";
+  }
+}
+
+export function useBackgroundKind(): [
+  BackgroundKind,
+  (next: BackgroundKind) => void,
+] {
+  const [kind, setKind] = useState<BackgroundKind>(readBackgroundKind);
+
+  useEffect(() => {
+    const sync = () => setKind(readBackgroundKind());
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === KIND_KEY) sync();
+    };
+    window.addEventListener(KIND_EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(KIND_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const update = (next: BackgroundKind) => {
+    setKind(next);
+    try {
+      localStorage.setItem(KIND_KEY, next);
+    } catch {
+      // Ignore storage quota or restricted context errors.
+    }
+    window.dispatchEvent(new CustomEvent(KIND_EVENT));
+  };
+
+  return [kind, update];
+}
