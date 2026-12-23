@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { Icon, Loader } from "../../components/visual";
-import { Switch, Segmented } from "../../components/ui";
+import { Segmented, Checkbox } from "../../components/ui";
 import {
   desktop,
   type PullRequestCheck,
@@ -262,10 +262,10 @@ export function PrPanel({ wb, task }: PrPanelProps) {
           onChange={(e) => setNewBase(e.target.value)}
         />
         <div className="wb-pr-form-row">
-          <label className="wb-pr-check-label">
-            <Switch label="创建为草稿" checked={newDraft} onToggle={() => setNewDraft((v) => !v)} />
-            <span>草稿 PR</span>
-          </label>
+          {/* 表单里随「创建」一起提交的选项用复选框，不用立即生效的开关 */}
+          <Checkbox checked={newDraft} onToggle={() => setNewDraft((v) => !v)}>
+            创建为草稿 PR
+          </Checkbox>
           <span className="sp" />
           <button
             type="submit"

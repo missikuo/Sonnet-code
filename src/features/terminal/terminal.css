@@ -18,17 +18,9 @@
 .sn-term-host .xterm-viewport {
   background-color: var(--clear) !important;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill-1) var(--clear);
 }
 
-.sn-term-host .xterm-viewport::-webkit-scrollbar {
-  width: 6px;
-}
 
-.sn-term-host .xterm-viewport::-webkit-scrollbar-thumb {
-  background: var(--fill-1);
-  border-radius: var(--r-xs);
-}
 
 .sn-term-branch {
   min-width: 0;

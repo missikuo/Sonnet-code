@@ -572,6 +572,9 @@ export const durationMs = {
   /** 同组内已经出现过提示后，移到邻居时立刻显示的宽限期。 */
   tooltipGroupGrace: 400,
   tooltipFocus: 250,
+  /** 大块悬停预览（如变更文件的 diff 预览）首次打开的等待，与离开后的暖启动宽限期 */
+  previewHover: 900,
+  previewGrace: 400,
   draftSave: 300,
   copied: 1600,
   toast: 3200,

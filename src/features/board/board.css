@@ -6,7 +6,6 @@
   align-content: start;
   padding: 0 var(--space-1) var(--space-8) var(--space-1);
   scrollbar-width: thin;
-  scrollbar-color: var(--fill-1) var(--clear);
 }
 
 #v-board .lanes.board-lanes-single {

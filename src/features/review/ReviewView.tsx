@@ -942,7 +942,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             aria-checked={source === option.key}
             className={source === option.key ? "on" : ""}
             disabled={option.disabled}
-            title={option.title}
+            data-tip={option.title}
             onClick={() => pickSource(option.key)}
           >
             {option.label}
@@ -1237,12 +1237,12 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                     onClick={() => showReview(file.path)}
                     onKeyDown={(e) => handleFileKeyDown(e, idx)}
                   >
-                    <span className="fn" title={file.path}>
+                    <span className="fn" data-tip={file.path}>
                       {name}
                     </span>
-                    {dir ? <small title={dir}>{dir}</small> : null}
+                    {dir ? <small data-tip={dir}>{dir}</small> : null}
                     {file.comments.length > 0 ? (
-                      <span className="cc" title={`${file.comments.length} 条评论`}>
+                      <span className="cc" data-tip={`${file.comments.length} 条评论`}>
                         <Icon name="comment" />
                         {file.comments.length}
                       </span>
@@ -1265,7 +1265,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         id="dpane"
       >
         <div className="dtitle">
-          <b title={activeFile.path}>{activeFile.path}</b>
+          <b data-tip={activeFile.path}>{activeFile.path}</b>
           <span className="rv-title-stats">
             <span className="rv-ok">+{activeFile.plus}</span>
             <span className="rv-bad">−{activeFile.minus}</span>
@@ -1274,7 +1274,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           {hasRename ? (
             <span
               className="rv-meta-badge"
-              title={`${diffMeta.renamedFrom} → ${diffMeta.renamedTo}`}
+              data-tip={`${diffMeta.renamedFrom} → ${diffMeta.renamedTo}`}
             >
               重命名自 {splitPath(diffMeta.renamedFrom!).name}
             </span>
@@ -1299,7 +1299,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             type="button"
             className={`rv-stage-btn ${activeSelected ? "on" : ""}`}
             aria-pressed={activeSelected}
-            title="标记是否在下次提交时包含该文件"
+            data-tip="标记是否在下次提交时包含该文件"
             onClick={() => toggleFileSelected(activeFile)}
           >
             <span className={`cb ${activeSelected ? "on" : ""}`} aria-hidden="true" />
@@ -1328,7 +1328,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           <button
             type="button"
             className="ib"
-            title="上一个文件 · K"
+            data-tip="上一个文件 · K"
             aria-label="上一个文件"
             data-flip=""
             disabled={activeFilteredIdx === -1 && files.length <= 1}
@@ -1339,7 +1339,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           <button
             type="button"
             className="ib"
-            title="下一个文件 · J"
+            data-tip="下一个文件 · J"
             aria-label="下一个文件"
             disabled={activeFilteredIdx === -1 && files.length <= 1}
             onClick={() => selectByDelta(1)}
@@ -1409,7 +1409,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                       <button
                         type="button"
                         className="rv-ln"
-                        title="点击添加行内评论"
+                        data-tip="点击添加行内评论"
                         disabled={historical}
                         aria-label={`在 ${lineLabel(entry)} 添加评论`}
                         onClick={() => openComposer(entry.key, entry)}
@@ -1419,7 +1419,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                       <button
                         type="button"
                         className="rv-ln"
-                        title="点击添加行内评论"
+                        data-tip="点击添加行内评论"
                         disabled={historical}
                         aria-label={`在 ${lineLabel(entry)} 添加评论`}
                         onClick={() => openComposer(entry.key, entry)}
@@ -1517,7 +1517,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                           <button
                             type="button"
                             className="rv-ln"
-                            title="点击添加行内评论"
+                            data-tip="点击添加行内评论"
                             aria-label={`在 ${lineLabel(left)} 添加评论`}
                             disabled={historical}
                             onClick={() => openComposer(row.key, left)}
@@ -1542,7 +1542,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                           <button
                             type="button"
                             className="rv-ln"
-                            title="点击添加行内评论"
+                            data-tip="点击添加行内评论"
                             aria-label={`在 ${lineLabel(right)} 添加评论`}
                             disabled={historical}
                             onClick={() => openComposer(row.key, right)}

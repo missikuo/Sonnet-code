@@ -796,7 +796,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
             type="button"
             className="inbox-handled"
             disabled={handledToday.length === 0}
-            title={handledToday.length > 0 ? "查看今日已处理" : "今天还没有在收件箱处理过通知"}
+            data-tip={handledToday.length > 0 ? "查看今日已处理" : "今天还没有在收件箱处理过通知"}
             onClick={(e) => showHandledToday(e.currentTarget)}
           >
             <Icon name="check" size={12} />
@@ -909,7 +909,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                 >
                   <div className="inbox-dot-slot">
                     {item.unread ? (
-                      <span className="udot" title="未读" />
+                      <span className="udot" data-tip="未读" />
                     ) : item.state === "ask" ? (
                       <span className="st wait" aria-hidden="true" />
                     ) : item.state === "failed" ? (
@@ -920,7 +920,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                   </div>
                   <div className="inbox-row-body">
                     <div className="inbox-row-top">
-                      <span className="t1" title={item.title}>
+                      <span className="t1" data-tip={item.title}>
                         {item.title}
                       </span>
                       <span className={`tag ${stateTagClass(item.state)}`}>
@@ -955,7 +955,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                       className={`ib inbox-expand${expanded ? " on" : ""}`}
                       aria-expanded={expanded}
                       aria-label={expanded ? "收起" : pending.approval?.questions ? "展开答题" : "展开审批"}
-                      title={expanded ? "收起" : pending.approval?.questions ? "就地答题" : "就地审批"}
+                      data-tip={expanded ? "收起" : pending.approval?.questions ? "就地答题" : "就地审批"}
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedId(item.id);

@@ -248,7 +248,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   <b>{providerNames[provider]}</b>
                   <span
                     className={`ob-status-text${detected ? " ok" : ""}`}
-                    title={statusText}
+                    data-tip={statusText}
                   >
                     {statusText}
                   </span>
@@ -289,7 +289,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               <div
                 className="field"
                 style={{ flex: 1, minWidth: 0, overflow: "hidden" }}
-                title={workspace?.path ?? undefined}
+                data-tip={workspace?.path ?? undefined}
               >
                 <Icon name="folder" size={14} />
                 <span className={`ob-path${workspace ? " set" : ""}`}>

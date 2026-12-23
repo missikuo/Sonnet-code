@@ -478,12 +478,24 @@ export function Inspector(props: WorkbenchProps) {
     });
   };
 
-  const handleRowEnter = async (
-    e: MouseEvent<HTMLDivElement>,
-    file: FileChange,
-  ) => {
+  // 悬停 diff 预览（vibedesign 025「预览」档）：首次停留 900ms 才打开，避免指针划过文件列表时闪烁；
+  // 预览开着或刚关（400ms 内）时移到相邻文件立即原地切换。
+  const peekTimerRef = useRef<number | undefined>(undefined);
+  const peekWarmUntilRef = useRef(0);
+  const handleRowEnter = (e: MouseEvent<HTMLDivElement>, file: FileChange) => {
     const token = ++peekTokenRef.current;
-    const rect = e.currentTarget.getBoundingClientRect();
+    const target = e.currentTarget;
+    window.clearTimeout(peekTimerRef.current);
+    const warm = peek !== null || performance.now() < peekWarmUntilRef.current;
+    peekTimerRef.current = window.setTimeout(
+      () => void openPeek(token, target, file),
+      warm ? 0 : durationMs.previewHover,
+    );
+  };
+
+  const openPeek = async (token: number, target: HTMLElement, file: FileChange) => {
+    if (token !== peekTokenRef.current || !target.isConnected) return;
+    const rect = target.getBoundingClientRect();
     const x = Math.max(12, Math.min(window.innerWidth - 436, rect.left - 432));
     const y = Math.max(12, Math.min(window.innerHeight - 280, rect.top));
     let lines = file.hunks;
@@ -500,6 +512,8 @@ export function Inspector(props: WorkbenchProps) {
 
   const handleRowLeave = () => {
     peekTokenRef.current += 1;
+    window.clearTimeout(peekTimerRef.current);
+    if (peek) peekWarmUntilRef.current = performance.now() + durationMs.previewGrace;
     setPeek(null);
   };
 
@@ -959,7 +973,7 @@ export function Inspector(props: WorkbenchProps) {
                             className="frow"
                             key={file.path}
                             onPointerEnter={(e) => {
-                              if (e.pointerType === "mouse") void handleRowEnter(e, file);
+                              if (e.pointerType === "mouse") handleRowEnter(e, file);
                             }}
                             onPointerLeave={handleRowLeave}
                           >

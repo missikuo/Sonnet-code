@@ -324,7 +324,7 @@ export function DetailsCard({
                 <button
                   key={item.id}
                   type="button"
-                  title={`${item.command} (${item.source})`}
+                  data-tip={`${item.command} (${item.source})`}
                   onClick={() => wb.showTerminal(true, "dev", item.command)}
                 >
                   {item.label}
@@ -456,7 +456,7 @@ export function DetailsCard({
         className={primary ? "t3r wb-clickable" : "t3r"}
         role={primary ? "button" : undefined}
         tabIndex={primary ? 0 : undefined}
-        title={primary ? `点击复制 ${primary.url}` : "从终端输出自动识别本地开发服务器"}
+        data-tip={primary ? `点击复制 ${primary.url}` : "从终端输出自动识别本地开发服务器"}
         onClick={primary ? copyUrl : undefined}
         onKeyDown={primary ? (e) => handleRowKey(e, copyUrl) : undefined}
       >
@@ -579,7 +579,7 @@ export function DetailsCard({
         <span className="t3l">上下文窗口</span>
         <span
           className="t3v mono"
-          title={
+          data-tip={
             contextUsage.used == null || contextUsage.window == null
               ? undefined
               : `${contextUsage.used.toLocaleString()} / ${contextUsage.window.toLocaleString()} Token`

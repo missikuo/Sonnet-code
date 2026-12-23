@@ -27,6 +27,10 @@ export function TooltipHost() {
   useEffect(() => {
     let timer: number | undefined
     let activeTarget: HTMLElement | null = null
+    // vibedesign 025：第一次悬停等 500ms；提示出现过后 400ms 内移到邻近按钮立即显示（同组暖启动）
+    let warmUntil = 0
+    // 按下过的触发器：在指针离开它之前不再弹出提示
+    let pressedTarget: HTMLElement | null = null
 
     const clearDescribed = () => {
       if (describedElRef.current) {
@@ -40,6 +44,9 @@ export function TooltipHost() {
     const clear = () => {
       if (timer !== undefined) window.clearTimeout(timer)
       timer = undefined
+      if (activeTarget && describedElRef.current) {
+        warmUntil = performance.now() + durationMs.tooltipGroupGrace
+      }
       activeTarget = null
       clearDescribed()
       setTip(null)
@@ -47,11 +54,12 @@ export function TooltipHost() {
 
     const showFor = (target: HTMLElement | null, delay: number) => {
       const match = target?.closest<HTMLElement>('[data-tip]') ?? null
-      if (!match || match === activeTarget) return
+      if (!match || match === activeTarget || match === pressedTarget) return
       clear()
       activeTarget = match
       const text = match.dataset.tip
       if (!text) return
+      const wait = performance.now() < warmUntil ? 0 : delay
       timer = window.setTimeout(() => {
         if (!match.isConnected) {
           clear()
@@ -64,7 +72,7 @@ export function TooltipHost() {
           describedElRef.current = match
         }
         setTip({ text, anchor, left: anchor.left, top: anchor.bottom })
-      }, delay)
+      }, wait)
     }
 
     const onOver = (event: MouseEvent) => {
@@ -72,9 +80,16 @@ export function TooltipHost() {
     }
 
     const onOut = (event: MouseEvent) => {
-      if (!activeTarget) return
       const related = event.relatedTarget as Node | null
+      if (pressedTarget && (!related || !pressedTarget.contains(related))) pressedTarget = null
+      if (!activeTarget) return
       if (!related || !activeTarget.contains(related)) clear()
+    }
+
+    const onDown = (event: MouseEvent) => {
+      pressedTarget = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-tip]') ?? null
+      clear()
+      warmUntil = 0
     }
 
     const onFocusIn = (event: FocusEvent) => {
@@ -91,7 +106,7 @@ export function TooltipHost() {
     document.addEventListener('mouseout', onOut)
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
-    document.addEventListener('mousedown', clear)
+    document.addEventListener('mousedown', onDown)
     window.addEventListener('scroll', clear, true)
     window.addEventListener('resize', clear)
     window.addEventListener('keydown', onKey, true)
@@ -101,7 +116,7 @@ export function TooltipHost() {
       document.removeEventListener('mouseout', onOut)
       document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('focusout', onFocusOut)
-      document.removeEventListener('mousedown', clear)
+      document.removeEventListener('mousedown', onDown)
       window.removeEventListener('scroll', clear, true)
       window.removeEventListener('resize', clear)
       window.removeEventListener('keydown', onKey, true)

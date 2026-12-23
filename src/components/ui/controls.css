@@ -92,8 +92,7 @@
   height: 12px;
 }
 .toast .btn {
-  height: 22px;
-  margin-left: var(--space-3);
+  height: var(--control-h-sm);
   color: var(--primary);
   font-size: var(--fs-xs);
 }
@@ -355,7 +354,7 @@
 }
 .toast {
   position: fixed;
-  top: 48px;
+  top: calc(var(--titlebar-h) + var(--space-2));
   left: 0;
   right: 0;
   bottom: auto;
@@ -367,14 +366,18 @@
   color: var(--text);
   background: var(--elevated);
   box-shadow: var(--shadow-pop);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--r);
+  /* 嵌套等距：四边内边距 = 子元素间距 = --toast-inset；外圆角 = 内按钮圆角 + 内边距 */
+  padding: var(--toast-inset);
+  border-radius: var(--r-toast);
   display: none;
+}
+.toast > span {
+  padding-inline: var(--space-2);
 }
 .toast.show {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--toast-inset);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -501,7 +504,6 @@ button.mi:disabled {
 .choice-list,
 .set-main {
   overscroll-behavior: contain;
-  scrollbar-color: var(--border-2) var(--clear);
   scrollbar-width: thin;
 }
 .pop > .mi {
@@ -578,7 +580,38 @@ kbd.kbd-hint {
   transform: rotate(180deg);
 }
 .toast .toast-close {
-  width: var(--control-h-xs);
-  height: var(--control-h-xs);
-  margin-left: var(--space-1);
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+}
+/* 出错提示：需要用户看到并处理，不自动消失（vibedesign 016），左侧错误色竖条区分 */
+.toast.error {
+  box-shadow: var(--shadow-pop), inset var(--space-1) 0 0 var(--error);
+}
+.toast.error > span::before {
+  content: "";
+  display: inline-block;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-right: var(--space-2);
+  border-radius: var(--r-circle);
+  corner-shape: round;
+  background: var(--error);
+  vertical-align: middle;
+}
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h-sm);
+  padding-inline: var(--space-1);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.checkbox:hover:not(:disabled) {
+  color: var(--text);
+}
+.checkbox:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }

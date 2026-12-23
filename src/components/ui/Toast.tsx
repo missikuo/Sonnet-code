@@ -1,6 +1,8 @@
 export interface ToastState {
   message: string
   hasUndo: boolean
+  /** error：操作失败，需要用户看到——不自动消失、以 alert 播报 */
+  tone?: 'info' | 'error'
 }
 
 interface ToastProps {
@@ -14,9 +16,9 @@ export function Toast({ state, onUndo, onDismiss, onPauseChange }: ToastProps) {
   if (!state) return null
   return (
     <div
-      className="toast show"
-      role="status"
-      aria-live="polite"
+      className={state.tone === 'error' ? 'toast show error' : 'toast show'}
+      role={state.tone === 'error' ? 'alert' : 'status'}
+      aria-live={state.tone === 'error' ? 'assertive' : 'polite'}
       aria-atomic="true"
       onMouseEnter={() => onPauseChange?.(true)}
       onMouseLeave={() => onPauseChange?.(false)}

@@ -624,7 +624,6 @@ button.lk {
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill-1) var(--clear);
 }
 
 .wb-pr-toolbar,
@@ -836,7 +835,6 @@ button.lk {
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill-1) var(--clear);
 }
 
 .wb-ft-row {
@@ -1155,7 +1153,6 @@ button.lk {
   overflow: auto;
   padding: var(--space-2) var(--space-4);
   scrollbar-width: thin;
-  scrollbar-color: var(--fill-1) var(--clear);
   /* 上下边缘渐隐 */
   -webkit-mask-image: linear-gradient(
     to bottom,

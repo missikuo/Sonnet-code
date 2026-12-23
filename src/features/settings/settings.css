@@ -112,7 +112,6 @@
   box-shadow: var(--shadow-set-divider);
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill-1) var(--clear);
 }
 
 .set-title {
@@ -224,7 +223,6 @@
   overflow: auto;
   padding: var(--space-12) var(--space-16) var(--space-16);
   scrollbar-width: thin;
-  scrollbar-color: var(--fill-1) var(--clear);
 }
 
 .set-inner {

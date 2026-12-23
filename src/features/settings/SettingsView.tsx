@@ -105,7 +105,7 @@ function QuotaLine({
   const level = quotaLevel(pct);
   const resetText = formatReset(limit.resets_at);
   return (
-    <div className="sq" title={limit.recover_note ?? (resetText || undefined)}>
+    <div className="sq" data-tip={limit.recover_note ?? (resetText || undefined)}>
       <span>{label}</span>
       <div className={`sqb ${level}`}>
         <i style={{ width: `${pct}%` }} />
@@ -1018,7 +1018,7 @@ export function SettingsView(props: SettingsViewProps) {
                 {accountStatuses[profile.id]?.identity && <div className="set-account-models">{accountStatuses[profile.id].identity}</div>}
                 <details className="set-account-models">
                   <summary>{models.length} 个模型 · 配置目录</summary>
-                  {models.map(model => <div key={model.id} title={model.id}>{model.label}</div>)}
+                  {models.map(model => <div key={model.id} data-tip={model.id}>{model.label}</div>)}
                   {profile.isolated_home && <code>{profile.isolated_home}</code>}
                 </details>
               </div>
@@ -1249,7 +1249,7 @@ export function SettingsView(props: SettingsViewProps) {
               <div
                 key={`${skill.source}:${skill.path}`}
                 className="set-tool-row"
-                title={skill.path}
+                data-tip={skill.path}
               >
                 <Icon name="spark" size={14} />
                 <div className="set-tool-body">

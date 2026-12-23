@@ -182,14 +182,8 @@ export function NotesView(props: ViewProps) {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [cancelEdit, edit.mode, saveEdit]);
 
+  // 删除可撤销：直接执行并给 6 秒「撤销」，不再先弹确认（与自动化删除一致，vibedesign 014 / 009）
   const deleteNote = async (note: Note) => {
-    const ok = await props.confirm(
-      "删除笔记",
-      `将删除『${note.title}』。你可以在 6 秒内撤销。`,
-      "删除",
-      true,
-    );
-    if (!ok) return;
     try {
       await props.editWorkspace({ kind: "delete_note", id: note.id });
       if (edit.mode === "edit" && edit.id === note.id) {
@@ -376,7 +370,7 @@ export function NotesView(props: ViewProps) {
                   <Icon name="note" />
                 </span>
                 <div className="notes-row-body">
-                  <div className="prow-title" title={note.title}>
+                  <div className="prow-title" data-tip={note.title}>
                     {note.title}
                   </div>
                   <div className="prow-sub">{preview}</div>

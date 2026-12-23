@@ -50,19 +50,10 @@
 #v-usage .ubody {
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill-1) var(--clear);
   padding-right: var(--space-1);
 }
 
-#v-usage .ubody::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
 
-#v-usage .ubody::-webkit-scrollbar-thumb {
-  background: var(--fill-1);
-  border-radius: var(--r-xs);
-}
 
 #v-usage .utot b {
   font-variant-numeric: tabular-nums;

@@ -142,7 +142,7 @@ export function FilesDrawer({
             type="button"
             className={`wb-ft-row ${isActive ? "act" : ""}`.trim()}
             style={{ paddingLeft: `calc(var(--space-3) + ${depth} * var(--space-4))` }}
-            title={entry.is_dir ? entry.path : `${entry.path} (${formatSize(entry.size)})`}
+            data-tip={entry.is_dir ? entry.path : `${entry.path} (${formatSize(entry.size)})`}
             onClick={() =>
               entry.is_dir ? toggleDir(entry.path) : onSelectFile(entry.path)
             }

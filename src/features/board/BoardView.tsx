@@ -522,10 +522,10 @@ export function BoardView(props: BoardViewProps): JSX.Element {
           <div className="it1">
             <span className="sti">{renderStatusMark(task)}</span>
             <div className="it1-body">
-              <b title={task.title}>{task.title}</b>
+              <b data-tip={task.title}>{task.title}</b>
               <span className="it1-meta">
                 {task.unread && task.state !== "ask" && (
-                  <span className="udot" title="未读" />
+                  <span className="udot" data-tip="未读" />
                 )}
                 {badgeCls ? (
                   <span className={badgeCls}>
@@ -563,7 +563,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
 
         <div className="it4 board-item-actions">
           {task.state === "failed" && turn?.error ? (
-            <span className="board-err" title={turn.error}>
+            <span className="board-err" data-tip={turn.error}>
               {turn.error}
             </span>
           ) : task.files.length > 0 ? (

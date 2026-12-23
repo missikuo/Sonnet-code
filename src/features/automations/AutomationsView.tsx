@@ -530,7 +530,7 @@ export function AutomationsView(props: ViewProps) {
                     <span className={`st ${item.enabled ? "run" : ""}`} />
                   </span>
                   <div className="auto-row-body">
-                    <div className="prow-title" title={item.title}>
+                    <div className="prow-title" data-tip={item.title}>
                       {item.title}
                     </div>
                     <div className="prow-sub">
@@ -688,7 +688,7 @@ export function AutomationsView(props: ViewProps) {
               type="submit"
               className="btn pri"
               disabled={saving || saveBlockedByProfile}
-              title={saveBlockedByProfile ? "请先添加账号后再保存" : undefined}
+              data-tip={saveBlockedByProfile ? "请先添加账号后再保存" : undefined}
             >
               {saving && <Loader kind="coding" size={13} />}
               {saving ? "保存中…" : form.id ? "保存" : "创建"}
@@ -831,11 +831,11 @@ export function AutomationsView(props: ViewProps) {
                       <td className="auto-run-title-cell">
                         <b>{matchedTask.title}</b>
                         {matchedTask.state === "failed" && lastTurn?.error ? (
-                          <span className="auto-run-err" title={lastTurn.error}>
+                          <span className="auto-run-err" data-tip={lastTurn.error}>
                             {lastTurn.error}
                           </span>
                         ) : matchedTask.branch ? (
-                          <span className="auto-run-meta" title={matchedTask.branch}>
+                          <span className="auto-run-meta" data-tip={matchedTask.branch}>
                             {matchedTask.branch}
                           </span>
                         ) : null}

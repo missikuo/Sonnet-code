@@ -797,7 +797,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                 {win.error ?? (expired ? "等待更新" : "未知")}
               </b>
             )}
-            <span className="ulim-reset" title={resetTitle || undefined}>
+            <span className="ulim-reset" data-tip={resetTitle || undefined}>
               {reset}
             </span>
           </div>
@@ -908,7 +908,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           <button
             type="button"
             className="ib"
-            title="刷新用量"
+            data-tip="刷新用量"
             aria-label="刷新用量"
             disabled={refreshing}
             onClick={handleRefresh}
@@ -918,7 +918,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           <button
             type="button"
             className="ib"
-            title="关闭 (Esc)"
+            data-tip="关闭 (Esc)"
             aria-label="关闭"
             onClick={() => navigate("work")}
           >
