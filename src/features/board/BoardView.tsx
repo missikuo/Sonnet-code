@@ -7,6 +7,7 @@ import {
   type JSX,
   type MouseEvent,
 } from "react";
+import { TabList } from "../../components/ui";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -521,10 +522,10 @@ export function BoardView(props: BoardViewProps): JSX.Element {
           <div className="it1">
             <span className="sti">{renderStatusMark(task)}</span>
             <div className="it1-body">
-              <b title={task.title}>{task.title}</b>
+              <b data-tip={task.title}>{task.title}</b>
               <span className="it1-meta">
                 {task.unread && task.state !== "ask" && (
-                  <span className="udot" title="未读" />
+                  <span className="udot" data-tip="未读" />
                 )}
                 {badgeCls ? (
                   <span className={badgeCls}>
@@ -562,7 +563,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
 
         <div className="it4 board-item-actions">
           {task.state === "failed" && turn?.error ? (
-            <span className="board-err" title={turn.error}>
+            <span className="board-err" data-tip={turn.error}>
               {turn.error}
             </span>
           ) : task.files.length > 0 ? (
@@ -705,7 +706,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               disabled={busyTaskId === approvalModal.taskId}
               onClick={() => void submitApproval(approvalModal, "allow_once")}
             >
-              允许本次 <kbd style={{ color: "inherit", opacity: 0.72 }}>Y</kbd>
+              允许本次 <kbd className="kbd-hint">Y</kbd>
             </button>
           </div>
         </div>
@@ -725,7 +726,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
       </div>
 
       <div className="pbar">
-        <div className="ptabs" role="tablist" aria-label="看板筛选">
+        <TabList className="ptabs" label="看板筛选">
           {(
             [
               { value: "all", label: "全部" },
@@ -745,7 +746,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               {option.value === "ask" && counts.ask > 0 && <em>{counts.ask}</em>}
             </button>
           ))}
-        </div>
+        </TabList>
         {archivedCount > 0 && filter === "all" && (
           <div className="pchips">
             <button

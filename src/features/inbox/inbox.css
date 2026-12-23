@@ -24,7 +24,6 @@
   gap: var(--space-2);
   padding-right: var(--space-1);
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) var(--clear);
 }
 
 #v-inbox .rowl .li {
@@ -41,10 +40,8 @@
     box-shadow var(--duration-ui-fast);
 }
 
-@media (hover: hover) {
   #v-inbox .rowl .li:hover {
   background: var(--fill-4);
-}
 }
 
 #v-inbox .rowl .li.act {
@@ -57,16 +54,15 @@
   background: var(--content);
   border: 1px solid var(--border-3);
   border-radius: var(--r-lg);
-  padding: var(--space-7) var(--space-8);
+  padding: var(--inset-surface);
   height: fit-content;
   max-height: 100%;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) var(--clear);
 }
 
 .inbox-list-empty {
-  color: var(--muted);
+  color: var(--text-3);
   font-size: var(--fs-sm);
   padding: var(--space-6) var(--space-2);
   display: flex;
@@ -82,7 +78,7 @@
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3) var(--space-1);
   font-size: var(--fs-xs);
-  color: var(--faint);
+  color: var(--text-4);
   flex: none;
 }
 
@@ -90,7 +86,7 @@
   height: 22px;
   padding: 0 var(--space-2);
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .inbox-row-top {
@@ -115,7 +111,7 @@
 
 .inbox-snippet {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
   margin-top: var(--space-1);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -134,13 +130,13 @@
 
 .inbox-sec-label {
   font-size: var(--fs-xs);
-  color: var(--faint);
+  color: var(--text-4);
   margin: var(--space-6) 0 var(--space-2);
 }
 
 .inbox-detail-pre {
   font: var(--fs-xs)/1.8 var(--mono);
-  color: var(--fg2);
+  color: var(--text-2);
   margin: var(--space-3) 0 var(--space-3);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -150,22 +146,22 @@
 }
 
 .inbox-reply {
-  color: var(--fg2);
+  color: var(--text-2);
   max-width: 640px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-4);
 }
 
 .inbox-meta-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
+  gap: var(--space-2) var(--space-4);
   font-size: var(--fs-sm);
-  color: var(--muted);
-  margin-bottom: var(--space-5);
+  color: var(--text-3);
+  margin-bottom: var(--space-4);
 }
 
 .inbox-meta-item {
@@ -186,7 +182,7 @@
 }
 
 .inbox-denied-note {
-  color: var(--muted);
+  color: var(--text-3);
   font-size: var(--fs-sm);
   margin: var(--space-3) 0;
 }
@@ -202,7 +198,7 @@
 
 /* Guarantee crisp dark ink on primary approval CTA (matching WorkView) */
 #v-inbox .approve .btn.pri {
-  color: var(--onaccent);
+  color: var(--on-primary);
 }
 
 /* 列表较窄时，分支 · 账号 · 时间 一行显示，超出省略，避免「12 分 / 钟前」断行 */
@@ -256,6 +252,7 @@
   transition:
     background var(--dur-1) var(--ease-std),
     color var(--dur-1) var(--ease-std);
+  corner-shape: round;
 }
 
 .inbox-handled b {
@@ -267,11 +264,9 @@
   color: var(--success);
 }
 
-@media (hover: hover) {
   .inbox-handled:hover:not(:disabled) {
   background: var(--fill-3);
   color: var(--text);
-}
 }
 
 .inbox-handled:disabled {
@@ -309,11 +304,9 @@
   transform: rotate(180deg);
 }
 
-@media (hover: hover) {
   .inbox-expand:hover {
   background: var(--fill-2);
   color: var(--text);
-}
 }
 
 .inbox-inline {
@@ -401,10 +394,8 @@
   cursor: pointer;
 }
 
-@media (hover: hover) {
   .inbox-q-opt:hover {
   background: var(--fill-3);
-}
 }
 
 .inbox-q-opt.on {

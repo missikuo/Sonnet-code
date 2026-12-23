@@ -1,11 +1,8 @@
 /*
- * Sonnet 设计 token
- * - 颜色按 Qoder 分层：表面 / 文字 / 边框 / 主色 / 语义 / 运行态；
- *   值取自 Qoder 主题表的 forest-light、forest-dark、light-parchment、parchment-dark 列。
- * - 主题：data-theme="light|dark"；配色：data-palette="forest|parchment"（默认 forest）；
- *   外壳玻璃：data-glass="on|off"；对话：data-chat-font / data-chat-size / data-chat-width；
- *   视觉效果：data-visual-effects="off" 关闭装饰性动效（与 .nomotion 合并）。
- * - 旧变量名（--bg --fg --accent …）在文件末尾统一映射到新 token，feature css 无需改动。
+ * ⚠️ 自动生成，请勿手改。来源：src/styles/tokens.ts（pnpm tokens 重新生成）。
+ * 三层：primitive（--p-*，业务样式禁止直接引用）→ semantic → component。
+ * 主题：data-theme="light|dark"；配色：data-palette="forest|parchment"；
+ * 外壳玻璃：data-glass="on|off"；对话：data-chat-font / data-chat-size / data-chat-width。
  */
 @property --viewport-inset {
   syntax: '<length>';
@@ -17,168 +14,293 @@
   inherits: true;
   initial-value: 0px;
 }
-:root {
-  /* 字体 */
-  /* 拉丁字符用打包的 Instrument Sans / JetBrains Mono / Crimson Pro；中文交给系统字体。
-     中文回退要显式写出微软雅黑 UI：否则 Windows 上等宽字体里的中文会落到宋体。 */
-  --font: 'Instrument Sans Variable', 'Instrument Sans', 'Segoe UI',
-    'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC',
-    system-ui, sans-serif;
-  --mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Mono', Consolas,
-    'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', monospace;
-  --serif: 'Crimson Pro Variable', 'Crimson Pro', 'Noto Serif SC', 'Source Han Serif SC',
-    'Source Han Serif', 'Songti SC', 'SimSun', serif;
-  /* 品牌字标用衬线斜体 */
-  --brand-font: 'Source Serif 4', 'Georgia', serif;
 
-  /* 字号阶梯（整像素） */
-  --fs-2xs: 11px;
-  --fs-xs: 12px;
-  --fs-sm: 13px;
-  --fs-md: 14px;
-  --fs-lg: 16px;
-  --fs-xl: 20px;
-  --fs-2xl: 24px;
-  --fs-3xl: 32px;
-  /* 字重只用 400 / 500 / 600 */
+/* 1. primitive */
+:root {
+  --p-unit: 3px;
+  --p-space-3: 3px;
+  --p-space-6: 6px;
+  --p-space-9: 9px;
+  --p-space-12: 12px;
+  --p-space-18: 18px;
+  --p-space-24: 24px;
+  --p-space-30: 30px;
+  --p-space-36: 36px;
+  --p-space-48: 48px;
+  --p-space-60: 60px;
+  --p-space-72: 72px;
+  --p-space-90: 90px;
+  --p-radius-none: 0px;
+  --p-radius-line: 1px;
+  --p-radius-track: 2px;
+  --p-radius-xs: 3px;
+  --p-radius-sm: 6px;
+  --p-radius-md: 9px;
+  --p-radius-lg: 12px;
+  --p-radius-xl: 18px;
+  --p-fs-2xs: 11px;
+  --p-fs-xs: 12px;
+  --p-fs-sm: 13px;
+  --p-fs-md: 14px;
+  --p-fs-row-title: 15px;
+  --p-fs-lg: 16px;
+  --p-fs-xl: 20px;
+  --p-fs-2xl: 24px;
+  --p-dur-instant: 0ms;
+  --p-dur-fast: 120ms;
+  --p-dur-base: 160ms;
+  --p-dur-medium: 200ms;
+  --p-dur-slow: 220ms;
+  --p-dur-stream: 180ms;
+  --p-dur-chev: 150ms;
+  --p-dur-expand: 260ms;
+  --p-dur-press: 320ms;
+  --p-dur-nudge: 820ms;
+  --p-dur-spin: 900ms;
+  --p-dur-shine: 1000ms;
+  --p-dur-answer-dot: 1100ms;
+  --p-dur-pulse: 1400ms;
+  --p-dur-skeleton: 1500ms;
+  --p-dur-dot-stagger: 120ms;
+  --p-dur-skel-stagger: 50ms;
+  --p-dur-settle-bump: 500ms;
+  --p-dur-settle-nod: 700ms;
+  --p-dur-settle-took: 600ms;
+  --p-dur-glyph-frame: 180ms;
+  --p-dur-glyph-frame-slow: 540ms;
+  --p-dur-enter-menu: 360ms;
+  --p-dur-enter-menu-fade: 170ms;
+  --p-dur-enter-tip: 140ms;
+  --p-dur-enter-tip-fade: 100ms;
+  --p-dur-enter-panel: 180ms;
+  --p-dur-enter-panel-fade: 80ms;
+  --p-dur-stream-in: 400ms;
+  --p-dur-wait-delay: 300ms;
+  --p-dur-wait-in: 280ms;
+  --p-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --p-ease-out-strong: cubic-bezier(0.16, 1, 0.3, 1);
+  --p-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --p-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --p-ease-overshoot: cubic-bezier(0.3, 1.4, 0.4, 1);
+  --p-ease-settle-bump: cubic-bezier(0.3, 1.6, 0.4, 1);
+  --p-ease-settle-out: cubic-bezier(0.3, 0.9, 0.3, 1);
+  --p-ease-settle-fly: cubic-bezier(0.5, 0, 0.25, 1);
+  --p-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --p-ease-enter-bounce: cubic-bezier(0.2, 1.45, 0.35, 1);
+  --p-ease-enter-spring: linear(0, 0.0617, 0.2047, 0.3798, 0.5541, 0.708, 0.8325, 0.9253, 0.9888, 1.0278, 1.0478, 1.0542, 1.0518, 1.0446, 1.0352, 1.0256, 1.0171, 1.01, 1.0047, 1.0011, 1);
+  --p-z-below: -1;
+  --p-z-raised: 1;
+  --p-z-sticky: 2;
+  --p-z-float: 3;
+  --p-z-resizer: 6;
+  --p-z-terminal: 8;
+  --p-z-drawer-scrim: 10;
+  --p-z-drawer: 11;
+  --p-z-modal: 18;
+  --p-z-popover: 20;
+  --p-z-scrim: 25;
+  --p-z-dialog: 26;
+  --p-z-palette: 30;
+  --p-z-toast: 40;
+  --p-z-tooltip: 45;
+  --p-z-onboard: 50;
+  --p-z-chrome: 60;
+  --p-z-drag: 100;
+}
+
+/* 2. semantic */
+:root {
+  --font: 'Instrument Sans Variable', 'Instrument Sans', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Mono', Consolas, 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', monospace;
+  --serif: 'Crimson Pro Variable', 'Crimson Pro', 'Noto Serif SC', 'Source Han Serif SC', 'Source Han Serif', 'Songti SC', 'SimSun', serif;
+  --brand-font: 'Source Serif 4', 'Georgia', serif;
   --fw-regular: 400;
   --fw-medium: 500;
   --fw-semibold: 600;
-  /* 行高 */
   --lh-tight: 1.25;
   --lh-small: 1.45;
   --lh-ui: 1.5;
   --lh-chat: 1.65;
-  /* 字间距：≥20px 用 -0.01em，其余 0 */
   --ls-display: -0.01em;
-  --ls-normal: 0;
-
-  /* 对话：字体 / 字号 / 宽度 */
   --chat-font: var(--font);
   --chat-fs: var(--fs-md);
   --chat-width: 768px;
-
-  /* 圆角 */
-  --r-none: 0;
-  --r-line: 1px;
-  --r-track: 2px;
-  --r-xs: 4px;
-  --r-sm: 6px;
-  --r-md: 9px;
-  --r-lg: 12px;
-  --r-xl: 18px;
-  --r-composer: calc(var(--r-md) + var(--composer-inset));
-  --r-dialog: calc(var(--r-sm) + var(--dialog-inset));
-  --curve: superellipse(1.25);
+  --unit: var(--p-unit);
+  --hairline: 1px;
+  --fs-2xs: var(--p-fs-2xs);
+  --fs-xs: var(--p-fs-xs);
+  --fs-sm: var(--p-fs-sm);
+  --fs-md: var(--p-fs-md);
+  --fs-row-title: var(--p-fs-row-title);
+  --fs-lg: var(--p-fs-lg);
+  --fs-xl: var(--p-fs-xl);
+  --fs-2xl: var(--p-fs-2xl);
+  --space-1: var(--p-space-3);
+  --space-2: var(--p-space-6);
+  --space-3: var(--p-space-9);
+  --space-4: var(--p-space-12);
+  --space-6: var(--p-space-18);
+  --space-8: var(--p-space-24);
+  --space-10: var(--p-space-30);
+  --space-12: var(--p-space-36);
+  --space-16: var(--p-space-48);
+  --space-20: var(--p-space-60);
+  --space-24: var(--p-space-72);
+  --space-30: var(--p-space-90);
+  --inset-surface: var(--space-6);
+  --inset-card: var(--space-4);
+  --inset-group: var(--space-2);
+  --inset-tight: var(--space-1);
+  --gap-surface: var(--inset-surface);
+  --gap-card: var(--inset-card);
+  --gap-group: var(--inset-group);
+  --gap-tight: var(--inset-tight);
+  --r-none: var(--p-radius-none);
+  --r-line: var(--p-radius-line);
+  --r-track: var(--p-radius-track);
+  --r-xs: var(--p-radius-xs);
+  --r-sm: var(--p-radius-sm);
+  --r-md: var(--p-radius-md);
+  --r-lg: var(--p-radius-lg);
+  --r-xl: var(--p-radius-xl);
   --r-full: 999px;
   --r-circle: 50%;
-  /* 旧名别名（过渡用） */
-  --r: var(--r-sm);
-  --r-popover: var(--r-lg);
-  --r-menu-item: max(var(--r-xs), calc(var(--r-popover) - var(--menu-inset)));
-  --rl: var(--r-md);
-  --r-card: var(--r-lg);
-  --r-comp-mini: var(--r-lg);
-  --r-panel: var(--r-xl);
-  --r-pill: var(--r-full);
+  --r-floor: 0px;
+  --dur-1: var(--p-dur-fast);
+  --dur-2: var(--p-dur-base);
+  --dur-3: var(--p-dur-medium);
+  --dur-4: var(--p-dur-slow);
+  --dur-theme: var(--dur-2);
+  --dur-stream: var(--p-dur-stream);
+  --dur-chev: var(--p-dur-chev);
+  --dur-nudge: var(--p-dur-nudge);
+  --dur-spin: var(--p-dur-spin);
+  --dur-shine: var(--p-dur-shine);
+  --dur-answer-dot: var(--p-dur-answer-dot);
+  --dur-dot-stagger: var(--p-dur-dot-stagger);
+  --dur-pulse: var(--p-dur-pulse);
+  --dur-skeleton: var(--p-dur-skeleton);
+  --dur-skel-stagger: var(--p-dur-skel-stagger);
+  --ease-out: var(--p-ease-out);
+  --ease-out-strong: var(--p-ease-out-strong);
+  --ease-in: var(--p-ease-in);
+  --ease-in-out: var(--p-ease-in-out);
+  --ease-std: var(--ease-in-out);
+  --ease-expo: var(--ease-out-strong);
+  --ease-overshoot: var(--p-ease-overshoot);
+  --enter-shift: 5px;
+  --ease-enter: var(--p-ease-enter);
+  --ease-enter-bounce: var(--p-ease-enter-bounce);
+  --ease-enter-spring: var(--p-ease-enter-spring);
+  --dur-enter-menu: var(--p-dur-enter-menu);
+  --dur-enter-menu-fade: var(--p-dur-enter-menu-fade);
+  --dur-enter-tip: var(--p-dur-enter-tip);
+  --dur-enter-tip-fade: var(--p-dur-enter-tip-fade);
+  --dur-enter-panel: var(--p-dur-enter-panel);
+  --dur-enter-panel-fade: var(--p-dur-enter-panel-fade);
+  --dur-stream-in: var(--p-dur-stream-in);
+  --dur-wait-delay: var(--p-dur-wait-delay);
+  --dur-wait-in: var(--p-dur-wait-in);
+  --enter-squash-main: 0.86;
+  --enter-squash-cross: 0.96;
+  --enter-offset-menu: var(--space-2);
+  --enter-offset-tip: 4px;
+  --enter-offset-panel: 8px;
+  --stream-blur: 1.5px;
+  --z-below: var(--p-z-below);
+  --z-raised: var(--p-z-raised);
+  --z-sticky: var(--p-z-sticky);
+  --z-float: var(--p-z-float);
+  --z-resizer: var(--p-z-resizer);
+  --z-terminal: var(--p-z-terminal);
+  --z-drawer-scrim: var(--p-z-drawer-scrim);
+  --z-drawer: var(--p-z-drawer);
+  --z-modal: var(--p-z-modal);
+  --z-popover: var(--p-z-popover);
+  --z-scrim: var(--p-z-scrim);
+  --z-dialog: var(--p-z-dialog);
+  --z-palette: var(--p-z-palette);
+  --z-toast: var(--p-z-toast);
+  --z-tooltip: var(--p-z-tooltip);
+  --z-onboard: var(--p-z-onboard);
+  --z-chrome: var(--p-z-chrome);
+  --z-drag: var(--p-z-drag);
+  --clear: transparent;
+  --mask-ink: #000;
+  --volta-deep: #b84635;
+  --volta-light: #d98268;
+  --swatch-forest-shell: #f6f6f6;
+  --swatch-forest-content: #ffffff;
+  --swatch-forest-accent: #4b6f5a;
+  --swatch-parchment-shell: #f3f1ec;
+  --swatch-parchment-content: #ffffff;
+  --swatch-parchment-accent: #c96442;
+}
 
-  /* 间距 */
-  --unit: 3px;
-  --space-1: var(--unit);
-  --space-2: calc(2 * var(--unit));
-  --space-3: calc(3 * var(--unit));
-  --space-4: calc(4 * var(--unit));
-  --space-5: calc(5 * var(--unit));
-  --space-6: calc(6 * var(--unit));
-  --space-7: calc(7 * var(--unit));
-  --space-8: calc(8 * var(--unit));
-  --space-9: calc(9 * var(--unit));
-  --space-10: calc(10 * var(--unit));
-  --space-11: calc(11 * var(--unit));
-  --space-12: calc(12 * var(--unit));
-  --space-13: calc(13 * var(--unit));
-  --space-15: calc(15 * var(--unit));
-  --space-16: calc(16 * var(--unit));
-  --space-17: calc(17 * var(--unit));
-  --space-19: calc(19 * var(--unit));
-  --space-23: calc(23 * var(--unit));
-  --space-24: calc(24 * var(--unit));
-  --space-29: calc(29 * var(--unit));
-  --menu-inset: var(--space-2);
-  --composer-inset: var(--space-4);
-  --dialog-inset: var(--space-6);
+/* 3. component */
+:root {
+  --control-h: 28px;
+  --control-h-sm: 24px;
+  --control-h-xs: 20px;
+  --titlebar-h: 40px;
+  --side-w: 280px;
+  --insp-w: 280px;
+  --shell-gap: var(--space-2);
+  --terminal-height: 201px;
   --viewport-inset: var(--space-4);
   --overlay-width: calc(100vw - 2 * var(--viewport-inset));
   --overlay-height: calc(100vh - 2 * var(--viewport-inset));
-  --terminal-height: 201px;
-  --hairline: 1px;
-  --fs-row-title: 15px;
-
-  /* 窗口骨架尺寸 */
-  --shell-gap: var(--space-2);
-  --side-w: 280px;
-  --insp-w: 280px;
-  --titlebar-h: 40px;
-
-  /* 动效 */
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ease-std: cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-1: 120ms;
-  --dur-2: 160ms;
-  --dur-3: 200ms;
-  --dur-4: 220ms;
-  /* 入场：只做 opacity + 3–8px 位移 */
-  --enter-shift: 5px;
-  /* 对话流 */
-  --dur-stream: 180ms; /* 新块淡入上浮 */
-  --dur-chev: 150ms; /* 折叠箭头旋转 */
-  --dur-nudge: 820ms; /* 运行中箭头 ±1px 轻晃 */
-  --dur-spin: 900ms; /* 步骤小 spinner 一圈 */
-  --dur-shine: 1000ms; /* ShinyText 扫光 */
-  --dur-answer-dot: 1100ms; /* 回答前三点跳动 */
-  --dur-dot-stagger: 120ms;
-  --dur-pulse: 1400ms; /* 等你回应呼吸点 */
-  --dur-skeleton: 1500ms; /* 骨架屏呼吸 */
-  --dur-skel-stagger: 50ms;
-  --dur-theme: var(--dur-2);
-  /* 旧名别名 */
-  --e1: var(--ease-std);
-  --e2: var(--ease-expo);
+  --menu-inset: var(--inset-group);
+  --menu-offset: var(--space-2);
+  --r-popover: calc(var(--r-sm) + var(--menu-inset));
+  --r-menu-item: max(var(--r-floor), calc(var(--r-popover) - var(--menu-inset)));
+  --r-group: calc(var(--r-sm) + var(--inset-group));
+  --r-group-inner: max(var(--r-floor), calc(var(--r-group) - var(--inset-group)));
+  --r-settings: calc(var(--r-md) + var(--space-3));
+  --dialog-inset: var(--inset-surface);
+  --r-dialog: calc(var(--r-sm) + var(--dialog-inset));
+  --r-dialog-inner: max(var(--r-floor), calc(var(--r-dialog) - var(--dialog-inset)));
+  --composer-inset: var(--inset-card);
+  --r-composer: calc(var(--r-md) + var(--composer-inset));
+  --r-composer-inner: max(var(--r-floor), calc(var(--r-composer) - var(--composer-inset)));
+  --card-inset: var(--inset-card);
+  --r-card: var(--r-lg);
+  --r-card-inner: max(var(--r-floor), calc(var(--r-card) - var(--card-inset)));
+  --r-comp-mini: var(--r-lg);
+  --seg-inset: var(--inset-tight);
+  --r-seg: var(--r-md);
+  --r-seg-item: max(var(--r-floor), calc(var(--r-seg) - var(--seg-inset)));
+  --toolbar-inset: var(--inset-tight);
+  --r-toolbar: var(--r-md);
+  --r-toolbar-item: max(var(--r-floor), calc(var(--r-toolbar) - var(--toolbar-inset)));
+  --tooltip-inset: var(--space-1) var(--space-3);
+  --toast-inset: var(--inset-group);
+  --r-toast: calc(var(--r-sm) + var(--toast-inset));
+  --corner-shape: squircle;
+  --delay-tooltip: 500ms;
+  --r: var(--r-sm);
+  --rl: var(--r-md);
+  --r-pill: var(--r-full);
   --duration-none: 0ms;
   --duration-pop: var(--dur-1);
   --duration-ui-fast: var(--dur-1);
   --duration-ui-chev: var(--dur-2);
   --duration-view: var(--dur-2);
-  --duration-press: 320ms;
+  --duration-press: var(--p-dur-press);
   --duration-settle-transition: var(--dur-3);
-  --duration-settle-expand: 260ms;
+  --duration-settle-expand: var(--p-dur-expand);
   --duration-settle-ghost: var(--dur-4);
-  --duration-settle-bump: 500ms;
-  --duration-settle-nod: 700ms;
-  --duration-settle-took: 600ms;
-  --ease-settle-spring: cubic-bezier(0.3, 1.4, 0.4, 1);
-  --ease-settle-bump: cubic-bezier(0.3, 1.6, 0.4, 1);
-  --ease-settle-out: cubic-bezier(0.3, 0.9, 0.3, 1);
-  --ease-settle-fly: cubic-bezier(0.5, 0, 0.25, 1);
-  --ease-settle-collapse: var(--ease-std);
-  /* Poetic Glyphs 状态字形：逐帧切换，无缓动 */
+  --duration-settle-bump: var(--p-dur-settle-bump);
+  --duration-settle-nod: var(--p-dur-settle-nod);
+  --duration-settle-took: var(--p-dur-settle-took);
   --duration-glyph-frame: 180ms;
   --duration-glyph-frame-slow: 540ms;
   --duration-ms: 1ms;
-  /* Volta 品牌朱红：仅用于品牌标识的转折笔，不用于状态 */
-  --volta-deep: #b84635;
-  --volta-light: #d98268;
-  --delay-tooltip: 450ms;
-
-  --clear: transparent;
-  --mask-ink: #000;
-  --c-bg: #d8e3e7;
-  --c-ink: #617172;
-  --c-pri: #92b3a5;
-  --c-acc: var(--accent);
-  --c-aux: #5e616d;
-  --pri: var(--c-pri);
+  --ease-settle-spring: var(--ease-overshoot);
+  --ease-settle-bump: var(--p-ease-settle-bump);
+  --ease-settle-out: var(--p-ease-settle-out);
+  --ease-settle-fly: var(--p-ease-settle-fly);
+  --ease-settle-collapse: var(--ease-in-out);
 }
 
 :root[data-chat-font='serif'] {
@@ -194,10 +316,10 @@
   --chat-width: 968px;
 }
 
-/* 配色：森林 Forest（默认） */
+/* 主题色：森林 Forest（默认） */
 [data-theme='light'] {
-  --brand-turn: var(--volta-deep);
   color-scheme: light;
+  --brand-turn: var(--volta-deep);
   --window: #ffffff;
   --shell-solid: #f6f6f6;
   --content: #ffffff;
@@ -213,17 +335,14 @@
   --sidebar-active: #00000012;
   --sidebar-hover: #00000012;
   --switch-off: #00000012;
-
   --text: #141414;
   --text-2: #636261;
   --text-3: #797876;
   --text-4: #9e9d9c;
-
   --border-1: #bcbbba;
   --border-2: #dddddd;
   --border-3: #e6e6e6;
   --border-4: #eeeeee;
-
   --primary: #4b6f5a;
   --primary-hover: #436651;
   --primary-active: #3a5747;
@@ -232,7 +351,6 @@
   --primary-border: #d5dbd8;
   --on-primary: #fdfdfd;
   --link: #4d9868;
-
   --success: #579b6e;
   --success-bg: #ebf7f0;
   --success-border: #b3ddc2;
@@ -242,21 +360,16 @@
   --warning: #efb041;
   --warning-bg: #fefbe8;
   --warning-border: #fbe6c3;
-  /* 文字用的警告色：Qoder 的 #efb041 在白底上对比度不足，正文里压暗一些 */
   --warning-text: color-mix(in srgb, var(--warning) 62%, #5a3a00);
   --info: #3b81e9;
   --info-bg: #e9f6fe;
   --info-border: #bae2fc;
-
   --run-fg: #67ca8c;
   --run-bg: #eff9f2;
   --run-stop: #8ee4a2;
-
   --shadow-border: 0 0 0 1px #0000000f, 0 1px 2px -1px #0000000f, 0 2px 4px 0 #0000000a;
-  --shadow-raised: 0 1px 3px #0000000a, inset 0 0 0 1px #0000000f, inset 0 -1px 0 #0000001a,
-    inset 0 1px 0 #ffffff26;
+  --shadow-raised: 0 1px 3px #0000000a, inset 0 0 0 1px #0000000f, inset 0 -1px 0 #0000001a, inset 0 1px 0 #ffffff26;
   --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04);
-
   --dither: rgba(20, 20, 20, 0.06);
   --scrim: rgba(12, 14, 13, 0.32);
   --u-pi: #aa4520;
@@ -267,10 +380,9 @@
   --ct: #1f6aa3;
   --cf: #8a5d00;
 }
-
 [data-theme='dark'] {
-  --brand-turn: var(--volta-light);
   color-scheme: dark;
+  --brand-turn: var(--volta-light);
   --window: #242624;
   --shell-solid: #242624;
   --content: #191b1a;
@@ -286,17 +398,14 @@
   --sidebar-active: color-mix(in srgb, #2d332e 88%, white);
   --sidebar-hover: color-mix(in srgb, #2d332e 92%, white);
   --switch-off: color-mix(in srgb, #363d37 72%, white);
-
   --text: #d9dcd9;
   --text-2: #b3bab4;
   --text-3: #949d96;
   --text-4: #8a948c;
-
   --border-1: #4b554d;
   --border-2: #404842;
   --border-3: #363c37;
   --border-4: #2b302c;
-
   --primary: #4d9c61;
   --primary-hover: #62ad78;
   --primary-active: #428955;
@@ -305,7 +414,6 @@
   --primary-border: #335942;
   --on-primary: #080807;
   --link: #8ee5a1;
-
   --success: #73cd94;
   --success-bg: #14261c;
   --success-border: #335942;
@@ -319,18 +427,12 @@
   --info: #0b83f1;
   --info-bg: #1a2838;
   --info-border: #2a4050;
-
-  /* 由 forest-dark 的 success 系推导 */
   --run-fg: #73cd94;
   --run-bg: #14261c;
   --run-stop: #62ad78;
-
   --shadow-border: 0 0 0 1px #ffffff14;
-  --shadow-raised: 0 1px 1px color-mix(in srgb, #0000004d 80%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, #ffffff26 33%, transparent),
-    inset 0 1px 0 color-mix(in srgb, #ffffff26 47%, transparent);
+  --shadow-raised: 0 1px 1px color-mix(in srgb, #0000004d 80%, transparent), inset 0 0 0 1px color-mix(in srgb, #ffffff26 33%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff26 47%, transparent);
   --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
-
   --dither: rgba(217, 220, 217, 0.045);
   --scrim: rgba(0, 0, 0, 0.55);
   --u-pi: #f49a73;
@@ -342,10 +444,10 @@
   --cf: #f0d08a;
 }
 
-/* 配色：羊皮纸 Parchment */
+/* 主题色：羊皮纸 Parchment */
 [data-theme='light'][data-palette='parchment'] {
   --window: #fdfcfa;
-  --shell-solid: #f3f1ec; /* Qoder 原值 #ffffffbd 依赖透明窗口；不透明时取等效色 */
+  --shell-solid: #f3f1ec;
   --content: #ffffff;
   --layout: #fbfbfa;
   --elevated: #f6f5f3;
@@ -358,17 +460,14 @@
   --sidebar-active: #00000012;
   --sidebar-hover: #0000000a;
   --switch-off: #e9e8e5;
-
   --text: #202116;
   --text-2: #4a463c;
   --text-3: #6b665c;
   --text-4: #a7a49b;
-
   --border-1: #d4cfc6;
   --border-2: #e5e1d9;
   --border-3: #ede9e2;
   --border-4: #f3efe8;
-
   --primary: #c96442;
   --primary-hover: #b24e32;
   --primary-active: #a9432a;
@@ -377,7 +476,6 @@
   --primary-border: #f2c7b6;
   --on-primary: #fff9f4;
   --link: #c96442;
-
   --success: #5a7a5e;
   --success-bg: #eef2ed;
   --success-border: #c5d4c4;
@@ -392,7 +490,6 @@
   --info-bg: #e9f6fe;
   --info-border: #bae2fc;
 }
-
 [data-theme='dark'][data-palette='parchment'] {
   --window: #151310;
   --shell-solid: #292017;
@@ -408,17 +505,14 @@
   --sidebar-active: color-mix(in srgb, #302b26 88%, white);
   --sidebar-hover: color-mix(in srgb, #302b26 92%, white);
   --switch-off: color-mix(in srgb, #3b352f 72%, white);
-
   --text: #f1ece5;
   --text-2: #c2b7ac;
   --text-3: #8e8175;
   --text-4: #665b52;
-
   --border-1: #4b433b;
   --border-2: #413a33;
   --border-3: #352f2a;
   --border-4: #292520;
-
   --primary: #e08a68;
   --primary-hover: #eea184;
   --primary-active: #e79576;
@@ -427,7 +521,6 @@
   --primary-border: #704233;
   --on-primary: #1b0e09;
   --link: #e79576;
-
   --success: #73cd94;
   --success-bg: #14261c;
   --success-border: #335942;
@@ -443,94 +536,20 @@
   --info-border: #2a4050;
 }
 
-/* 外壳 / 焦点 / 弹层（所有配色共用） */
+/* 依赖主题色的派生令牌 */
 [data-theme] {
   --shell: var(--shell-solid);
   --shadow-focus: 0 0 0 1px var(--border-2), 0 0 0 3px var(--border-4);
   --shadow-pop: var(--shadow-border), var(--shadow-float);
-}
-/* 玻璃外壳：只作用于侧栏 / 外壳，正文卡保持不透明 */
-[data-theme][data-glass='on'] {
-  --shell-glass: color-mix(in srgb, var(--shell-solid) 64%, transparent);
-  --shell-blur: blur(16px) saturate(1.1);
-}
-
-/* 对话流 / 输入框 */
-[data-theme] {
-  /* 用户消息通栏底色：由 primary-bg 系推导（forest 亮 ≈ #EDF0EE） */
   --user-bg: color-mix(in srgb, var(--primary-bg-hover) 55%, var(--primary-bg));
-  /* 思考 / 工具展开卡片、输入框：亮色白底，暗色抬一层 */
   --act-card: var(--content);
   --composer-bg: var(--content);
-  /* 运行状态条文字：run-fg 压一点正文色，保证浅绿底上可读；扫光高光色 */
   --run-ink: color-mix(in srgb, var(--run-fg) 55%, var(--text));
   --run-shine: var(--run-fg);
   --spin-track: color-mix(in srgb, var(--text-3) 25%, transparent);
   --stop-ink: var(--content);
-}
-[data-theme='dark'] {
-  --user-bg: color-mix(in srgb, var(--primary-bg) 55%, var(--fill-3));
-  --act-card: var(--elevated);
-  --composer-bg: var(--elevated);
-  --run-ink: var(--run-fg);
-  --run-shine: color-mix(in srgb, var(--run-fg) 35%, white);
-  --stop-ink: var(--content);
-}
-
-/* 旧变量名 → 新 token */
-[data-theme] {
-  --bg: var(--content);
-  --canvas: var(--shell);
-  --sb-bg: var(--shell);
-  --sb-line: var(--border-3);
-  --line: var(--border-3);
-  --sb-pill: var(--sidebar-active);
-  --sb-pill-hover: var(--sidebar-hover);
-  --sb-tree: var(--border-2);
-  --sb-sec: var(--text-4);
-  --card-bg: var(--elevated);
-  --card-bg2: var(--raised);
-  --card-bd: var(--border-3);
-  --fg: var(--text);
-  --fg2: var(--text-2);
-  --muted: var(--text-3);
-  --faint: var(--text-4);
-  --fill: var(--fill-2);
-  --fill2: var(--fill-1);
-  --hover: var(--fill-2);
-  --tier1: var(--content);
-  --tier2: var(--fill-3);
-  --pop: var(--elevated);
-  --popsh: var(--shadow-pop);
-  --accent: var(--primary);
-  --onaccent: var(--on-primary);
-  --accentbg: var(--primary-bg);
-  --pribg: var(--primary-bg);
-  --prifg: var(--text);
-  --aux: var(--text-3);
-  --ok: var(--success);
-  --okbg: var(--success-bg);
-  --ok-border: var(--success-border);
-  --warn: var(--warning-text);
-  --warnbg: var(--warning-bg);
-  --bad: var(--error);
-  --badbg: var(--error-bg);
-  /* diff：add/del 底、gutter、标记直接用 success/error 三档 */
-  --addbg: var(--success-bg);
-  --delbg: var(--error-bg);
-  --add-gutter: var(--success-border);
-  --del-gutter: var(--error-border);
-  --sb-glow: var(--border-4);
-  --lf: var(--primary-border);
-  --qa-bg: var(--content);
-  --px-ink: var(--text-2);
-  --px-dim: var(--text-4);
-  --px-accent: var(--primary);
-  --px-warn: var(--warning);
-  --px-ok: var(--success);
-  --px-bad: var(--error);
-  --u-total: var(--text-2);
-
+  --scrollbar-thumb: color-mix(in srgb, var(--text-3) 32%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--text-3) 50%, transparent);
   --shadow-control: inset 0 0 0 1px var(--border-1);
   --shadow-checkbox: inset 0 0 0 1px var(--border-1);
   --shadow-composer-focus: var(--shadow-focus);
@@ -540,60 +559,56 @@
   --shadow-settle-over: inset 0 0 0 1.5px var(--primary);
   --shadow-thseg: var(--shadow-raised);
   --shadow-terminal: 0 -20px 40px var(--content);
-  --shadow-side: none;
   --shadow-ghost: var(--shadow-border);
   --shadow-ghost-lift: var(--shadow-border), var(--shadow-float);
   --shadow-composer: var(--shadow-border);
   --shadow-comp-mini: var(--shadow-border), var(--shadow-float);
-  --shadow-sseg: var(--shadow-raised);
-  --review-sticky: color-mix(in srgb, var(--content) 84%, var(--clear));
-  --review-ln-add-bg: color-mix(in srgb, var(--success-border) 55%, var(--success-bg));
-  --review-ln-del-bg: color-mix(in srgb, var(--error-border) 55%, var(--error-bg));
-  --inbox-act-border: color-mix(in srgb, var(--primary) 45%, var(--border-3));
-  --inbox-act-ring: 0 0 0 1px color-mix(in srgb, var(--primary) 18%, var(--clear));
   --shadow-ring-border-4: inset 0 0 0 1px var(--border-4);
   --shadow-ring-content: 0 0 0 2px var(--content);
   --shadow-ring-outer-2: 0 0 0 1px var(--border-2);
   --shadow-set-divider: inset -1px 0 0 var(--border-4);
   --shadow-set-search-focus: inset 0 0 0 1px var(--border-2), var(--shadow-focus);
   --shadow-todo-dot: inset 0 0 0 1.25px var(--border-1);
-  --ulim-fill-mid: color-mix(in srgb, var(--warn) 84%, var(--text-3));
-  --ascii-bg-mask:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--canvas) 35%, transparent) 0%,
-      transparent 14%,
-      transparent 86%,
-      color-mix(in srgb, var(--canvas) 35%, transparent) 100%
-    ),
-    radial-gradient(
-      ellipse 62% 70% at 52% 48%,
-      color-mix(in srgb, var(--canvas) 82%, transparent) 0%,
-      color-mix(in srgb, var(--canvas) 55%, transparent) 60%,
-      color-mix(in srgb, var(--canvas) 18%, transparent) 100%
-    );
-  --volta-deep: #b84635;
-  --swatch-forest-shell: #f6f6f6;
-  --swatch-forest-content: #ffffff;
-  --swatch-forest-accent: #4b6f5a;
-  --swatch-parchment-shell: #f3f1ec;
-  --swatch-parchment-content: #ffffff;
-  --swatch-parchment-accent: #c96442;
+  --review-sticky: color-mix(in srgb, var(--content) 84%, var(--clear));
+  --review-ln-add-bg: color-mix(in srgb, var(--success-border) 55%, var(--success-bg));
+  --review-ln-del-bg: color-mix(in srgb, var(--error-border) 55%, var(--error-bg));
+  --ulim-fill-mid: color-mix(in srgb, var(--warning-text) 84%, var(--text-3));
+  --ascii-bg-mask: linear-gradient(180deg, color-mix(in srgb, var(--shell) 35%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--shell) 35%, transparent) 100%), radial-gradient(ellipse 62% 70% at 52% 48%, color-mix(in srgb, var(--shell) 82%, transparent) 0%, color-mix(in srgb, var(--shell) 55%, transparent) 60%, color-mix(in srgb, var(--shell) 18%, transparent) 100%);
+}
+[data-theme='dark'] {
+  --user-bg: color-mix(in srgb, var(--primary-bg) 55%, var(--fill-3));
+  --act-card: var(--elevated);
+  --composer-bg: var(--elevated);
+  --run-ink: var(--run-fg);
+  --run-shine: color-mix(in srgb, var(--run-fg) 35%, white);
+}
+[data-theme][data-glass='on'] {
+  --shell-glass: color-mix(in srgb, var(--shell-solid) 64%, transparent);
+  --shell-blur: blur(16px) saturate(1.1);
 }
 
+/* 连续曲率圆角：支持 corner-shape 的 WebView2 / Chromium 上把所有圆角换成 squircle；
+   胶囊与圆形（--r-full / --r-circle）在组件层用 corner-shape: round 还原。 */
+@supports (corner-shape: squircle) {
+  :where(*, *::before, *::after) {
+    corner-shape: var(--corner-shape);
+  }
+}
+
+/* 首帧底色（index.html 同步加载本文件，避免启动闪白） */
 html {
   background: var(--shell-solid);
 }
 
-/* 主题 / 配色切换：160ms 颜色过渡（由 App 在切换瞬间加上 .theming） */
+/* 主题 / 配色切换：颜色过渡（由 App 在切换瞬间加上 .theming） */
 html.theming,
 html.theming *,
 html.theming *::before,
 html.theming *::after {
   transition:
-    background-color var(--dur-theme) var(--ease-std),
-    border-color var(--dur-theme) var(--ease-std),
-    color var(--dur-theme) var(--ease-std),
-    fill var(--dur-theme) var(--ease-std),
-    box-shadow var(--dur-theme) var(--ease-std) !important;
+    background-color var(--dur-theme) var(--ease-in-out),
+    border-color var(--dur-theme) var(--ease-in-out),
+    color var(--dur-theme) var(--ease-in-out),
+    fill var(--dur-theme) var(--ease-in-out),
+    box-shadow var(--dur-theme) var(--ease-in-out) !important;
 }

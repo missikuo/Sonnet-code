@@ -150,7 +150,7 @@ export function Picker({
                   }
                   aria-checked={entry.checked}
                   disabled={entry.disabled}
-                  title={entry.label}
+                  data-tip={entry.label}
                   onClick={() => choose(entry)}
                 >
                   {entry.icon}

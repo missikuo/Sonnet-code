@@ -20,7 +20,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
 } from "react";
 import {
   Dialog,
@@ -398,7 +397,7 @@ export default function App() {
   const reportError = useCallback(
     (error: unknown) => {
       const msg = error instanceof Error ? error.message : String(error);
-      notify(msg, undefined, { force: true });
+      notify(msg, undefined, { force: true, tone: "error" });
     },
     [notify],
   );
@@ -2098,13 +2097,13 @@ export default function App() {
           size={isChild ? 13 : 14}
         />
       ) : item.state === "wait" ? (
-        <span className="st-wait-ic" title="排队中" />
+        <span className="st-wait-ic" data-tip="排队中" />
       ) : item.state === "draft" ? (
-        <span className="st-draft-ic" title="草稿" />
+        <span className="st-draft-ic" data-tip="草稿" />
       ) : prof ? (
         <ProviderLogo provider={prof.provider} size={isChild ? 13 : 15} />
       ) : (
-        <span className="st-done" title="已完成">
+        <span className="st-done" data-tip="已完成">
           <svg viewBox="0 0 10 10" aria-hidden="true">
             <path d="M2 5.2l2.1 2.1L8 3.2" />
           </svg>
@@ -2649,19 +2648,6 @@ export default function App() {
     [],
   );
 
-  const dragBarStyle: CSSProperties = {
-    position: "fixed",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 48,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    zIndex: 60,
-    WebkitAppRegion: "drag",
-  } as CSSProperties;
-
   const windowControls = <WindowControls onError={reportError} />;
 
   // 输入框下方的一行 meta（审阅页则贴在正文卡底部）：
@@ -2730,7 +2716,7 @@ export default function App() {
       {isOnboarding ? (
         <>
           {isTauri() && (
-            <div data-tauri-drag-region style={dragBarStyle}>
+            <div data-tauri-drag-region className="window-dragbar">
               {windowControls}
             </div>
           )}

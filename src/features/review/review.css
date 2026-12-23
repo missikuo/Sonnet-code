@@ -37,7 +37,6 @@
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) var(--clear);
 }
 
 .rv-list .frow {
@@ -56,7 +55,7 @@
 }
 
 .rv-list .frow .cb.on {
-  background-color: var(--accent);
+  background-color: var(--primary);
 }
 
 .rv-file-btn {
@@ -87,19 +86,19 @@
 }
 
 .rv-list .frow em.D {
-  color: var(--bad);
+  color: var(--error);
 }
 
 .rv-list .frow .rv-stats {
   font: var(--fs-2xs) var(--mono);
-  color: var(--faint);
+  color: var(--text-4);
   flex: none;
   display: inline-flex;
   gap: var(--space-1);
 }
 
 .rv-list-empty {
-  color: var(--muted);
+  color: var(--text-3);
   font-size: var(--fs-xs);
   padding: var(--space-6) var(--space-2);
   display: flex;
@@ -109,11 +108,11 @@
 }
 
 .rv-ok {
-  color: var(--ok);
+  color: var(--success);
 }
 
 .rv-bad {
-  color: var(--bad);
+  color: var(--error);
 }
 
 .rv-dpane {
@@ -123,15 +122,14 @@
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) var(--clear);
   padding-right: var(--space-2);
 }
 
 .rv-dpane .dtitle {
   position: sticky;
   top: 0;
-  z-index: 2;
-  background: var(--bg);
+  z-index: var(--z-sticky);
+  background: var(--content);
   background: var(--review-sticky);
   /* 标题条有底色，左右留白，避免文件名贴边 */
   padding: var(--space-3) var(--space-4);
@@ -151,7 +149,7 @@
 
 .rv-dpane .dtitle .rv-title-stats {
   font: var(--fs-xs) var(--mono);
-  color: var(--muted);
+  color: var(--text-3);
   display: inline-flex;
   gap: var(--space-2);
   flex: none;
@@ -164,8 +162,8 @@
   padding: 0 var(--space-2);
   border-radius: var(--r-xs);
   font-size: var(--fs-2xs);
-  background: var(--fill);
-  color: var(--muted);
+  background: var(--fill-2);
+  color: var(--text-3);
   flex: none;
 }
 
@@ -177,20 +175,18 @@
   padding: 0 var(--space-3);
   border-radius: var(--r);
   font-size: var(--fs-xs);
-  color: var(--muted);
-  background: var(--tier2);
+  color: var(--text-3);
+  background: var(--fill-3);
   flex: none;
 }
 
-@media (hover: hover) {
   .rv-stage-btn:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
+  background: var(--fill-2);
+  color: var(--text);
 }
 
 .rv-stage-btn.on {
-  color: var(--fg2);
+  color: var(--text-2);
 }
 
 .rv-stage-btn .cb {
@@ -203,7 +199,6 @@
   overflow-x: auto;
   overflow-y: visible;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) var(--clear);
   min-width: 0;
   padding-bottom: var(--space-3);
 }
@@ -229,21 +224,19 @@
   width: 34px;
   text-align: right;
   padding-right: var(--space-2);
-  color: var(--faint);
+  color: var(--text-4);
   font: inherit;
   flex: none;
   user-select: none;
   cursor: pointer;
 }
 
-@media (hover: hover) {
   .rv-ln:hover {
-  color: var(--accent);
-}
+  color: var(--primary);
 }
 
 .rv-ln:focus-visible {
-  color: var(--accent);
+  color: var(--primary);
 }
 
 .rv-ln-empty {
@@ -255,26 +248,26 @@
 .rv-dpane .sc .rv-code {
   min-width: 0;
   flex: 1;
-  padding-right: var(--space-5);
+  padding-right: var(--space-4);
 }
 
 .rv-dpane .hunk {
-  padding: var(--space-3) 0 var(--space-1) var(--space-23);
+  padding: var(--space-3) 0 var(--space-1) var(--space-24);
 }
 
 .rv-dpane.sbsmode .hunk {
-  padding-left: var(--space-11);
+  padding-left: var(--space-10);
 }
 
 .rv-dpane .cmt {
-  margin: var(--space-2) 0 var(--space-3) var(--space-23);
+  margin: var(--space-2) 0 var(--space-3) var(--space-24);
   max-width: min(580px, calc(100% - 76px));
   position: sticky;
   left: 0;
 }
 
 .rv-dpane.sbsmode .cmt {
-  margin: var(--space-2) 0 var(--space-3) var(--space-11);
+  margin: var(--space-2) 0 var(--space-3) var(--space-10);
   max-width: min(640px, calc(100% - 42px));
 }
 
@@ -285,10 +278,8 @@
   font-size: var(--fs-xs);
 }
 
-@media (hover: hover) {
   .rv-dpane .cmt:hover .ch .rv-cmt-act {
   opacity: 1;
-}
 }
 
 .rv-dpane .cmt:focus-within .ch .rv-cmt-act {
@@ -296,7 +287,7 @@
 }
 
 .rv-cmt-err {
-  color: var(--bad);
+  color: var(--error);
   font-size: var(--fs-xs);
   margin-top: var(--space-1);
 }
@@ -309,17 +300,17 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
-  color: var(--muted);
+  color: var(--text-3);
   font-size: var(--fs-sm);
-  padding: var(--space-12) var(--space-5);
+  padding: var(--space-12) var(--space-4);
   text-align: center;
-  background: var(--tier1);
+  background: var(--content);
   border-radius: var(--rl);
   margin-top: var(--space-3);
 }
 
 .rv-error-notice b {
-  color: var(--bad);
+  color: var(--error);
   font-weight: 500;
 }
 
@@ -331,7 +322,7 @@
 
 .rv-binary-notice {
   margin: var(--space-3) 0;
-  padding: var(--space-7) var(--space-5);
+  padding: var(--space-6) var(--space-4);
   position: sticky;
   left: 0;
 }
@@ -343,7 +334,7 @@
 
 .rv-unmatched-head {
   font-size: var(--fs-xs);
-  color: var(--faint);
+  color: var(--text-4);
   margin-bottom: var(--space-2);
 }
 
@@ -374,7 +365,7 @@
 }
 
 .tk-c {
-  color: var(--faint);
+  color: var(--text-4);
 }
 
 .tk-n {
@@ -388,47 +379,10 @@
   align-self: center;
 }
 
-/* 变更来源分段控件：未提交 / 最后一轮 / 全会话 */
-.rv-source {
-  display: inline-flex;
-  padding: var(--space-1);
-  gap: var(--space-1);
-  border-radius: var(--r-md);
-  background: var(--fill-3);
-  box-shadow: var(--shadow-ring-border-4);
-}
 
-.rv-source button {
-  height: 24px;
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--clear);
-  color: var(--text-3);
-  font: var(--fw-medium) var(--fs-xs) / 1 var(--font);
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background var(--dur-1) var(--ease-std),
-    color var(--dur-1) var(--ease-std);
-}
 
-@media (hover: hover) {
-  .rv-source button:hover:not(:disabled) {
-  color: var(--text);
-}
-}
 
-.rv-source button.on {
-  background: var(--content);
-  color: var(--text);
-  box-shadow: var(--shadow-border);
-}
 
-.rv-source button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
 
 .rv-scope-controls select {
   max-width: 190px;
@@ -478,7 +432,7 @@
 }
 
 .rv-list .fhead .btn[aria-pressed="true"] {
-  background: var(--fill2);
+  background: var(--fill-1);
 }
 
 /* 文件头 13/500，diff 12/1.6 等宽，add/del 用 success/error 三档 */

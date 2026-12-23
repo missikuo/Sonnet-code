@@ -44,24 +44,33 @@ const SCRIPT_COMMANDS: Record<ProjectScript, string> = {
 };
 
 function readTerminalTheme(): ITheme {
-  const style = getComputedStyle(document.documentElement);
-  const token = (name: string) => style.getPropertyValue(name).trim();
-  const bg = token("--bg");
-  const fg = token("--fg");
-  const fg2 = token("--fg2");
-  const muted = token("--muted");
-  const faint = token("--faint");
-  const accent = token("--accent");
-  const ok = token("--ok");
-  const warn = token("--warn");
-  const bad = token("--bad");
+  // 令牌三层化后旧别名（--bg / --fg / --ok …）已删除，这里改读语义层令牌；
+  // 并用探针元素把 var() / color-mix() 解析成 xterm 认得的 rgb()。
+  const probe = document.createElement("span");
+  probe.style.display = "none";
+  document.body.append(probe);
+  const token = (name: string) => {
+    probe.style.color = `var(${name})`;
+    return getComputedStyle(probe).color;
+  };
+  const bg = token("--content");
+  const fg = token("--text");
+  const fg2 = token("--text-2");
+  const muted = token("--text-3");
+  const faint = token("--text-4");
+  const accent = token("--primary");
+  const ok = token("--success");
+  const warn = token("--warning-text");
+  const bad = token("--error");
+  const selection = token("--primary-border");
+  probe.remove();
 
   return {
     background: bg,
     foreground: fg2,
     cursor: accent,
     cursorAccent: bg,
-    selectionBackground: token("--lf"),
+    selectionBackground: selection,
     black: bg,
     red: bad,
     green: ok,

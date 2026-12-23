@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { durationMs, settleEasing } from '../styles/tokens'
+import { DRAG_THRESHOLD_PX, durationMs, settleEasing } from '../styles/tokens'
 
 export type SettleDragPhase = 'idle' | 'armed' | 'over'
 
@@ -12,7 +12,6 @@ interface PendingPress {
   pointerId: number
   startX: number
   startY: number
-  timer: number
 }
 
 interface ActiveDrag {
@@ -110,15 +109,12 @@ export function useSettleDrag({
     const clearPending = () => {
       const pend = pendRef.current
       if (!pend) return
-      window.clearTimeout(pend.timer)
       pend.row.classList.remove('pressing')
       pendRef.current = null
     }
 
     const cleanupDragChrome = (drag: ActiveDrag) => {
       releaseCapture(drag.row, drag.pointerId)
-      drag.row.style.touchAction = ''
-      document.body.style.touchAction = ''
       document.body.classList.remove('sdragging')
       setPhase('idle')
       setRestorePhase('idle')
@@ -129,7 +125,6 @@ export function useSettleDrag({
       row.style.overflow = ''
       row.style.height = ''
       row.style.opacity = ''
-      row.style.touchAction = ''
     }
 
     const snapBack = (drag: ActiveDrag) => {
@@ -328,8 +323,6 @@ export function useSettleDrag({
       } catch {
         // Ignore capture failure on synthetic pointers.
       }
-      pend.row.style.touchAction = 'none'
-      document.body.style.touchAction = 'none'
       pend.row.classList.remove('pressing')
       pend.row.classList.add('dragging')
       document.body.classList.add('sdragging')
@@ -359,9 +352,6 @@ export function useSettleDrag({
           }
         })
       }
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(8)
-      }
     }
 
     const onPointerDown = (event: PointerEvent) => {
@@ -389,7 +379,6 @@ export function useSettleDrag({
       if (!targetZone || targetZone.getBoundingClientRect().height === 0) return
 
       clearPending()
-      row.classList.add('pressing')
       const pend: PendingPress = {
         row,
         taskId,
@@ -397,7 +386,6 @@ export function useSettleDrag({
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
-        timer: window.setTimeout(() => startDrag(pend), durationMs.longPress),
       }
       pendRef.current = pend
     }
@@ -405,8 +393,9 @@ export function useSettleDrag({
     const onPointerMove = (event: PointerEvent) => {
       const pend = pendRef.current
       if (pend && event.pointerId === pend.pointerId) {
-        if (Math.hypot(event.clientX - pend.startX, event.clientY - pend.startY) > 6) {
-          clearPending()
+        // 桌面端：按住后移动超过阈值即开始拖拽（不再沿用触屏的长按 320ms）
+        if (Math.hypot(event.clientX - pend.startX, event.clientY - pend.startY) > DRAG_THRESHOLD_PX) {
+          startDrag(pend)
         }
         return
       }

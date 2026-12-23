@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Switch, TabList } from "../../components/ui";
+import { Switch, TabList, Segmented, hasOpenOverlay } from "../../components/ui";
 import { BrandMark, Icon, Loader, ProviderLogo } from "../../components/visual";
 import type {
   ApprovalRule,
@@ -59,13 +59,6 @@ export interface SettingsViewProps extends ViewProps {
 const isTauriRuntime = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-const hasOpenOverlay = () =>
-  typeof document !== "undefined" &&
-  Boolean(
-    document.querySelector(
-      '.scrim.show, [role="dialog"]:not(.set-dialog), [role="menu"], .pal.show, .pop.show',
-    ),
-  );
 
 function quotaLevel(pct: number): "" | "mid" | "low" {
   if (pct < 15) return "low";
@@ -99,7 +92,7 @@ function QuotaLine({
         <span
           style={{
             gridColumn: "2 / 4",
-            color: "var(--muted)",
+            color: "var(--text-3)",
             textAlign: "right",
           }}
         >
@@ -112,7 +105,7 @@ function QuotaLine({
   const level = quotaLevel(pct);
   const resetText = formatReset(limit.resets_at);
   return (
-    <div className="sq" title={limit.recover_note ?? (resetText || undefined)}>
+    <div className="sq" data-tip={limit.recover_note ?? (resetText || undefined)}>
       <span>{label}</span>
       <div className={`sqb ${level}`}>
         <i style={{ width: `${pct}%` }} />
@@ -170,7 +163,7 @@ function SegRow<T extends string | number>({
         <small>{description}</small>
       </div>
       <div className="scrow-r">
-        <div className="sseg" role="radiogroup" aria-label={title}>
+        <Segmented label={title} size="md">
           {options.map((option) => (
             <button
               key={String(option.value)}
@@ -183,7 +176,7 @@ function SegRow<T extends string | number>({
               {option.label}
             </button>
           ))}
-        </div>
+        </Segmented>
       </div>
     </div>
   );
@@ -301,7 +294,7 @@ export function SettingsView(props: SettingsViewProps) {
   useEffect(() => {
     if (!addingAccount && !loginGuideProfileId) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || hasOpenOverlay()) return;
+      if (event.key !== "Escape" || hasOpenOverlay(".set-dialog")) return;
       event.preventDefault();
       event.stopPropagation();
       if (loginGuideProfileId) {
@@ -504,7 +497,7 @@ export function SettingsView(props: SettingsViewProps) {
             <small>森林（墨绿）或羊皮纸（暖米 + 赭石），各有亮暗版本</small>
           </div>
           <div className="scrow-r">
-            <div className="sseg" role="radiogroup" aria-label="配色">
+            <Segmented label="配色" size="md">
               {(
                 [
                   { value: "forest", label: "森林" },
@@ -523,7 +516,7 @@ export function SettingsView(props: SettingsViewProps) {
                   {option.label}
                 </button>
               ))}
-            </div>
+            </Segmented>
           </div>
         </div>
         <SwitchRow
@@ -624,7 +617,7 @@ export function SettingsView(props: SettingsViewProps) {
                     <div key={item.key} className="set-detail-item">
                       <span
                         style={{
-                          color: visible ? "var(--fg)" : "var(--muted)",
+                          color: visible ? "var(--text)" : "var(--text-3)",
                         }}
                       >
                         {item.label}
@@ -685,14 +678,14 @@ export function SettingsView(props: SettingsViewProps) {
               <b>勿扰时段</b>
               <small>该时段内完成通知只记入收件箱（支持跨夜，例如 22:00 – 08:00）</small>
             </div>
-            <div className="scrow-r" style={{ flexWrap: "wrap" }}>
+            <div className="scrow-r wrap">
               <TimeField
                 label="勿扰开始时间"
                 placeholder="22:00"
                 value={quietStart}
                 onCommit={(next) => void patchPrefs({ quiet_start: next })}
               />
-              <span style={{ color: "var(--faint)" }}>–</span>
+              <span className="tone-faint">–</span>
               <TimeField
                 label="勿扰结束时间"
                 placeholder="08:00"
@@ -765,7 +758,7 @@ export function SettingsView(props: SettingsViewProps) {
             <small>默认引导：新消息在本轮中途交给模型；排队则等本轮结束后再发送</small>
           </div>
           <div className="scrow-r">
-            <div className="sseg" role="radiogroup" aria-label="执行中发送消息">
+            <Segmented label="执行中发送消息" size="md">
               {(
                 [
                   { value: "steer", label: "引导" },
@@ -783,7 +776,7 @@ export function SettingsView(props: SettingsViewProps) {
                   {option.label}
                 </button>
               ))}
-            </div>
+            </Segmented>
           </div>
         </div>
 
@@ -805,7 +798,7 @@ export function SettingsView(props: SettingsViewProps) {
             )}
           </div>
           <div className="scrow-r">
-            <div className="sseg" role="radiogroup" aria-label="默认审批模式">
+            <Segmented label="默认审批模式" size="md">
               {APPROVAL_MODE_OPTIONS.map((option) => (
                 <button
                   key={option.value}
@@ -818,7 +811,7 @@ export function SettingsView(props: SettingsViewProps) {
                   {option.label}
                 </button>
               ))}
-            </div>
+            </Segmented>
           </div>
         </div>
       </div>
@@ -831,7 +824,7 @@ export function SettingsView(props: SettingsViewProps) {
             <small>原生会话达到所选比例时，在下次发送前压缩。仅使用模型上报的用量。</small>
           </div>
           <div className="scrow-r">
-            <div className="sseg" role="radiogroup" aria-label="自动压缩">
+            <Segmented label="自动压缩" size="md">
               {[0, 70, 85, 95].map((percent) => (
                 <button
                   key={percent}
@@ -844,7 +837,7 @@ export function SettingsView(props: SettingsViewProps) {
                   {percent ? percent + "%" : "关闭"}
                 </button>
               ))}
-            </div>
+            </Segmented>
           </div>
         </div>
         {prefs.compact_percent > 0 && (
@@ -908,10 +901,10 @@ export function SettingsView(props: SettingsViewProps) {
           className="set-panel"
           onSubmit={(event) => void handleCreateAccount(event)}
         >
-          <dl className="dl2" style={{ margin: 0 }}>
+          <dl className="dl2 flush">
             <dt>提供方</dt>
             <dd>
-              <div className="seg2 set-seg-wrap" role="radiogroup" aria-label="选择提供方">
+              <Segmented label="选择提供方" className="set-seg-wrap">
                 {(["codex", "antigravity", "pi"] as const).map(
                   (provider) => (
                     <button
@@ -932,7 +925,7 @@ export function SettingsView(props: SettingsViewProps) {
                     </button>
                   ),
                 )}
-              </div>
+              </Segmented>
             </dd>
             <dt>
               <label htmlFor="acc-label" className="set-field-label">
@@ -1011,8 +1004,8 @@ export function SettingsView(props: SettingsViewProps) {
           const models = profileModels(profile);
           return (
             <div key={profile.id} className="set-account-row">
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
+              <div className="shrink">
+                <div className="row-wrap">
                   <ProviderLogo provider={profile.provider} size={15} />
                   <b className="set-account-name">
                     {providerNames[profile.provider]} · {profile.label}
@@ -1025,7 +1018,7 @@ export function SettingsView(props: SettingsViewProps) {
                 {accountStatuses[profile.id]?.identity && <div className="set-account-models">{accountStatuses[profile.id].identity}</div>}
                 <details className="set-account-models">
                   <summary>{models.length} 个模型 · 配置目录</summary>
-                  {models.map(model => <div key={model.id} title={model.id}>{model.label}</div>)}
+                  {models.map(model => <div key={model.id} data-tip={model.id}>{model.label}</div>)}
                   {profile.isolated_home && <code>{profile.isolated_home}</code>}
                 </details>
               </div>
@@ -1066,7 +1059,7 @@ export function SettingsView(props: SettingsViewProps) {
         </div>
       )}
 
-      <div className="inline-acts" style={{ marginTop: "var(--space-5)" }}>
+      <div className="inline-acts" style={{ marginTop: "var(--space-4)" }}>
         <button
           type="button"
           className="btn ghost"
@@ -1256,7 +1249,7 @@ export function SettingsView(props: SettingsViewProps) {
               <div
                 key={`${skill.source}:${skill.path}`}
                 className="set-tool-row"
-                title={skill.path}
+                data-tip={skill.path}
               >
                 <Icon name="spark" size={14} />
                 <div className="set-tool-body">

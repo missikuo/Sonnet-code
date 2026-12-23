@@ -142,22 +142,23 @@ async function main() {
     await page.locator("#szone .sz-head").click();
     await page.waitForTimeout(300);
 
-    // 2. Short press (<320ms) does not drag; move >6px cancels pending press
+    // 2. 只按下不移动（或移动不超过阈值）不应拿起
     const targetRow = '#slist .sess[data-task-id="00000000-0000-4000-8000-000000000102"]';
     const rowBox = await page.locator(targetRow).boundingBox();
     const rowCx = rowBox.x + rowBox.width / 2;
     const rowCy = rowBox.y + rowBox.height / 2;
     await dispatchPointer(page, "pointerdown", targetRow, { clientX: rowCx, clientY: rowCy, pointerId: 10 });
     await page.waitForTimeout(100);
-    await dispatchPointer(page, "pointermove", null, { clientX: rowCx + 12, clientY: rowCy, pointerId: 10 });
-    await page.waitForTimeout(300);
-    assert.equal(await page.locator(".sghost").count(), 0, "320ms 内移动 >6px 应取消长按");
-    await dispatchPointer(page, "pointerup", null, { clientX: rowCx + 12, clientY: rowCy, pointerId: 10 });
+    await dispatchPointer(page, "pointermove", null, { clientX: rowCx + 2, clientY: rowCy, pointerId: 10 });
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator(".sghost").count(), 0, "按住不动或移动 ≤4px 不应开始拖拽（桌面端不再用长按）");
+    await dispatchPointer(page, "pointerup", null, { clientX: rowCx + 2, clientY: rowCy, pointerId: 10 });
 
-    // 3. Long press 320ms -> Escape cancels drag without settling or stopping task
+    // 3. 按下并移动超过阈值 -> Escape cancels drag without settling or stopping task
     await page.mouse.move(rowCx, rowCy);
     await page.mouse.down();
-    await page.waitForTimeout(380);
+    // 桌面端：移动超过拖拽阈值（4px）即拿起
+    await page.mouse.move(rowCx + 8, rowCy, { steps: 2 });
     await page.locator(".sghost.lift").waitFor({ state: "visible" });
     assert.equal(await page.locator("#szone.armed").count(), 1);
     const armedHint = await page.evaluate(() => getComputedStyle(document.querySelector("#szone .sz-t"), "::after").content);
@@ -180,7 +181,8 @@ async function main() {
     // 4. Drag outside -> snap back, no settle
     await page.mouse.move(rowCx, rowCy);
     await page.mouse.down();
-    await page.waitForTimeout(380);
+    // 桌面端：移动超过拖拽阈值（4px）即拿起
+    await page.mouse.move(rowCx + 8, rowCy, { steps: 2 });
     await page.mouse.move(rowCx + 240, rowCy + 100, { steps: 6 });
     await page.waitForTimeout(60);
     assert.equal(await page.locator("#szone.over").count(), 0);
@@ -189,16 +191,16 @@ async function main() {
     assert.equal(await page.locator(".sghost").count(), 0);
     assert.equal(await page.locator("#szone .s-cnt").textContent(), "0");
 
-    // 5. Touch pointercancel cancels cleanly without settling
-    await dispatchPointer(page, "pointerdown", targetRow, { clientX: rowCx, clientY: rowCy, pointerId: 21, pointerType: "touch" });
-    await page.waitForTimeout(380);
+    // 5. pointercancel（如系统抢走指针）干净取消，不沉淀
+    await dispatchPointer(page, "pointerdown", targetRow, { clientX: rowCx, clientY: rowCy, pointerId: 21 });
+    await dispatchPointer(page, "pointermove", null, { clientX: rowCx + 8, clientY: rowCy, pointerId: 21 });
     await page.locator(".sghost").waitFor({ state: "visible" });
     const szBox = await page.locator("#szone .sz-head").boundingBox();
-    await dispatchPointer(page, "pointermove", null, { clientX: szBox.x + 60, clientY: szBox.y + 18, pointerId: 21, pointerType: "touch" });
+    await dispatchPointer(page, "pointermove", null, { clientX: szBox.x + 60, clientY: szBox.y + 18, pointerId: 21 });
     assert.equal(await page.locator("#szone.over").count(), 1);
     const overHint = await page.evaluate(() => getComputedStyle(document.querySelector("#szone .sz-t"), "::after").content);
     assert.match(overHint, /松手沉淀/);
-    await dispatchPointer(page, "pointercancel", null, { clientX: szBox.x + 60, clientY: szBox.y + 18, pointerId: 21, pointerType: "touch" });
+    await dispatchPointer(page, "pointercancel", null, { clientX: szBox.x + 60, clientY: szBox.y + 18, pointerId: 21 });
     await page.locator(".sghost").waitFor({ state: "detached", timeout: 2000 });
     assert.equal(await page.locator(".sghost").count(), 0);
     assert.equal(await page.locator("#szone .s-cnt").textContent(), "0", "pointercancel 不应提交沉淀");
@@ -208,7 +210,8 @@ async function main() {
     assert.deepEqual(beforeTitles, ["优化侧栏与会话详情布局", "升级 Vite 与构建配置"]);
     await page.mouse.move(rowCx, rowCy);
     await page.mouse.down();
-    await page.waitForTimeout(380);
+    // 桌面端：移动超过拖拽阈值（4px）即拿起
+    await page.mouse.move(rowCx + 8, rowCy, { steps: 2 });
     await page.mouse.move(szBox.x + szBox.width / 2, szBox.y - 10, { steps: 10 });
     await page.waitForTimeout(200);
     assert.equal(await page.locator("#szone.over").count(), 1);
@@ -232,7 +235,8 @@ async function main() {
     const slBox = await page.locator("#slist").boundingBox();
     await page.mouse.move(srBox.x + srBox.width / 2, srBox.y + srBox.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(380);
+    // 桌面端：移动超过拖拽阈值（4px）即拿起
+    await page.mouse.move(srBox.x + srBox.width / 2 + 8, srBox.y + srBox.height / 2, { steps: 2 });
     await page.locator(".sghost").waitFor({ state: "visible" });
     assert.equal(await page.locator("#slist.restore-armed").count(), 1, "从已沉淀拿起应高亮进行中列表");
     await page.mouse.move(slBox.x + slBox.width / 2, slBox.y + 40, { steps: 10 });
@@ -252,47 +256,50 @@ async function main() {
     const srBoxCancel = await page.locator(settledRow).boundingBox();
     await page.mouse.move(srBoxCancel.x + srBoxCancel.width / 2, srBoxCancel.y + srBoxCancel.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(380);
+    // 桌面端：移动超过拖拽阈值（4px）即拿起
+    await page.mouse.move(srBoxCancel.x + srBoxCancel.width / 2 + 8, srBoxCancel.y + srBoxCancel.height / 2, { steps: 2 });
     await page.locator(".sghost").waitFor({ state: "visible" });
     await page.keyboard.press("Escape");
     await page.locator(".sghost").waitFor({ state: "detached", timeout: 2000 });
     await page.mouse.up();
     assert.equal(await page.locator("#szone .s-cnt").textContent(), "1", "Esc 取消拖回不应移回进行中");
 
-    // Drag back into #slist so subsequent touch-settle test starts from 进行中
+    // Drag back into #slist so subsequent pointer-settle test starts from 进行中
     const srBox2 = await page.locator(settledRow).boundingBox();
     await page.mouse.move(srBox2.x + srBox2.width / 2, srBox2.y + srBox2.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(380);
+    // 桌面端：移动超过拖拽阈值（4px）即拿起
+    await page.mouse.move(srBox2.x + srBox2.width / 2 + 8, srBox2.y + srBox2.height / 2, { steps: 2 });
     await page.mouse.move(slBox.x + slBox.width / 2, slBox.y + 40, { steps: 8 });
     await page.mouse.up();
     await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2500 });
     assert.deepEqual(await page.locator("#slist .sess .tt").allTextContents(), beforeTitles);
 
-    // 7. Touch drag drop onto #szone completes settle, click 撤销 button restores
+    // 7. 合成指针拖入 #szone 完成沉淀，点「撤销」恢复
     const rowBox2 = await page.locator(targetRow).boundingBox();
     await dispatchPointer(page, "pointerdown", targetRow, {
       clientX: rowBox2.x + rowBox2.width / 2,
       clientY: rowBox2.y + rowBox2.height / 2,
       pointerId: 33,
-      pointerType: "touch",
     });
-    await page.waitForTimeout(380);
+    await dispatchPointer(page, "pointermove", null, {
+      clientX: rowBox2.x + rowBox2.width / 2 + 8,
+      clientY: rowBox2.y + rowBox2.height / 2,
+      pointerId: 33,
+    });
     const szHead2 = await page.locator("#szone .sz-head").boundingBox();
     await dispatchPointer(page, "pointermove", null, {
       clientX: szHead2.x + szHead2.width / 2,
       clientY: szHead2.y + 18,
       pointerId: 33,
-      pointerType: "touch",
     });
     await dispatchPointer(page, "pointerup", null, {
       clientX: szHead2.x + szHead2.width / 2,
       clientY: szHead2.y + 18,
       pointerId: 33,
-      pointerType: "touch",
     });
     await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2500 });
-    assert.equal(await page.locator("#szone .s-cnt").textContent(), "1", "触屏松手在沉淀区应完成沉淀");
+    assert.equal(await page.locator("#szone .s-cnt").textContent(), "1", "松手在沉淀区应完成沉淀");
     await page.waitForTimeout(420);
     await page.locator(".toast.show button", { hasText: "撤销" }).click();
     await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2000 });
@@ -304,7 +311,8 @@ async function main() {
     const rowBox3 = await page.locator(targetRow).boundingBox();
     await page.mouse.move(rowBox3.x + rowBox3.width / 2, rowBox3.y + rowBox3.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(380);
+    // 桌面端：移动超过拖拽阈值（4px）即拿起
+    await page.mouse.move(rowBox3.x + rowBox3.width / 2 + 8, rowBox3.y + rowBox3.height / 2, { steps: 2 });
     const szHead3 = await page.locator("#szone .sz-head").boundingBox();
     await page.mouse.move(szHead3.x + szHead3.width / 2, szHead3.y + 18, { steps: 4 });
     await page.mouse.up();

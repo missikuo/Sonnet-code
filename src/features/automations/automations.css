@@ -2,11 +2,11 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  margin-bottom: var(--space-5);
+  padding: var(--inset-card);
+  margin-bottom: var(--space-4);
   border-radius: var(--r);
-  background: var(--warnbg);
-  color: var(--warn);
+  background: var(--warning-bg);
+  color: var(--warning-text);
   font-size: var(--fs-xs);
   line-height: 1.5;
   max-width: 620px;
@@ -22,10 +22,8 @@
   transition: background var(--dur-1) var(--ease-std);
 }
 
-@media (hover: hover) {
   .auto-row:hover {
   background: var(--fill-3);
-}
 }
 
 .auto-row.act {
@@ -60,7 +58,7 @@
 
 .auto-row-title {
   font-size: var(--fs-sm);
-  color: var(--fg);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -68,21 +66,21 @@
 
 .auto-row-sub {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .auto-field-err {
-  color: var(--bad);
+  color: var(--error);
   font-size: var(--fs-xs);
   margin-top: var(--space-1);
 }
 
 .auto-label {
   display: inline-block;
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .auto-detail-title {
@@ -95,7 +93,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-3);
-  color: var(--warn);
+  color: var(--warning-text);
   font-size: var(--fs-sm);
 }
 
@@ -125,7 +123,7 @@
 .auto-run-err {
   display: block;
   font-size: var(--fs-xs);
-  color: var(--bad);
+  color: var(--error);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -136,7 +134,7 @@
 .auto-run-meta {
   display: block;
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

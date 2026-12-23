@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TabList, Segmented, hasOpenOverlay } from "../../components/ui";
 import { Icon, Loader } from "../../components/visual";
 import type { Note } from "../../ipc";
 import type { ViewProps } from "../context";
@@ -13,13 +14,6 @@ type EditState =
 
 type EditorTab = "write" | "split" | "preview";
 
-const hasOpenOverlay = () =>
-  typeof document !== "undefined" &&
-  Boolean(
-    document.querySelector(
-      '.scrim.show, [role="dialog"], [role="menu"], .pal.show, .pop.show',
-    ),
-  );
 
 function isEditDirty(
   current: EditState,
@@ -188,14 +182,8 @@ export function NotesView(props: ViewProps) {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [cancelEdit, edit.mode, saveEdit]);
 
+  // 删除可撤销：直接执行并给 6 秒「撤销」，不再先弹确认（与自动化删除一致，vibedesign 014 / 009）
   const deleteNote = async (note: Note) => {
-    const ok = await props.confirm(
-      "删除笔记",
-      `将删除『${note.title}』。你可以在 6 秒内撤销。`,
-      "删除",
-      true,
-    );
-    if (!ok) return;
     try {
       await props.editWorkspace({ kind: "delete_note", id: note.id });
       if (edit.mode === "edit" && edit.id === note.id) {
@@ -266,7 +254,7 @@ export function NotesView(props: ViewProps) {
     return (
       <section className="view split show isempty" id="v-notes">
         {header}
-        <div className="emptyblock" style={{ display: "flex" }}>
+        <div className="emptyblock on">
           <div>
             <Loader kind="coding" size={52} />
             <b>尚未打开工作区</b>
@@ -288,7 +276,7 @@ export function NotesView(props: ViewProps) {
     return (
       <section className="view split show isempty" id="v-notes">
         {header}
-        <div className="emptyblock" style={{ display: "flex" }}>
+        <div className="emptyblock on">
           <div>
             <Loader kind="coding" size={52} />
             <b>还没有笔记</b>
@@ -306,7 +294,7 @@ export function NotesView(props: ViewProps) {
     <section className="view split show" id="v-notes">
       {header}
       <div className="pbar">
-        <div className="ptabs" role="tablist" aria-label="笔记范围">
+        <TabList className="ptabs" label="笔记范围">
           <button
             type="button"
             role="tab"
@@ -325,7 +313,7 @@ export function NotesView(props: ViewProps) {
           >
             最近 7 天 <em>{recentCount}</em>
           </button>
-        </div>
+        </TabList>
       </div>
       <div className="list rowl">
         <div className="notes-search-wrap">
@@ -382,7 +370,7 @@ export function NotesView(props: ViewProps) {
                   <Icon name="note" />
                 </span>
                 <div className="notes-row-body">
-                  <div className="prow-title" title={note.title}>
+                  <div className="prow-title" data-tip={note.title}>
                     {note.title}
                   </div>
                   <div className="prow-sub">{preview}</div>
@@ -411,11 +399,11 @@ export function NotesView(props: ViewProps) {
                 )
               }
             />
-            <div className="seg2" role="tablist" aria-label="编辑模式">
+            <Segmented label="编辑模式">
               <button
                 type="button"
-                role="tab"
-                aria-selected={editorTab === "write"}
+                role="radio"
+                aria-checked={editorTab === "write"}
                 className={editorTab === "write" ? "on" : ""}
                 onClick={() => setEditorTab("write")}
               >
@@ -423,8 +411,8 @@ export function NotesView(props: ViewProps) {
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={editorTab === "split"}
+                role="radio"
+                aria-checked={editorTab === "split"}
                 className={editorTab === "split" ? "on" : ""}
                 onClick={() => setEditorTab("split")}
               >
@@ -432,14 +420,14 @@ export function NotesView(props: ViewProps) {
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={editorTab === "preview"}
+                role="radio"
+                aria-checked={editorTab === "preview"}
                 className={editorTab === "preview" ? "on" : ""}
                 onClick={() => setEditorTab("preview")}
               >
                 预览
               </button>
-            </div>
+            </Segmented>
           </div>
 
           <label htmlFor="nbody" className="notes-sr-only">
@@ -511,7 +499,7 @@ export function NotesView(props: ViewProps) {
                 有未保存更改
               </span>
             )}
-            <span style={{ flex: 1 }} />
+            <span className="sp" />
             <button type="button" className="btn ghost" onClick={() => void cancelEdit()}>
               取消 <kbd>Esc</kbd>
             </button>
@@ -523,7 +511,7 @@ export function NotesView(props: ViewProps) {
             >
               {saving && <Loader kind="coding" size={13} />}
               {saving ? "保存中…" : "保存笔记"}{" "}
-              <kbd style={{ color: "inherit", opacity: 0.72 }}>Ctrl S</kbd>
+              <kbd className="kbd-hint">Ctrl S</kbd>
             </button>
           </div>
         </div>

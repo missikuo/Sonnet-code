@@ -15,7 +15,8 @@ export function useToast() {
     remaining: number;
     paused: boolean;
     queued: { message: string; undo?: () => Promise<unknown> | void } | null;
-  }>({ startedAt: 0, remaining: 0, paused: false, queued: null });
+    sticky: boolean;
+  }>({ startedAt: 0, remaining: 0, paused: false, queued: null, sticky: false });
 
   const clearToastTimer = useCallback(() => {
     if (toastTimerRef.current !== undefined) {
@@ -25,14 +26,17 @@ export function useToast() {
   }, []);
 
   const showToastInternal = useCallback(
-    (message: string, undo?: () => Promise<unknown> | void) => {
+    (message: string, undo?: () => Promise<unknown> | void, tone: "info" | "error" = "info") => {
       clearToastTimer();
       const duration = undo ? durationMs.undo : durationMs.toast;
       undoRef.current = undo ?? null;
       toastMetaRef.current.startedAt = Date.now();
       toastMetaRef.current.remaining = duration;
       toastMetaRef.current.paused = false;
-      setToast({ message, hasUndo: Boolean(undo) });
+      toastMetaRef.current.sticky = tone === "error";
+      setToast({ message, hasUndo: Boolean(undo), tone });
+      // 出错提示不自动消失：用户关掉或被下一条提示替换
+      if (tone === "error") return;
       toastTimerRef.current = window.setTimeout(() => {
         toastTimerRef.current = undefined;
         undoRef.current = null;
@@ -52,7 +56,7 @@ export function useToast() {
     (
       message: string,
       undo?: () => Promise<unknown> | void,
-      options?: { force?: boolean },
+      options?: { force?: boolean; tone?: "info" | "error" },
     ) => {
       // Protect an active Undo toast from being overwritten by routine status messages
       if (!undo && !options?.force && undoRef.current) {
@@ -60,7 +64,7 @@ export function useToast() {
         return;
       }
       toastMetaRef.current.queued = null;
-      showToastInternal(message, undo);
+      showToastInternal(message, undo, options?.tone);
     },
     [showToastInternal],
   );
@@ -80,7 +84,7 @@ export function useToast() {
   const setToastPaused = useCallback(
     (paused: boolean) => {
       const meta = toastMetaRef.current;
-      if (!toast || meta.paused === paused) return;
+      if (!toast || meta.sticky || meta.paused === paused) return;
       meta.paused = paused;
       if (paused) {
         const elapsed = Date.now() - meta.startedAt;
@@ -121,7 +125,7 @@ export function useToast() {
     clearToastTimer();
     setToast(null);
     void Promise.resolve(fn()).catch((err: unknown) =>
-      notify(`撤销失败：${String(err)}`, undefined, { force: true }),
+      notify(`撤销失败：${String(err)}`, undefined, { force: true, tone: "error" }),
     );
   }, [clearToastTimer, notify]);
 

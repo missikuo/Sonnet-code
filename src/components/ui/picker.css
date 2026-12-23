@@ -1,13 +1,13 @@
 .pop.show:has(.choice-picker) {
   max-width: var(--overlay-width);
-  max-height: var(--overlay-height);
+  max-height: var(--pop-room, var(--overlay-height));
   padding: 0;
   overflow: hidden;
 }
 .choice-picker {
   display: flex;
   width: min(380px, var(--overlay-width));
-  max-height: min(390px, 50dvh, var(--overlay-height));
+  max-height: min(390px, 50dvh, var(--pop-room, var(--overlay-height)));
   color: var(--text);
 }
 .choice-rail {
@@ -31,12 +31,10 @@
   flex: none;
   font-size: var(--fs-lg);
 }
-@media (hover: hover) {
   .choice-rail button:hover,
 .choice-star:hover {
   background: var(--fill-1);
   color: var(--text);
-}
 }
 .choice-rail button[aria-pressed="true"] {
   background: var(--fill-1);
@@ -68,7 +66,7 @@
   font: inherit;
 }
 .choice-panel label:focus-within {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .choice-list {
   overflow-y: auto;
@@ -87,10 +85,8 @@
   align-items: center;
   border-radius: var(--r-sm);
 }
-@media (hover: hover) {
   .choice-row:hover {
   background: var(--fill-2);
-}
 }
 .choice-row:focus-within {
   background: var(--fill-2);
@@ -116,7 +112,7 @@
   white-space: nowrap;
 }
 .choice-star[aria-pressed="true"] {
-  color: var(--warn);
+  color: var(--warning-text);
 }
 .choice-footer {
   border-top: 1px solid var(--border-4);
@@ -135,7 +131,7 @@
 }
 .pop .mi:has(.account-option) .r {
   width: 100%;
-  padding-left: var(--space-7);
+  padding-left: var(--space-6);
   white-space: normal;
   line-height: 1.5;
   font-family: inherit;

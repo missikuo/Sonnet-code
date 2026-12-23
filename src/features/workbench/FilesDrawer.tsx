@@ -1,4 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
+import { Segmented } from "../../components/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader } from "../../components/visual";
 import {
@@ -141,7 +142,7 @@ export function FilesDrawer({
             type="button"
             className={`wb-ft-row ${isActive ? "act" : ""}`.trim()}
             style={{ paddingLeft: `calc(var(--space-3) + ${depth} * var(--space-4))` }}
-            title={entry.is_dir ? entry.path : `${entry.path} (${formatSize(entry.size)})`}
+            data-tip={entry.is_dir ? entry.path : `${entry.path} (${formatSize(entry.size)})`}
             onClick={() =>
               entry.is_dir ? toggleDir(entry.path) : onSelectFile(entry.path)
             }
@@ -168,7 +169,7 @@ export function FilesDrawer({
   return (
     <div className="wb-ft-drawer" role="region" aria-label="文件浏览与内容搜索">
       <div className="wb-ft-head">
-        <div className="seg2" role="radiogroup" aria-label="文件面板模式">
+        <Segmented label="文件面板模式">
           <button
             type="button"
             role="radio"
@@ -187,7 +188,7 @@ export function FilesDrawer({
           >
             搜索
           </button>
-        </div>
+        </Segmented>
         {mode === "tree" && tauri && (
           <button
             type="button"

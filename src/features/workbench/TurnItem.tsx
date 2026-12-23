@@ -1,4 +1,5 @@
 import {quote} from "../../ipc/excerpts";
+import { TabList } from "../../components/ui";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Icon,
@@ -136,7 +137,7 @@ function UserInputForm({
     }}>
       {message && <pre className="wb-approve-pre wb-qmsg">{message}</pre>}
       {questions.length > 1 && (
-        <div className="wb-qtabs" role="tablist">
+        <TabList className="wb-qtabs" label="问题">
           {questions.map((question, qi) => (
             <button
               key={question.id}
@@ -151,7 +152,7 @@ function UserInputForm({
               {answers[question.id].length > 0 && <Icon name="check" size={10} />}
             </button>
           ))}
-        </div>
+        </TabList>
       )}
       {current && (
         <fieldset key={current.id} className="wb-qbody" disabled={submitting}>
@@ -587,7 +588,11 @@ function ReplyMarkdown({
     );
   }
 
-  return <div className={`wb-md ${streaming ? "streaming" : ""}`.trim()}>{blocks}</div>;
+  return (
+    <div className={`wb-md ${streaming ? "streaming" : ""}`.trim()} aria-busy={streaming || undefined}>
+      {blocks}
+    </div>
+  );
 }
 
 /** 把工具名映射成「已执行命令 / 已读取 …」这类完成态动词；识别不了就保留原名。 */
@@ -787,7 +792,8 @@ function StepGroup({ turn, running }: { turn: Turn; running: boolean }) {
                       {failed ? (
                         <Icon name="x" size={12} />
                       ) : live ? (
-                        <span className="wb-spin" aria-hidden="true" />
+                        // Poetic Glyphs：运行中的步骤用逐帧字形，不再用旋转 spinner（README：不做旋转）
+                        <Loader kind={stepAnimKind("run", step.name, { reply: "", steps: [step] })} size={12} />
                       ) : ok ? (
                         <Icon name="check" size={12} />
                       ) : status === "cancelled" ? (
@@ -1011,15 +1017,12 @@ export function TurnItem({
       {/* 工具组 */}
       {turn.steps.length > 0 && <StepGroup turn={turn} running={running} />}
 
-      {/* 回答前：三点跳动占位 */}
+      {/* 回答前的等待：轮次头部已经有唯一的实时字形，这里只留一行安静的文字占位。
+          300ms 内首块到达则根本不出现（CSS 延迟淡入），出现后与正文共用同一起笔位置、同一行高，
+          首块到达时原位替换，不推挤下方内容（vibedesign 017 / 028 / 030）。 */}
       {running && !turn.reply && (
-        <div className="wb-answer-wait" role="status" aria-label="正在生成回答">
-          <span className="wb-spin" aria-hidden="true" />
-          <span className="wb-dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
+        <div className="wb-answer-wait" role="status" aria-live="polite">
+          正在组织回答
         </div>
       )}
 

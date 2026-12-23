@@ -87,10 +87,8 @@ sl-button[variant='primary']::part(base) {
   color: var(--on-primary);
   font-weight: 500;
 }
-@media (hover: hover) {
   sl-button[variant='primary']::part(base):hover {
   background: var(--primary-hover);
-}
 }
 sl-menu {
   padding: var(--space-1);
@@ -102,13 +100,11 @@ sl-menu-item::part(base) {
   height: 28px;
   border-radius: var(--r-menu-item);
   font: var(--fs-sm)/28px var(--font);
-  color: var(--fg2);
+  color: var(--text-2);
 }
-@media (hover: hover) {
   sl-menu-item:is(:hover, :focus-within)::part(base) {
-  background: var(--fill);
-  color: var(--fg);
-}
+  background: var(--fill-2);
+  color: var(--text);
 }
 sl-dialog {
   --width: 420px;

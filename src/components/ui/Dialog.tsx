@@ -35,6 +35,7 @@ export function Dialog({ request, onClose }: DialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const settledRef = useRef(false)
 
@@ -56,6 +57,9 @@ export function Dialog({ request, onClose }: DialogProps) {
       if (request.kind === 'prompt') {
         inputRef.current?.focus()
         inputRef.current?.select()
+      } else if (request.kind === 'confirm' && request.danger) {
+        // 危险操作：默认焦点放在「取消」，避免顺手按 Enter 就执行不可撤销的操作
+        cancelRef.current?.focus()
       } else {
         confirmRef.current?.focus()
       }
@@ -119,6 +123,7 @@ export function Dialog({ request, onClose }: DialogProps) {
         if (event.target instanceof HTMLButtonElement) return
         event.preventDefault()
         if (request.kind === 'confirm') {
+          if (request.danger) return
           finish(() => request.resolve(true))
         } else if (request.kind === 'prompt') {
           const trimmed = value.trim()
@@ -144,10 +149,12 @@ export function Dialog({ request, onClose }: DialogProps) {
   }
 
   const trimmedPrompt = value.trim()
+  // 点遮罩关闭：改过内容的输入框不丢弃，只能用「取消」/ Esc 明确放弃
+  const dirty = request.kind === 'prompt' && value !== request.initial
 
   return (
     <>
-      <div className="scrim show" onMouseDown={cancel} />
+      <div className="scrim show" onMouseDown={dirty ? () => inputRef.current?.focus() : cancel} />
       <div
         ref={dialogRef}
         className="dlg show"
@@ -160,7 +167,7 @@ export function Dialog({ request, onClose }: DialogProps) {
             <h3 id="dlg-title">{request.title}</h3>
             <p>{request.body}</p>
             <div className="inline-acts">
-              <button type="button" className="btn ghost" onClick={cancel}>
+              <button ref={cancelRef} type="button" className="btn ghost" onClick={cancel}>
                 取消
               </button>
               <button
@@ -213,7 +220,7 @@ export function Dialog({ request, onClose }: DialogProps) {
           <>
             <h3 id="dlg-title">当前目录已有运行中的任务</h3>
             <p>「{request.conflictTitle}」正在使用当前工作目录，请选择如何继续：</p>
-            <div className="inline-acts" style={{ flexWrap: 'wrap', gap: "var(--space-2)" }}>
+            <div className="inline-acts wrap">
               <button type="button" className="btn ghost" onClick={cancel}>
                 取消
               </button>

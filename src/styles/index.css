@@ -4,6 +4,23 @@
 @import '../components/ui/controls.css';
 @import './responsive.css';
 
+/* 滚动条：全局统一为细条、令牌色，轨道透明（vibedesign 032）；不再在各视图里各写一套颜色。
+   原生滚动保持不变（滚轮、键盘、查找、滚动锚点）。 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--clear);
+}
+*:hover {
+  scrollbar-color: var(--scrollbar-thumb-hover) var(--clear);
+}
+/* 长列表预留滚动条槽位：内容从「不满一屏」变成「需要滚动」时不横向跳动（vibedesign 028） */
+.inbox-list-scroll,
+.rv-list-scroll,
+.set-main,
+.ubody {
+  scrollbar-gutter: stable;
+}
+
 #root,
 #root > div {
   width: 100%;
@@ -39,24 +56,20 @@ header[data-tauri-drag-region] .win button,
 }
 .win button svg { pointer-events: none; }
 .win button:active { background: var(--fill-2); }
-@media (hover: hover) {
   .win button:hover {
-  background: var(--hover);
-  color: var(--fg);
+  background: var(--fill-2);
+  color: var(--text);
 }
-}
-@media (hover: hover) {
   .win button.close:hover {
-  background: var(--bad);
-  color: var(--onaccent);
-}
+  background: var(--error);
+  color: var(--on-primary);
 }
 
 .chg .add {
-  color: var(--ok);
+  color: var(--success);
 }
 .chg .del {
-  color: var(--bad);
+  color: var(--error);
 }
 
 .dstack {
@@ -106,4 +119,18 @@ small.mode-warn,
 p.mode-warn {
   display: block;
   margin-top: var(--space-1);
+}
+
+/* 首次引导 / 无标题栏页面上的窗口拖拽条（承载窗口按钮） */
+.window-dragbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--titlebar-h) + var(--space-3));
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  z-index: var(--z-chrome);
+  -webkit-app-region: drag;
 }

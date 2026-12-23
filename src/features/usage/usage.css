@@ -19,8 +19,8 @@
 #v-usage .uhead {
   display: flex;
   align-items: baseline;
-  gap: var(--space-5);
-  padding: var(--space-5) 0 var(--space-6);
+  gap: var(--space-4);
+  padding: var(--space-4) 0 var(--space-6);
 }
 
 #v-usage .uhead .acts {
@@ -50,19 +50,10 @@
 #v-usage .ubody {
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill2) var(--clear);
   padding-right: var(--space-1);
 }
 
-#v-usage .ubody::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
 
-#v-usage .ubody::-webkit-scrollbar-thumb {
-  background: var(--fill2);
-  border-radius: var(--r-xs);
-}
 
 #v-usage .utot b {
   font-variant-numeric: tabular-nums;
@@ -81,8 +72,8 @@
   height: 18px;
   padding: 0 var(--space-2);
   border-radius: var(--r-xs);
-  background: var(--fill);
-  color: var(--muted);
+  background: var(--fill-2);
+  color: var(--text-3);
   font: var(--fs-2xs) var(--font);
   letter-spacing: 0;
   margin-left: var(--space-3);
@@ -90,13 +81,13 @@
 }
 
 .usage-empty-hint {
-  color: var(--faint);
+  color: var(--text-4);
   font-size: var(--fs-xs);
   padding: var(--space-2) 0;
 }
 
 .usage-filter-note {
-  color: var(--faint);
+  color: var(--text-4);
   font-size: var(--fs-xs);
   margin-top: var(--space-2);
 }
@@ -107,7 +98,7 @@
 }
 
 .usage-chart-empty {
-  fill: var(--faint);
+  fill: var(--text-4);
   font: var(--fs-xs) var(--font);
 }
 
@@ -122,7 +113,7 @@
 
 .usage-axis-label {
   font: var(--fs-2xs) var(--mono);
-  fill: var(--faint);
+  fill: var(--text-4);
 }
 
 .usage-bucket-hit:focus {
@@ -130,7 +121,7 @@
 }
 
 .usage-bucket-hit:focus-visible {
-  stroke: var(--accent);
+  stroke: var(--primary);
   stroke-width: 1;
   stroke-dasharray: 2 2;
 }
@@ -142,7 +133,7 @@
 @container usage (max-width: 780px) {
   .ugrid {
     grid-template-columns: 1fr;
-    row-gap: var(--space-7);
+    row-gap: var(--space-6);
   }
   .u5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -166,7 +157,7 @@
 @media (max-width: 960px) {
   #v-usage .ugrid {
     grid-template-columns: 1fr;
-    row-gap: var(--space-7);
+    row-gap: var(--space-6);
   }
   #v-usage .u5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -179,14 +170,14 @@
 
 .usage-utab-empty td {
   text-align: center !important;
-  color: var(--faint) !important;
+  color: var(--text-4) !important;
   font-family: var(--font) !important;
-  padding: var(--space-7) 0 !important;
+  padding: var(--space-6) 0 !important;
 }
 
 .usage-table-wrap {
   overflow-x: auto;
-  margin-bottom: var(--space-9);
+  margin-bottom: var(--space-8);
 }
 
 /* 限制页签：按提供方分组，每个账号一张卡片；每个额度窗口一行：标签 · 6px 细轨 · 剩余与重置时间。
@@ -194,8 +185,8 @@
 .ulim {
   display: flex;
   flex-direction: column;
-  gap: var(--space-9);
-  padding: var(--space-1) 0 var(--space-11);
+  gap: var(--space-8);
+  padding: var(--space-1) 0 var(--space-10);
 }
 
 .ulim-group {
@@ -214,19 +205,19 @@
 
 .ulim-prov b {
   font-weight: 600;
-  color: var(--fg);
+  color: var(--text);
 }
 
 .ulim-prov small {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .ulim-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  padding: var(--space-5);
+  gap: var(--space-4);
+  padding: var(--space-4);
   border: 1px solid var(--border-3);
   border-radius: var(--r-lg);
   background: var(--content);
@@ -251,7 +242,7 @@
 .ulim-who b {
   font-size: var(--fs-md);
   font-weight: 600;
-  color: var(--fg);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -259,7 +250,7 @@
 
 .ulim-who small {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -277,22 +268,22 @@
 
 .ulim-inuse {
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--text-3);
   padding: 0 var(--space-3);
 }
 
 .ulim-rows {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 .ulim-row {
-  --ulim-fill: var(--accent);
+  --ulim-fill: var(--primary);
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr) 150px;
   align-items: center;
-  column-gap: var(--space-7);
+  column-gap: var(--space-6);
 }
 
 /* 警告色压一点饱和度：深色主题的 --warn 是纯琥珀，6px 细条上也偏刺眼 */
@@ -301,7 +292,7 @@
 }
 
 .ulim-row.low {
-  --ulim-fill: var(--bad);
+  --ulim-fill: var(--error);
 }
 
 .ulim-label {
@@ -314,7 +305,8 @@
   position: relative;
   height: 6px;
   border-radius: var(--r-full);
-  background: var(--fill);
+  background: var(--fill-2);
+  corner-shape: round;
 }
 
 .ulim-fill {
@@ -328,8 +320,8 @@
 /* 按时间进度应剩的位置：2px 细刻度，比轨道上下各出 3px；加宽透明命中区方便悬停看说明 */
 .ulim-pace {
   position: absolute;
-  top: -3px;
-  bottom: -3px;
+  top: calc(-1 * var(--space-1));
+  bottom: calc(-1 * var(--space-1));
   width: 2px;
   margin-left: calc(-1 * var(--hairline));
   border-radius: var(--r-line);
@@ -354,28 +346,28 @@
 .ulim-val b {
   font: 600 var(--fs-md) / 20px var(--font);
   font-variant-numeric: tabular-nums;
-  color: var(--fg);
+  color: var(--text);
   white-space: nowrap;
 }
 
 .ulim-val b small {
   font-size: var(--fs-xs);
   font-weight: 400;
-  color: var(--muted);
+  color: var(--text-3);
   margin-left: var(--space-1);
 }
 
 .ulim-val b.unknown {
   font-weight: 400;
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .ulim-reset {
   font: var(--fs-xs) / 16px var(--font);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
-  color: var(--muted);
+  color: var(--text-3);
   white-space: nowrap;
 }
 
@@ -383,18 +375,18 @@
 .ulim-meta {
   margin: 0;
   font: var(--fs-xs) / 16px var(--font);
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .ulim-meta {
-  color: var(--faint);
+  color: var(--text-4);
   margin-top: calc(-1 * var(--space-1));
 }
 
 @container usage (max-width: 760px) {
   .ulim-row {
     grid-template-columns: 96px minmax(0, 1fr) 128px;
-    column-gap: var(--space-5);
+    column-gap: var(--space-4);
   }
 }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { hasOpenOverlay } from "../../components/ui";
 import { Icon } from "../../components/visual";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 
@@ -11,12 +12,7 @@ const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** 叠在设置之上的其它浮层（菜单 / 确认框 / 命令面板）打开时，Esc 与 Tab 交给它们 */
-const hasOverlayAbove = () =>
-  Boolean(
-    document.querySelector(
-      '.dlg.show, .pal.show, .pop.show, [role="menu"], .scrim.show',
-    ),
-  );
+const hasOverlayAbove = (): boolean => hasOpenOverlay(".set-dialog");
 
 type Phase = "open" | "closing" | "closed";
 

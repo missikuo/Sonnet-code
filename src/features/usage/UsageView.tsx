@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { TabList, hasOpenOverlay } from "../../components/ui";
 import {
   Icon,
   Loader,
@@ -38,7 +39,7 @@ type UsageTab = "tokens" | "limits";
 type UsageProvider = Provider | "unknown";
 
 const usageProviderNames = { ...providerNames, unknown: "未知提供方" };
-const usageProviderColors = { ...PROVIDER_COLOR, unknown: "var(--muted)" };
+const usageProviderColors = { ...PROVIDER_COLOR, unknown: "var(--text-3)" };
 
 interface ChartBucket {
   key: string;
@@ -82,13 +83,6 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 };
 
-const hasOpenOverlay = () =>
-  typeof document !== "undefined" &&
-  Boolean(
-    document.querySelector(
-      '.scrim.show, [role="dialog"], [role="menu"], .pal.show, .pop.show',
-    ),
-  );
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
 
@@ -573,8 +567,8 @@ export function UsageView(props: UsageViewProps): JSX.Element {
 
           {hasChartData && (
             <>
-              <path d={areaPath} fill="var(--accent)" opacity="0.12" />
-              <path className="uln" d={totalPath} stroke="var(--u-total)" />
+              <path d={areaPath} fill="var(--primary)" opacity="0.12" />
+              <path className="uln" d={totalPath} stroke="var(--text-2)" />
               {activeProvidersInChart.length > 1 &&
                 activeProvidersInChart.map((prov) => {
                   const pPath = chartBuckets
@@ -699,7 +693,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
 
     if (groups.length === 0) {
       return (
-        <div className="emptyblock" style={{ display: "flex" }}>
+        <div className="emptyblock on">
           <div>
             <Loader kind="reading" size={52} />
             <b>暂无账号额度信息</b>
@@ -803,7 +797,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                 {win.error ?? (expired ? "等待更新" : "未知")}
               </b>
             )}
-            <span className="ulim-reset" title={resetTitle || undefined}>
+            <span className="ulim-reset" data-tip={resetTitle || undefined}>
               {reset}
             </span>
           </div>
@@ -914,7 +908,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           <button
             type="button"
             className="ib"
-            title="刷新用量"
+            data-tip="刷新用量"
             aria-label="刷新用量"
             disabled={refreshing}
             onClick={handleRefresh}
@@ -924,7 +918,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           <button
             type="button"
             className="ib"
-            title="关闭 (Esc)"
+            data-tip="关闭 (Esc)"
             aria-label="关闭"
             onClick={() => navigate("work")}
           >
@@ -934,7 +928,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
       </div>
 
       <div className="pbar upbar">
-        <div className="ptabs" role="tablist" aria-label="用量页签">
+        <TabList className="ptabs" label="用量页签">
           <button
             type="button"
             role="tab"
@@ -956,7 +950,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           >
             限制
           </button>
-        </div>
+        </TabList>
 
         {tab !== "limits" && (
           <div className="pchips" role="group" aria-label="时间范围">
@@ -1110,14 +1104,14 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                       <i
                         style={{
                           flex: stats.tokensIn,
-                          background: "var(--faint)",
+                          background: "var(--text-4)",
                           display: stats.tokensIn > 0 ? "block" : "none",
                         }}
                       />
                       <i
                         style={{
                           flex: stats.tokensCached,
-                          background: "var(--accent)",
+                          background: "var(--primary)",
                           display: stats.tokensCached > 0 ? "block" : "none",
                         }}
                       />
@@ -1130,17 +1124,17 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                       />
                     </>
                   ) : (
-                    <i style={{ flex: 1, background: "var(--fill2)" }} />
+                    <i style={{ flex: 1, background: "var(--fill-1)" }} />
                   )}
                 </div>
                 <div className="uleg">
                   <span>
-                    <i style={{ background: "var(--faint)" }} />
+                    <i style={{ background: "var(--text-4)" }} />
                     未缓存输入 <b>{formatTokens(stats.tokensIn)}</b> (
                     {formatPct(stats.tokensIn / typeTotal)})
                   </span>
                   <span>
-                    <i style={{ background: "var(--accent)" }} />
+                    <i style={{ background: "var(--primary)" }} />
                     缓存读取 <b>{formatTokens(stats.tokensCached)}</b> (
                     {formatPct(stats.tokensCached / typeTotal)})
                   </span>

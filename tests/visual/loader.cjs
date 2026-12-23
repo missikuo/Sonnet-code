@@ -118,15 +118,15 @@ function Gallery() {
   const [late, setLate] = useState(false);
   const [tick, setTick] = useState(0);
   const [override, setOverride] = useState(undefined);
-  return React.createElement('div', { style: { padding: '24px', background: 'var(--bg)', color: 'var(--fg)', minHeight: '100vh', fontFamily: 'var(--font)' } },
+  return React.createElement('div', { style: { padding: '24px', background: 'var(--content)', color: 'var(--text)', minHeight: '100vh', fontFamily: 'var(--font)' } },
     React.createElement('div', { style: { display: 'flex', gap: '8px', marginBottom: '16px', alignItems: 'center' } },
       React.createElement(BrandMark, { size: 32, label: 'Sonnet' }),
       React.createElement('button', { id: 'mount-late', className: 'btn sec', onClick: () => setLate(true) }, 'mount-late'),
       React.createElement('button', { id: 'rerender', className: 'btn sec', onClick: () => setTick(t => t + 1) }, 'rerender ' + tick),
-      React.createElement('button', { id: 'color-warn', className: 'btn sec', onClick: () => setOverride('var(--warn)') }, 'color-warn')
+      React.createElement('button', { id: 'color-warn', className: 'btn sec', onClick: () => setOverride('var(--warning-text)') }, 'color-warn')
     ),
     React.createElement('div', { id: 'grid', style: { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '12px', maxWidth: '820px' } },
-      KINDS.map((k) => React.createElement('div', { key: k, 'data-kind': k, style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '12px', background: 'var(--card-bg)', border: '1px solid var(--card-bd)', borderRadius: 'var(--rl)' } },
+      KINDS.map((k) => React.createElement('div', { key: k, 'data-kind': k, style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '12px', background: 'var(--elevated)', border: '1px solid var(--border-3)', borderRadius: 'var(--rl)' } },
         SIZES.map((s) => React.createElement(Loader, { key: s, kind: k, size: s, color: k === 'thinking' && s === 20 ? override : undefined })),
         React.createElement('span', { style: { fontSize: '13px' } }, LOADER_META[k].name)
       ))
@@ -256,12 +256,12 @@ async function main() {
         waitBox: waitGlyph?.getBoundingClientRect().width,
         waitGlyph: waitGlyph?.dataset.glyph,
         waitColor: waitGlyph && getComputedStyle(waitGlyph).color,
-        warn: resolve("var(--warn)"),
+        warn: resolve("var(--warning-text)"),
         doneBox: doneGlyph?.getBoundingClientRect().width,
         doneStatic: doneGlyph?.classList.contains("static"),
         doneAnims: doneGlyph ? doneGlyph.getAnimations({ subtree: true }).length : -1,
         doneColor: doneGlyph && getComputedStyle(doneGlyph).color,
-        ok: resolve("var(--ok)"),
+        ok: resolve("var(--success)"),
       };
     });
     assert.equal(initial.oldLoaders, 0, "旧笔触 Loader / Meter 不应再出现");
@@ -431,7 +431,7 @@ async function main() {
     await gPage.locator("#color-warn").click();
     const colors = await gPage.evaluate(() => {
       const probe = document.createElement("span");
-      probe.style.color = "var(--warn)";
+      probe.style.color = "var(--warning-text)";
       document.body.append(probe);
       const warn = getComputedStyle(probe).color;
       probe.remove();

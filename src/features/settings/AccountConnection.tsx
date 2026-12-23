@@ -99,7 +99,7 @@ export function AccountConnection({ profile, status, onClose, onStatusChange }: 
         {status?.identity && ` · ${status.identity}`}
         {status?.version && ` · ${status.version}`}
       </p>
-      <div className="set-account-path" title={profile.isolated_home}>
+      <div className="set-account-path" data-tip={profile.isolated_home}>
         {profile.isolated_home}
       </div>
       {status?.message && <p className="hint">{status.message}</p>}

@@ -3,7 +3,7 @@
 .set-modal {
   position: fixed;
   inset: 0;
-  z-index: 18;
+  z-index: var(--z-modal);
   display: grid;
   place-items: center;
   padding: var(--space-8);
@@ -18,9 +18,10 @@
 
 .set-dialog {
   position: relative;
-  width: min(1040px, calc(100vw - 40px));
-  height: min(780px, calc(100vh - 40px));
-  border-radius: var(--r-xl);
+  width: min(1040px, var(--overlay-width));
+  height: min(780px, var(--overlay-height));
+  /* 同心：侧栏内边距 9 + 导航项圆角 9 = 18 */
+  border-radius: var(--r-settings);
   background: var(--content);
   box-shadow: var(--shadow-pop);
   overflow: hidden;
@@ -30,7 +31,8 @@
 }
 
 .set-modal[data-state='closing'] .set-dialog {
-  animation-name: set-dialog-out;
+  /* 离开：ease-in、比进入更短（vibedesign 011） */
+  animation: set-dialog-out var(--dur-1) var(--ease-in) both;
 }
 
 @keyframes set-scrim-in {
@@ -84,11 +86,9 @@
     color var(--dur-1) var(--ease-std);
 }
 
-@media (hover: hover) {
   .set-close:hover {
   background: var(--sidebar-hover);
   color: var(--text);
-}
 }
 
 .set-close:focus-visible {
@@ -114,7 +114,6 @@
   box-shadow: var(--shadow-set-divider);
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--fill-1) var(--clear);
 }
 
 .set-title {
@@ -169,13 +168,13 @@
 }
 
 .set-nav-group-label {
-  padding: var(--space-5) var(--space-3) var(--space-2);
+  padding: var(--space-4) var(--space-3) var(--space-2);
   font: var(--fw-medium) var(--fs-xs) / var(--lh-small) var(--font);
   color: var(--text-4);
 }
 
 .set-nav-empty {
-  padding: var(--space-5) var(--space-3);
+  padding: var(--space-4) var(--space-3);
   font-size: var(--fs-sm);
   color: var(--text-3);
 }
@@ -206,11 +205,9 @@
   flex: none;
 }
 
-@media (hover: hover) {
   .set-nav-item:hover {
   background: var(--sidebar-hover);
   color: var(--text);
-}
 }
 
 .set-nav-item.act {
@@ -226,9 +223,8 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: var(--space-12) var(--space-15) var(--space-16);
+  padding: var(--space-12) var(--space-16) var(--space-16);
   scrollbar-width: thin;
-  scrollbar-color: var(--fill-1) var(--clear);
 }
 
 .set-inner {
@@ -277,11 +273,11 @@
   border: 1px solid var(--border-3);
   border-radius: var(--r-lg);
   overflow: hidden;
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-4);
 }
 
 .scard-pad {
-  padding: var(--space-5) var(--space-5);
+  padding: var(--inset-card);
 }
 
 /* 行：标题 14/600 + 说明 13 text-3；分隔线左右内缩 16px */
@@ -344,45 +340,9 @@
   gap: var(--space-3);
 }
 
-.sseg {
-  display: inline-flex;
-  padding: var(--space-1);
-  border-radius: var(--r-md);
-  background: var(--fill-3);
-  box-shadow: var(--shadow-ring-border-4);
-  gap: var(--space-1);
-}
 
-.sseg button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 26px;
-  padding: 0 var(--space-4);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--clear);
-  color: var(--text-3);
-  font: var(--fw-medium) var(--fs-sm) / 1 var(--font);
-  cursor: pointer;
-  transition:
-    background var(--dur-1) var(--ease-std),
-    color var(--dur-1) var(--ease-std),
-    box-shadow var(--dur-1) var(--ease-std);
-  white-space: nowrap;
-}
 
-@media (hover: hover) {
-  .sseg button:hover {
-  color: var(--text);
-}
-}
 
-.sseg button.on {
-  background: var(--content);
-  color: var(--text);
-  box-shadow: var(--shadow-border);
-}
 
 /* 配色色块 */
 .set-swatch {
@@ -390,6 +350,7 @@
   border-radius: var(--r-full);
   overflow: hidden;
   box-shadow: var(--shadow-ring-outer-2);
+  corner-shape: round;
 }
 
 .set-swatch i {
@@ -400,7 +361,7 @@
 /* 对话排版预览：直接读 --chat-font / --chat-fs，切换即时可见 */
 .set-chat-preview {
   position: relative;
-  padding: var(--space-5) var(--space-5) var(--space-5);
+  padding: var(--inset-card);
 }
 
 .set-chat-preview-label {
@@ -412,7 +373,7 @@
 
 .set-chat-preview p {
   margin: 0;
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4) var(--space-4);
   border-radius: var(--r-md);
   background: var(--primary-bg);
   color: var(--text);
@@ -441,10 +402,10 @@
   height: 22px;
   padding: 0 var(--space-2);
   border-radius: var(--r);
-  border: 1px solid var(--card-bd);
-  background: var(--card-bg2);
+  border: 1px solid var(--border-3);
+  background: var(--raised);
   font: 500 var(--fs-xs)/1 var(--mono);
-  color: var(--fg2);
+  color: var(--text-2);
 }
 
 @media (max-width: 960px) {
@@ -457,7 +418,7 @@
   }
 
   .set-main {
-    padding: var(--space-8) var(--space-7) var(--space-11);
+    padding: var(--space-8) var(--space-6) var(--space-10);
   }
 }
 
@@ -466,7 +427,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: var(--space-8);
-  padding: var(--space-3) var(--space-5);
+  padding: var(--inset-card);
 }
 
 @media (max-width: 960px) {
@@ -485,9 +446,9 @@
 }
 
 .set-panel {
-  background: var(--tier2);
+  background: var(--fill-3);
   border-radius: var(--rl);
-  padding: var(--space-5) var(--space-5);
+  padding: var(--inset-card);
   margin: var(--space-3) 0 var(--space-6);
 }
 
@@ -510,10 +471,10 @@
 .set-cmd-box {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-3);
-  background: var(--card-bg2);
+  gap: var(--inset-card);
+  background: var(--raised);
   border-radius: var(--r);
-  padding: var(--space-3) var(--space-3);
+  padding: var(--inset-card);
   margin: var(--space-3) 0;
 }
 
@@ -521,7 +482,7 @@
   flex: 1;
   min-width: 0;
   font: var(--fs-xs)/1.65 var(--mono);
-  color: var(--fg2);
+  color: var(--text-2);
   word-break: break-all;
   white-space: pre-wrap;
 }
@@ -530,8 +491,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: var(--space-3);
-  padding: var(--space-6) var(--space-5);
+  gap: var(--inset-card);
+  padding: var(--inset-card);
   border-bottom: 1px solid var(--border-4);
 }
 
@@ -572,7 +533,7 @@
 }
 
 .set-account-path {
-  color: var(--faint);
+  color: var(--text-4);
   font: var(--fs-2xs) var(--mono);
   margin-top: var(--space-1);
   padding-left: var(--space-8);
@@ -582,26 +543,26 @@
 }
 
 .set-field-err {
-  color: var(--bad);
+  color: var(--error);
   font-size: var(--fs-xs);
-  padding: 0 var(--space-5) var(--space-4);
+  padding: 0 var(--space-4) var(--space-4);
 }
 
 .set-field-label {
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .set-danger-zone {
-  margin-top: var(--space-7);
-  padding: var(--space-5) var(--space-5);
-  background: var(--badbg);
+  margin-top: var(--space-6);
+  padding: var(--inset-card);
+  background: var(--error-bg);
   border-radius: var(--r-card);
 }
 
 .set-danger-zone h3 {
   font-size: var(--fs-sm);
   font-weight: 600;
-  color: var(--bad);
+  color: var(--error);
   margin-bottom: var(--space-2);
 }
 
@@ -609,7 +570,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-5);
+  gap: var(--space-4);
   padding: var(--space-3) 0;
 }
 
@@ -617,11 +578,11 @@
   display: block;
   font-weight: 500;
   font-size: var(--fs-sm);
-  color: var(--fg);
+  color: var(--text);
 }
 
 .set-danger-row small {
-  color: var(--muted);
+  color: var(--text-3);
   font-size: var(--fs-xs);
 }
 
@@ -654,7 +615,7 @@
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border-3);
 }
 
 .set-tool-row:first-child {
@@ -672,7 +633,7 @@
 
 .set-tool-row > .i {
   margin-top: var(--space-1);
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .set-tool-body {
@@ -690,7 +651,7 @@
 .set-tool-head b {
   font-size: var(--fs-sm);
   font-weight: 500;
-  color: var(--fg);
+  color: var(--text);
 }
 
 .set-tool-meta {
@@ -700,7 +661,7 @@
   flex-wrap: wrap;
   margin-top: var(--space-1);
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
   line-height: 1.45;
 }
 
@@ -713,7 +674,7 @@
 .set-p3-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3) var(--space-5);
+  gap: var(--space-3) var(--space-4);
 }
 
 @media (max-width: 960px) {
@@ -727,7 +688,7 @@
   flex-direction: column;
   gap: var(--space-2);
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .set-p3-field input,
@@ -737,10 +698,10 @@
 .set-p3-env-add input {
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--card-bd);
+  border: 1px solid var(--border-3);
   border-radius: var(--r);
-  background: var(--card-bg2);
-  color: var(--fg);
+  background: var(--raised);
+  color: var(--text);
   font: var(--fs-sm)/1.4 var(--font);
   padding: var(--space-2) var(--space-3);
 }
@@ -770,7 +731,7 @@
   align-items: center;
   gap: var(--space-2);
   font-size: var(--fs-sm);
-  color: var(--fg2);
+  color: var(--text-2);
 }
 
 .set-p3-env {
@@ -778,7 +739,7 @@
   flex-direction: column;
   gap: var(--space-3);
   padding-top: var(--space-2);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border-3);
 }
 
 .set-p3-env-head {
@@ -790,12 +751,12 @@
 .set-p3-env-head b {
   font-size: var(--fs-sm);
   font-weight: 500;
-  color: var(--fg);
+  color: var(--text);
 }
 
 .set-p3-env-head small {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .set-p3-tags {
@@ -813,17 +774,15 @@
 .set-p3-tag button {
   border: 0;
   background: var(--clear);
-  color: var(--muted);
+  color: var(--text-3);
   cursor: pointer;
   padding: 0 var(--space-1);
   font-size: var(--fs-sm);
   line-height: 1;
 }
 
-@media (hover: hover) {
   .set-p3-tag button:hover {
-  color: var(--bad);
-}
+  color: var(--error);
 }
 
 .set-p3-env-add {
@@ -834,7 +793,7 @@
 }
 
 .set-p3-preview {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border-3);
   padding-top: var(--space-3);
   display: flex;
   flex-direction: column;
@@ -863,20 +822,20 @@
   gap: var(--space-3);
   font-size: var(--fs-xs);
   line-height: 1.5;
-  color: var(--fg2);
+  color: var(--text-2);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .set-p3-note {
   font-size: var(--fs-sm);
-  color: var(--fg2);
+  color: var(--text-2);
   line-height: 1.6;
 }
 
 @media (max-width: 960px) {
   .set-main { overflow-wrap: anywhere; }
-  .scrow, .scrow-r, .sseg { flex-wrap: wrap; max-width: 100%; gap: var(--space-2); }
+  .scrow, .scrow-r, .scrow-r .seg { flex-wrap: wrap; max-width: 100%; gap: var(--space-2); }
   .scrow-l { flex-basis: 40%; }
   .set-p3-env-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
 }

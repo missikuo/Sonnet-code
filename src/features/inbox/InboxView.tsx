@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { TabList, hasOpenOverlay } from "../../components/ui";
 import {
   Icon,
   Loader,
@@ -255,12 +256,6 @@ function InboxQuestionForm({
   );
 }
 
-const hasOpenOverlay = (): boolean =>
-  Boolean(
-    document.querySelector(
-      '.scrim.show, [role="dialog"], [role="menu"], .pal.show',
-    ),
-  );
 
 const isInteractiveKeyTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false;
@@ -711,7 +706,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         <div className="vhead">
           <h1>收件箱</h1>
         </div>
-        <div className="emptyblock" style={{ display: "flex" }}>
+        <div className="emptyblock on">
           <div>
             <Loader kind="waiting" size={52} />
             <b>尚未打开工作区</b>
@@ -801,7 +796,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
             type="button"
             className="inbox-handled"
             disabled={handledToday.length === 0}
-            title={handledToday.length > 0 ? "查看今日已处理" : "今天还没有在收件箱处理过通知"}
+            data-tip={handledToday.length > 0 ? "查看今日已处理" : "今天还没有在收件箱处理过通知"}
             onClick={(e) => showHandledToday(e.currentTarget)}
           >
             <Icon name="check" size={12} />
@@ -821,7 +816,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
 
       <div className="inbox-list-col">
         <div className="inbox-filters">
-          <div className="pchips" role="tablist" aria-label="收件箱筛选">
+          <TabList className="pchips" label="收件箱筛选">
             {(
               [
                 { value: "all", label: "全部", count: 0 },
@@ -842,7 +837,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                 {option.count > 0 && <em>{option.count}</em>}
               </button>
             ))}
-          </div>
+          </TabList>
         </div>
 
         <div
@@ -914,7 +909,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                 >
                   <div className="inbox-dot-slot">
                     {item.unread ? (
-                      <span className="udot" title="未读" />
+                      <span className="udot" data-tip="未读" />
                     ) : item.state === "ask" ? (
                       <span className="st wait" aria-hidden="true" />
                     ) : item.state === "failed" ? (
@@ -925,7 +920,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                   </div>
                   <div className="inbox-row-body">
                     <div className="inbox-row-top">
-                      <span className="t1" title={item.title}>
+                      <span className="t1" data-tip={item.title}>
                         {item.title}
                       </span>
                       <span className={`tag ${stateTagClass(item.state)}`}>
@@ -960,7 +955,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                       className={`ib inbox-expand${expanded ? " on" : ""}`}
                       aria-expanded={expanded}
                       aria-label={expanded ? "收起" : pending.approval?.questions ? "展开答题" : "展开审批"}
-                      title={expanded ? "收起" : pending.approval?.questions ? "就地答题" : "就地审批"}
+                      data-tip={expanded ? "收起" : pending.approval?.questions ? "就地答题" : "就地审批"}
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedId(item.id);
