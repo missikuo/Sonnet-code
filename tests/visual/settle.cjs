@@ -212,7 +212,7 @@ async function main() {
     assert.equal(await page.locator("#szone .s-cnt").textContent(), "0", "pointercancel 不应提交沉淀");
 
     // 6. Mouse drag onto #szone -> capture mid-drag screenshot -> drop -> settle + toast + Ctrl Z undo restores original index & unread
-    const beforeTitles = await page.locator("#slist .sess .tt").allTextContents();
+    const beforeTitles = await page.locator("#slist .sess:not(.child) .tt").allTextContents();
     assert.deepEqual(beforeTitles, ["优化侧栏与会话详情布局", "升级 Vite 与构建配置"]);
     await page.mouse.move(rowCx, rowCy);
     await page.mouse.down();
@@ -227,7 +227,7 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2500 });
 
     assert.equal(await page.locator("#szone .s-cnt").textContent(), "1");
-    assert.deepEqual(await page.locator("#slist .sess .tt").allTextContents(), ["优化侧栏与会话详情布局"]);
+    assert.deepEqual(await page.locator("#slist .sess:not(.child) .tt").allTextContents(), ["优化侧栏与会话详情布局"]);
     await page.locator(".toast.show", { hasText: "已沉淀「升级 Vite 与构建配置」" }).waitFor({ state: "visible" });
     await page.waitForTimeout(140);
     await page.locator("#szone .sz-head").click();
@@ -251,7 +251,7 @@ async function main() {
     await page.screenshot({ path: path.join(OUT, "app-dark-1440-restore-over.png") });
     await page.mouse.up();
     await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2500 });
-    assert.deepEqual(await page.locator("#slist .sess .tt").allTextContents(), beforeTitles);
+    assert.deepEqual(await page.locator("#slist .sess:not(.child) .tt").allTextContents(), beforeTitles);
     await page.locator(".toast.show", { hasText: "已移回进行中「升级 Vite 与构建配置」" }).waitFor({ state: "visible" });
     await page.keyboard.press("Control+z");
     await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2000 });
@@ -279,7 +279,7 @@ async function main() {
     await page.mouse.move(slBox.x + slBox.width / 2, slBox.y + 40, { steps: 8 });
     await page.mouse.up();
     await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2500 });
-    assert.deepEqual(await page.locator("#slist .sess .tt").allTextContents(), beforeTitles);
+    assert.deepEqual(await page.locator("#slist .sess:not(.child) .tt").allTextContents(), beforeTitles);
 
     // 7. 合成指针拖入 #szone 完成沉淀，点「撤销」恢复
     const rowBox2 = await page.locator(targetRow).boundingBox();
@@ -310,7 +310,7 @@ async function main() {
     await page.locator(".toast.show button", { hasText: "撤销" }).click();
     await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "0", null, { timeout: 2000 });
     assert.equal(await page.locator("#szone .s-cnt").textContent(), "0");
-    assert.deepEqual(await page.locator("#slist .sess .tt").allTextContents(), beforeTitles);
+    assert.deepEqual(await page.locator("#slist .sess:not(.child) .tt").allTextContents(), beforeTitles);
 
     // 8. Reduced motion still settles cleanly without animation hang
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -330,6 +330,8 @@ async function main() {
     await page.locator("#szone .sz-head").click(); // collapse
     await page.waitForFunction(() => !document.querySelector("#szone")?.classList.contains("open"));
     await page.waitForTimeout(260);
+    // 预览种子里根会话带子会话（旁聊 / 子代理）；先收起，只比较根会话的可见顺序
+    await page.locator('#slist .sess[data-task-id$="101"] .s-chev').click();
     await page.keyboard.press("Control+1");
     await page.waitForFunction(() => document.querySelector("header .crumb b")?.textContent === "优化侧栏与会话详情布局");
     await page.keyboard.press("Control+2");
