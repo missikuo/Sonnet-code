@@ -1,4 +1,4 @@
-import { Switch } from "../../components/ui";
+import { Switch, Segmented, hasOpenOverlay } from "../../components/ui";
 import { AsciiBackground } from "../../components/background/AsciiBackground";
 import { useEffect, useRef, useState } from "react";
 import { BrandMark, Icon, Loader, ProviderLogo } from "../../components/visual";
@@ -39,13 +39,6 @@ const MODE_OPTIONS: Array<{ value: ApprovalMode; label: string }> = [
 const isTauriRuntime = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-const hasOpenOverlay = () =>
-  typeof document !== "undefined" &&
-  Boolean(
-    document.querySelector(
-      '.scrim.show, [role="dialog"], [role="menu"], .pal.show, .pop.show',
-    ),
-  );
 
 export function OnboardingView(props: OnboardingViewProps) {
   const { snapshot, workspace, onOpenWorkspacePath } = props;
@@ -343,7 +336,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             )}
             {pathError && <div className="ob-inline-err">{pathError}</div>}
             <div className="obrow" style={{ marginTop: "var(--space-3)", height: 30 }}>
-              <span style={{ color: "var(--text-2)" }}>每个会话使用独立工作树</span>
+              <span className="tone-2">每个会话使用独立工作树</span>
               <Switch
                 checked={preferences.worktree}
                 label="每个会话使用独立工作树"
@@ -358,7 +351,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           <div>
             <h3>审批方式</h3>
             <p>控制 Agent 执行命令与修改文件前的确认策略，可在输入框随时切换。</p>
-            <div className="seg2" role="radiogroup" aria-label="默认审批方式">
+            <Segmented label="默认审批方式">
               {MODE_OPTIONS.map((option) => (
                 <button
                   key={option.value}
@@ -371,7 +364,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   {option.label}
                 </button>
               ))}
-            </div>
+            </Segmented>
             {preferences.default_mode === "FullAccess" && (
               <p className="mode-warn" role="note">{FULL_ACCESS_WARNING}</p>
             )}
@@ -388,7 +381,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             >
               {finishing && <Loader kind="sonnet" size={13} />}
               {finishing ? "保存中…" : "开始"}{" "}
-              <kbd style={{ color: "inherit", opacity: 0.72 }}>Enter</kbd>
+              <kbd className="kbd-hint">Enter</kbd>
             </button>
             <button
               type="button"

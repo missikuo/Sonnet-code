@@ -1,4 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
+import { Segmented } from "../../components/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader } from "../../components/visual";
 import {
@@ -168,7 +169,7 @@ export function FilesDrawer({
   return (
     <div className="wb-ft-drawer" role="region" aria-label="文件浏览与内容搜索">
       <div className="wb-ft-head">
-        <div className="seg2" role="radiogroup" aria-label="文件面板模式">
+        <Segmented label="文件面板模式">
           <button
             type="button"
             role="radio"
@@ -187,7 +188,7 @@ export function FilesDrawer({
           >
             搜索
           </button>
-        </div>
+        </Segmented>
         {mode === "tree" && tauri && (
           <button
             type="button"

@@ -1,4 +1,5 @@
 import {quote} from "../../ipc/excerpts";
+import { TabList } from "../../components/ui";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Icon,
@@ -136,7 +137,7 @@ function UserInputForm({
     }}>
       {message && <pre className="wb-approve-pre wb-qmsg">{message}</pre>}
       {questions.length > 1 && (
-        <div className="wb-qtabs" role="tablist">
+        <TabList className="wb-qtabs" label="问题">
           {questions.map((question, qi) => (
             <button
               key={question.id}
@@ -151,7 +152,7 @@ function UserInputForm({
               {answers[question.id].length > 0 && <Icon name="check" size={10} />}
             </button>
           ))}
-        </div>
+        </TabList>
       )}
       {current && (
         <fieldset key={current.id} className="wb-qbody" disabled={submitting}>

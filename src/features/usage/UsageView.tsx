@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { TabList, hasOpenOverlay } from "../../components/ui";
 import {
   Icon,
   Loader,
@@ -82,13 +83,6 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 };
 
-const hasOpenOverlay = () =>
-  typeof document !== "undefined" &&
-  Boolean(
-    document.querySelector(
-      '.scrim.show, [role="dialog"], [role="menu"], .pal.show, .pop.show',
-    ),
-  );
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
 
@@ -699,7 +693,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
 
     if (groups.length === 0) {
       return (
-        <div className="emptyblock" style={{ display: "flex" }}>
+        <div className="emptyblock on">
           <div>
             <Loader kind="reading" size={52} />
             <b>暂无账号额度信息</b>
@@ -934,7 +928,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
       </div>
 
       <div className="pbar upbar">
-        <div className="ptabs" role="tablist" aria-label="用量页签">
+        <TabList className="ptabs" label="用量页签">
           <button
             type="button"
             role="tab"
@@ -956,7 +950,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
           >
             限制
           </button>
-        </div>
+        </TabList>
 
         {tab !== "limits" && (
           <div className="pchips" role="group" aria-label="时间范围">

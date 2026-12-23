@@ -340,43 +340,9 @@
   gap: var(--space-3);
 }
 
-.sseg {
-  display: inline-flex;
-  padding: var(--space-1);
-  border-radius: var(--r-md);
-  background: var(--fill-3);
-  box-shadow: var(--shadow-ring-border-4);
-  gap: var(--space-1);
-}
 
-.sseg button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 26px;
-  padding: 0 var(--space-4);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--clear);
-  color: var(--text-3);
-  font: var(--fw-medium) var(--fs-sm) / 1 var(--font);
-  cursor: pointer;
-  transition:
-    background var(--dur-1) var(--ease-std),
-    color var(--dur-1) var(--ease-std),
-    box-shadow var(--dur-1) var(--ease-std);
-  white-space: nowrap;
-}
 
-  .sseg button:hover {
-  color: var(--text);
-}
 
-.sseg button.on {
-  background: var(--content);
-  color: var(--text);
-  box-shadow: var(--shadow-border);
-}
 
 /* 配色色块 */
 .set-swatch {
@@ -869,7 +835,7 @@
 
 @media (max-width: 960px) {
   .set-main { overflow-wrap: anywhere; }
-  .scrow, .scrow-r, .sseg { flex-wrap: wrap; max-width: 100%; gap: var(--space-2); }
+  .scrow, .scrow-r, .scrow-r .seg { flex-wrap: wrap; max-width: 100%; gap: var(--space-2); }
   .scrow-l { flex-basis: 40%; }
   .set-p3-env-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
 }

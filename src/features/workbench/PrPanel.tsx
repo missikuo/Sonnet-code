@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { Icon, Loader } from "../../components/visual";
-import { Switch } from "../../components/ui";
+import { Switch, Segmented } from "../../components/ui";
 import {
   desktop,
   type PullRequestCheck,
@@ -450,7 +450,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
   return (
     <div className="wb-pr-pane">
       <div className="wb-pr-toolbar">
-        <div className="seg2 wb-pr-seg" role="radiogroup" aria-label="PR 状态筛选">
+        <Segmented label="PR 状态筛选" className="wb-pr-seg">
           {STATE_OPTIONS.map((opt) => (
             <button
               key={opt.key}
@@ -463,7 +463,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
               {opt.label}
             </button>
           ))}
-        </div>
+        </Segmented>
         <span className="sp" />
         <button
           type="button"

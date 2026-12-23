@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { TabList, hasOpenOverlay } from "../../components/ui";
 import {
   Icon,
   Loader,
@@ -255,12 +256,6 @@ function InboxQuestionForm({
   );
 }
 
-const hasOpenOverlay = (): boolean =>
-  Boolean(
-    document.querySelector(
-      '.scrim.show, [role="dialog"], [role="menu"], .pal.show',
-    ),
-  );
 
 const isInteractiveKeyTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false;
@@ -711,7 +706,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         <div className="vhead">
           <h1>收件箱</h1>
         </div>
-        <div className="emptyblock" style={{ display: "flex" }}>
+        <div className="emptyblock on">
           <div>
             <Loader kind="waiting" size={52} />
             <b>尚未打开工作区</b>
@@ -821,7 +816,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
 
       <div className="inbox-list-col">
         <div className="inbox-filters">
-          <div className="pchips" role="tablist" aria-label="收件箱筛选">
+          <TabList className="pchips" label="收件箱筛选">
             {(
               [
                 { value: "all", label: "全部", count: 0 },
@@ -842,7 +837,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                 {option.count > 0 && <em>{option.count}</em>}
               </button>
             ))}
-          </div>
+          </TabList>
         </div>
 
         <div

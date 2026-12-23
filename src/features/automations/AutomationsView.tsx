@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
-import { Switch } from "../../components/ui";
+import { Switch, TabList, Segmented, hasOpenOverlay } from "../../components/ui";
 import type { ApprovalMode, Automation, Trigger } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
 import { accountStateLabel, profileModels, useProfileStatuses } from "../../ipc/accounts";
@@ -31,13 +31,6 @@ const modeLabel = (mode: ApprovalMode): string =>
 const isTauriRuntime = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-const hasOpenOverlay = () =>
-  typeof document !== "undefined" &&
-  Boolean(
-    document.querySelector(
-      '.scrim.show, [role="dialog"], [role="menu"], .pal.show, .pop.show',
-    ),
-  );
 
 function formatTime(value: string | null): string {
   if (!value) return "—";
@@ -441,7 +434,7 @@ export function AutomationsView(props: ViewProps) {
     return (
       <section className="view split show isempty" id="v-auto">
         {header}
-        <div className="emptyblock" style={{ display: "flex" }}>
+        <div className="emptyblock on">
           <div>
             <Loader kind="planning" size={52} />
             <b>尚未打开工作区</b>
@@ -472,7 +465,7 @@ export function AutomationsView(props: ViewProps) {
     <section className="view split show" id="v-auto">
       {header}
       <div className="pbar">
-        <div className="ptabs" role="tablist" aria-label="自动化状态">
+        <TabList className="ptabs" label="自动化状态">
           {(
             [
               { value: "all", label: "全部", count: automations.length },
@@ -492,7 +485,7 @@ export function AutomationsView(props: ViewProps) {
               <em>{option.count}</em>
             </button>
           ))}
-        </div>
+        </TabList>
         <div className="pchips" aria-label="按触发条件筛选">
           {TRIGGER_OPTIONS.map((option) => (
             <button
@@ -510,11 +503,11 @@ export function AutomationsView(props: ViewProps) {
       </div>
       <div className="list rowl" role="list" aria-label="自动化列表">
         {automations.length === 0 ? (
-          <div className="blank" style={{ textAlign: "left" }}>
+          <div className="blank start">
             还没有自动化
           </div>
         ) : visibleAutomations.length === 0 ? (
-          <div className="blank" style={{ textAlign: "left" }}>
+          <div className="blank start">
             当前筛选下没有自动化
           </div>
         ) : (
@@ -587,7 +580,7 @@ export function AutomationsView(props: ViewProps) {
             </dd>
             <dt>运行条件</dt>
             <dd>
-              <div className="seg2 auto-seg-wrap" role="radiogroup" aria-label="触发条件">
+              <Segmented label="触发条件" className="auto-seg-wrap">
                 {TRIGGER_OPTIONS.map((option) => (
                   <button
                     key={option.value}
@@ -604,7 +597,7 @@ export function AutomationsView(props: ViewProps) {
                     {option.label}
                   </button>
                 ))}
-              </div>
+              </Segmented>
             </dd>
             <dt>账号与模型</dt>
             <dd>
@@ -640,7 +633,7 @@ export function AutomationsView(props: ViewProps) {
             </dd>
             <dt>审批模式</dt>
             <dd>
-              <div className="seg2 auto-seg-wrap" role="radiogroup" aria-label="审批模式">
+              <Segmented label="审批模式" className="auto-seg-wrap">
                 {MODE_OPTIONS.map((option) => (
                   <button
                     key={option.value}
@@ -657,7 +650,7 @@ export function AutomationsView(props: ViewProps) {
                     {option.label}
                   </button>
                 ))}
-              </div>
+              </Segmented>
               {form.mode === "FullAccess" && (
                 <div className="auto-field-note mode-warn" role="note">{FULL_ACCESS_WARNING}</div>
               )}
@@ -715,11 +708,11 @@ export function AutomationsView(props: ViewProps) {
             <dt>触发</dt>
             <dd>{triggerLabel(activeAuto.trigger)}</dd>
             <dt>任务</dt>
-            <dd style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            <dd className="pre-wrap">
               {activeAuto.prompt}
             </dd>
             <dt>账号与模型</dt>
-            <dd style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+            <dd className="row-wrap">
               {activeProfile ? (
                 <>
                   <ProviderLogo provider={activeProfile.provider} size={13} />
@@ -729,7 +722,7 @@ export function AutomationsView(props: ViewProps) {
                   </span>
                 </>
               ) : (
-                <span style={{ color: "var(--warning-text)" }}>
+                <span className="tone-warn">
                   原绑定账号不存在{activeAuto.model ? `（${activeAuto.model}）` : ""}
                 </span>
               )}
@@ -797,7 +790,7 @@ export function AutomationsView(props: ViewProps) {
                   if (!matchedTask) {
                     return (
                       <tr className="row" key={runId}>
-                        <td style={{ color: "var(--text-3)" }}>
+                        <td className="tone-muted">
                           已移除会话（{runId.slice(0, 8)}）
                         </td>
                         <td>—</td>

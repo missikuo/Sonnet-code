@@ -7,6 +7,7 @@ import {
   type JSX,
   type MouseEvent,
 } from "react";
+import { TabList } from "../../components/ui";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -705,7 +706,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               disabled={busyTaskId === approvalModal.taskId}
               onClick={() => void submitApproval(approvalModal, "allow_once")}
             >
-              允许本次 <kbd style={{ color: "inherit", opacity: 0.72 }}>Y</kbd>
+              允许本次 <kbd className="kbd-hint">Y</kbd>
             </button>
           </div>
         </div>
@@ -725,7 +726,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
       </div>
 
       <div className="pbar">
-        <div className="ptabs" role="tablist" aria-label="看板筛选">
+        <TabList className="ptabs" label="看板筛选">
           {(
             [
               { value: "all", label: "全部" },
@@ -745,7 +746,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               {option.value === "ask" && counts.ask > 0 && <em>{counts.ask}</em>}
             </button>
           ))}
-        </div>
+        </TabList>
         {archivedCount > 0 && filter === "all" && (
           <div className="pchips">
             <button

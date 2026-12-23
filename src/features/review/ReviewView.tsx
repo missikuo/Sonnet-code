@@ -1,4 +1,5 @@
 import {durationMs} from "../../styles/tokens";
+import { Segmented, hasOpenOverlay } from "../../components/ui";
 import { profileModels } from "../../ipc/accounts";
 import {
   useCallback,
@@ -46,12 +47,6 @@ interface ComposerState {
   error: string | null;
 }
 
-const hasOpenOverlay = (): boolean =>
-  Boolean(
-    document.querySelector(
-      '.scrim.show, [role="dialog"], [role="menu"], .pal.show',
-    ),
-  );
 
 const isInteractiveKeyTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false;
@@ -938,7 +933,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
   }
   const scopeControls = task ? (
     <div className="rv-scope-controls">
-      <div className="rv-source" role="radiogroup" aria-label="变更来源">
+      <Segmented label="变更来源">
         {sourceOptions.map((option) => (
           <button
             key={option.key}
@@ -953,7 +948,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             {option.label}
           </button>
         ))}
-      </div>
+      </Segmented>
       {isTauri() && (
         <select
           aria-label="其他差异范围"
@@ -1030,7 +1025,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             </button>
           </div>
         </div>
-        <div className="emptyblock" style={{ display: "flex" }}>
+        <div className="emptyblock on">
           <div>
             <Loader kind="done" size={52} />
             <b>{currentRange?.error ? "无法读取差异" : comparison && !currentRange ? "正在读取差异" : task ? "没有待审阅的变更" : "未选择会话"}</b>
@@ -1168,11 +1163,11 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             value={fileQuery}
             onChange={(e) => setFileQuery(e.target.value)}
           />
-          {!historical && <div className="seg2 rv-filter-bar" role="tablist" aria-label="文件筛选">
+          {!historical && <Segmented label="文件筛选" className="rv-filter-bar">
             <button
               type="button"
-              role="tab"
-              aria-selected={fileFilter === "all"}
+              role="radio"
+              aria-checked={fileFilter === "all"}
               className={fileFilter === "all" ? "on" : ""}
               onClick={() => setFileFilter("all")}
             >
@@ -1180,8 +1175,8 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={fileFilter === "unreviewed"}
+              role="radio"
+              aria-checked={fileFilter === "unreviewed"}
               className={fileFilter === "unreviewed" ? "on" : ""}
               onClick={() => setFileFilter("unreviewed")}
             >
@@ -1189,14 +1184,14 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={fileFilter === "commented"}
+              role="radio"
+              aria-checked={fileFilter === "commented"}
               className={fileFilter === "commented" ? "on" : ""}
               onClick={() => setFileFilter("commented")}
             >
               有批注
             </button>
-          </div>}
+          </Segmented>}
         </div>
 
         <div className="rv-list-scroll" role="list">
@@ -1310,9 +1305,11 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             <span className={`cb ${activeSelected ? "on" : ""}`} aria-hidden="true" />
             <span>纳入提交</span>
           </button>}
-          <div className="seg2" role="group" aria-label="视图切换">
+          <Segmented label="视图切换">
             <button
               type="button"
+              role="radio"
+              aria-checked={mode === "uni"}
               className={mode === "uni" ? "on" : ""}
               onClick={() => setMode("uni")}
             >
@@ -1320,18 +1317,20 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             </button>
             <button
               type="button"
+              role="radio"
+              aria-checked={mode === "sbs"}
               className={mode === "sbs" ? "on" : ""}
               onClick={() => setMode("sbs")}
             >
               并排
             </button>
-          </div>
+          </Segmented>
           <button
             type="button"
             className="ib"
             title="上一个文件 · K"
             aria-label="上一个文件"
-            style={{ transform: "rotate(180deg)" }}
+            data-flip=""
             disabled={activeFilteredIdx === -1 && files.length <= 1}
             onClick={() => selectByDelta(-1)}
           >
@@ -1660,7 +1659,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           onClick={() => void setFileReviewed(activeFile, true, true)}
         >
           {primaryLabel}{" "}
-          <kbd style={{ color: "inherit", opacity: 0.7 }}>J</kbd>
+          <kbd className="kbd-hint">J</kbd>
         </button>
         </>}
       </div>

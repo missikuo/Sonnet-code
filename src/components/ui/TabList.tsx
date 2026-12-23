@@ -2,10 +2,11 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 interface TabListProps {
   label: string;
+  className?: string;
   children: ReactNode;
 }
 
-export function TabList({ label, children }: TabListProps) {
+export function TabList({ label, className, children }: TabListProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [horizontal, setHorizontal] = useState(false);
   const lastActive = useRef<HTMLButtonElement | undefined>(undefined);
@@ -40,6 +41,7 @@ export function TabList({ label, children }: TabListProps) {
       ref={ref}
       role="tablist"
       aria-label={label}
+      className={className}
       aria-orientation={horizontal ? "horizontal" : "vertical"}
       onKeyDown={(event) => {
         const tabs = Array.from(

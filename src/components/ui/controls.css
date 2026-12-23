@@ -128,25 +128,54 @@
   animation-name: dpin;
   display: block;
 }
-.seg2 {
+/* 分段控件（Segmented）：外圆角 --r-seg，内边距 --seg-inset，按钮圆角 = 外圆角 − 内边距（同心）。
+   sm：外高 = --control-h（28）；md：设置行用的大号（32）。 */
+.seg {
   display: inline-flex;
   flex: 0 0 auto;
-  background: var(--fill-2);
+  gap: var(--seg-inset);
+  padding: var(--seg-inset);
+  border-radius: var(--r-seg);
+  background: var(--fill-3);
+  box-shadow: var(--shadow-ring-border-4);
   white-space: nowrap;
-  padding: var(--space-1);
-  border-radius: var(--r-md);
 }
-.seg2 button {
-  height: 22px;
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: calc(var(--control-h) - 2 * var(--seg-inset));
   padding: 0 var(--space-3);
-  font-size: var(--fs-xs);
+  border: 0;
+  border-radius: var(--r-seg-item);
+  background: var(--clear);
   color: var(--text-3);
+  font: var(--fw-medium) var(--fs-xs) / 1 var(--font);
   white-space: nowrap;
-  border-radius: calc(var(--r-md) - var(--space-1));
+  cursor: pointer;
 }
-.seg2 button.on {
-  background: var(--fill-1);
+.seg-md button {
+  height: calc(var(--control-h) + var(--space-2) - 2 * var(--seg-inset));
+  padding: 0 var(--space-4);
+  font-size: var(--fs-sm);
+}
+.seg button:hover:not(:disabled) {
   color: var(--text);
+}
+.seg button.on,
+.seg button[aria-checked='true'] {
+  background: var(--content);
+  color: var(--text);
+  box-shadow: var(--shadow-border);
+}
+.seg button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.seg button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 .pop {
   position: fixed;
@@ -454,12 +483,12 @@ button.mi:disabled {
   corner-shape: round;
 }
 
-:is(.btn, .ib, .mi, .sess, .nav button, .seg2 button):not(:disabled) {
+:is(.btn, .ib, .mi, .sess, .nav button, .seg button):not(:disabled) {
   transition:
     background-color var(--dur-1) var(--ease-out),
     color var(--dur-1) var(--ease-out);
 }
-:is(.btn, .ib, .mi, .nav button, .seg2 button):enabled:active {
+:is(.btn, .ib, .mi, .nav button, .seg button):enabled:active {
   box-shadow: var(--shadow-control);
 }
 :is(.mi, .choice-row, .sess, .nav button):focus-visible {
@@ -491,4 +520,65 @@ button.mi:disabled {
 }
 .pop > .mi > span {
   min-width: 0;
+}
+
+/* ── 共享小工具（替代 feature 里零散的内联样式） ── */
+.sp {
+  flex: 1;
+}
+.shrink {
+  min-width: 0;
+}
+.row-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-group);
+}
+.pre-wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.flush {
+  margin: 0;
+  padding: 0;
+}
+.wrap {
+  flex-wrap: wrap;
+}
+.inline-acts.wrap {
+  gap: var(--gap-group);
+}
+.blank.start {
+  text-align: start;
+}
+.emptyblock.on {
+  display: flex;
+}
+.tone-warn {
+  color: var(--warning-text);
+}
+.tone-muted {
+  color: var(--text-3);
+}
+.tone-2 {
+  color: var(--text-2);
+}
+.tone-faint {
+  color: var(--text-4);
+}
+.scard-label.spaced {
+  margin-top: var(--space-6);
+}
+kbd.kbd-hint {
+  color: inherit;
+  opacity: 0.72;
+}
+.ib[data-flip] {
+  transform: rotate(180deg);
+}
+.toast .toast-close {
+  width: var(--control-h-xs);
+  height: var(--control-h-xs);
+  margin-left: var(--space-1);
 }

@@ -435,13 +435,13 @@ export function ProjectConfigCard({ props }: { props: ViewProps }) {
             </div>
 
             {error && (
-              <div className="set-field-err" style={{ padding: 0 }} role="alert">
+              <div className="set-field-err flush" role="alert">
                 {error}
               </div>
             )}
 
             <div className="inline-acts" style={{ justifyContent: "space-between" }}>
-              <span className="hint" style={{ margin: 0 }}>
+              <span className="hint flush">
                 优先级：应用默认 &lt; 项目配置 &lt; 会话配置 &lt; 本次发送选择
               </span>
               <button
@@ -552,7 +552,7 @@ export function ExternalSessionImportCard({ props }: { props: ViewProps }) {
 
   return (
     <>
-      <div className="scard-label" style={{ marginTop: "var(--space-6)" }}>
+      <div className="scard-label spaced">
         <span>导入外部历史会话</span>
         <span className="sp" />
         {isTauriRuntime() && (
@@ -609,12 +609,12 @@ export function ExternalSessionImportCard({ props }: { props: ViewProps }) {
               </select>
             </div>
             {error && (
-              <div className="set-field-err" style={{ padding: 0 }} role="alert">
+              <div className="set-field-err flush" role="alert">
                 {error}
               </div>
             )}
             {sessions.length === 0 ? (
-              <p className="hint" style={{ margin: 0 }}>
+              <p className="hint flush">
                 点击「扫描本机会话」发现 Codex / Pi 的历史对话。已导入记录会去重且不重复计入用量；Antigravity 二进制会话库暂不支持解析。
               </p>
             ) : (
@@ -783,7 +783,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
   if (!isTauriRuntime()) {
     return (
       <>
-        <div className="scard-label" style={{ marginTop: "var(--space-6)" }}>
+        <div className="scard-label spaced">
           诊断与数据维护
         </div>
         <div className="scard scard-pad">
@@ -797,7 +797,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
 
   return (
     <>
-      <div className="scard-label" style={{ marginTop: "var(--space-6)" }}>
+      <div className="scard-label spaced">
         <span>诊断、资源与更新</span>
         <span className="sp" />
         <button
@@ -872,7 +872,7 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
             {updates.providers.map((p) => (
               <div className="scrow" key={p.provider}>
                 <div className="scrow-l">
-                  <b style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+                  <b className="row-wrap">
                     <ProviderLogo provider={p.provider} size={14} />
                     <span>{providerNames[p.provider]}</span>
                     <span className="tag t-queue">

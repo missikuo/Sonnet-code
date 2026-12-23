@@ -213,7 +213,7 @@ export function Dialog({ request, onClose }: DialogProps) {
           <>
             <h3 id="dlg-title">当前目录已有运行中的任务</h3>
             <p>「{request.conflictTitle}」正在使用当前工作目录，请选择如何继续：</p>
-            <div className="inline-acts" style={{ flexWrap: 'wrap', gap: "var(--space-2)" }}>
+            <div className="inline-acts wrap">
               <button type="button" className="btn ghost" onClick={cancel}>
                 取消
               </button>

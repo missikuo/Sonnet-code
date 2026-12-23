@@ -32,9 +32,8 @@ export function Toast({ state, onUndo, onDismiss, onPauseChange }: ToastProps) {
       {onDismiss && (
         <button
           type="button"
-          className="ib"
+          className="ib toast-close"
           aria-label="关闭提示"
-          style={{ width: 20, height: 20, marginLeft: "var(--space-1)" }}
           onClick={onDismiss}
         >
           ×
