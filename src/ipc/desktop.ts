@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   TERMINAL_EVENT_NAME,
@@ -55,6 +55,9 @@ import {
 
 export const desktop = {
   load: () => invoke<DesktopSnapshot>("desktop_snapshot"),
+  /** 窗口级玻璃（Windows Mica / Acrylic、macOS vibrancy）；返回系统材质是否真的生效。浏览器预览里恒为 false。 */
+  setWindowGlass: (enabled: boolean, dark?: boolean): Promise<boolean> =>
+    isTauri() ? invoke<boolean>("set_window_glass", { enabled, dark: dark ?? null }) : Promise.resolve(false),
   setActive: (workspaceId: string, taskId: string | null, visible: boolean) =>
     invoke<void>("set_active", { workspaceId, taskId, visible }),
   savePreferences: (preferences: Preferences) =>

@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod glass;
+
 use ade_ipc::{commands, DesktopService};
 use tauri::{Manager, RunEvent};
 
@@ -92,6 +94,7 @@ fn main() {
             commands::approval_rules,
             commands::remove_approval_rule,
             commands::set_turn_feedback,
+            glass::set_window_glass,
             commands::turn_feedback,
             commands::execute_plan,
             commands::rollback_turn,

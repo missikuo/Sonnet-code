@@ -531,7 +531,7 @@ export function SettingsView(props: SettingsViewProps) {
         </div>
         <SwitchRow
           title="玻璃外壳（透出动态背景）"
-          description="侧栏与外壳半透明，透出背后的 ASCII 草地；正文卡片始终不透明。关闭后外壳为实色、背景隐藏"
+          description="侧栏与外壳半透明，透出背后的 ASCII 草地；系统支持时（Windows 11 Mica / Windows 10 Acrylic / macOS）还会透出桌面。正文卡片始终不透明。关闭后外壳为实色、背景隐藏"
           checked={appearance.glass}
           onToggle={() => setAppearance({ glass: !appearance.glass })}
         />

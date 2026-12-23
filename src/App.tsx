@@ -349,6 +349,26 @@ export default function App() {
     };
   }, [theme, resolvedTheme, reduceMotion, appearance]);
 
+  // 窗口级玻璃：只有系统材质确实生效时才把页面背景改透明（data-window-glass="on"），
+  // 否则保持不透明窗口 + 应用内 backdrop-filter 模糊。
+  useEffect(() => {
+    const root = document.documentElement;
+    let cancelled = false;
+    if (!appearance.glass) root.dataset.windowGlass = "off";
+    desktop
+      .setWindowGlass(appearance.glass, resolvedTheme === "dark")
+      .then((applied) => {
+        if (!cancelled) root.dataset.windowGlass = applied ? "on" : "off";
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) root.dataset.windowGlass = "off";
+        console.error("切换窗口玻璃失败", error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appearance.glass, resolvedTheme]);
+
   useEffect(() => {
     if (!ready) return;
     try {
