@@ -1,0 +1,104 @@
+name: Release
+
+# 推送 vX.Y.Z 标签即发布：在 Windows 上打 NSIS 安装包，签名后上传到 GitHub Release，
+# 同时上传更新器用的 .sig 与 latest.json（应用内「检查更新」读的就是它）。
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的标签，例如 v0.2.0（不存在时会在当前分支最新提交上创建）"
+        required: true
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  release:
+    name: Build & publish (Windows NSIS)
+    runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version from tag
+        id: version
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+            echo "::error::标签必须形如 v1.2.3 或 v1.2.3-beta.1，收到：$RELEASE_TAG"
+            exit 1
+          fi
+          VERSION="${BASH_REMATCH[1]}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$VERSION" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+          # 版本号只在构建时写入，不回写仓库
+          VERSION="$VERSION" node -e '
+            const fs = require("fs");
+            const v = process.env.VERSION;
+            const conf = "src-tauri/tauri.conf.json";
+            const c = JSON.parse(fs.readFileSync(conf, "utf8"));
+            c.version = v;
+            fs.writeFileSync(conf, JSON.stringify(c, null, 2) + "\n");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.version = v;
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+            const cargo = fs.readFileSync("Cargo.toml", "utf8");
+            const next = cargo.replace(/(\[workspace\.package\][^\[]*?\nversion\s*=\s*)"[^"]*"/, `$1"${v}"`);
+            if (next === cargo && !cargo.includes(`version = "${v}"`)) throw new Error("Cargo.toml 里没找到 [workspace.package] version");
+            fs.writeFileSync("Cargo.toml", next);
+          '
+          echo "发布版本 $VERSION"
+          git diff --stat
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+
+      # 先建草稿，全部产物上传完再发布：避免 releases/latest 指向一个还没有 latest.json 的版本
+      - name: Build, sign & upload
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tauriScript: pnpm tauri
+          args: --bundles nsis
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseName: Sonnet ${{ env.RELEASE_TAG }}
+          releaseBody: |
+            Windows 安装包：下载 `Sonnet_${{ steps.version.outputs.version }}_x64-setup.exe` 安装。
+            已安装过带自动更新的版本时，应用会在启动后提示「更新并重启」。
+          releaseDraft: true
+          prerelease: ${{ steps.version.outputs.prerelease }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | tee assets.txt
+          grep -q '^latest\.json$' assets.txt || { echo "::error::缺少 latest.json"; exit 1; }
+          grep -q '\.exe\.sig$' assets.txt || { echo "::error::缺少安装包签名 .sig"; exit 1; }
+          gh release edit "$RELEASE_TAG" --draft=false
