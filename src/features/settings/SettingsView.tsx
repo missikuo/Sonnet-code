@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Switch, TabList, Segmented, hasOpenOverlay } from "../../components/ui";
-import { BrandMark, Icon, Loader, ProviderLogo } from "../../components/visual";
+import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import type {
   ApprovalRule,
   LimitWindow,
@@ -35,7 +35,8 @@ import { TimeField } from "./TimeField";
 import { ProjectsPage } from "./ProjectsPage";
 import { FormDialog, SetRow, TagInput } from "./rows";
 import { defaultPreferences } from "../../state/helpers";
-import { providerNames, type ViewProps } from "../context";
+import { live, providerNames, type ViewProps } from "../context";
+import { AboutVersion } from "../updater/AboutVersion";
 import {
   APPROVAL_MODE_OPTIONS,
   FULL_ACCESS_WARNING,
@@ -1327,23 +1328,13 @@ export function SettingsView(props: SettingsViewProps) {
   );
 
   const renderAbout = () => (
-    <>
-      <div className="scard">
-        <div className="scrow">
-          <div className="scrow-l set-about-brand">
-            <BrandMark size={32} label="Sonnet" />
-            <div>
-              <b>版本</b>
-              <small>Sonnet 桌面工作台</small>
-            </div>
-          </div>
-          <div className="scrow-r">
-            <span className="skey">v0.1.0</span>
-          </div>
-        </div>
-      </div>
-
-    </>
+    <AboutVersion
+      busyCount={snapshot.workspaces.reduce(
+        (n, ws) => n + ws.tasks.filter((t) => live(t)).length,
+        0,
+      )}
+      confirm={props.confirm}
+    />
   );
 
   const renderBody = () => {
