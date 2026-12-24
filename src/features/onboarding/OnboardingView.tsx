@@ -8,7 +8,7 @@ import { desktop } from "../../ipc/desktop";
 import { providerNames, type ViewProps } from "../context";
 import { DEFAULT_PROVIDER_MODELS } from "../settings/constants";
 import { AccountConnection } from "../settings/AccountConnection";
-import { useProfileStatuses } from "../../ipc/accounts";
+import { piLocal, useProfileStatuses } from "../../ipc/accounts";
 import "./onboarding.css";
 import { FULL_ACCESS_WARNING } from "../settings/constants";
 import { approvalModeOptions } from "../../state/approvalModes";
@@ -112,8 +112,8 @@ export function OnboardingView(props: OnboardingViewProps) {
   const handleQuickAdd = async (provider: Provider) => {
     setAddError(null);
     const label = await props.prompt(
-      `添加 ${providerNames[provider]} 账号`,
-      "默认账号",
+      provider === "pi" ? "使用本机 Pi 配置" : `添加 ${providerNames[provider]} 账号`,
+      provider === "pi" ? "本机" : "默认账号",
       "添加",
     );
     if (label === null) return;
@@ -128,18 +128,18 @@ export function OnboardingView(props: OnboardingViewProps) {
     try {
       let profile: ProviderProfile;
       if (isTauriRuntime()) {
-        profile = await desktop.addProfile(
-          provider,
-          cleanLabel,
-          [],
-        );
+        // Pi 直接登记本机配置（与终端里的 pi 共用登录），其余提供方创建独立目录后再登录。
+        profile =
+          provider === "pi"
+            ? await piLocal.add(cleanLabel, [])
+            : await desktop.addProfile(provider, cleanLabel, []);
       } else {
         profile = {
           id: crypto.randomUUID(),
           provider,
           label: cleanLabel,
           models: [...defaults.models],
-          auth_strategy: "isolated_home",
+          auth_strategy: provider === "pi" ? "system_config" : "isolated_home",
           isolated_home: "",
           plan: defaults.plan,
         };
@@ -148,7 +148,8 @@ export function OnboardingView(props: OnboardingViewProps) {
       setLastAddedProfile(profile);
       props.notify(`已添加 ${providerNames[provider]} · ${profile.label}`);
     } catch (error) {
-      props.reportError(error);
+      if (provider === "pi") setAddError(String(error));
+      else props.reportError(error);
     } finally {
       setBusyProvider(null);
     }

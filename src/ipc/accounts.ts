@@ -13,6 +13,60 @@ export interface ModelCapability {
   context_window: number | null;
 }
 
+export interface LoginPrompt {
+  url: string;
+  opened: boolean;
+  needs_code: boolean;
+}
+
+export interface PiCredential {
+  provider: string;
+  kind: "oauth" | "api_key" | "other";
+}
+
+export interface PiLocalConfig {
+  agent_dir: string | null;
+  from_env: boolean;
+  exists: boolean;
+  cli_installed: boolean;
+  credentials: PiCredential[];
+  custom_providers: string[];
+  env_keys: string[];
+  default_model: string | null;
+  profile_id: string | null;
+}
+
+/** 与后端、capability 白名单一致：只允许提供方自己的 https 授权页。 */
+const LOGIN_HOSTS = ["accounts.google.com", "auth.openai.com"];
+
+export function isLoginUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === "https:" &&
+      !parsed.port &&
+      !parsed.username &&
+      !parsed.password &&
+      LOGIN_HOSTS.includes(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export const isSystemProfile = (profile: ProviderProfile) =>
+  profile.auth_strategy === "system_config";
+
+export const piLocalReady = (config: PiLocalConfig | null) =>
+  !!config?.exists &&
+  config.credentials.length + config.custom_providers.length + config.env_keys.length > 0;
+
+export const piLocal = {
+  detect: () => invoke<PiLocalConfig>("detect_pi_config"),
+  add: (label: string, models: string[]) =>
+    invoke<ProviderProfile>("add_pi_system_profile", { label, models }),
+};
+
 export interface AccountStatus {
   state: "missing_cli" | "signed_out" | "connected" | "expired" | "unavailable";
   version: string | null;
@@ -98,7 +152,7 @@ export const accounts = {
   cancel: (profileId: string) =>
     invoke<void>("cancel_profile_login", { profileId }),
   loginUrl: (profileId: string) =>
-    invoke<string | null>("profile_login_url", { profileId }),
+    invoke<LoginPrompt | null>("profile_login_url", { profileId }),
   submit: (profileId: string, code: string) =>
     invoke<void>("submit_profile_login", { profileId, code }),
   logout: async (profileId: string) => {
