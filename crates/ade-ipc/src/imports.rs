@@ -510,11 +510,14 @@ fn scan_roots(profiles: &[ProviderProfile]) -> Vec<(Provider, PathBuf, Option<Uu
     }
     if let Some(home) = env::var_os("USERPROFILE").map(PathBuf::from) {
         roots.push((Provider::Codex, home.join(".codex").join("sessions"), None));
-        roots.push((
-            Provider::Pi,
-            home.join(".pi").join("agent").join("sessions"),
-            None,
-        ));
+        let global_pi = home.join(".pi").join("agent").join("sessions");
+        // 「使用本机 Pi 配置」的账号已经扫描这个目录，避免同一会话出现两次。
+        if !roots.iter().any(|(provider, root, _)| {
+            *provider == Provider::Pi
+                && root.as_os_str().eq_ignore_ascii_case(global_pi.as_os_str())
+        }) {
+            roots.push((Provider::Pi, global_pi, None));
+        }
     }
     roots
 }

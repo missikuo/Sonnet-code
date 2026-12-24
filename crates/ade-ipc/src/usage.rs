@@ -184,6 +184,7 @@ async fn probe(
             provider: provider_kind(profile.provider),
             cwd: strip_verbatim(scratch.clone()),
             isolated_home: profile.isolated_home.clone(),
+            system_config: matches!(profile.auth_strategy, ade_core::AuthStrategy::SystemConfig),
             model: "probe".into(),
             mode: Mode::Auto,
             effort: None,

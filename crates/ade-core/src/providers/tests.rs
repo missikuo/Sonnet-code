@@ -17,6 +17,7 @@ fn config(provider: ProviderKind, mode: Mode) -> (TempDir, SessionConfig) {
             effort: None,
             cwd,
             isolated_home,
+            system_config: false,
             native_session_id: None,
         },
     )
@@ -181,6 +182,59 @@ fn rejects_unsafe_homes_modes_and_arguments() {
     assert!(c.validate().is_err());
     c.isolated_home = "relative".into();
     assert!(c.validate().is_err());
+}
+
+#[test]
+fn system_pi_config_keeps_user_environment() {
+    let (_tmp, mut c) = config(Pi, Mode::Ask);
+    c.system_config = true;
+    assert!(c.validate().is_ok());
+    let spec = c.spec_for(c.cwd.join("pi.exe"));
+    assert_eq!(
+        spec.env[std::ffi::OsStr::new("PI_CODING_AGENT_DIR")],
+        c.isolated_home.as_os_str()
+    );
+    for k in ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
+        assert!(!spec.env.contains_key(std::ffi::OsStr::new(k)));
+    }
+    assert!(spec.remove_env.is_empty());
+    c.provider = Codex;
+    assert!(c.validate().is_err());
+}
+
+#[test]
+fn pi_agent_dir_follows_pi_rules() {
+    let home = std::path::PathBuf::from(if cfg!(windows) {
+        r"C:\Users\me"
+    } else {
+        "/home/me"
+    });
+    assert_eq!(
+        resolve_pi_agent_dir(None, Some(home.clone())),
+        Some(home.join(".pi").join("agent"))
+    );
+    assert_eq!(
+        resolve_pi_agent_dir(Some("".into()), Some(home.clone())),
+        Some(home.join(".pi").join("agent"))
+    );
+    assert_eq!(
+        resolve_pi_agent_dir(Some("~/pi-cfg".into()), Some(home.clone())),
+        Some(home.join("pi-cfg"))
+    );
+    assert_eq!(
+        resolve_pi_agent_dir(Some("~".into()), Some(home.clone())),
+        Some(home.clone())
+    );
+    let absolute = home.join("custom");
+    assert_eq!(
+        resolve_pi_agent_dir(Some(absolute.clone().into()), None),
+        Some(absolute)
+    );
+    assert_eq!(
+        resolve_pi_agent_dir(Some("relative".into()), Some(home)),
+        None
+    );
+    assert_eq!(resolve_pi_agent_dir(None, None), None);
 }
 
 #[test]

@@ -11,6 +11,36 @@ pub struct LaunchSpec {
     pub remove_env: Vec<OsString>,
 }
 
+/// Pi 的配置目录，规则与 pi 自身一致：`PI_CODING_AGENT_DIR`（支持 `~` 开头），否则为 `~/.pi/agent`。
+pub fn pi_agent_dir() -> Option<PathBuf> {
+    let home = env::var_os("USERPROFILE")
+        .or_else(|| env::var_os("HOME"))
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute());
+    resolve_pi_agent_dir(env::var_os("PI_CODING_AGENT_DIR"), home)
+}
+
+pub fn resolve_pi_agent_dir(
+    configured: Option<OsString>,
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    match configured.filter(|v| !v.is_empty()) {
+        Some(raw) => {
+            let text = raw.to_string_lossy();
+            let expanded = if text == "~" {
+                home?
+            } else if let Some(rest) = text.strip_prefix("~/").or_else(|| text.strip_prefix("~\\"))
+            {
+                home?.join(rest)
+            } else {
+                PathBuf::from(raw)
+            };
+            expanded.is_absolute().then_some(expanded)
+        }
+        None => Some(home?.join(".pi").join("agent")),
+    }
+}
+
 pub fn agy_data_dir(home: &std::path::Path) -> &'static str {
     if home.join("antigravity-acp").exists() {
         "antigravity-acp"
@@ -139,6 +169,10 @@ impl SessionConfig {
                 && !self.model.contains(char::is_control),
             "模型标识无效"
         );
+        ensure!(
+            !self.system_config || self.provider == ProviderKind::Pi,
+            "只有 Pi 可以直接使用本机配置"
+        );
         if let Some(effort) = &self.effort {
             ensure!(
                 matches!(
@@ -174,8 +208,11 @@ impl SessionConfig {
     pub(super) fn spec_for(&self, exe: PathBuf) -> LaunchSpec {
         let mut env: BTreeMap<OsString, OsString> = BTreeMap::new();
         let home = self.isolated_home.as_os_str();
-        for key in ["USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA"] {
-            env.insert(key.into(), home.into());
+        let shared = self.system_config && self.provider == ProviderKind::Pi;
+        if !shared {
+            for key in ["USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA"] {
+                env.insert(key.into(), home.into());
+            }
         }
         let mut owned_args: Vec<OsString> = Vec::new();
         match self.provider {
@@ -245,8 +282,10 @@ impl SessionConfig {
                 }
             }
         }
+        // 本机 Pi 配置与终端里直接运行 `pi` 一致：保留用户环境（含提供方 API Key）。
         let remove_env = env::vars_os()
             .map(|(k, _)| k)
+            .filter(|_| !shared)
             .filter(|k| {
                 !env.keys().any(|key| key.eq_ignore_ascii_case(k))
                     && !matches!(
