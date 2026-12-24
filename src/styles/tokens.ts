@@ -753,6 +753,10 @@ export const durationMs = {
   loginPoll: 300,
   hostLoadRefresh: 10_000,
   relativeTimeRefresh: 30_000,
+  /** 启动后等这么久再静默检查应用更新，避开首屏加载 */
+  updateCheckDelay: 8000,
+  /** 应用长时间开着时，每隔这么久再静默检查一次更新（6 小时） */
+  updateRecheck: 6 * 60 * 60 * 1000,
   glyphFrame: DURATION.glyphFrame,
   glyphFrameSlow: DURATION.glyphFrameSlow,
   dragFly: 360,
