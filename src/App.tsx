@@ -60,6 +60,13 @@ import {
   type ViewProps,
 } from "./features/context";
 import { Inspector, WorkView } from "./features/workbench";
+import { UpdateNotice } from "./features/updater/UpdateNotice";
+import {
+  checkForUpdate,
+  installUpdate,
+  updaterSupported,
+  useUpdater,
+} from "./state/updater";
 import { BranchPicker } from "./features/workbench/BranchPicker";
 import { PaneResizer } from "./components/PaneResizer";
 import {
@@ -361,6 +368,39 @@ export default function App() {
     );
     return () => window.clearInterval(id);
   }, [hasRunningTask, pageVisible]);
+  // 所有项目里正在运行 / 待审批 / 排队的会话数：大于 0 时更新不自动重启
+  const busyTaskCount = useMemo(
+    () =>
+      snapshot.workspaces.reduce(
+        (n, ws) => n + ws.tasks.filter((t) => live(t)).length,
+        0,
+      ),
+    [snapshot.workspaces],
+  );
+  // 应用更新：启动后静默检查一次，之后每隔几小时再查（只在打包后的桌面端）
+  useEffect(() => {
+    if (!ready || !updaterSupported()) return;
+    const first = window.setTimeout(
+      () => void checkForUpdate({ silent: true }),
+      durationMs.updateCheckDelay,
+    );
+    const again = window.setInterval(
+      () => void checkForUpdate({ silent: true }),
+      durationMs.updateRecheck,
+    );
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(again);
+    };
+  }, [ready]);
+  // 用户选了「任务结束后重启」：等所有会话都空闲再安装
+  const updatePhase = useUpdater((s) => s.phase);
+  const installWhenIdle = useUpdater((s) => s.installWhenIdle);
+  useEffect(() => {
+    if (installWhenIdle && updatePhase === "ready" && busyTaskCount === 0) {
+      void installUpdate();
+    }
+  }, [installWhenIdle, updatePhase, busyTaskCount]);
   const sidebarPartition = useMemo(
     () =>
       partitionSidebarTasks(
@@ -3321,6 +3361,7 @@ export default function App() {
             </div>
 
             <div className="sfoot-wrap">
+              <UpdateNotice busyCount={busyTaskCount} confirm={confirm} />
               <div className="sfoot-bar">
                 <div className="thseg" role="group" aria-label="明暗">
                   <button
