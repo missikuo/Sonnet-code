@@ -1276,8 +1276,8 @@ export function Composer({
           <button
             type="button"
             className="wb-stop"
-            aria-label="停止"
-            data-tip="停止 · Esc"
+            aria-label={task?.state === "wait" ? "取消目录等待" : "停止"}
+            data-tip={task?.state === "wait" ? "取消目录等待 · Esc" : "停止 · Esc"}
             onClick={onStop}
           >
             <span className="wb-stop-sq" aria-hidden="true" />

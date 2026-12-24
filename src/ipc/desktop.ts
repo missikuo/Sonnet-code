@@ -90,6 +90,8 @@ export const desktop = {
   send: (input: SendInput, delivery?: "queue"|"interrupt"|"steer"|"promote", messageId:string=crypto.randomUUID()) => invoke<SendResult>("send_prompt", { input,delivery,messageId }),
   stop: (taskId: string, turnId: string) =>
     invoke<void>("stop_turn", { taskId, turnId }),
+  cancelWaitingTurn: (taskId: string, turnId: string) =>
+    invoke<void>("cancel_waiting_turn", { taskId, turnId }),
   approve: (
     taskId: string,
     turnId: string,

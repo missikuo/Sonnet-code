@@ -932,7 +932,7 @@ export function TurnItem({
   };
 
   const handleStop = () => {
-    void invokeStopTurn(wb, task.id, turn.id).catch(wb.reportError);
+    void invokeStopTurn(wb, task.id, turn.id, true).catch(wb.reportError);
   };
 
   const errLines = turn.error ? turn.error.split("\n") : [];
@@ -1180,7 +1180,7 @@ export function TurnItem({
           <span className="wb-pulse-dot" aria-hidden="true" />
           <span>{turn.reply || "已加入队列，其他任务结束后自动开始。"}</span>
           <button type="button" className="btn ghost" onClick={handleStop}>
-            取消排队
+            取消目录等待
           </button>
         </div>
       )}

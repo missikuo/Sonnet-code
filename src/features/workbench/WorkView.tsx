@@ -415,7 +415,7 @@ export function WorkView(props: WorkbenchProps) {
     if (!task) return;
     const lastTurn = task.turns[task.turns.length - 1];
     if (!lastTurn) return;
-    void invokeStopTurn(props, task.id, lastTurn.id).catch(props.reportError);
+    void invokeStopTurn(props, task.id, lastTurn.id, task.state === "wait").catch(props.reportError);
   }, [props, task]);
 
   const handleSendPrompt = useCallback(

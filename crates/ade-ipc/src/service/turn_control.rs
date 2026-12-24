@@ -4,25 +4,12 @@ use super::*;
 
 impl DesktopService {
     pub async fn stop_turn(&self, task_id: Uuid, turn_id: Uuid) -> Result<()> {
-        let tx = self
-            .inner
-            .turns
-            .lock()
-            .await
-            .get(&task_id)
-            .filter(|t| t.turn_id == turn_id)
-            .map(|t| t.control.clone());
-        if let Some(tx) = tx {
-            let _ = tx.send(TurnControl::Stop);
-            return Ok(());
-        }
-        if self
-            .inner
-            .store
-            .task(task_id)
-            .await
-            .is_ok_and(|t| !t.state.is_live())
-        {
+        // Keep the process registration and the pre-launch stop mutually exclusive.
+        let running = self.inner.turns.lock().await;
+        if let Some(turn) = running.get(&task_id).filter(|t| t.turn_id == turn_id) {
+            turn.control
+                .send(TurnControl::Stop)
+                .map_err(|_| anyhow!("运行轮次已结束"))?;
             return Ok(());
         }
         let unread = self.is_unread(task_id).await;
@@ -31,6 +18,24 @@ impl DesktopService {
             .store
             .finish(task_id, turn_id, Finish::Stopped, unread)
             .await?;
+        drop(running);
+        self.publish_stopped_turn(transition).await;
+        Ok(())
+    }
+
+    pub async fn cancel_waiting_turn(&self, task_id: Uuid, turn_id: Uuid) -> Result<()> {
+        let unread = self.is_unread(task_id).await;
+        let transition = self
+            .inner
+            .store
+            .cancel_waiting_turn(task_id, turn_id, unread)
+            .await?;
+        self.publish_stopped_turn(transition).await;
+        Ok(())
+    }
+
+    async fn publish_stopped_turn(&self, transition: ade_core::sessions::Transition) {
+        let task_id = transition.task.id;
         self.emit_delta(CoreEvent::StateChanged {
             task_id,
             state: TaskState::Stop,
@@ -44,7 +49,6 @@ impl DesktopService {
         if let Some(next) = transition.start {
             self.spawn_turn(next);
         }
-        Ok(())
     }
 
     pub(super) fn emit_request_state(&self, workspace_id: Uuid, task_id: Uuid, state: TaskState) {

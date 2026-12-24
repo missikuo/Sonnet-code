@@ -501,13 +501,15 @@ export const invokeStopTurn = async (
   props: WorkbenchProps,
   taskId: string,
   turnId: string,
+  waiting = false,
 ): Promise<boolean> => {
   if (props.onStop) {
-    const res = asBoolOrVoid(await props.onStop(taskId, turnId));
+    const res = asBoolOrVoid(await props.onStop(taskId, turnId, waiting));
     return res !== false;
   }
   if (isTauri()) {
-    await desktop.stop(taskId, turnId);
+    if (waiting) await desktop.cancelWaitingTurn(taskId, turnId);
+    else await desktop.stop(taskId, turnId);
     await props.refreshTask(taskId);
     return true;
   }

@@ -2022,38 +2022,72 @@ export default function App() {
     ],
   );
 
+  const stoppingTurns = useRef(new Set<string>());
   const handleStop = useCallback(
-    async (taskId: string, turnId: string): Promise<boolean> => {
-      if (!isTauri()) {
-        setSnapshot((prev) => ({
-          ...prev,
-          workspaces: prev.workspaces.map((ws) => ({
-            ...ws,
-            tasks: ws.tasks.map((t) =>
-              t.id !== taskId
-                ? t
-                : {
-                    ...t,
-                    state: "stop",
-                    turns: t.turns.map((turn) =>
-                      turn.id !== turnId ? turn : { ...turn, state: "stop" },
-                    ),
-                  },
-            ),
-          })),
-        }));
-        return true;
-      }
+    async (
+      taskId: string,
+      turnId: string,
+      waiting = false,
+    ): Promise<boolean> => {
+      if (stoppingTurns.current.has(turnId)) return false;
+      stoppingTurns.current.add(turnId);
       try {
-        await desktop.stop(taskId, turnId);
-        await refreshTask(taskId);
+        if (isTauri()) {
+          if (waiting) await desktop.cancelWaitingTurn(taskId, turnId);
+          else await desktop.stop(taskId, turnId);
+        } else {
+          const current = snapshotRef.current.workspaces
+            .flatMap((ws) => ws.tasks)
+            .find((task) => task.id === taskId);
+          if (
+            !current ||
+            current.turns.at(-1)?.id !== turnId ||
+            (waiting
+              ? current.state !== "wait"
+              : !["run", "ask"].includes(current.state))
+          ) {
+            throw new Error(
+              waiting && current?.state === "run"
+                ? "该轮次已开始执行。如需中断，请使用停止按钮"
+                : "该轮次已不在可取消或停止的状态",
+            );
+          }
+          setSnapshot((prev) => ({
+            ...prev,
+            workspaces: prev.workspaces.map((ws) => ({
+              ...ws,
+              tasks: ws.tasks.map((t) =>
+                t.id !== taskId ||
+                t.turns.at(-1)?.id !== turnId ||
+                t.state !== current.state
+                  ? t
+                  : {
+                      ...t,
+                      state: "stop",
+                      turns: t.turns.map((turn) =>
+                        turn.id !== turnId ? turn : { ...turn, state: "stop" },
+                      ),
+                    },
+              ),
+            })),
+          }));
+        }
+        if (waiting) notify("已取消目录等待");
         return true;
       } catch (err) {
         reportError(err);
         return false;
+      } finally {
+        try {
+          await refreshTask(taskId);
+        } catch (err) {
+          reportError(err);
+        } finally {
+          stoppingTurns.current.delete(turnId);
+        }
       }
     },
-    [refreshTask, reportError],
+    [notify, refreshTask, reportError],
   );
 
   useGlobalShortcuts({
@@ -3693,12 +3727,7 @@ export default function App() {
                 {view === "board" && (
                   <BoardView
                     {...viewProps}
-                    onStop={
-                      handleStop as unknown as (
-                        taskId: string,
-                        turnId: string,
-                      ) => Promise<void>
-                    }
+                    onStop={handleStop}
                     onApprove={
                       handleApprove as unknown as (
                         taskId: string,

@@ -563,6 +563,33 @@ impl SessionStore {
             .await
     }
 
+    pub async fn cancel_waiting_turn(
+        &self,
+        id: Uuid,
+        turn: Uuid,
+        unread: bool,
+    ) -> Result<Transition> {
+        let mut tx = self.write().await?;
+        let (ws, mut task) = load(&mut tx, id).await?;
+        let current = task.turns.last().filter(|current| current.id == turn);
+        if task.state != TaskState::Wait
+            || task.dir != TaskDir::Current
+            || !current.is_some_and(|current| current.state == TaskState::Wait)
+        {
+            if current.is_some() && matches!(task.state, TaskState::Run | TaskState::Ask) {
+                anyhow::bail!("该轮次已开始执行。如需中断，请使用停止按钮");
+            }
+            anyhow::bail!("该轮次已不在等待状态");
+        }
+        end(&mut task, TaskState::Stop, None)?;
+        ledger::settle(&mut tx, turn, task.state).await?;
+        task.unread = unread;
+        save(&mut tx, &mut task).await?;
+        let start = advance(&mut tx, ws).await?;
+        tx.commit().await?;
+        Ok(Transition { task, start })
+    }
+
     pub async fn finish_with_steer(
         &self,
         id: Uuid,
@@ -601,14 +628,7 @@ impl SessionStore {
     ) -> Result<Transition> {
         let mut tx = self.write().await?;
         let (ws, mut task) = load(&mut tx, id).await?;
-        if task.state == TaskState::Wait {
-            ensure!(
-                matches!(result, Finish::Stopped) && last(&mut task)?.id == turn,
-                "等待中的会话只能取消排队"
-            );
-        } else {
-            check_turn(&task, turn)?;
-        }
+        check_turn(&task, turn)?;
         match result {
             Finish::Done {
                 files,
