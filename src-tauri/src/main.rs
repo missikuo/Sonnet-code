@@ -46,6 +46,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
@@ -78,6 +79,8 @@ fn main() {
             ade_ipc::accounts::cancel_profile_login,
             ade_ipc::accounts::profile_login_url,
             ade_ipc::accounts::submit_profile_login,
+            ade_ipc::accounts::detect_pi_config,
+            ade_ipc::accounts::add_pi_system_profile,
             ade_ipc::accounts::logout_profile,
             commands::list_usage,
             commands::refresh_usage_limits,

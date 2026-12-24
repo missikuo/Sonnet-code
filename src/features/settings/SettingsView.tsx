@@ -12,8 +12,17 @@ import type {
   Theme,
 } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
-import { accountStateLabel, profileModels, useProfileStatuses } from "../../ipc/accounts";
+import {
+  accountStateLabel,
+  isSystemProfile,
+  piLocal,
+  piLocalReady,
+  profileModels,
+  useProfileStatuses,
+  type PiLocalConfig,
+} from "../../ipc/accounts";
 import { AccountConnection } from "./AccountConnection";
+import { PiLocalSetup, PREVIEW_PI_CONFIG } from "./PiLocalSetup";
 import {
   DiagnosticsMaintenanceSection,
 } from "./P3Sections";
@@ -248,6 +257,7 @@ export function SettingsView(props: SettingsViewProps) {
   const [newLabel, setNewLabel] = useState("");
   const [newModels, setNewModels] = useState<string[]>([]);
   const [accountError, setAccountError] = useState<string | null>(null);
+  const [piConfig, setPiConfig] = useState<PiLocalConfig | null>(null);
   const [savingAccount, setSavingAccount] = useState(false);
   const [loginGuideProfileId, setLoginGuideProfileId] = useState<string | null>(null);
 
@@ -425,7 +435,19 @@ export function SettingsView(props: SettingsViewProps) {
       const fallback = DEFAULT_PROVIDER_MODELS[newProvider];
       const finalModels = models.length > 0 || isTauriRuntime() ? models : [...fallback.models];
       let created: ProviderProfile;
-      if (isTauriRuntime()) {
+      if (newProvider === "pi") {
+        created = isTauriRuntime()
+          ? await piLocal.add(label, finalModels)
+          : {
+              id: crypto.randomUUID(),
+              provider: "pi",
+              label,
+              models: finalModels,
+              auth_strategy: "system_config",
+              isolated_home: PREVIEW_PI_CONFIG.agent_dir ?? "",
+              plan: fallback.plan,
+            };
+      } else if (isTauriRuntime()) {
         created = await desktop.addProfile(newProvider, label, finalModels);
       } else {
         created = {
@@ -453,7 +475,9 @@ export function SettingsView(props: SettingsViewProps) {
     if (!onDeleteProfile) return;
     const confirmed = await props.confirm(
       "移除账号",
-      `将从配置中移除「${providerNames[profile.provider]} · ${profile.label}」。已有会话记录不会被删除。`,
+      isSystemProfile(profile)
+        ? `将从 Sonnet 取消登记「${providerNames[profile.provider]} · ${profile.label}」。${profile.isolated_home} 下的 pi 配置与凭据不会改动，终端里的 pi 照常可用。`
+        : `将从配置中移除「${providerNames[profile.provider]} · ${profile.label}」。已有会话记录不会被删除。`,
       "移除",
       true,
     );
@@ -913,6 +937,9 @@ export function SettingsView(props: SettingsViewProps) {
         : []),
     ]);
 
+  const addingPi = accountDialog?.mode === "add" && newProvider === "pi";
+  const piAddable = piLocalReady(piConfig) && !piConfig?.profile_id;
+
   const renderAccounts = () => (
     <>
       <div className="scard-label">
@@ -970,6 +997,7 @@ export function SettingsView(props: SettingsViewProps) {
                     {isTauriRuntime() ? accountStateLabel(accountStatuses[profile.id]) : "预览"}
                   </span>
                   {showPlan && <span className="tag t-queue">{plan}</span>}
+                  {isSystemProfile(profile) && <span className="tag t-queue">本机配置</span>}
                 </div>
                 {accountStatuses[profile.id]?.identity && (
                   <div className="set-account-models">{accountStatuses[profile.id].identity}</div>
@@ -1033,7 +1061,9 @@ export function SettingsView(props: SettingsViewProps) {
         </button>
       </div>
 
-      <p className="hint">每个账号使用独立的配置目录。百分比表示提供方报告的剩余额度。</p>
+      <p className="hint">
+        Codex 与 Antigravity 账号各用独立的配置目录；Pi 直接使用本机 pi 的配置。百分比表示提供方报告的剩余额度。
+      </p>
 
       <FormDialog
         open={accountDialog !== null}
@@ -1041,7 +1071,9 @@ export function SettingsView(props: SettingsViewProps) {
         description={
           accountDialog?.mode === "edit"
             ? "提供方不能更改；登录状态不受影响。"
-            : "账号使用独立的配置目录，创建后再登录。"
+            : addingPi
+              ? "直接使用本机 pi 的配置与登录，不需要再登录一次。"
+              : "账号使用独立的配置目录，创建后再登录。"
         }
         onClose={() => {
           if (!savingAccount) setAccountDialog(null);
@@ -1057,11 +1089,17 @@ export function SettingsView(props: SettingsViewProps) {
             >
               取消
             </button>
-            <button type="submit" className="btn pri" disabled={savingAccount || !newLabel.trim()}>
+            <button
+              type="submit"
+              className="btn pri"
+              disabled={savingAccount || !newLabel.trim() || (addingPi && !piAddable)}
+            >
               {savingAccount && <Loader kind="coding" size={13} />}
               {accountDialog?.mode === "edit"
                 ? savingAccount ? "保存中…" : "保存"
-                : savingAccount ? "创建中…" : "创建并登录"}
+                : addingPi
+                  ? savingAccount ? "添加中…" : "使用本机 Pi 配置"
+                  : savingAccount ? "创建中…" : "创建并登录"}
             </button>
           </>
         }
@@ -1080,6 +1118,7 @@ export function SettingsView(props: SettingsViewProps) {
                 onClick={() => {
                   if (accountDialog?.mode === "edit") return;
                   setNewProvider(provider);
+                  if (provider === "pi" && !newLabel.trim()) setNewLabel("本机");
                   setNewModels(isTauriRuntime() ? [] : [...DEFAULT_PROVIDER_MODELS[provider].models]);
                   setAccountError(null);
                 }}
@@ -1090,6 +1129,15 @@ export function SettingsView(props: SettingsViewProps) {
             ))}
           </Segmented>
         </div>
+        {addingPi && (
+          <div className="set-form-field">
+            <span className="set-form-label">本机 Pi</span>
+            <PiLocalSetup
+              onDetected={setPiConfig}
+              preview={isTauriRuntime() ? undefined : PREVIEW_PI_CONFIG}
+            />
+          </div>
+        )}
         <label className="set-form-field">
           <span className="set-form-label">账号名称</span>
           <input

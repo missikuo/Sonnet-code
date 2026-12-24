@@ -8,7 +8,7 @@ mod tests;
 
 use crate::{InputOption, InputQuestion};
 use anyhow::{ensure, Context, Result};
-pub use launch::{agy_data_dir, pi_cli_script, LaunchSpec};
+pub use launch::{agy_data_dir, pi_agent_dir, pi_cli_script, resolve_pi_agent_dir, LaunchSpec};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -42,6 +42,8 @@ pub struct SessionConfig {
     pub effort: Option<String>,
     pub cwd: PathBuf,
     pub isolated_home: PathBuf,
+    /// 直接使用本机 CLI 配置（目前仅 Pi）：不改写 HOME，也不清理环境变量。
+    pub system_config: bool,
     pub mode: Mode,
     pub native_session_id: Option<String>,
 }

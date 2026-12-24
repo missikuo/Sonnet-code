@@ -1998,6 +1998,7 @@ impl DesktopService {
             effort: turn.effort.clone(),
             cwd: cwd.clone(),
             isolated_home: profile.isolated_home.clone(),
+            system_config: matches!(profile.auth_strategy, AuthStrategy::SystemConfig),
             mode: protocol_mode(task.mode),
             native_session_id,
         };

@@ -773,3 +773,120 @@
 .illus-del:hover {
   color: var(--error);
 }
+
+.set-pi {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.set-pi-empty {
+  display: grid;
+  gap: var(--space-2);
+  background: var(--raised);
+  border-radius: var(--r);
+  padding: var(--inset-card);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.set-pi-empty b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.set-pi-empty p {
+  margin: 0;
+  line-height: 1.7;
+}
+
+.set-pi-empty code,
+.set-pi-meta {
+  font: var(--fs-xs) var(--mono);
+  color: var(--text-3);
+}
+
+.set-pi-empty code {
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+
+.set-pi-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.set-pi-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-8);
+  font-size: var(--fs-sm);
+}
+
+.set-pi-list li > svg {
+  color: var(--success);
+  flex: none;
+}
+
+.set-pi-name {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.set-pi-from {
+  margin-left: auto;
+  color: var(--text-4);
+  font: var(--fs-2xs) var(--mono);
+}
+
+.set-pi-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.set-pi-dir {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.set-pi-note {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.set-login-open {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.set-login-open > svg {
+  color: var(--success);
+}
+
+.set-linkish {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+  cursor: pointer;
+}
+
+.set-linkish:hover {
+  color: var(--text);
+}

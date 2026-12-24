@@ -358,8 +358,8 @@ export function createBrowserPreviewSnapshot(): DesktopSnapshot {
         provider: 'pi',
         label: '工作号',
         models: ['deepseek/deepseek-flash', 'openai-codex/gpt-6.2-sol'],
-        auth_strategy: 'isolated_home',
-        isolated_home: 'C:\\Users\\demo\\AppData\\Local\\Sonnet\\profiles\\pi',
+        auth_strategy: 'system_config',
+        isolated_home: 'C:\\Users\\demo\\.pi\\agent',
         plan: 'Pi',
       },
       {

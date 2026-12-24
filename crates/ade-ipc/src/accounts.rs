@@ -1,6 +1,7 @@
 use super::*;
 use serde_json::json;
 use tauri::State;
+use tauri_plugin_opener::OpenerExt;
 use tokio::{io::AsyncReadExt, time::timeout};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -61,8 +62,150 @@ enum AccountOperation {
 struct Login {
     process: Cancellation,
     authorization_url: Option<String>,
+    opened: bool,
     submit: mpsc::Sender<String>,
     cancelled: bool,
+}
+
+/// 登录过程中捕获到的授权地址，以及它是否已在系统浏览器中打开。
+#[derive(Debug, Clone, Serialize)]
+pub struct LoginPrompt {
+    url: String,
+    opened: bool,
+    needs_code: bool,
+}
+
+/// 只接受提供方自己的授权页：https、无端口与用户信息、主机名精确匹配。
+fn login_url(provider: Provider, line: &str) -> Option<String> {
+    let hosts: &[&str] = match provider {
+        Provider::Codex => &["auth.openai.com"],
+        Provider::Antigravity => &["accounts.google.com"],
+        Provider::Pi => return None,
+    };
+    let start = line.find("https://")?;
+    let url = line[start..].split_whitespace().next()?;
+    if url.len() > 8192 || url.contains(char::is_control) {
+        return None;
+    }
+    let rest = &url["https://".len()..];
+    let host = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    hosts
+        .iter()
+        .any(|allowed| host.eq_ignore_ascii_case(allowed))
+        .then(|| url.to_owned())
+}
+
+/// Codex CLI 打印授权地址的同时会自己打开浏览器；Antigravity 在 `--login` 模式下只打印地址。
+fn cli_opens_browser(provider: Provider) -> bool {
+    provider == Provider::Codex
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PiCredential {
+    provider: String,
+    kind: &'static str,
+}
+
+/// 本机 Pi 配置的概况，只含提供方名称与凭据类型，不含任何密钥。
+#[derive(Debug, Clone, Serialize)]
+pub struct PiLocalConfig {
+    agent_dir: Option<PathBuf>,
+    from_env: bool,
+    exists: bool,
+    cli_installed: bool,
+    credentials: Vec<PiCredential>,
+    custom_providers: Vec<String>,
+    env_keys: Vec<String>,
+    default_model: Option<String>,
+    profile_id: Option<Uuid>,
+}
+
+const PI_ENV_KEYS: &[&str] = &[
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "OPENROUTER_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "GROQ_API_KEY",
+    "XAI_API_KEY",
+    "MISTRAL_API_KEY",
+];
+
+fn read_json(path: &Path) -> Option<Value> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > 1024 * 1024 {
+        return None;
+    }
+    let text = fs::read_to_string(path).ok()?;
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
+}
+
+fn pi_provider_name(name: &str) -> Option<String> {
+    let name = name.trim();
+    (!name.is_empty() && name.len() <= 100 && !name.contains(char::is_control))
+        .then(|| name.to_owned())
+}
+
+/// 读取 Pi 配置目录：auth.json 的提供方与凭据类型、models.json 的自定义提供方、settings.json 的默认模型。
+fn read_pi_config(dir: &Path) -> (Vec<PiCredential>, Vec<String>, Option<String>) {
+    let mut credentials: Vec<PiCredential> = read_json(&dir.join("auth.json"))
+        .as_ref()
+        .and_then(Value::as_object)
+        .map(|auth| {
+            auth.iter()
+                .filter_map(|(name, entry)| {
+                    Some(PiCredential {
+                        provider: pi_provider_name(name)?,
+                        kind: match entry["type"].as_str() {
+                            Some("oauth") => "oauth",
+                            Some("api_key") => "api_key",
+                            _ => "other",
+                        },
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    credentials.sort_by(|a, b| a.provider.cmp(&b.provider));
+    let mut custom: Vec<String> = read_json(&dir.join("models.json"))
+        .and_then(|models| {
+            models["providers"]
+                .as_object()
+                .map(|p| p.keys().filter_map(|k| pi_provider_name(k)).collect())
+        })
+        .unwrap_or_default();
+    custom.sort();
+    let settings = read_json(&dir.join("settings.json")).unwrap_or(Value::Null);
+    let default_model = match (
+        settings["defaultProvider"]
+            .as_str()
+            .and_then(pi_provider_name),
+        settings["defaultModel"].as_str().and_then(pi_provider_name),
+    ) {
+        (Some(provider), Some(model)) => Some(format!("{provider}/{model}")),
+        (None, Some(model)) => Some(model),
+        _ => None,
+    };
+    (credentials, custom, default_model)
+}
+
+fn same_dir(a: &Path, b: &Path) -> bool {
+    let canon = |p: &Path| strip_verbatim(p.canonicalize().unwrap_or_else(|_| p.to_path_buf()));
+    canon(a)
+        .as_os_str()
+        .eq_ignore_ascii_case(canon(b).as_os_str())
+}
+
+fn pi_login_hint(profile: &ProviderProfile) -> String {
+    if matches!(profile.auth_strategy, AuthStrategy::SystemConfig) {
+        "Pi 没有单独的登录命令：在终端运行 `pi`，输入 `/login` 完成登录后回到这里点「重新检测」"
+            .into()
+    } else {
+        format!(
+            "Pi 没有单独的登录命令：在终端设置 PI_CODING_AGENT_DIR={} 后运行 `pi` 并输入 `/login`；也可以改用「使用本机 Pi 配置」",
+            profile.isolated_home.display()
+        )
+    }
 }
 
 fn command_spec(launch: ade_core::providers::LaunchSpec) -> CommandSpec {
@@ -299,6 +442,18 @@ async fn protocol_status(
 impl DesktopService {
     pub(super) async fn account_profile(&self, id: Uuid) -> Result<ProviderProfile> {
         let profile = self.inner.store.profile(id).await?;
+        if matches!(profile.auth_strategy, AuthStrategy::SystemConfig) {
+            ensure!(
+                profile.provider == Provider::Pi && profile.isolated_home.is_absolute(),
+                "本机配置账号无效"
+            );
+            ensure!(
+                profile.isolated_home.is_dir(),
+                "找不到本机 Pi 配置目录 {}：在终端运行 `pi` 并输入 `/login` 后重新检测",
+                profile.isolated_home.display()
+            );
+            return Ok(profile);
+        }
         let root = self.inner.data_dir.join("profiles");
         let expected = root.join(id.to_string());
         ensure!(
@@ -336,6 +491,7 @@ impl DesktopService {
             effort: None,
             cwd,
             isolated_home: profile.isolated_home.clone(),
+            system_config: matches!(profile.auth_strategy, AuthStrategy::SystemConfig),
             mode: Mode::Ask,
             native_session_id: None,
         };
@@ -408,6 +564,11 @@ impl DesktopService {
             .is_err()
         {
             status.message = Some("CLI 未能完成检测，请重试或重新连接账号");
+        } else if profile.provider == Provider::Pi
+            && matches!(status.state, AccountState::SignedOut)
+        {
+            status.message =
+                Some("Pi 没有可用模型：在终端运行 `pi` 并输入 `/login`，或配置提供方 API Key");
         }
         self.finish_account_probe(id, status).await
     }
@@ -458,6 +619,9 @@ impl DesktopService {
 
     pub async fn login_profile(&self, id: Uuid) -> Result<AccountStatus> {
         let profile = self.account_profile(id).await?;
+        if profile.provider == Provider::Pi {
+            bail!(pi_login_hint(&profile));
+        }
         if self.inner.app.is_none() {
             let env = match profile.provider {
                 Provider::Codex => "CODEX_HOME",
@@ -478,12 +642,7 @@ impl DesktopService {
                     .map(Into::into)
                     .collect()
             }
-            Provider::Pi => {
-                bail!(
-                    "请在终端中执行 `pi auth login <provider>` 登录（设置 PI_CODING_AGENT_DIR={}）",
-                    profile.isolated_home.display()
-                );
-            }
+            Provider::Pi => unreachable!("Pi 已在上方返回"),
             Provider::Antigravity => spec.args.push("--login".into()),
         }
         let (sender, mut submissions) = mpsc::channel(1);
@@ -496,6 +655,7 @@ impl DesktopService {
                 AccountOperation::Login(Login {
                     process: cli.session.cancellation(),
                     authorization_url: None,
+                    opened: false,
                     submit: sender,
                     cancelled: false,
                 }),
@@ -506,31 +666,29 @@ impl DesktopService {
             mut session,
             mut stdin,
             stdout,
-            mut stderr,
+            stderr,
         } = process;
-        let drain = tokio::spawn(async move {
-            let _ = tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await;
-        });
+        // Codex 把授权地址打印在 stderr，Antigravity 打印在 stdout，两路都读。
         let mut lines = BufReader::new(stdout).lines();
+        let mut errors = BufReader::new(stderr).lines();
+        let mut errors_open = true;
         let result = timeout(LOGIN_TIMEOUT, async {
             loop {
                 tokio::select! {
                     code = session.wait() => break code,
                     line = lines.next_line() => {
                         let Some(line) = line? else { break session.wait().await; };
-                        let line = line.trim();
-                        if profile.provider == Provider::Antigravity && line.starts_with("https://accounts.google.com/") && line.len() <= 8192 {
-                            if let Some(AccountOperation::Login(login)) = self.inner.accounts.lock().await.active.get_mut(&id) {
-                                login.authorization_url = Some(line.into());
-                            }
-                        }
+                        self.capture_login_url(id, profile.provider, &line).await;
                     }
+                    line = errors.next_line(), if errors_open => match line {
+                        Ok(Some(line)) => self.capture_login_url(id, profile.provider, &line).await,
+                        _ => errors_open = false,
+                    },
                     Some(code) = submissions.recv() => stdin.write_line(format!("{code}\n").as_bytes()).await?,
                 }
             }
         }).await;
         session.cancel();
-        drain.abort();
         let cancelled = matches!(
             self.inner.accounts.lock().await.active.remove(&id),
             Some(AccountOperation::Login(Login {
@@ -549,6 +707,37 @@ impl DesktopService {
         Ok(status)
     }
 
+    /// 记录第一次出现的授权地址；CLI 不会自己打开浏览器时，用系统默认浏览器打开一次。
+    async fn capture_login_url(&self, id: Uuid, provider: Provider, line: &str) {
+        let Some(url) = login_url(provider, line) else {
+            return;
+        };
+        {
+            let mut accounts = self.inner.accounts.lock().await;
+            let Some(AccountOperation::Login(login)) = accounts.active.get_mut(&id) else {
+                return;
+            };
+            if login.authorization_url.is_some() {
+                return;
+            }
+            login.authorization_url = Some(url.clone());
+            if cli_opens_browser(provider) {
+                login.opened = true;
+                return;
+            }
+        }
+        let opened = self
+            .inner
+            .app
+            .as_ref()
+            .is_some_and(|app| app.opener().open_url(url.as_str(), None::<&str>).is_ok());
+        if let Some(AccountOperation::Login(login)) =
+            self.inner.accounts.lock().await.active.get_mut(&id)
+        {
+            login.opened = opened;
+        }
+    }
+
     async fn cancel_profile_login(&self, id: Uuid) {
         if let Some(AccountOperation::Login(login)) =
             self.inner.accounts.lock().await.active.get_mut(&id)
@@ -560,6 +749,11 @@ impl DesktopService {
 
     async fn logout_profile(&self, id: Uuid) -> Result<AccountStatus> {
         let profile = self.account_profile(id).await?;
+        ensure!(
+            !matches!(profile.auth_strategy, AuthStrategy::SystemConfig),
+            "本机 Pi 配置由 pi 自己管理，Sonnet 不会退出或删除 {} 下的凭据；不再使用请「移除账号」",
+            profile.isolated_home.display()
+        );
         {
             let mut accounts = self.inner.accounts.lock().await;
             ensure!(!accounts.active.contains_key(&id), "请先取消当前登录操作");
@@ -619,6 +813,73 @@ impl DesktopService {
         result
     }
 
+    pub async fn detect_pi_config(&self) -> Result<PiLocalConfig> {
+        let agent_dir = ade_core::providers::pi_agent_dir();
+        let from_env = std::env::var_os("PI_CODING_AGENT_DIR").is_some_and(|v| !v.is_empty());
+        let exists = agent_dir.as_deref().is_some_and(Path::is_dir);
+        let (credentials, custom_providers, default_model) = match agent_dir.as_deref() {
+            Some(dir) if exists => read_pi_config(dir),
+            _ => Default::default(),
+        };
+        let profile_id = match agent_dir.as_deref() {
+            Some(dir) if exists => self
+                .inner
+                .store
+                .profiles()
+                .await?
+                .into_iter()
+                .find(|p| {
+                    matches!(p.auth_strategy, AuthStrategy::SystemConfig)
+                        && same_dir(&p.isolated_home, dir)
+                })
+                .map(|p| p.id),
+            _ => None,
+        };
+        Ok(PiLocalConfig {
+            agent_dir,
+            from_env,
+            exists,
+            cli_installed: provider_kind(Provider::Pi).executable().is_ok(),
+            credentials,
+            custom_providers,
+            env_keys: PI_ENV_KEYS
+                .iter()
+                .filter(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty()))
+                .map(|key| (*key).to_owned())
+                .collect(),
+            default_model,
+            profile_id,
+        })
+    }
+
+    /// 把本机 Pi 配置登记为账号：直接使用 pi 自己的配置目录，不复制、不隔离凭据。
+    pub async fn add_pi_system_profile(
+        &self,
+        label: String,
+        models: Vec<String>,
+    ) -> Result<ProviderProfile> {
+        let label = label.trim().to_owned();
+        ensure!(!label.is_empty(), "账号名称不能为空");
+        let config = self.detect_pi_config().await?;
+        let dir = config
+            .agent_dir
+            .filter(|_| config.exists)
+            .context("没有找到本机 Pi 配置：在终端运行 `pi` 并输入 `/login` 登录一次后重新检测")?;
+        ensure!(config.profile_id.is_none(), "本机 Pi 配置已经添加过");
+        let profile = ProviderProfile {
+            id: Uuid::new_v4(),
+            provider: Provider::Pi,
+            label,
+            models,
+            auth_strategy: AuthStrategy::SystemConfig,
+            isolated_home: strip_verbatim(dir.canonicalize().unwrap_or(dir)),
+            plan: "local".into(),
+        };
+        self.inner.store.save_profile(&profile).await?;
+        Ok(profile)
+    }
+
+    /// 只取消登记：账号目录（尤其是本机 Pi 配置）保留在磁盘上。
     pub(super) async fn remove_profile(&self, id: Uuid) -> Result<()> {
         let accounts = self.inner.accounts.lock().await;
         ensure!(!accounts.active.contains_key(&id), "请先结束当前账号操作");
@@ -655,11 +916,38 @@ pub async fn cancel_profile_login(
 pub async fn profile_login_url(
     service: State<'_, DesktopService>,
     profile_id: Uuid,
-) -> Result<Option<String>, String> {
+) -> Result<Option<LoginPrompt>, String> {
+    let provider = match service.inner.store.profile(profile_id).await {
+        Ok(profile) => profile.provider,
+        Err(_) => return Ok(None),
+    };
     match service.inner.accounts.lock().await.active.get(&profile_id) {
-        Some(AccountOperation::Login(login)) => Ok(login.authorization_url.clone()),
+        Some(AccountOperation::Login(login)) => {
+            Ok(login.authorization_url.clone().map(|url| LoginPrompt {
+                url,
+                opened: login.opened,
+                needs_code: provider == Provider::Antigravity,
+            }))
+        }
         _ => Ok(None),
     }
+}
+
+#[tauri::command]
+pub async fn detect_pi_config(service: State<'_, DesktopService>) -> Result<PiLocalConfig, String> {
+    service.detect_pi_config().await.map_err(crate::err)
+}
+
+#[tauri::command]
+pub async fn add_pi_system_profile(
+    service: State<'_, DesktopService>,
+    label: String,
+    models: Vec<String>,
+) -> Result<ProviderProfile, String> {
+    service
+        .add_pi_system_profile(label, models)
+        .await
+        .map_err(crate::err)
 }
 
 #[tauri::command]
@@ -691,4 +979,96 @@ pub async fn logout_profile(
     profile_id: Uuid,
 ) -> Result<AccountStatus, String> {
     service.logout_profile(profile_id).await.map_err(crate::err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn login_url_only_accepts_expected_https_hosts() {
+        let codex = "https://auth.openai.com/oauth/authorize?response_type=code&client_id=app";
+        assert_eq!(login_url(Provider::Codex, codex).as_deref(), Some(codex));
+        assert_eq!(
+            login_url(Provider::Codex, &format!("  {codex}  ")).as_deref(),
+            Some(codex)
+        );
+        let google = "https://accounts.google.com/o/oauth2/v2/auth?client_id=x&redirect_uri=y";
+        assert_eq!(
+            login_url(Provider::Antigravity, &format!("Open this link: {google}")).as_deref(),
+            Some(google)
+        );
+        assert_eq!(
+            login_url(Provider::Antigravity, "HTTPS://ACCOUNTS.GOOGLE.COM/x"),
+            None
+        );
+        for (provider, line) in [
+            (Provider::Codex, google),
+            (Provider::Antigravity, codex),
+            (Provider::Codex, "http://auth.openai.com/oauth"),
+            (Provider::Codex, "https://auth.openai.com.evil.test/oauth"),
+            (Provider::Codex, "https://auth.openai.com@evil.test/oauth"),
+            (Provider::Codex, "https://auth.openai.com:8443/oauth"),
+            (
+                Provider::Codex,
+                "Starting local login server on http://localhost:1455.",
+            ),
+            (Provider::Pi, codex),
+        ] {
+            assert_eq!(login_url(provider, line), None, "{line}");
+        }
+        assert_eq!(
+            login_url(Provider::Codex, &format!("{codex}{}", "a".repeat(8200))),
+            None
+        );
+        assert!(cli_opens_browser(Provider::Codex));
+        assert!(!cli_opens_browser(Provider::Antigravity));
+    }
+
+    #[test]
+    fn pi_config_lists_providers_without_secrets() {
+        let dir = tempfile::tempdir().unwrap();
+        let (credentials, custom, default_model) = read_pi_config(dir.path());
+        assert!(credentials.is_empty() && custom.is_empty() && default_model.is_none());
+
+        fs::write(
+            dir.path().join("auth.json"),
+            "\u{feff}{\"openai-codex\":{\"type\":\"oauth\",\"access\":\"sk-secret\",\"refresh\":\"r\"},\
+             \"anthropic\":{\"type\":\"api_key\",\"key\":\"sk-ant-secret\"},\"odd\":{}}",
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("models.json"),
+            r#"{"providers":{"ollama":{"baseUrl":"http://localhost:11434/v1","apiKey":"x"}}}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("settings.json"),
+            r#"{"defaultProvider":"anthropic","defaultModel":"claude-sonnet-4-5"}"#,
+        )
+        .unwrap();
+        let (credentials, custom, default_model) = read_pi_config(dir.path());
+        let listed: Vec<_> = credentials
+            .iter()
+            .map(|c| (c.provider.as_str(), c.kind))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("anthropic", "api_key"),
+                ("odd", "other"),
+                ("openai-codex", "oauth")
+            ]
+        );
+        assert_eq!(custom, ["ollama"]);
+        assert_eq!(
+            default_model.as_deref(),
+            Some("anthropic/claude-sonnet-4-5")
+        );
+        let json = serde_json::to_string(&credentials).unwrap();
+        assert!(!json.contains("secret"));
+
+        fs::write(dir.path().join("auth.json"), "not json").unwrap();
+        assert!(read_pi_config(dir.path()).0.is_empty());
+    }
 }

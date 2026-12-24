@@ -17,6 +17,7 @@ pub enum Provider {
 pub enum AuthStrategy {
     IsolatedHome,
     CredentialSnapshot,
+    SystemConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
