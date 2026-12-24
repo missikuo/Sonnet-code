@@ -114,6 +114,23 @@ pnpm test:desktop     # 桌面端测试脚本
 
 `tests/visual/` 下的其余脚本（如 `loader.cjs` 校验状态字形与资源包一致）用 `node tests/visual/<name>.cjs` 直接运行，需要先 `pnpm build`，默认使用本机 Edge。
 
+## 发布
+
+推送一个 `vX.Y.Z` 标签就会发布新版本（`.github/workflows/release.yml`）：
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+工作流在 Windows 上用标签里的版本号构建 NSIS 安装包（构建时写入 `tauri.conf.json`、`Cargo.toml`、`package.json`，不回写仓库），用仓库 Secrets 里的 `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 签名，然后在 GitHub Release 上传安装包、`.sig` 和 `latest.json`，全部上传完才把 Release 从草稿转为正式。带 `-beta.1` 这类后缀的标签发为预发布，不会推送给自动更新。也可以在 Actions 里手动运行「Release」并填入标签。
+
+应用启动后会静默检查 `releases/latest/download/latest.json`，有新版本时在侧栏底部提示「更新并重启」；「设置 → 关于」可以手动检查。有会话在运行时不会自动重启，可以选「任务结束后重启」。
+
+- **第一次需要手动安装**：只有已经包含自动更新功能的版本才能自动升级。第一个带更新器的版本发布后，从 Release 页面下载安装包手动装一次，之后的版本就能在应用里更新。
+- **签名私钥**：公钥写在 `tauri.conf.json` 的 `plugins.updater.pubkey`。私钥丢失后已安装的版本将无法再验证新版本，需要换钥并重新手动安装一次。
+- **本地打包**：`createUpdaterArtifacts` 已开启，本机 `pnpm tauri build` 需要先设置上面两个环境变量，否则会在签名这一步报错；只调试界面用 `pnpm tauri dev` 即可。
+
 ## 项目结构
 
 ```

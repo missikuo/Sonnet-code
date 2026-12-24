@@ -90,9 +90,9 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   {
     id: "about",
     label: "关于",
-    subtitle: "应用版本",
+    subtitle: "应用版本与更新",
     icon: "info",
-    keywords: ["版本"],
+    keywords: ["版本", "更新", "检查更新", "升级"],
   },
   { id: "notifications", label: "通知", subtitle: "完成提醒、审批请求与勿扰时段", icon: "inbox", keywords: ["消息", "系统通知"] },
   { id: "permissions", label: "权限规则", subtitle: "管理已保存的项目和全局审批规则", icon: "shield", keywords: ["授权", "批准"] },

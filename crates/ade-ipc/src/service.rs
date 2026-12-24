@@ -3198,6 +3198,6 @@ diff --git a/x.txt b/x.txt
         assert!(!export.report_json.contains("sk-proj-supersecret999"));
         let upd = svc.check_updates("0.1.0".into()).await.unwrap();
         assert_eq!(upd.app_version, "0.1.0");
-        assert_eq!(upd.update_channel, "unconfigured");
+        assert_eq!(upd.update_channel, "github-releases");
     }
 }

@@ -3,6 +3,7 @@
   "identifier": "main",
   "windows": ["main"],
   "permissions": [
+    "core:app:allow-version",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-start-dragging",
@@ -14,6 +15,8 @@
     {
       "identifier": "opener:allow-open-url",
       "allow": [{ "url": "https://accounts.google.com/*" }, { "url": "https://auth.openai.com/*" }]
-    }
+    },
+    "updater:default",
+    "process:allow-restart"
   ]
 }

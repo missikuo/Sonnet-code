@@ -246,9 +246,9 @@ impl DesktopService {
         let providers = self.provider_diagnostics().await?;
         Ok(crate::diagnostics::UpdateCheckReport {
             app_version,
-            update_channel: "unconfigured".into(),
+            update_channel: "github-releases".into(),
             checked_at: Utc::now(),
-            note: "未配置远程更新源；当前仅检测本机 CLI 版本与安装来源，不会修改系统共享 CLI。"
+            note: "应用更新来自 GitHub Release，在「设置 → 关于」检查；这里只检测本机 CLI 版本与安装来源，不会修改系统共享 CLI。"
                 .into(),
             providers,
         })
