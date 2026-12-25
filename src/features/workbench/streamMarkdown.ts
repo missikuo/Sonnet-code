@@ -9,7 +9,11 @@
  * 只在 streaming 时调用；完成后用原文渲染。
  */
 
-const FENCE_RE = /^```/
+/** 代码围栏开/闭行（info string 不含反引号，兼容 ```ts、```c#、```ts title="x"）：与 ReplyMarkdown 共用 */
+export const FENCE_OPEN_RE = /^```([^`\n]*)$/
+
+/** 标题行（# 至 #### 后跟空白与正文）：与 ReplyMarkdown 共用，避免匹配与段落守卫失配 */
+export const HEADING_RE = /^(#{1,4})\s+(.+)$/
 
 /** 表格分隔行（`| --- | :-: |`）：渲染器（ReplyMarkdown）与流式预处理共用同一判断 */
 export function isTableSeparator(line: string): boolean {
@@ -94,7 +98,7 @@ export function prepareStreamingMarkdown(text: string): string {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
   let inFence = false
   for (let i = 0; i < lines.length - 1; i += 1) {
-    if (FENCE_RE.test(lines[i])) inFence = !inFence
+    if (FENCE_OPEN_RE.test(lines[i])) inFence = !inFence
   }
   const last = lines[lines.length - 1]
 
@@ -104,13 +108,13 @@ export function prepareStreamingMarkdown(text: string): string {
     return lines.join('\n')
   }
 
-  // 正文里：只来了一半的开围栏（` / `` / ```py 还没换行）先不显示，换行后才确定是代码块
-  if (/^`{1,3}[\w.+-]*$/.test(last)) {
+  // 正文里：只来了一半的开围栏（` / `` / ```ts title="x" 还没换行）先不显示，换行后才确定是代码块
+  if (/^`{1,2}$/.test(last) || FENCE_OPEN_RE.test(last)) {
     lines.pop()
     return lines.join('\n')
   }
-  // 只有 # 还没有标题文字时，不先当成普通段落画出来
-  if (/^#{1,4}$/.test(last)) {
+  // 只有 #（含尾随空白）还没有标题文字时，不先当成普通段落或半截标题画出来
+  if (/^#{1,4}\s*$/.test(last)) {
     lines.pop()
     return lines.join('\n')
   }
