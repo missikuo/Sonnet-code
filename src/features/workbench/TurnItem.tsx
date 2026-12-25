@@ -1,6 +1,6 @@
 import {quote} from "../../ipc/excerpts";
 import { TabList, useSmoothStream } from "../../components/ui";
-import { isTableSeparator, prepareStreamingMarkdown } from "./streamMarkdown";
+import { FENCE_OPEN_RE, HEADING_RE, isTableSeparator, prepareStreamingMarkdown } from "./streamMarkdown";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Icon,
@@ -394,9 +394,9 @@ function ReplyMarkdown({
     const line = lines[i];
 
     // Fenced code block
-    const fence = /^```([\w.+-]*)\s*$/.exec(line);
+    const fence = FENCE_OPEN_RE.exec(line);
     if (fence) {
-      const lang = fence[1] || "text";
+      const lang = fence[1].trim().split(/\s+/)[0] || "text";
       const codeLines: string[] = [];
       i += 1;
       while (i < lines.length && !/^```\s*$/.test(lines[i])) {
@@ -434,7 +434,7 @@ function ReplyMarkdown({
     }
 
     // Heading
-    const heading = /^(#{1,4})\s+(.+)$/.exec(line);
+    const heading = HEADING_RE.exec(line);
     if (heading) {
       const level = heading[1].length;
       const cls = `wb-md-h wb-md-h${level}`;
@@ -566,8 +566,8 @@ function ReplyMarkdown({
     while (
       i < lines.length &&
       lines[i].trim() &&
-      !/^```/.test(lines[i]) &&
-      !/^#{1,4}\s+/.test(lines[i]) &&
+      !FENCE_OPEN_RE.test(lines[i]) &&
+      !HEADING_RE.test(lines[i]) &&
       !/^>\s?/.test(lines[i]) &&
       !/^\s*[-*]\s+/.test(lines[i]) &&
       !/^\s*\d+\.\s+/.test(lines[i])
@@ -579,6 +579,10 @@ function ReplyMarkdown({
       ) {
         break;
       }
+      paraLines.push(lines[i]);
+      i += 1;
+    }
+    if (paraLines.length === 0) {
       paraLines.push(lines[i]);
       i += 1;
     }
