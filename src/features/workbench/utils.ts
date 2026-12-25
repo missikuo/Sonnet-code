@@ -273,9 +273,10 @@ export function accountModelBlockReason(profile: ProviderProfile, mode: Approval
 export function accountModelTarget(
   snapshot: DesktopSnapshot,
   profile: ProviderProfile,
-  mode: ApprovalMode,
+  task: Task,
   requestedModel?: string,
-): { model: string; label: string; reason?: never } | { model?: never; reason: string } {
+): { model: string; label: string; mode: ApprovalMode; reason?: never } | { model?: never; reason: string } {
+  const { mode } = effectiveMode(task, profile, task.mode);
   const blocked = accountModelBlockReason(profile, mode);
   if (blocked) return { reason: blocked };
   const models = profileModels(profile);
@@ -290,7 +291,7 @@ export function accountModelTarget(
     };
   }
   const reason = modelQuotaBlockReason(snapshot, profile.id, target.id);
-  return reason ? { reason } : { model: target.id, label: target.label };
+  return reason ? { reason } : { model: target.id, label: target.label, mode };
 }
 
 /**

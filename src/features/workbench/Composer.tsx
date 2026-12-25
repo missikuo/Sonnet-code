@@ -99,6 +99,7 @@ function openModelPickerMenu(
     activeProfileId: string | null;
     activeModel: string | null;
     activeEffort: string | null;
+    task: Task | null;
     mode: ApprovalMode;
     onPick: PickModel;
     onEffort: (effort: string | null) => void | Promise<unknown>;
@@ -135,14 +136,14 @@ function buildModelPicker(
   snapshot: WorkbenchProps["snapshot"],
   opts: Parameters<typeof openModelPickerMenu>[2],
 ): ModelPickerData {
-  const { activeProfileId, activeModel, activeEffort, mode } = opts;
+  const { activeProfileId, activeModel, activeEffort, task, mode } = opts;
   const all = new Map<string, ModelPickerItem>();
   const sections: ModelPickerSection[] = [];
   for (const profile of snapshot.profiles) {
     const isActive = profile.id === activeProfileId;
     const quota = isActive ? profileRemainingPct(snapshot, profile.id, activeModel) : null;
     const status = accountStatus(profile.id);
-    const accountReason = accountModelBlockReason(profile, mode);
+    const accountReason = accountModelBlockReason(profile, effectiveMode(task, profile, mode).mode);
 
     // 按基础模型合并：档位写在模型名里的变体并成一行
     const groups = new Map<string, { label: string; variants: { id: string; effort: ReasoningEffort | null }[]; known: { value: string }[] }>();
@@ -326,8 +327,6 @@ export function Composer({
   );
   const mode: ApprovalMode = locked.mode;
   const modeLockReason = locked.reason;
-  // 锁定时任何账号都可选（后端按提供方决定只读或逐项审批）
-  const pickerMode: ApprovalMode = modeLockReason ? "Ask" : mode;
   const dir: TaskDir =
     selectedDir ?? task?.dir ?? (wb.snapshot.preferences.worktree ? "tree" : "current");
   const enterToSend = wb.snapshot.preferences.enter_to_send;
@@ -601,7 +600,7 @@ export function Composer({
       );
       if (task) return wb.selectTaskModel(task.id, profileId, nextModel, nextEffort);
 
-      const reason = accountModelBlockReason(nextProfile, pickerMode) ??
+      const reason = accountModelBlockReason(nextProfile, mode) ??
         modelQuotaBlockReason(wb.snapshot, profileId, nextModel);
       if (reason || !onOptionsChange) {
         wb.notify(reason ?? "请先选择一个项目或新建会话");
@@ -615,7 +614,7 @@ export function Composer({
       });
       return true;
     },
-    [mode, onOptionsChange, pickerMode, rawEffort, statuses, task, wb],
+    [mode, onOptionsChange, rawEffort, statuses, task, wb],
   );
 
   const applyEffortChoice = useCallback(
@@ -1208,7 +1207,8 @@ export function Composer({
               activeProfileId: profile?.id ?? null,
               activeModel: model || null,
               activeEffort: effort,
-              mode: pickerMode,
+              task,
+              mode,
               onPick: applyModelChoice,
               onEffort: applyEffortChoice,
             });

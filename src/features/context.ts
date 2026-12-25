@@ -154,6 +154,12 @@ export interface TaskProps extends ViewProps {
 
 export const live = (task: Task) => ["run", "ask", "wait"].includes(task.state);
 
+export const operationAccountMismatch =
+  "本次操作的账号与会话当前选择不一致。请先在模型选择器确认目标账号。";
+
+export const carriesContext = (task: Task) =>
+  task.turns.length > 0 || task.parent_id !== null;
+
 export const providerNames = {
   codex: "Codex",
   antigravity: "Antigravity",

@@ -451,7 +451,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
     if (!activeTask) return "请先选择一个会话";
     if (live(activeTask)) return "运行或排队期间无法切换账号或模型";
     if (activeTask.state === "closed") return "会话已关闭，无法切换账号或模型";
-    return accountModelTarget(snapshot, profile, activeTask.mode).reason;
+    return accountModelTarget(snapshot, profile, activeTask).reason;
   };
 
   const selectedWorkspaceName =

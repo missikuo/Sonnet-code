@@ -5,7 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, stepAnimKind, useDocumentVisible } from "../../components/visual";
 import type { ApprovalMode, Reference, Task, TaskDir, Turn } from "../../ipc";
-import { live, providerNames, type MenuEntry } from "../context";
+import { live, operationAccountMismatch, providerNames, type MenuEntry } from "../context";
 import { CodeSplit } from "./CodeSplit";
 import { BranchPicker } from "./BranchPicker";
 import { Composer } from "./Composer";
@@ -503,6 +503,10 @@ export function WorkView(props: WorkbenchProps) {
   const handleRetryPrompt = useCallback(
     async (original:Turn) => {
       if (!task) return;
+      if (task.profile_id !== original.profile_id) {
+        props.reportError(operationAccountMismatch);
+        return;
+      }
       const profile = findProfile(snapshot, original.profile_id);
       if (!profile) {
         props.notify("请先在设置中配置账号");
@@ -702,7 +706,7 @@ export function WorkView(props: WorkbenchProps) {
   if (quotaExhausted && !live(activeTask) && activeTask.state !== "closed") {
     for (const profile of snapshot.profiles) {
       if (profile.id === activeTask.profile_id) continue;
-      const target = accountModelTarget(snapshot, profile, activeTask.mode);
+      const target = accountModelTarget(snapshot, profile, activeTask);
       if (target.model !== undefined) {
         alternative = { profile, model: target.model };
         break;

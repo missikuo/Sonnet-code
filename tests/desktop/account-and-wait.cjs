@@ -21,7 +21,9 @@ const settings = {
   thirdParty: 0.7,
 };
 const baseline = process.argv.includes("--baseline");
-const scenario = process.argv.find((arg) => ["wait", "account"].includes(arg));
+const scenario = process.argv.find((arg) =>
+  ["wait", "account", "review"].includes(arg),
+);
 
 async function until(check, description) {
   const deadline = Date.now() + 15000;
@@ -34,7 +36,9 @@ async function until(check, description) {
 
 async function main() {
   if (!scenario) {
-    for (const name of ["wait", "account"]) {
+    for (const name of baseline
+      ? ["wait", "account"]
+      : ["wait", "account", "review"]) {
       execFileSync(
         process.execPath,
         [__filename, name, ...(baseline ? ["--baseline"] : [])],
@@ -144,17 +148,21 @@ public static class Provider {
       const makeTask = () =>
         invoke("create_task", { workspaceId: workspace.id });
       const getTask = (taskId) => invoke("get_task", { taskId });
-      const send = (task, prompt, { conflict = null, refs = [] } = {}) =>
+      const send = (
+        task,
+        prompt,
+        { conflict = null, refs = [], profileId = codex.id, mode = "Ask" } = {},
+      ) =>
         invoke("send_prompt", {
           delivery: "queue",
           input: {
             task_id: task.id,
             prompt,
             refs,
-            profile_id: codex.id,
+            profile_id: profileId,
             model: "gpt-fixture",
             effort: null,
-            mode: "Ask",
+            mode,
             dir: "current",
             conflict,
           },
@@ -204,6 +212,13 @@ public static class Provider {
         setQuota,
       };
       if (scenario === "wait") await waitCancellation(context);
+      else if (scenario === "review")
+        await require("./account-review.cjs")({
+          ...context,
+          codex,
+          until,
+          baseline,
+        });
       else await accountSwitch(context);
     });
   } finally {

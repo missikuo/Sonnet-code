@@ -122,6 +122,12 @@ if (args.includes("--version")) {
         reply({ turn });
         notify("turn/started", { turn });
         if (!prompt.includes("HOLD-")) {
+          if (prompt.includes("PLAN-review")) {
+            notify("item/completed", {
+              turnId: turn.id,
+              item: { type: "plan", id: "fixture-plan", text: "隔离测试计划" },
+            });
+          }
           notify("item/agentMessage/delta", {
             turnId: turn.id,
             itemId: "result",

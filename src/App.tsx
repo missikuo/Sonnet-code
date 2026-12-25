@@ -46,7 +46,9 @@ import {
 } from "./components/visual";
 import { durationMs } from "./styles/tokens";
 import {
+  carriesContext,
   live,
+  operationAccountMismatch,
   providerNames,
   stateNames,
   type InspectorTab,
@@ -1358,12 +1360,16 @@ export default function App() {
         notify("请先输入任务或添加引用");
         return false;
       }
+      const snap = snapshotRef.current;
+      const ownerWs = snap.workspaces.find((ws) =>
+        ws.tasks.some((t) => t.id === input.task_id),
+      );
+      const existing = ownerWs?.tasks.find((t) => t.id === input.task_id);
+      if (existing && carriesContext(existing) && existing.profile_id !== input.profile_id) {
+        reportError(operationAccountMismatch);
+        return false;
+      }
       if (!isTauri()) {
-        const snap = snapshotRef.current;
-        const ownerWs = snap.workspaces.find((ws) =>
-          ws.tasks.some((t) => t.id === input.task_id),
-        );
-        const existing = ownerWs?.tasks.find((t) => t.id === input.task_id);
         if (!ownerWs || !existing) {
           notify("未找到目标会话");
           return false;
@@ -2155,7 +2161,7 @@ export default function App() {
         const snapshot = snapshotRef.current;
         const profile = snapshot.profiles.find((p) => p.id === profileId);
         if (!profile) throw new Error("目标账号已移除");
-        const target = accountModelTarget(snapshot, profile, current.mode, requestedModel);
+        const target = accountModelTarget(snapshot, profile, current, requestedModel);
         if (target.model === undefined) throw new Error(target.reason);
         return { ...target, account: `${providerNames[profile.provider]} · ${profile.label}` };
       };
@@ -2165,13 +2171,19 @@ export default function App() {
         if (!current) throw new Error("请先选择一个会话");
         const target = selection(current, model);
         const switchingAccount = current.profile_id !== profileId;
-        if (switchingAccount && current.turns.length > 0) {
+        if (switchingAccount && carriesContext(current)) {
+          const history = current.turns.length > 0
+            ? "会话的工作目录和分支、任务目标、相关历史消息、工具输入或结果、变更路径及历史引用的文本摘要。历史图片仅提供名称。"
+            : "";
+          const parentContext = current.parent_id
+            ? "下次发送时，目标账号会收到父会话标题、分支，以及相关消息、轮次状态、工具输入或结果和变更路径的摘要。"
+            : "";
           const followups = current.queue.length
             ? `本次切换会保留 ${current.queue.length} 条追问。通过目标账号继续会话后，队列可按原顺序执行。`
             : "";
           const allowed = await confirm(
             "切换账号并交接上下文？",
-            `目标账号为 ${target.account}，模型为 ${target.label}。下次发送时，Sonnet 将向目标账号提供工作目录和分支、任务目标、相关历史消息、工具输入或结果、变更路径及历史引用的文本摘要。历史图片仅提供名称。${followups}`,
+            `目标账号为 ${target.account}，模型为 ${target.label}。${history ? `下次发送时，Sonnet 将向目标账号提供${history}` : ""}${parentContext}${followups}`,
             "确认切换",
           );
           if (!allowed) return false;
@@ -2184,6 +2196,8 @@ export default function App() {
             latest.model !== current.model ||
             latest.mode !== current.mode ||
             latest.dir !== current.dir ||
+            latest.parent_id !== current.parent_id ||
+            latest.parent_turn_id !== current.parent_turn_id ||
             latest.queue.length !== current.queue.length ||
             latest.queue.some((entry, index) => entry.id !== current.queue[index].id) ||
             selection(latest, target.model).account !== target.account
@@ -2196,7 +2210,7 @@ export default function App() {
           profile_id: profileId,
           model: target.model,
           effort,
-          mode: current.mode,
+          mode: target.mode,
           dir: current.dir,
         });
         if (switchingAccount) notify(`已切换至 ${target.account} · ${target.label}`);
@@ -3480,7 +3494,7 @@ export default function App() {
                         ),
                       );
                       const target = task && profile.id !== activeProfile?.id
-                        ? accountModelTarget(snapshot, profile, task.mode)
+                        ? accountModelTarget(snapshot, profile, task)
                         : null;
                       const reason = target?.reason;
                       entries.push({

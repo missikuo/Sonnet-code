@@ -94,7 +94,7 @@ impl DesktopService {
 
     pub async fn execute_plan(&self, task_id: Uuid, turn_id: Uuid) -> Result<SendResult> {
         let _execution = self.inner.git_mutations.lock().await;
-        let task = self.inner.store.task(task_id).await?;
+        let task = self.task_window(task_id, 1).await?;
         let turn = task
             .turns
             .last()
@@ -107,6 +107,7 @@ impl DesktopService {
             .as_deref()
             .context("该轮次没有可执行的计划")?;
         ensure!(task.kind != TaskKind::Side, "请在主会话执行计划");
+        ensure_task_profile(&task, turn.profile_id)?;
         self.account_profile(turn.profile_id).await?;
         let outcome = self
             .inner
