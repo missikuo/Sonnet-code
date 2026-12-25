@@ -128,7 +128,7 @@
 }
 
 .wb-turn-spacer {
-  height: 12px;
+  height: var(--space-4);
 }
 
 .wb-chips-inline {
@@ -208,7 +208,7 @@ button.lk {
 }
 
 .wb-md-h2 {
-  font-size: 15px;
+  font-size: var(--fs-row-title);
 }
 
 .wb-md-h3,
@@ -2187,16 +2187,22 @@ button.lk {
   flex-wrap: wrap;
 }
 
-/* 对话流里的委派卡片（子代理）：状态字形 + 标题 + 一行结果 */
+/* 对话流里的委派列表：去多余灰框，以极细分割线保持冷静层级 */
 .wb-deleg {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin: var(--space-3) 0;
-  padding: var(--inset-group) var(--inset-card);
-  border-radius: var(--r-card);
-  background: var(--fill-2);
-  max-width: 620px;
+  margin: 0;
+  padding: var(--space-2) var(--space-1);
+  border-radius: 0;
+  border-bottom: var(--hairline) solid var(--border-4);
+  background: transparent;
+  max-width: 680px;
+  transition: background var(--dur-1) var(--ease-out);
+}
+.wb-deleg:hover {
+  background: var(--fill-4);
+  border-radius: var(--r);
 }
 .wb-deleg-g {
   display: inline-grid;
@@ -2253,6 +2259,16 @@ button.lk {
   flex: none;
   gap: var(--space-2);
 }
+@media (max-width: 640px) {
+  .wb-deleg-open {
+    width: var(--ib-size-sm);
+    height: var(--ib-size-sm);
+    padding: 0;
+  }
+  .wb-deleg-open span {
+    display: none;
+  }
+}
 
 /* 子会话审批冒泡到父会话：贴在输入框上方 */
 .wb-child-approvals {
@@ -2274,11 +2290,12 @@ button.lk {
 .wb-activity {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 0;
   margin: var(--space-3) 0 0;
   padding: var(--space-1) 0;
-  border-radius: var(--r-card);
-  background: var(--fill-2);
+  border-radius: var(--r-md);
+  border: var(--hairline) solid var(--border-3);
+  background: var(--fill-3);
   font-size: var(--fs-sm);
   animation: wb-rise var(--dur-2) var(--ease-out) both;
 }
@@ -2286,7 +2303,7 @@ button.lk {
   margin-top: var(--space-2);
 }
 .wb-bgw-row + .wb-bgw-row {
-  border-top: var(--hairline) solid var(--border-1);
+  border-top: var(--hairline) solid var(--border-3);
 }
 .wb-bgw-row {
   display: flex;

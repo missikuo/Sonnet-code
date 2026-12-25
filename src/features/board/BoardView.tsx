@@ -532,7 +532,11 @@ export function BoardView(props: BoardViewProps): JSX.Element {
             </div>
           </div>
 
-          <div className="it2">
+          <div className="it3">{promptSnippet}</div>
+        </button>
+
+        <div className="it4 board-item-actions">
+          <div className="board-meta-group">
             {profile && (
               <ProviderLogo
                 provider={profile.provider}
@@ -541,30 +545,20 @@ export function BoardView(props: BoardViewProps): JSX.Element {
                 label={providerNames[profile.provider]}
               />
             )}
-            <span className="it2-text">
-              {metaParts.join(" · ") || (task.dir === "tree" ? "工作树" : "主目录")}
+            <span className="board-meta-branch" data-tip={metaParts.join(" · ")}>
+              {task.branch || (task.dir === "tree" ? "工作树" : "主目录")}
             </span>
+            {task.state === "failed" && turn?.error ? (
+              <span className="board-err" data-tip={turn.error}>
+                {turn.error}
+              </span>
+            ) : task.files.length > 0 ? (
+              <span className="board-diff">
+                <span className="board-add">+{diffs.plus}</span>{" "}
+                <span className="board-del">−{diffs.minus}</span>
+              </span>
+            ) : null}
           </div>
-
-          <div className="it3">{promptSnippet}</div>
-        </button>
-
-        <div className="it4 board-item-actions">
-          {task.state === "failed" && turn?.error ? (
-            <span className="board-err" data-tip={turn.error}>
-              {turn.error}
-            </span>
-          ) : task.files.length > 0 ? (
-            <span className="board-diff">
-              {task.files.length} 文件{" "}
-              <span className="board-add">+{diffs.plus}</span>{" "}
-              <span className="board-del">−{diffs.minus}</span>
-            </span>
-          ) : (
-            <span className="board-meta-dir">
-              {task.dir === "tree" ? "工作树" : "主目录"}
-            </span>
-          )}
           <span className="sp" />
 
           {task.state === "ask" && (
@@ -710,9 +704,11 @@ export function BoardView(props: BoardViewProps): JSX.Element {
     <section className={`view show${isEmpty ? " isempty" : ""}`} id="v-board">
       <div className="vhead">
         <h1>并行看板</h1>
-        <p>
-          运行 {counts.run} · 等待目录 {counts.wait} · 待处理 {counts.ask}
-          {counts.failed > 0 ? ` · 异常 ${counts.failed}` : ""}
+        <p className="board-summary">
+          <span className="board-stat">运行 <b>{counts.run}</b></span>
+          {counts.wait > 0 && <span className="board-stat">等待目录 <b>{counts.wait}</b></span>}
+          <span className="board-stat">待处理 <b>{counts.ask}</b></span>
+          {counts.failed > 0 && <span className="board-stat is-bad">异常 <b>{counts.failed}</b></span>}
         </p>
         <span className="sp" />
       </div>
