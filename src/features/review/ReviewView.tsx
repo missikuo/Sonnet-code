@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Icon, Loader } from "../../components/visual";
 import { desktop, type Comment, type FileChange, type GitCommit, type GitFileAction, type GitReviewScope, type SendInput } from "../../ipc";
+import { quote } from "../../ipc/excerpts";
 import { isTauri } from "@tauri-apps/api/core";
 import { live, type ViewProps } from "../context";
 import {
@@ -683,6 +684,41 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
       });
     },
     [historical],
+  );
+
+  const handleQuoteLine = useCallback(
+    async (entry: DiffCodeLine) => {
+      if (!task || !activeFile) return;
+      const lineNo = entry.newLine ?? entry.oldLine ?? 0;
+      const sideText =
+        entry.kind === "add"
+          ? "新增行"
+          : entry.kind === "del"
+            ? "删除前"
+            : "上下文";
+      const scopeLabel =
+        historicalIndex >= 0
+          ? `第 ${historicalIndex + 1} 轮`
+          : comparison?.kind === "commit"
+            ? `提交 ${comparison.commit.slice(0, 7)}`
+            : comparison?.kind === "turn"
+              ? "指定轮次"
+              : "历史差异";
+      const refRev =
+        historicalTurn?.end_snapshot_ref?.slice(0, 7) ??
+        historicalTurn?.snapshot_ref?.slice(0, 7) ??
+        (comparison?.kind === "commit" ? comparison.commit.slice(0, 7) : "");
+      const name = `${scopeLabel} · ${activeFile.path}:${lineNo}`;
+      const header = refRev
+        ? `${scopeLabel}（${refRev}） · ${activeFile.path}:${lineNo}（${sideText}）`
+        : `${scopeLabel} · ${activeFile.path}:${lineNo}（${sideText}）`;
+      try {
+        await quote(props, task, name, `${header}\n${entry.text}`, task);
+      } catch (err) {
+        reportError(err);
+      }
+    },
+    [activeFile, comparison, historicalIndex, historicalTurn, props, reportError, task],
   );
 
   const openEditComposer = useCallback(
@@ -1431,6 +1467,16 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                         text={entry.text}
                         filePath={activeFile.path}
                       />
+                      {historical && (
+                        <button
+                          type="button"
+                          className="rv-quote-btn"
+                          aria-label={`引用 ${lineLabel(entry)} 到草稿`}
+                          onClick={() => void handleQuoteLine(entry)}
+                        >
+                          引用到草稿
+                        </button>
+                      )}
                     </div>
                     {lineComments.map(({ comment, index }) =>
                       renderCommentBlock(comment, index, entry),
@@ -1528,6 +1574,16 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                             text={left.text}
                             filePath={activeFile.path}
                           />
+                          {historical && (
+                            <button
+                              type="button"
+                              className="rv-quote-btn"
+                              aria-label={`引用 ${lineLabel(left)} 到草稿`}
+                              onClick={() => void handleQuoteLine(left)}
+                            >
+                              引用
+                            </button>
+                          )}
                         </div>
                       ) : (
                         <div className="sc empty">
@@ -1553,6 +1609,16 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                             text={right.text}
                             filePath={activeFile.path}
                           />
+                          {historical && (
+                            <button
+                              type="button"
+                              className="rv-quote-btn"
+                              aria-label={`引用 ${lineLabel(right)} 到草稿`}
+                              onClick={() => void handleQuoteLine(right)}
+                            >
+                              引用
+                            </button>
+                          )}
                         </div>
                       ) : (
                         <div className="sc empty">

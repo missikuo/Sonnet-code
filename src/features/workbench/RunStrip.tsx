@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LOADER_META, Loader, stepAnimKind, useDocumentVisible } from "../../components/visual";
 import type { Task } from "../../ipc";
+import { taskRequestKind } from "../context";
 import { durationMs } from "../../styles/tokens";
 
 /** 0.1s 精度的计时：< 60s 显示 3.5s，否则 1:05.3 */
@@ -44,12 +45,15 @@ export function RunStrip({ task }: { task: Task }) {
   const lastStep = lastTurn?.steps[lastTurn.steps.length - 1];
   const asking = task.state === "ask";
   const waiting = task.state === "wait";
+  const requestKind = taskRequestKind(task);
   const label = asking
-    ? lastTurn?.approval?.questions
+    ? requestKind === "question"
       ? "等你回答"
-      : "等你回应"
+      : requestKind === "permit"
+        ? "等你授权"
+        : "等你回应"
     : waiting
-      ? "排队中"
+      ? "等待目录"
       : `${LOADER_META[kind].label}…`;
   const detail =
     task.state === "run" && lastStep

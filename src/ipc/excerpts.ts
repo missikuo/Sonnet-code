@@ -1,6 +1,14 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Reference, Task } from "./generated";
 import type { ViewProps } from "../features/context";
+import { draftMemory } from "../state/draftMemory";
+
+const previewExcerpts = new Map<string, string>();
+
+/** 读取浏览器预览下暂存的引用原文，桌面端由后端文件提供。 */
+export function getPreviewExcerpt(id: string): string | undefined {
+  return previewExcerpts.get(id);
+}
 
 /** 把一段文字暂存为会话附件引用（与「引用本轮」同一后端命令） */
 export function stageExcerpt(taskId: string, name: string, text: string) {
@@ -14,9 +22,15 @@ export async function quote(
   text: string,
   target: Task = source,
 ) {
-  if (!isTauri()) return wb.notify("请在桌面端引用选区");
   if (!text.trim()) return wb.notify("请先选择内容");
-  const attachment = await stageExcerpt(source.id, name, text);
+  const attachment: Reference = isTauri()
+    ? await stageExcerpt(source.id, name, text)
+    : (() => {
+        const id = `preview-${crypto.randomUUID()}`;
+        previewExcerpts.set(id, text);
+        return { kind: "attachment" as const, id, name };
+      })();
+  draftMemory.markOrigin(target.id);
   const event = new CustomEvent("sonnet:excerpt", {
     detail: { taskId: target.id, attachment },
     cancelable: true,

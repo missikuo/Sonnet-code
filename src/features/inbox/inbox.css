@@ -50,6 +50,11 @@
   box-shadow: var(--shadow-border);
 }
 
+#v-inbox .rowl .li:focus-visible {
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-inset);
+}
+
 #v-inbox .detail {
   background: var(--content);
   border: 1px solid var(--border-3);

@@ -8,7 +8,14 @@ import {
 } from "../../components/visual";
 import type { ApprovalDecision, InputQuestion, Task, TaskState, Turn } from "../../ipc";
 import { desktop } from "../../ipc/desktop";
-import { providerNames, stateNames, type MenuEntry, type ViewProps } from "../context";
+import {
+  providerNames,
+  taskRequestKind,
+  taskRequestPreview,
+  taskStateLabel,
+  type MenuEntry,
+  type ViewProps,
+} from "../context";
 import { durationMs } from "../../styles/tokens";
 import "../../styles/pages.css";
 import "./inbox.css";
@@ -823,7 +830,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
             {(
               [
                 { value: "all", label: "全部", count: 0 },
-                { value: "ask", label: "待处理", count: counts.ask },
+                { value: "ask", label: "待回答和授权", count: counts.ask },
                 { value: "unread", label: "未读", count: counts.unread },
                 { value: "failed", label: "失败", count: counts.failed },
               ] as const
@@ -885,9 +892,10 @@ export function InboxView(props: InboxViewProps): JSX.Element {
               const isAct = selected?.id === item.id;
               const pending = item.state === "ask" && turn?.approval ? turn : undefined;
               const expanded = Boolean(pending) && expandedId === item.id;
+              const requestKind = taskRequestKind(item);
               const snippet =
-                item.state === "ask" && turn?.approval
-                  ? turn.approval.title
+                item.state === "ask"
+                  ? taskRequestPreview(item)
                   : item.state === "failed" && turn?.error
                     ? turn.error
                     : turn?.reply || turn?.prompt || item.branch;
@@ -928,7 +936,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                         {item.title}
                       </span>
                       <span className={`tag ${stateTagClass(item.state)}`}>
-                        {stateNames[item.state]}
+                        {taskStateLabel(item)}
                       </span>
                     </div>
                     <div className="t2">
@@ -958,8 +966,20 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                       type="button"
                       className={`ib inbox-expand${expanded ? " on" : ""}`}
                       aria-expanded={expanded}
-                      aria-label={expanded ? "收起" : pending.approval?.questions ? "展开答题" : "展开审批"}
-                      data-tip={expanded ? "收起" : pending.approval?.questions ? "就地答题" : "就地审批"}
+                      aria-label={
+                        expanded
+                          ? "收起"
+                          : requestKind === "question"
+                            ? "展开答题"
+                            : "展开授权"
+                      }
+                      data-tip={
+                        expanded
+                          ? "收起"
+                          : requestKind === "question"
+                            ? "就地答题"
+                            : "就地授权"
+                      }
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedId(item.id);
@@ -995,7 +1015,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
             <h2 className="inbox-h2">{selected.title}</h2>
             <div className="inbox-meta-row">
               <span className={`tag ${stateTagClass(selected.state)}`}>
-                {stateNames[selected.state]}
+                {taskStateLabel(selected)}
               </span>
               <span className="inbox-meta-item mono">{selected.branch}</span>
               {selectedProfile && (

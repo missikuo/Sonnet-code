@@ -34,6 +34,7 @@ import {
   resolveActiveModel,
 } from "./utils";
 import { useAutoCollapse } from "../../state/autoCollapse";
+import { draftMemory } from "../../state/draftMemory";
 import { durationMs } from "../../styles/tokens";
 import "./workbench.css";
 
@@ -93,6 +94,7 @@ export function WorkView(props: WorkbenchProps) {
   const threadRef = useRef<HTMLDivElement | null>(null);
   const pinnedBottomRef = useRef(true);
   const prevTaskIdRef = useRef<string | null>(task?.id ?? null);
+  const autoFocusedTaskRef = useRef<string | null>(null);
   const prevTurnsLenRef = useRef<number>(task?.turns.length ?? 0);
   const lastHistory = useRef<{ taskId: string; count: number; last?: string } | null>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -147,6 +149,7 @@ export function WorkView(props: WorkbenchProps) {
     if (prevTaskIdRef.current !== nextId) {
       flushDraftSave();
       prevTaskIdRef.current = nextId;
+      autoFocusedTaskRef.current = null;
       setDraft(task?.draft ?? "");
       setRefs(task?.refs ?? []);
       setDismissedBannerKey(null);
@@ -156,6 +159,37 @@ export function WorkView(props: WorkbenchProps) {
       setCompCollapsed(false);
     }
   }, [flushDraftSave, task?.draft, task?.id, task?.refs, task?.turns.length]);
+
+  // Restore composer focus & saved caret whenever opening a session that has a draft
+  useEffect(() => {
+    if (!task) return;
+    if (autoFocusedTaskRef.current === task.id) return;
+    const hasDraft = task.draft.trim().length > 0 || task.refs.length > 0;
+    if (!hasDraft) return;
+    autoFocusedTaskRef.current = task.id;
+    const taskId = task.id;
+    const raf = requestAnimationFrame(() => {
+      if (isOverlayOpen()) return;
+      if (document.querySelector(".sess.renaming")) return;
+      const active = document.activeElement;
+      if (active?.closest(".term, [role='dialog'], .tt-edit")) return;
+      const el = taRef.current;
+      if (!el || !el.isConnected) return;
+      el.focus({ preventScroll: true });
+      const saved = draftMemory.getCaret(taskId);
+      if (saved) {
+        const len = el.value.length;
+        const start = Math.max(0, Math.min(saved.start, len));
+        const end = Math.max(0, Math.min(saved.end, len));
+        el.setSelectionRange(start, end, saved.direction);
+        el.scrollTop = saved.scrollTop;
+      } else {
+        const end = el.value.length;
+        el.setSelectionRange(end, end);
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [task?.id, task?.draft, task?.refs.length]);
 
   // Clear local draft when backend advances turn count for the same task and clears task.draft
   useEffect(() => {
@@ -230,17 +264,31 @@ export function WorkView(props: WorkbenchProps) {
   const handleDraftChange = useCallback(
     (text: string) => {
       setDraft(text);
+      if (task) {
+        if (text.trim().length === 0 && refs.length === 0) {
+          draftMemory.clearTask(task.id);
+        } else if (text.trim().length > 0) {
+          draftMemory.markOrigin(task.id);
+        }
+      }
       scheduleDraftSave(text, refs);
     },
-    [refs, scheduleDraftSave],
+    [refs, scheduleDraftSave, task],
   );
 
   const handleRefsChange = useCallback(
     (nextRefs: Reference[]) => {
       setRefs(nextRefs);
+      if (task) {
+        if (draft.trim().length === 0 && nextRefs.length === 0) {
+          draftMemory.clearTask(task.id);
+        } else if (nextRefs.length > 0) {
+          draftMemory.markOrigin(task.id);
+        }
+      }
       scheduleDraftSave(draft, nextRefs);
     },
-    [draft, scheduleDraftSave],
+    [draft, scheduleDraftSave, task],
   );
 
   useEffect(()=>{
