@@ -52,6 +52,12 @@ const cases = [
   // 设置 → 外观 → 内置默认插画预览
   { tag: "settings-illus-light", view: "settings-illus", palette: "forest", theme: "light", kind: "illustration", glass: true },
   { tag: "settings-illus-dark", view: "settings-illus", palette: "forest", theme: "dark", kind: "illustration", glass: true },
+
+  // 三栏等高悬浮圆角卡（打开右栏变更页，校验 .side/.mainc/.insp 顶底齐平与 提交 [Ctrl Enter] 键帽对比度）
+  { tag: "panes-forest-light-ascii", view: "session-insp", palette: "forest", theme: "light", kind: "ascii", glass: true },
+  { tag: "panes-forest-dark-illus", view: "session-insp", palette: "forest", theme: "dark", kind: "illustration", glass: true },
+  { tag: "panes-parchment-light-illus", view: "session-insp", palette: "parchment", theme: "light", kind: "illustration", glass: true },
+  { tag: "panes-parchment-dark-ascii", view: "session-insp", palette: "parchment", theme: "dark", kind: "ascii", glass: true },
 ];
 
 function parseColor(str) {
@@ -303,7 +309,7 @@ async function run() {
         });
       });
       await p.addInitScript(
-        ({ palette, kind, glass }) => {
+        ({ palette, kind, glass, view }) => {
           localStorage.setItem("sonnet:ascii-background", kind === "none" ? "0" : "1");
           localStorage.setItem("sonnet:background-kind", kind === "illustration" ? "illustration" : "ascii");
           localStorage.setItem(
@@ -317,6 +323,9 @@ async function run() {
               chatWidth: "default",
             }),
           );
+          if (view === "session-insp") {
+            localStorage.setItem("sonnet:right-panel", JSON.stringify({ open: true, tabs: ["changes"], active: "changes" }));
+          }
         },
         c,
       );
@@ -347,12 +356,15 @@ async function run() {
         c,
       );
 
-      if (c.view === "session") {
+      if (c.view === "session" || c.view === "session-insp") {
         const sess = p.locator('#slist .sess[data-task-id$="0101"]').first();
         if (!(await sess.isVisible())) {
           await p.locator("header .sbopen").click();
         }
         await sess.click();
+        if (c.view === "session-insp") {
+          await p.locator("#insp").waitFor({ state: "visible" });
+        }
       } else if (c.view === "new") {
         const newBtn = p.locator('.nav button[aria-label="新任务"]');
         if (!(await newBtn.isVisible())) {
@@ -423,6 +435,15 @@ async function run() {
         const mainc = document.querySelector(".mainc");
         const side = document.querySelector(".side");
         const sideVisible = side && getComputedStyle(side).display !== "none" && side.getBoundingClientRect().width > 20;
+        const sideDocked = Boolean(sideVisible && side.getAttribute("role") !== "dialog");
+        const insp = document.querySelector(".insp");
+        const inspVisible = Boolean(insp && getComputedStyle(insp).display !== "none" && insp.getBoundingClientRect().width > 20);
+        const sbh = sideDocked ? document.querySelector(".sbh") : null;
+        const ihead = inspVisible ? document.querySelector(".ihead") : null;
+        const commitBtn = inspVisible
+          ? Array.from(document.querySelectorAll("#insp .btn.pri")).find((b) => (b.textContent || "").includes("提交"))
+          : null;
+        const commitKbd = commitBtn ? commitBtn.querySelector("kbd") : null;
         const sideArt = sideVisible ? document.querySelector(".side-art") : null;
         const sideImg = sideArt ? sideArt.querySelector(".illus-img") : null;
         const sideArtVisible = Boolean(sideArt && getComputedStyle(sideArt).display !== "none" && sideArt.getBoundingClientRect().height > 0);
@@ -501,6 +522,23 @@ async function run() {
             ? { outlineStyle: getComputedStyle(focusedEl).outlineStyle, outlineWidth: getComputedStyle(focusedEl).outlineWidth, outlineColor: getComputedStyle(focusedEl).outlineColor, isFocusVisible: focusedEl.matches(":focus-visible") }
             : null,
           side: sideVisible ? rectOf(side) : null,
+          sideDocked,
+          sideRadius: sideDocked ? getComputedStyle(side).borderTopLeftRadius : null,
+          mainc: rectOf(mainc),
+          maincRadius: mainc ? getComputedStyle(mainc).borderTopLeftRadius : null,
+          insp: inspVisible ? rectOf(insp) : null,
+          inspRadius: inspVisible ? getComputedStyle(insp).borderTopLeftRadius : null,
+          sbh: rectOf(sbh),
+          header: rectOf(header),
+          ihead: rectOf(ihead),
+          commitKbd: commitBtn && commitKbd
+            ? {
+                btnBg: getComputedStyle(commitBtn).backgroundColor,
+                kbdBg: getComputedStyle(commitKbd).backgroundColor,
+                kbdColor: getComputedStyle(commitKbd).color,
+                kbdOpacity: parseFloat(getComputedStyle(commitKbd).opacity || "1"),
+              }
+            : null,
           sideArt: rectOf(sideArt),
           sideImg: rectOf(sideImg),
           sfoot: rectOf(sfoot),
@@ -526,6 +564,22 @@ async function run() {
         const bg = imgMetrics.bgSamples[k];
         if (fg && bg) {
           contrast[k] = +contrastRatio(fg, bg).toFixed(2);
+        }
+      }
+      if (probe.commitKbd) {
+        const priBg = parseColor(probe.commitKbd.btnBg);
+        const kBg = parseColor(probe.commitKbd.kbdBg);
+        const kFg = parseColor(probe.commitKbd.kbdColor);
+        if (priBg && kBg && kFg) {
+          const blendRgb = (top, bot, alpha) => ({
+            r: top.r * alpha + bot.r * (1 - alpha),
+            g: top.g * alpha + bot.g * (1 - alpha),
+            b: top.b * alpha + bot.b * (1 - alpha),
+            a: 1,
+          });
+          const effBg = blendRgb(kBg, priBg, kBg.a ?? 1);
+          const effFg = blendRgb(kFg, effBg, (kFg.a ?? 1) * (probe.commitKbd.kbdOpacity ?? 1));
+          contrast.commitKbd = +contrastRatio(effFg, effBg).toFixed(2);
         }
       }
 
@@ -613,6 +667,52 @@ async function run() {
               `${c.tag}: .sfoot-wrap top border too bright deltaVsAbove=${imgMetrics.sideArtEdge.sfootJump.deltaVsAbove}`,
             );
           }
+        }
+        // 三栏悬浮等高圆角卡齐平断言（跳过设置弹窗遮罩与窄窗抽屉）
+        if (probe.sideDocked && probe.side && probe.mainc && c.view !== "settings-illus") {
+          const topDiff = Math.abs(probe.side.top - probe.mainc.top);
+          const botDiff = Math.abs(probe.side.bottom - probe.mainc.bottom);
+          const gap = Math.abs((probe.mainc.left - probe.side.right) - 6);
+          if (topDiff > 0.5 || botDiff > 0.5) {
+            failures.push(`${c.tag}: .side/.mainc not equal height (topDiff=${topDiff.toFixed(1)}, botDiff=${botDiff.toFixed(1)})`);
+          }
+          if (gap > 0.5) {
+            failures.push(`${c.tag}: .side/.mainc gap expected 6px, got ${(probe.mainc.left - probe.side.right).toFixed(1)}px`);
+          }
+          if (probe.sideRadius !== probe.maincRadius) {
+            failures.push(`${c.tag}: .side radius ${probe.sideRadius} !== .mainc radius ${probe.maincRadius}`);
+          }
+          if (probe.sbh && probe.header) {
+            const hTopDiff = Math.abs(probe.sbh.top - probe.header.top);
+            const hHDiff = Math.abs(probe.sbh.height - probe.header.height);
+            if (hTopDiff > 0.5 || hHDiff > 0.5) {
+              failures.push(`${c.tag}: .sbh/header misaligned (topDiff=${hTopDiff.toFixed(1)}, hDiff=${hHDiff.toFixed(1)})`);
+            }
+          }
+        }
+        if (probe.insp && probe.mainc && c.view !== "settings-illus") {
+          const topDiff = Math.abs(probe.insp.top - probe.mainc.top);
+          const botDiff = Math.abs(probe.insp.bottom - probe.mainc.bottom);
+          const gap = Math.abs((probe.insp.left - probe.mainc.right) - 6);
+          if (topDiff > 0.5 || botDiff > 0.5) {
+            failures.push(`${c.tag}: .insp/.mainc not equal height (topDiff=${topDiff.toFixed(1)}, botDiff=${botDiff.toFixed(1)})`);
+          }
+          if (gap > 0.5) {
+            failures.push(`${c.tag}: .insp/.mainc gap expected 6px, got ${(probe.insp.left - probe.mainc.right).toFixed(1)}px`);
+          }
+          if (probe.inspRadius !== probe.maincRadius) {
+            failures.push(`${c.tag}: .insp radius ${probe.inspRadius} !== .mainc radius ${probe.maincRadius}`);
+          }
+          if (probe.ihead && probe.header) {
+            const hTopDiff = Math.abs(probe.ihead.top - probe.header.top);
+            const hHDiff = Math.abs(probe.ihead.height - probe.header.height);
+            if (hTopDiff > 0.5 || hHDiff > 0.5) {
+              failures.push(`${c.tag}: .ihead/header misaligned (topDiff=${hTopDiff.toFixed(1)}, hDiff=${hHDiff.toFixed(1)})`);
+            }
+          }
+        }
+        if (contrast.commitKbd !== undefined && contrast.commitKbd < 4.5) {
+          failures.push(`${c.tag}: commit button kbd contrast ${contrast.commitKbd}:1 < 4.5:1`);
         }
         // 关键文字对比度：严禁 < 3.0，浅色玻璃/压力测试目标 >= 4.5（跳过模态遮罩覆盖下的侧栏采样）
         if (c.view !== "settings-illus") {

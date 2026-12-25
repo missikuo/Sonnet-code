@@ -41,21 +41,21 @@ export function WindowControls({
     {
       id: "minimize",
       label: "最小化",
-      path: "M1.6 6.5 Q6 6.15 10.4 6.45",
+      path: "M2 6.2 Q6 5.75 10 6.2",
       run: () => appWindow.minimize(),
     },
     {
       id: "maximize",
       label: maximized ? "还原" : "最大化",
       path: maximized
-        ? "M3.8 4.0 Q3.85 2.4 4.1 2.05 Q7.0 1.9 10.0 2.1 Q10.15 5.0 9.95 7.9 Q9.1 8.0 8.5 7.95 M1.9 4.1 Q5.2 3.95 8.35 4.15 Q8.55 7.0 8.35 9.9 Q5.2 10.05 1.95 9.85 Q1.75 7.0 1.9 4.1 Z"
-        : "M2.1 2.2 Q6 1.95 9.9 2.25 Q10.15 6 9.85 9.85 Q6 10.1 2.15 9.8 Q1.9 6 2.1 2.2 Z",
+        ? "M4.2 3.2 V2.8 Q4.2 1.8 5.2 1.8 H9.2 Q10.2 1.8 10.2 2.8 V6.8 Q10.2 7.8 9.2 7.8 H8.8 M2.8 4.2 H6.8 Q7.8 4.2 7.8 5.2 V9.2 Q7.8 10.2 6.8 10.2 H2.8 Q1.8 10.2 1.8 9.2 V5.2 Q1.8 4.2 2.8 4.2 Z"
+        : "M3 2 H9 Q10 2 10 3 V9 Q10 10 9 10 H3 Q2 10 2 9 V3 Q2 2 3 2 Z",
       run: () => appWindow.toggleMaximize(),
     },
     {
       id: "close",
       label: "关闭",
-      path: "M2.2 2.25 Q6.05 5.85 9.8 9.85 M9.75 2.2 Q5.95 5.95 2.15 9.8",
+      path: "M9.8 2.2 Q6 6 2.2 9.8 M2.2 2.2 Q4.1 4 4.9 4.9 M7.1 7.1 Q8.3 8.3 9.8 9.8",
       run: () => appWindow.close(),
     },
   ];
@@ -77,7 +77,7 @@ export function WindowControls({
             viewBox="0 0 12 12"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.2"
+            strokeWidth="1.25"
             strokeLinecap="round"
             strokeLinejoin="round"
           >

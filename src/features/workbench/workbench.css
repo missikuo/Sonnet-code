@@ -190,7 +190,9 @@ button.lk:hover {
 
 .wb-key-hint {
   color: inherit;
-  opacity: 0.7;
+  background: var(--on-primary-kbd-bg);
+  box-shadow: var(--shadow-kbd-on-pri);
+  opacity: 0.96;
 }
 
 .wb-nopts-dd {
@@ -1940,9 +1942,9 @@ button.lk:hover {
   }
 }
 
-/* ───────────── 右侧面板（任务监控）：Qoder 式直接铺在 shell 底色上，T3 式启动器 + 标签页 ───────────── */
+/* ───────────── 右侧面板（任务监控）：悬浮圆角卡片，T3 式启动器 + 标签页 ───────────── */
 .insp .ibody {
-  padding: var(--space-1) var(--space-3) var(--space-4);
+  padding: var(--space-1) var(--space-4) var(--space-4);
 }
 /* 分组标题：正文字号加粗，不显示计数、不用等宽字 */
 .psec + .psec {
@@ -1968,7 +1970,7 @@ button.lk:hover {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 0 var(--space-3) var(--space-2);
+  padding: 0 var(--space-4) var(--space-2);
   flex: none;
   min-width: 0;
 }
