@@ -26,7 +26,13 @@ import type {
   TaskState,
   Turn,
 } from "../../ipc";
-import { providerNames, stateNames, type ViewProps } from "../context";
+import {
+  providerNames,
+  taskRequestKind,
+  taskRequestPreview,
+  taskStateLabel,
+  type ViewProps,
+} from "../context";
 import { durationMs } from "../../styles/tokens";
 import "../../styles/pages.css";
 import "./board.css";
@@ -63,7 +69,7 @@ const LANE_EMPTY: Record<string, { kind: LoaderKind; text: string }> = {
 const LANE_DEFS: Array<{ id: string; label: string; states: TaskState[] }> = [
   { id: "running", label: "运行与排队", states: ["run", "wait"] },
   { id: "attention", label: "需要处理", states: ["ask", "failed", "paused"] },
-  { id: "completed", label: "已完成", states: ["done", "stop"] },
+  { id: "completed", label: "已结束", states: ["done", "stop"] },
 ];
 
 const ARCHIVED_LANE_DEF: { id: string; label: string; states: TaskState[] } = {
@@ -417,7 +423,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
     const turn = lastTurnOf(task);
     const request = turn?.approval;
     if (request?.questions) {
-      openTask(task.id, "work");
+      openTask(task.id, "inbox");
       return;
     }
     if (!turn || !request) {
@@ -471,7 +477,9 @@ export function BoardView(props: BoardViewProps): JSX.Element {
     const profileId = task.profile_id ?? turn?.profile_id ?? null;
     const profile = profileId ? profilesById.get(profileId) : undefined;
     const diffs = diffTotals(task);
-    const promptSnippet = turn?.prompt || task.draft || "暂无指令内容";
+    const requestKind = taskRequestKind(task);
+    const statusLabel = taskStateLabel(task);
+    const promptSnippet = taskRequestPreview(task);
     const metaParts: string[] = [];
     if (task.branch) metaParts.push(task.branch);
     if (profile) {
@@ -509,14 +517,14 @@ export function BoardView(props: BoardViewProps): JSX.Element {
                 )}
                 {badgeCls ? (
                   <span className={badgeCls}>
-                    {stateNames[task.state]}
+                    {statusLabel}
                     {elapsedText && task.state !== "wait" ? (
                       <span className="board-tag-elapsed">· {elapsedText}</span>
                     ) : null}
                   </span>
                 ) : (
                   <span className="board-state-time">
-                    {stateNames[task.state]}
+                    {statusLabel}
                     {elapsedText ? ` · ${elapsedText}` : ""}
                   </span>
                 )}
@@ -566,7 +574,11 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               disabled={isBusy}
               onClick={(e) => handleOpenApproval(e, task)}
             >
-              处理审批
+              {requestKind === "question"
+                ? "查看并回答"
+                : requestKind === "permit"
+                  ? "查看授权"
+                  : "查看详情"}
             </button>
           )}
 
@@ -598,10 +610,10 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               task.state === "failed") && (
               <button
                 type="button"
-                className="btn sec"
+                className="btn sec board-review-btn"
                 onClick={(e) => handleReview(e, task)}
               >
-                审阅
+                审阅 {task.files.length} 个文件
               </button>
             )}
 
@@ -699,7 +711,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
       <div className="vhead">
         <h1>并行看板</h1>
         <p>
-          运行 {counts.run} · 排队 {counts.wait} · 待审批 {counts.ask}
+          运行 {counts.run} · 等待目录 {counts.wait} · 待处理 {counts.ask}
           {counts.failed > 0 ? ` · 异常 ${counts.failed}` : ""}
         </p>
         <span className="sp" />
@@ -711,7 +723,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
             [
               { value: "all", label: "全部" },
               { value: "active", label: "运行中和未读" },
-              { value: "ask", label: "仅待审批" },
+              { value: "ask", label: "待回答和授权" },
             ] as const
           ).map((option) => (
             <button

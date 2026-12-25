@@ -24,6 +24,7 @@ import type { ApprovalMode, Reference, SlashCommandInfo, Task, TaskDir } from ".
 import { desktop } from "../../ipc/desktop";
 import { accountStateLabel, accountStatus, profileModels, useProfileStatuses } from "../../ipc/accounts";
 import { live, providerNames, type MenuEntry } from "../context";
+import { draftMemory } from "../../state/draftMemory";
 import {
   EFFORT_ORDER,
   effortLabel,
@@ -771,6 +772,7 @@ export function Composer({
         },delivery),
       );
       if (res !== false) {
+        if (task) draftMemory.clearTask(task.id);
         onDraftChange("");
         onRefsChange([]);
       }
@@ -841,6 +843,30 @@ export function Composer({
       }
     }
   };
+
+  const syncCaret = useCallback(
+    (el: HTMLTextAreaElement, markOrigin: boolean) => {
+      if (!task?.id) return;
+      const hasContent = el.value.trim().length > 0 || refsRef.current.length > 0;
+      if (!hasContent) {
+        draftMemory.clearTask(task.id);
+        return;
+      }
+      draftMemory.saveCaret(task.id, {
+        start: el.selectionStart ?? el.value.length,
+        end: el.selectionEnd ?? el.value.length,
+        direction:
+          el.selectionDirection === "forward" ||
+          el.selectionDirection === "backward" ||
+          el.selectionDirection === "none"
+            ? el.selectionDirection
+            : "none",
+        scrollTop: el.scrollTop,
+      });
+      if (markOrigin) draftMemory.markOrigin(task.id);
+    },
+    [task?.id],
+  );
 
   const handleTextChange = (
     value: string,
@@ -1138,12 +1164,27 @@ export function Composer({
         value={draft}
         placeholder={placeholder}
         aria-label="任务指令"
-        onChange={(e) =>
+        onChange={(e) => {
           handleTextChange(
             e.target.value,
             e.target.selectionStart ?? e.target.value.length,
-          )
-        }
+          );
+          syncCaret(e.currentTarget, true);
+        }}
+        onSelect={(e) => syncCaret(e.currentTarget, false)}
+        onKeyUp={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (
+            e.key.startsWith("Arrow") ||
+            e.key === "Home" ||
+            e.key === "End" ||
+            e.key === "PageUp" ||
+            e.key === "PageDown"
+          ) {
+            syncCaret(e.currentTarget, true);
+          }
+        }}
+        onMouseUp={(e) => syncCaret(e.currentTarget, true)}
         onPaste={handlePaste}
         onKeyDown={handleKeyDown}
       />

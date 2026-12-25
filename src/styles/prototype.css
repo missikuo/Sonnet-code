@@ -70,6 +70,7 @@ header .sbopen{grid-column:1;display:none;margin-right:var(--space-2)}
 .sgrp-empty{padding:var(--inset-card);font-size:var(--fs-sm);color:var(--text-4)}
 .sess{display:flex;align-items:center;gap:var(--space-3);height:36px;padding:0 var(--space-3);margin:0;border-radius:var(--r-sess);cursor:pointer;min-width:0;white-space:nowrap}
   .sess:hover{background:var(--sidebar-hover)}.sess.act{background:var(--sidebar-active)}
+  .sess:focus-visible{outline:var(--focus-ring-w) solid var(--focus-ring-color);outline-offset:var(--focus-ring-inset)}
 .sess .lead{width:16px;height:16px;display:inline-grid;place-items:center;flex:none;color:var(--text-3)}
 .sess .lead svg{display:block}
 .sess .tt{flex:1;min-width:0;font-size:var(--fs-md);font-weight:400;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -80,6 +81,9 @@ header .sbopen{grid-column:1;display:none;margin-right:var(--space-2)}
 .sess .mt.rt{color:var(--primary);font-family:var(--mono);font-size:var(--fs-xs)}
 .sess .mt.wa{color:var(--warning-text)}
 .sess .mt.bad{color:var(--error)}
+.sess .draft-chip{flex:none;padding:0 var(--space-2);border-radius:var(--r-xs);background:var(--fill-2);color:var(--text-3);font:500 var(--fs-2xs)/1.6 var(--font);white-space:nowrap}
+.return-draft-btn{height:26px;padding:0 var(--space-3);font-size:var(--fs-xs);color:var(--primary);white-space:nowrap}
+.return-draft-btn:focus-visible{outline:var(--focus-ring-w) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset)}
 /* 行内「沉淀 / 移回」：悬停或键盘聚焦时替换右侧时间（T3 Settle） */
 .sess .s-act{display:none;align-items:center;gap:var(--space-1);flex:none;height:var(--ib-size-sm);padding:0 var(--space-2);border-radius:var(--r-sm);color:var(--text-3);font:500 var(--fs-xs)/1 var(--font);white-space:nowrap}
   .sess .s-act:hover{background:var(--sidebar-active);color:var(--text)}

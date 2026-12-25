@@ -160,6 +160,49 @@ export const operationAccountMismatch =
 export const carriesContext = (task: Task) =>
   task.turns.length > 0 || task.parent_id !== null;
 
+export type RequestKind = "question" | "permit";
+
+export const hasTaskDraft = (task: Task) =>
+  task.draft.trim().length > 0 || task.refs.length > 0;
+
+export const taskRequestKind = (task: Task): RequestKind | null => {
+  if (task.state !== "ask") return null;
+  const approval = task.turns[task.turns.length - 1]?.approval;
+  if (!approval) return null;
+  return approval.questions ? "question" : "permit";
+};
+
+export const taskStateLabel = (task: Task): string => {
+  const kind = taskRequestKind(task);
+  if (kind === "question") return "待回答";
+  if (kind === "permit") return "待授权";
+  if (task.state === "wait") return "等待目录";
+  return stateNames[task.state];
+};
+
+export const taskRequestPreview = (task: Task): string => {
+  const turn = task.turns[task.turns.length - 1];
+  const approval = turn?.approval;
+  const kind = taskRequestKind(task);
+  if (kind === "question") {
+    return (
+      approval?.questions?.[0]?.question ||
+      approval?.title ||
+      "查看详情"
+    );
+  }
+  if (kind === "permit") {
+    return approval?.title || turn?.command || "查看详情";
+  }
+  if (task.state === "wait") {
+    return "等待目录释放";
+  }
+  if (task.state === "failed" && turn?.error) {
+    return turn.error;
+  }
+  return turn?.prompt || task.draft || "暂无指令内容";
+};
+
 export const providerNames = {
   codex: "Codex",
   antigravity: "Antigravity",

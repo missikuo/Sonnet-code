@@ -47,10 +47,11 @@ import {
 import { durationMs } from "./styles/tokens";
 import {
   carriesContext,
+  hasTaskDraft,
   live,
   operationAccountMismatch,
   providerNames,
-  stateNames,
+  taskStateLabel,
   type InspectorTab,
   type MenuEntry,
   type NavTarget,
@@ -59,6 +60,7 @@ import {
   type View,
   type ViewProps,
 } from "./features/context";
+import { useDraftOriginTaskId } from "./state/draftMemory";
 import { Inspector, WorkView } from "./features/workbench";
 import { UpdateNotice } from "./features/updater/UpdateNotice";
 import {
@@ -2566,7 +2568,7 @@ export default function App() {
           size={isChild ? 13 : 14}
         />
       ) : item.state === "wait" ? (
-        <span className="st-wait-ic" data-tip="排队中" />
+        <span className="st-wait-ic" data-tip="等待目录" />
       ) : item.state === "draft" ? (
         <span className="st-draft-ic" data-tip="草稿" />
       ) : prof ? (
@@ -2578,21 +2580,27 @@ export default function App() {
           </svg>
         </span>
       );
+    const statusLabel = taskStateLabel(item);
+    const showDraftChip =
+      hasTaskDraft(item) &&
+      !["run", "ask", "wait", "paused", "failed", "stop"].includes(item.state);
     const meta =
       item.state === "run" ? (
         <span className="mt rt">
           {fmtMmss(getElapsedSeconds(item, sidebarNowMs))}
         </span>
       ) : item.state === "ask" ? (
-        <span className="mt wa">待审批</span>
+        <span className="mt wa">{statusLabel}</span>
       ) : item.state === "wait" ? (
-        <span className="mt">排队</span>
+        <span className="mt">等待目录</span>
       ) : item.state === "paused" ? (
         <span className="mt wa">已暂停</span>
       ) : item.state === "failed" ? (
         <span className="mt bad">失败</span>
       ) : item.state === "stop" ? (
         <span className="mt">已停止</span>
+      ) : showDraftChip ? (
+        <span className="draft-chip">草稿</span>
       ) : (
         <span className="mt">{relativeTime(item.updated_at)}</span>
       );
@@ -2611,7 +2619,7 @@ export default function App() {
           !isChild && dragMode === "restore" ? "true" : undefined
         }
         className={`sess${isChild ? " child" : ""}${isActive ? " act" : ""}${item.unread ? " unread" : ""}${isRenaming ? " renaming" : ""}`}
-        data-tip={`${item.title || "新会话"} · ${item.branch || stateNames[item.state]}`}
+        data-tip={`${item.title || "新会话"} · ${item.branch || taskStateLabel(item)}`}
         onClick={(event) => {
           if (isRenaming) return;
           // 子会话：主区留在父会话，子会话在右侧面板打开；Ctrl 点击在主区打开
@@ -3130,6 +3138,14 @@ export default function App() {
     [],
   );
 
+  const draftOriginId = useDraftOriginTaskId();
+  const returnDraftTask = useMemo(() => {
+    if (!draftOriginId || !workspace) return null;
+    if (view === "work" && task?.id === draftOriginId) return null;
+    const found = workspace.tasks.find((item) => item.id === draftOriginId);
+    return found && hasTaskDraft(found) ? found : null;
+  }, [draftOriginId, task?.id, view, workspace]);
+
   const windowControls = <WindowControls onError={reportError} />;
   // 终端：右侧面板的「终端」标签显示时，终端挂在面板里，底部抽屉不再重复挂载同一个终端。
   const terminalInPanel = showInspectorHere && inspector === "terminal";
@@ -3637,6 +3653,16 @@ export default function App() {
                 </b>
               </div>
               <div className="tools">
+                {returnDraftTask && (
+                  <button
+                    type="button"
+                    className="btn ghost return-draft-btn"
+                    data-tip={`返回「${returnDraftTask.title || "新会话"}」原草稿`}
+                    onClick={() => openTask(returnDraftTask.id, "work")}
+                  >
+                    返回原草稿
+                  </button>
+                )}
                 {isExistingConversation && task && (
                   <span className="hacts">
                     <button

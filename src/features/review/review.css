@@ -251,6 +251,39 @@
   padding-right: var(--space-4);
 }
 
+.rv-quote-btn {
+  flex: none;
+  align-self: center;
+  margin-right: var(--space-2);
+  padding: 0 var(--space-2);
+  height: 20px;
+  border-radius: var(--r-xs);
+  background: var(--elevated);
+  border: 1px solid var(--border-2);
+  color: var(--text-2);
+  font: 500 var(--fs-2xs)/1 var(--font);
+  white-space: nowrap;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rv-dpane .dline:hover .rv-quote-btn,
+.rv-dpane .dline:focus-within .rv-quote-btn,
+.rv-dpane .sc:hover .rv-quote-btn,
+.rv-dpane .sc:focus-within .rv-quote-btn {
+  opacity: 1;
+}
+
+.rv-quote-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary-border);
+}
+
+.rv-quote-btn:focus-visible {
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: 1px;
+}
+
 .rv-dpane .hunk {
   padding: var(--space-3) 0 var(--space-1) var(--space-24);
 }

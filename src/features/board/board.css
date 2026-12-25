@@ -153,8 +153,16 @@
 
 #v-board .item:focus-within .it4 .btn,
 #v-board .item:focus-within .board-more-btn,
-#v-board .it4 .btn.pri {
+#v-board .it4 .btn.pri,
+#v-board .it4 .btn.board-review-btn {
   opacity: 1;
+}
+
+#v-board .board-card-main:focus-visible,
+#v-board .item .btn:focus-visible,
+#v-board .item .ib:focus-visible {
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
 }
 
 .board-err {
