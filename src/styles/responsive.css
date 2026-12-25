@@ -32,7 +32,7 @@
   left: calc(var(--sw) + var(--shell-gap) / 2 - 4.5px);
 }
 .app .pane-resizer.pane-insp {
-  right: calc(var(--iw) - 4px);
+  right: calc(var(--iw) + var(--shell-gap) / 2 - 4.5px);
 }
 .mainc {
   grid-template-columns: minmax(0, 1fr);
@@ -65,7 +65,7 @@ header {
   padding-right: calc(var(--caption-reserve) - var(--shell-gap));
 }
 :root:has(.win.caption) .app.withinsp .ihead {
-  padding-right: calc(var(--caption-reserve) - var(--space-3));
+  padding-right: calc(var(--caption-reserve) - var(--shell-gap));
 }
 .app[data-sidebar="overlay"] .mainc {
   margin-left: var(--shell-gap);
@@ -87,6 +87,8 @@ header {
   inset: 0 auto 0 0;
   grid-column: 1 / -1;
   width: var(--side-w);
+  margin: 0;
+  border-radius: var(--r-none);
   background: var(--content);
   box-shadow: var(--shadow-pop);
   z-index: var(--z-drawer);

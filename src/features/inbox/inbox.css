@@ -387,7 +387,9 @@
 
 .inbox-kbd-on-pri {
   color: inherit;
-  opacity: 0.72;
+  background: var(--on-primary-kbd-bg);
+  box-shadow: var(--shadow-kbd-on-pri);
+  opacity: 0.96;
 }
 
 /* 就地答题 */
