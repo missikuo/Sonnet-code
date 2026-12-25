@@ -351,6 +351,9 @@
   --ease-settle-collapse: var(--ease-in-out);
   --illus-side-h: 38%;
   --illus-side-bottom: 96px;
+  --illus-side-default-h: min(62%, 520px);
+  --illus-side-default-bottom: 52px;
+  --illus-side-default-mask: linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 10%, var(--mask-ink) 86%, var(--clear) 100%);
   --illus-side-mask: linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 10%, var(--mask-ink) 58%, var(--clear) 100%);
   --illus-bg-mask: linear-gradient(to right, var(--clear) 0%, var(--mask-ink) 55%), linear-gradient(to bottom, var(--clear) 0%, var(--mask-ink) 22%);
   --illus-print-w: clamp(220px, 24cqw, 340px);
@@ -679,6 +682,7 @@
   --illus-blend: multiply;
   --illus-filter: none;
   --illus-side-opacity: 0.66;
+  --illus-side-default-opacity: 0.8;
   --illus-bg-strength: 1;
   --illus-bg-wash: 0.1;
   --illus-print-filter: none;
@@ -727,6 +731,8 @@
   --illus-blend: normal;
   --illus-filter: none;
   --illus-side-opacity: 0.62;
+  --illus-side-default-opacity: 0.72;
+  --illus-side-default-mask: linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 14%, var(--mask-ink) 84%, var(--clear) 100%);
   --illus-bg-strength: 0.9;
   --illus-bg-wash: 0.12;
   --illus-print-filter: brightness(0.88) contrast(1.04);

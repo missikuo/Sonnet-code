@@ -220,10 +220,10 @@ export const DEFAULT_SIDEBAR_ART: Record<
   light: {
     meta: {
       id: "default-sidebar-light",
-      name: "奔马蓝果",
+      name: "幽枝朱蕾",
       addedAt: 0,
-      width: 640,
-      height: 400,
+      width: 864,
+      height: 1152,
       role: "sidebar",
       tone: "light",
       isDefault: true,
@@ -233,10 +233,10 @@ export const DEFAULT_SIDEBAR_ART: Record<
   dark: {
     meta: {
       id: "default-sidebar-dark",
-      name: "暮色繁枝",
+      name: "幽枝朱蕾",
       addedAt: 0,
-      width: 640,
-      height: 576,
+      width: 864,
+      height: 1152,
       role: "sidebar",
       tone: "dark",
       isDefault: true,

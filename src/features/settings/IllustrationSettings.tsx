@@ -95,7 +95,7 @@ export function IllustrationSettings() {
       <div className="scard">
         <Row
           title="显示导入的插画"
-          description="在侧栏底部、新任务页和背景里展示你自己导入的插画。每张图下面选用途、左上角标浅色或深色，三个位置各自在「用途相同、明暗和当前主题一致」的那组里每天轮换一张"
+          description="在侧栏底部、空状态和背景里展示你自己导入的插画。每张图下面选用途、左上角标浅色或深色，各位置在「用途相同、明暗和当前主题一致」的那组里每天轮换一张"
           checked={settings.enabled}
           onToggle={() => setSettings({ enabled: !settings.enabled })}
         />
@@ -212,7 +212,7 @@ export function IllustrationSettings() {
             <div className="scrow-l">
               <b>内置默认纸感插画</b>
               <small>
-                当前未导入个人图片，背景、侧栏底部、新任务页装裱和空状态正在使用下列内置默认图；导入并指定对应用途后将自动优先显示你的图片。
+                当前未导入个人图片，背景、侧栏底部和空状态正在使用下列内置默认图；导入并指定对应用途后将自动优先显示你的图片。
               </small>
               <div className="illus-defaults" aria-label="内置默认插画预览">
                 {[
@@ -243,13 +243,6 @@ export function IllustrationSettings() {
           checked={settings.sidebar}
           disabled={off}
           onToggle={() => setSettings({ sidebar: !settings.sidebar })}
-        />
-        <Row
-          title="新任务页装裱"
-          description="开始对话之前在输入框旁展示装裱图版，悬停可切换「换一幅」；窗口较窄时自动隐藏"
-          checked={settings.home}
-          disabled={off}
-          onToggle={() => setSettings({ home: !settings.home })}
         />
         <Row
           title="空状态与空白详情"
