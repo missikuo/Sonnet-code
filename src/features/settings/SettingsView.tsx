@@ -33,6 +33,7 @@ import {
   type BackgroundKind,
 } from "../../state/asciiBackground";
 import { IllustrationSettings } from "./IllustrationSettings";
+import { useBackgroundIllustrationStatus } from "../../state/illustrations";
 import {
   useAppearance,
   type ChatFont,
@@ -241,6 +242,7 @@ export function SettingsView(props: SettingsViewProps) {
   const [autoCollapse, setAutoCollapse] = useAutoCollapse();
   const [asciiBackground, setAsciiBackground] = useAsciiBackground();
   const [backgroundKind, setBackgroundKind] = useBackgroundKind();
+  const bgIllustrationStatus = useBackgroundIllustrationStatus();
   const [appearance, setAppearance] = useAppearance();
   const [navQuery, setNavQuery] = useState("");
   const mainRef = useRef<HTMLElement>(null);
@@ -578,7 +580,17 @@ export function SettingsView(props: SettingsViewProps) {
         {asciiBackground && (
           <SegRow<BackgroundKind>
             title="背景内容"
-            description="选「插画」但还没有标为「背景」的图、或插画开关关着时，仍显示 ASCII 草地"
+            description={
+              backgroundKind === "illustration"
+                ? bgIllustrationStatus === "disabled"
+                  ? "已停用 ASCII 草地；当前「插画」总开关已关闭，请在下方开启"
+                  : bgIllustrationStatus === "empty"
+                    ? "已停用 ASCII 草地；尚未导入标为「背景」的插画，请在下方导入或调整用途"
+                    : bgIllustrationStatus === "tone-mismatch"
+                      ? "已停用 ASCII 草地；当前浅色主题下没有浅色背景插画，请在下方导入或切换明暗"
+                      : "已切换为插画背景，正文背后展示下方「插画」中标为「背景」的图片"
+                : "选择「插画」后将立即停用 ASCII 草地，改用下方标为「背景」的插画"
+            }
             value={backgroundKind}
             options={[
               { value: "ascii", label: "ASCII 草地" },

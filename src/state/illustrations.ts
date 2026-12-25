@@ -11,7 +11,7 @@
 //    三个位置各自只在「用途相同、明暗和当前主题一致」的那一组里按日期每天轮换一张
 //    （同一天里不管刷新多少次都是同一张），可选「打乱顺序」。
 //    深色主题下某个用途还没有深色图时，退回用浅色图并整体压暗（不再反相）；浅色主题从不用深色图。
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 /* ───────────────────────── 设置（localStorage） ───────────────────────── */
 
@@ -67,36 +67,58 @@ function writeIllustrationSettings(next: IllustrationSettings): void {
   window.dispatchEvent(new CustomEvent(SETTINGS_EVENT, { detail: next }));
 }
 
+let settingsCached: IllustrationSettings | null = null;
+const settingsListeners = new Set<() => void>();
+let settingsBound = false;
+
+function getSettingsSnapshot(): IllustrationSettings {
+  if (settingsCached === null) settingsCached = readIllustrationSettings();
+  return settingsCached;
+}
+
+function setSettingsSnapshot(next: IllustrationSettings): void {
+  settingsCached = next;
+  for (const listener of settingsListeners) listener();
+}
+
+function bindSettingsEvents(): void {
+  if (settingsBound || typeof window === "undefined") return;
+  settingsBound = true;
+  window.addEventListener(SETTINGS_EVENT, (event: Event) => {
+    setSettingsSnapshot(
+      (event as CustomEvent<IllustrationSettings>).detail ??
+        readIllustrationSettings(),
+    );
+  });
+  window.addEventListener("storage", (event: StorageEvent) => {
+    if (event.key === SETTINGS_KEY) {
+      setSettingsSnapshot(readIllustrationSettings());
+    }
+  });
+}
+
+function subscribeSettings(listener: () => void): () => void {
+  bindSettingsEvents();
+  settingsListeners.add(listener);
+  return () => settingsListeners.delete(listener);
+}
+
+function updateIllustrationSettings(patch: Partial<IllustrationSettings>): void {
+  const next = { ...getSettingsSnapshot(), ...patch };
+  setSettingsSnapshot(next);
+  writeIllustrationSettings(next);
+}
+
 export function useIllustrationSettings(): [
   IllustrationSettings,
   (patch: Partial<IllustrationSettings>) => void,
 ] {
-  const [settings, setSettings] = useState<IllustrationSettings>(
-    readIllustrationSettings,
+  const settings = useSyncExternalStore(
+    subscribeSettings,
+    getSettingsSnapshot,
+    () => defaultIllustrationSettings,
   );
-  useEffect(() => {
-    const onCustom = (event: Event) => {
-      setSettings(
-        (event as CustomEvent<IllustrationSettings>).detail ??
-          readIllustrationSettings(),
-      );
-    };
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === SETTINGS_KEY) setSettings(readIllustrationSettings());
-    };
-    window.addEventListener(SETTINGS_EVENT, onCustom);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener(SETTINGS_EVENT, onCustom);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
-  const update = (patch: Partial<IllustrationSettings>) => {
-    const next = { ...readIllustrationSettings(), ...patch };
-    setSettings(next);
-    writeIllustrationSettings(next);
-  };
-  return [settings, update];
+  return [settings, updateIllustrationSettings];
 }
 
 /* ───────────────────────── 数据库（IndexedDB） ───────────────────────── */
@@ -610,9 +632,33 @@ export function pickToday(
   return index >= 0 ? { meta: set[index], dimmed } : null;
 }
 
+export type BackgroundIllustrationStatus =
+  | "ready"
+  | "loading"
+  | "disabled"
+  | "empty"
+  | "tone-mismatch";
+
+/** 诊断「背景内容 = 插画」当前是否已有可展示的图及原因。 */
+export function useBackgroundIllustrationStatus(): BackgroundIllustrationStatus {
+  const [settings] = useIllustrationSettings();
+  const { items: list, loaded } = useIllustrations(settings.enabled);
+  const theme = useThemeTone();
+  return useMemo(() => {
+    if (!settings.enabled) return "disabled";
+    if (!loaded) return "loading";
+    const bgItems = list.filter((item) => item.role === "background");
+    if (bgItems.length === 0) return "empty";
+    if (theme === "light" && !bgItems.some((item) => item.tone === "light")) {
+      return "tone-mismatch";
+    }
+    return "ready";
+  }, [list, loaded, settings.enabled, theme]);
+}
+
 /**
  * 某个位置今天的插画（已考虑总开关）。总开关关闭、或这个位置的那一组里没有图时返回 null，
- * 调用方据此整块不渲染（背景则退回 ASCII 草地）。
+ * 调用方据此整块不渲染。
  */
 export function useTodayIllustration(role: IllustrationRole): {
   meta: IllustrationMeta;
@@ -624,8 +670,10 @@ export function useTodayIllustration(role: IllustrationRole): {
   const { items: list } = useIllustrations(settings.enabled);
   const day = useToday();
   const theme = useThemeTone();
-  if (!settings.enabled) return null;
-  const pick = pickToday(list, role, theme, day, settings.shuffle);
-  const url = pick ? illustrationUrl(pick.meta.id, "full") : null;
-  return pick && url ? { ...pick, url } : null;
+  return useMemo(() => {
+    if (!settings.enabled) return null;
+    const pick = pickToday(list, role, theme, day, settings.shuffle);
+    const url = pick ? illustrationUrl(pick.meta.id, "full") : null;
+    return pick && url ? { ...pick, url } : null;
+  }, [day, list, role, settings.enabled, settings.shuffle, theme]);
 }

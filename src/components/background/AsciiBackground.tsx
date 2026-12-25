@@ -25,9 +25,10 @@ export function AsciiBackground({ reduceMotion }: { reduceMotion: boolean }) {
   }, []);
 
   useEffect(() => {
+    if (reduceMotion) return;
     const video = ref.current;
     if (!video) return;
-    if (active && !reduceMotion) {
+    if (active) {
       void video.play().catch(() => {
         // 自动播放被拒绝时保持静态首帧即可。
       });
@@ -38,16 +39,25 @@ export function AsciiBackground({ reduceMotion }: { reduceMotion: boolean }) {
 
   return (
     <div className="ascii-bg" aria-hidden="true">
-      <video
-        ref={ref}
-        src="/backgrounds/ascii-grass.mp4"
-        poster="/backgrounds/ascii-grass.jpg"
-        muted
-        loop
-        playsInline
-        preload="auto"
-        disablePictureInPicture
-      />
+      {reduceMotion ? (
+        <img
+          src="/backgrounds/ascii-grass.jpg"
+          alt=""
+          decoding="async"
+          draggable={false}
+        />
+      ) : (
+        <video
+          ref={ref}
+          src="/backgrounds/ascii-grass.mp4"
+          poster="/backgrounds/ascii-grass.jpg"
+          muted
+          loop
+          playsInline
+          preload="auto"
+          disablePictureInPicture
+        />
+      )}
     </div>
   );
 }
