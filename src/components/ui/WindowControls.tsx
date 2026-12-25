@@ -41,21 +41,21 @@ export function WindowControls({
     {
       id: "minimize",
       label: "最小化",
-      path: "M1 6.5h10",
+      path: "M1.6 6.5 Q6 6.15 10.4 6.45",
       run: () => appWindow.minimize(),
     },
     {
       id: "maximize",
       label: maximized ? "还原" : "最大化",
       path: maximized
-        ? "M3.5 3.5v-2h7v7h-2 M1.5 3.5h7v7h-7z"
-        : "M1.5 1.5h9v9h-9z",
+        ? "M3.8 4.0 Q3.85 2.4 4.1 2.05 Q7.0 1.9 10.0 2.1 Q10.15 5.0 9.95 7.9 Q9.1 8.0 8.5 7.95 M1.9 4.1 Q5.2 3.95 8.35 4.15 Q8.55 7.0 8.35 9.9 Q5.2 10.05 1.95 9.85 Q1.75 7.0 1.9 4.1 Z"
+        : "M2.1 2.2 Q6 1.95 9.9 2.25 Q10.15 6 9.85 9.85 Q6 10.1 2.15 9.8 Q1.9 6 2.1 2.2 Z",
       run: () => appWindow.toggleMaximize(),
     },
     {
       id: "close",
       label: "关闭",
-      path: "M1 1l10 10M11 1L1 11",
+      path: "M2.2 2.25 Q6.05 5.85 9.8 9.85 M9.75 2.2 Q5.95 5.95 2.15 9.8",
       run: () => appWindow.close(),
     },
   ];
@@ -77,6 +77,9 @@ export function WindowControls({
             viewBox="0 0 12 12"
             fill="none"
             stroke="currentColor"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           >
             <path d={path} />
           </svg>
