@@ -14,11 +14,11 @@ import type { HTMLAttributes } from 'react'
 const TAIL_MAX = 28
 const TAIL_MIN = 14
 
-export function splitMiddle(text: string): [head: string, tail: string] {
+export function splitMiddle(text: string, tailLength = TAIL_MIN): [head: string, tail: string] {
   const sep = Math.max(text.lastIndexOf('/'), text.lastIndexOf('\\'))
   // 尾部从最后一个分隔符开始（带上分隔符，省略号落在目录名里）
   let cut = sep > 0 ? sep : 0
-  if (text.length - cut > TAIL_MAX || cut === 0) cut = Math.max(0, text.length - TAIL_MIN)
+  if (text.length - cut > TAIL_MAX || cut === 0) cut = Math.max(0, text.length - tailLength)
   // 不把代理对（emoji 等）劈成两半
   const code = text.charCodeAt(cut)
   if (cut > 0 && code >= 0xdc00 && code <= 0xdfff) cut -= 1
@@ -27,10 +27,11 @@ export function splitMiddle(text: string): [head: string, tail: string] {
 
 interface MiddleEllipsisProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'> {
   text: string
+  tailLength?: number
 }
 
-export function MiddleEllipsis({ text, className, ...rest }: MiddleEllipsisProps) {
-  const [head, tail] = splitMiddle(text)
+export function MiddleEllipsis({ text, tailLength, className, ...rest }: MiddleEllipsisProps) {
+  const [head, tail] = splitMiddle(text, tailLength)
   const cls = `mid-trunc${className ? ` ${className}` : ''}`
   return (
     <span {...rest} className={cls} data-tip-full={text}>
