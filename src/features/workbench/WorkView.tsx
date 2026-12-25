@@ -9,7 +9,6 @@ import { live, operationAccountMismatch, providerNames, type MenuEntry } from ".
 import { CodeSplit } from "./CodeSplit";
 import { BranchPicker } from "./BranchPicker";
 import { Composer } from "./Composer";
-import { HomePrint } from "../../components/illustrations/Illustrations";
 import { ChildApprovals, DelegationCard, childTitle } from "./ChildCards";
 import { SubagentActivity, SubagentReadOnlyBar } from "./SubagentViews";
 import { threadTab } from "../../state/rightPanel";
@@ -750,8 +749,6 @@ export function WorkView(props: WorkbenchProps) {
             )}
           </div>
         </div>
-        {/* 今天的导入插画（装裱版）；没有导入、开关关闭或窗口太窄时不显示 */}
-        <HomePrint />
       </section>
     );
   }

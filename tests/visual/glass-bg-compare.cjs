@@ -30,8 +30,10 @@ const cases = [
   { tag: "new-parchment-light-illus", view: "new", palette: "parchment", theme: "light", kind: "illustration", glass: true },
   { tag: "new-parchment-dark-illus", view: "new", palette: "parchment", theme: "dark", kind: "illustration", glass: true },
 
-  // 窄窗与紧凑停靠窗
+  // 窄窗、紧凑停靠窗与矮窗
   { tag: "compact-new-forest-light-ascii", view: "new", palette: "forest", theme: "light", kind: "ascii", glass: true, viewport: { width: 1024, height: 720 } },
+  { tag: "compact-new-forest-dark-ascii", view: "new", palette: "forest", theme: "dark", kind: "ascii", glass: true, viewport: { width: 1024, height: 720 } },
+  { tag: "short-new-forest-light-ascii", view: "new", palette: "forest", theme: "light", kind: "ascii", glass: true, viewport: { width: 1280, height: 640 } },
   { tag: "narrow-new-forest-light-ascii", view: "new", palette: "forest", theme: "light", kind: "ascii", glass: true, viewport: { width: 600, height: 760 } },
   { tag: "narrow-new-parchment-light-illus", view: "new", palette: "parchment", theme: "light", kind: "illustration", glass: true, viewport: { width: 600, height: 760 } },
 
@@ -423,6 +425,9 @@ async function run() {
         const sideVisible = side && getComputedStyle(side).display !== "none" && side.getBoundingClientRect().width > 20;
         const sideArt = sideVisible ? document.querySelector(".side-art") : null;
         const sideImg = sideArt ? sideArt.querySelector(".illus-img") : null;
+        const sideArtVisible = Boolean(sideArt && getComputedStyle(sideArt).display !== "none" && sideArt.getBoundingClientRect().height > 0);
+        const homePrintCount = document.querySelectorAll(".home-print").length;
+        const newPage = document.querySelector("#v-new.show .newpage");
         const header = document.querySelector("header");
         const sfoot = sideVisible ? document.querySelector(".sfoot-wrap") : null;
         const sideRows = sideVisible ? Array.from(document.querySelectorAll("#slist .sess")) : [];
@@ -478,6 +483,13 @@ async function run() {
           sfootBorderTop: sfoot ? getComputedStyle(sfoot).borderTopColor : null,
           sideArtBlend: sideArt ? getComputedStyle(sideArt).mixBlendMode : null,
           sideArtDefault: sideArt ? sideArt.hasAttribute("data-default") : null,
+          sideArtVisible,
+          sideArtHeight: sideArtVisible ? Math.round(sideArt.getBoundingClientRect().height) : 0,
+          sideArtRatio: sideVisible && sideArtVisible ? +(sideArt.getBoundingClientRect().height / side.getBoundingClientRect().height).toFixed(3) : 0,
+          homePrintCount,
+          newPageCenterDelta: newPage && mainc
+            ? +((newPage.getBoundingClientRect().left + newPage.getBoundingClientRect().width / 2) - (mainc.getBoundingClientRect().left + mainc.getBoundingClientRect().width / 2)).toFixed(1)
+            : null,
           sideArtMask: sideArt ? getComputedStyle(sideArt).maskImage : null,
           sideImgFilter: sideImg ? getComputedStyle(sideImg).filter : null,
           sideImgMask: sideImg ? getComputedStyle(sideImg).maskImage : null,
@@ -520,6 +532,11 @@ async function run() {
       const item = {
         tag: c.tag,
         dataBg: probe.dataBg,
+        homePrintCount: probe.homePrintCount,
+        newPageCenterDelta: probe.newPageCenterDelta,
+        sideArtVisible: probe.sideArtVisible,
+        sideArtHeight: probe.sideArtHeight,
+        sideArtRatio: probe.sideArtRatio,
         sideArtBlend: probe.sideArtBlend,
         sideImgFilter: probe.sideImgFilter,
         sideBg: probe.sideBg,
@@ -540,6 +557,23 @@ async function run() {
 
       // 断言（--no-assert 用于采集修改前基线）
       if (!noAssert) {
+        if (probe.homePrintCount !== 0) {
+          failures.push(`${c.tag}: expected 0 .home-print elements, got ${probe.homePrintCount}`);
+        }
+        if (probe.newPageCenterDelta !== null && Math.abs(probe.newPageCenterDelta) > 2) {
+          failures.push(`${c.tag}: .newpage not centered inside .mainc (delta=${probe.newPageCenterDelta}px)`);
+        }
+        if (c.viewport && c.viewport.height <= 650 && probe.sideArtVisible) {
+          failures.push(`${c.tag}: .side-art should be hidden at viewport height ${c.viewport.height}`);
+        }
+        if (c.viewport && c.viewport.width <= 600 && probe.sideArtVisible) {
+          failures.push(`${c.tag}: .side-art should be hidden in narrow drawer`);
+        }
+        if (!c.viewport && probe.sideArtDefault && probe.sideArtVisible && c.view !== "settings-illus") {
+          if (probe.sideArtHeight < 420 || probe.sideArtRatio < 0.5) {
+            failures.push(`${c.tag}: default .side-art too small (${probe.sideArtHeight}px, ${(probe.sideArtRatio * 100).toFixed(1)}%)`);
+          }
+        }
         if (probe.sideArtDefault) {
           if (probe.sideArtBlend !== "normal") {
             failures.push(`${c.tag}: default .side-art mix-blend-mode=${probe.sideArtBlend}, expected normal`);
@@ -586,11 +620,10 @@ async function run() {
             if (ratio < 3.0) {
               failures.push(`${c.tag}: ${k} contrast ${ratio}:1 < 3.0:1`);
             } else if (
-              (c.darkGrassStress || c.micaDarkWallpaper) &&
-              (k === "szText" || k === "sgrpText" || k === "noptsBtn") &&
+              (k === "szText" || ((c.darkGrassStress || c.micaDarkWallpaper) && (k === "sgrpText" || k === "noptsBtn"))) &&
               ratio < 4.5
             ) {
-              failures.push(`${c.tag}: ${k} contrast ${ratio}:1 < 4.5:1 on dark backdrop`);
+              failures.push(`${c.tag}: ${k} contrast ${ratio}:1 < 4.5:1`);
             }
           }
         }

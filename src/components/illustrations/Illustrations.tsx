@@ -1,9 +1,8 @@
-// 导入插画的展示位置：侧栏底部、新任务页的装裱画、全窗背景、空状态微型插画。
+// 导入插画的展示位置：侧栏底部、全窗背景、空状态微型插画。
 // 图片优先取用户自己导入的本地数据库（见 state/illustrations.ts）；
 // 某个用途还没有匹配的用户图时，自动展示内置默认纸感插画。
 // 总开关关闭或对应位置关闭时，该位置不渲染。
 import { useState, type ReactNode } from "react";
-import { Icon } from "../visual";
 import {
   useAsciiBackground,
   useBackgroundKind,
@@ -72,47 +71,6 @@ export function SidebarArt() {
     <div className="side-art" aria-hidden="true" {...artAttrs(art)}>
       <ArtImage url={art.url} />
     </div>
-  );
-}
-
-/**
- * 新任务页旁边的装裱插画：像画廊里带卡纸的版画，有一圈细纸边和柔和投影。
- * 底部带极克制的图版题签，悬停时可点按「换一幅」在图版之间切换；
- * 窗口太窄或矮时由 CSS 隐藏。
- */
-export function HomePrint() {
-  const [settings] = useIllustrationSettings();
-  const [offset, setOffset] = useState(0);
-  const art = useTodayIllustration("print", offset);
-  if (!art || !settings.home) return null;
-  const canCycle = (art.poolSize ?? 1) > 1;
-  const caption = art.meta.isDefault
-    ? `图版 ${art.meta.plateIndex ?? "I"} · ${art.meta.name}`
-    : art.meta.name.replace(/\.[^.]+$/, "");
-  return (
-    <figure className="home-print" {...artAttrs(art)}>
-      <div
-        className="home-print-frame"
-        aria-hidden="true"
-        style={{ aspectRatio: `${art.meta.width} / ${art.meta.height}` }}
-      >
-        <ArtImage url={art.url} />
-      </div>
-      <figcaption className="home-print-cap">
-        <span title={art.meta.name}>{caption}</span>
-        {canCycle && (
-          <button
-            type="button"
-            className="home-print-next"
-            aria-label="切换下一幅插画"
-            onClick={() => setOffset((n) => n + 1)}
-          >
-            <Icon name="retry" size={11} />
-            换一幅
-          </button>
-        )}
-      </figcaption>
-    </figure>
   );
 }
 

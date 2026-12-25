@@ -643,6 +643,11 @@ export function componentVars(): Vars {
     "illus-side-h": "38%",
     /** 侧栏插画的底边停在「已沉淀」和底栏上方，避免画里的墨线压在这两行文字下面影响阅读 */
     "illus-side-bottom": "96px",
+    /** 默认透明底竖幅水墨侧栏图：贴近底栏上方舒展铺开，占比明显大于旧版小品 */
+    "illus-side-default-h": "min(62%, 520px)",
+    "illus-side-default-bottom": "52px",
+    "illus-side-default-mask":
+      "linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 10%, var(--mask-ink) 86%, var(--clear) 100%)",
     /** 侧栏插画：底边短暂淡入、主体实、向上渐隐到侧栏底色 */
     "illus-side-mask":
       "linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 10%, var(--mask-ink) 58%, var(--clear) 100%)",
@@ -735,6 +740,7 @@ export const themedDerived: Vars = {
   "illus-blend": "multiply",
   "illus-filter": "none",
   "illus-side-opacity": "0.66",
+  "illus-side-default-opacity": "0.8",
   "illus-bg-strength": "1",
   "illus-bg-wash": "0.1",
   "illus-print-filter": "none",
@@ -791,6 +797,9 @@ export const themedDerivedDark: Vars = {
   "illus-blend": "normal",
   "illus-filter": "none",
   "illus-side-opacity": "0.62",
+  "illus-side-default-opacity": "0.72",
+  "illus-side-default-mask":
+    "linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 14%, var(--mask-ink) 84%, var(--clear) 100%)",
   "illus-bg-strength": "0.9",
   "illus-bg-wash": "0.12",
   "illus-print-filter": "brightness(0.88) contrast(1.04)",
