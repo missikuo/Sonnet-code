@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Icon, Loader, stepAnimKind } from "../../components/visual";
 import type { ApprovalDecision, ApprovalRequest, Task, Turn } from "../../ipc";
-import { live, stateNames } from "../context";
+import { live, taskRequestKind, taskStateLabel } from "../context";
 import { threadTab } from "../../state/rightPanel";
 import type { WorkbenchProps } from "./types";
 import { invokeApprove } from "./utils";
@@ -32,16 +32,20 @@ export function ChildGlyph({ child, size = 14 }: { child: Task; size?: number })
   return <Loader kind={kind} size={size} />;
 }
 
-/** 一行结果：完成取回复首行，失败取错误首行，待审批写出请求标题 */
+/** 一行结果：完成取回复首行，失败取错误首行，待处理写出具体请求类型与标题 */
 export function childResultLine(child: Task): string {
   const last = child.turns.at(-1);
   const firstLine = (text: string) => text.trim().split("\n").find((line) => line.trim())?.trim() ?? "";
   if (!last) return "尚未开始";
   const pending = pendingApproval(child);
-  if (pending) return `等待审批：${pending.request.title}`;
+  if (pending) {
+    const kind = taskRequestKind(child);
+    const label = kind === "question" ? "待回答" : kind === "permit" ? "待授权" : "待处理";
+    return `${label}：${pending.request.title}`;
+  }
   if (child.state === "failed" || last.error) return firstLine(last.error ?? "") || "执行失败";
   if (child.state === "stop") return last.denied ? "已拒绝操作" : "已停止";
-  if (child.state === "wait") return "排队中";
+  if (child.state === "wait") return "等待目录";
   if (live(child)) return last.steps.at(-1)?.input?.slice(0, 120) || "正在执行";
   return firstLine(last.reply) || "已完成，没有文字结果";
 }
@@ -60,13 +64,15 @@ export function DelegationCard({ wb, child }: { wb: WorkbenchProps; child: Task 
         <div className="wb-deleg-t">
           <span className="wb-deleg-k">{childKindLabel(child)}</span>
           <b>{childTitle(child)}</b>
-          <span className="wb-deleg-s">{stateNames[child.state]}</span>
+          <span className="wb-deleg-s">{taskStateLabel(child)}</span>
         </div>
         <div className="wb-deleg-r">{childResultLine(child)}</div>
       </div>
       <button
         type="button"
         className="btn ghost wb-deleg-open"
+        aria-label="在右栏打开"
+        data-tip="在右栏打开"
         onClick={() => wb.showInspector(threadTab(child.id))}
       >
         <Icon name="side" size={14} />
