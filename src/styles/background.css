@@ -113,6 +113,50 @@
   background: var(--code-glass);
 }
 
+/* 玻璃态细线、可读次级文字与轻磨砂次级按钮（禁止逐按钮加 backdrop-filter） */
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) header {
+  border-bottom-color: var(--glass-divider);
+}
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .sfoot-wrap,
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .cmeta-bar {
+  border-top-color: var(--glass-divider);
+}
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .sgrp-head,
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .sgrp-head .n,
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .sgrp-empty,
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .szone .sz-head,
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .szone .sz-ic,
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .szone .s-cnt,
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .szone .sz-empty {
+  color: var(--glass-text-muted);
+}
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) #v-new .nopts .btn {
+  color: var(--glass-nopts-fg);
+}
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .starts button {
+  background: var(--glass-btn-bg);
+  border-color: var(--glass-btn-border);
+  color: var(--glass-text-muted);
+}
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .starts button .i {
+  color: var(--glass-text-muted);
+  opacity: 0.78;
+}
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .starts button:hover {
+  background: var(--glass-btn-bg-hover);
+  border-color: var(--glass-btn-border-hover);
+  color: var(--text);
+}
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .starts button.starts-note {
+  background: var(--glass-btn-note-bg);
+  border-color: var(--glass-btn-note-border);
+  color: var(--text);
+}
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .starts button.starts-note:hover {
+  background: var(--glass-btn-note-bg-hover);
+  border-color: var(--primary);
+}
+
 /* 窗口级玻璃（Windows 11 Mica / Windows 10 Acrylic）：
    仅在无应用内背景（data-bg="none"）时由系统材质接管并关掉 CSS backdrop-filter；
    有应用内 ASCII 或插画背景时保留 CSS 模糊，避免背景纹理未经模糊穿透文字。 */
@@ -128,6 +172,19 @@ html[data-window-glass="on"] #root {
 [data-window-glass="on"] .app[data-bg="none"] .insp {
   background: var(--shell-glass);
   backdrop-filter: none;
+  box-shadow: var(--glass-side-edge);
+}
+[data-window-glass="on"] .app[data-bg="none"] .sfoot-wrap {
+  border-top-color: var(--glass-divider);
+}
+[data-window-glass="on"] .app[data-bg="none"] .sgrp-head,
+[data-window-glass="on"] .app[data-bg="none"] .sgrp-head .n,
+[data-window-glass="on"] .app[data-bg="none"] .sgrp-empty,
+[data-window-glass="on"] .app[data-bg="none"] .szone .sz-head,
+[data-window-glass="on"] .app[data-bg="none"] .szone .sz-ic,
+[data-window-glass="on"] .app[data-bg="none"] .szone .s-cnt,
+[data-window-glass="on"] .app[data-bg="none"] .szone .sz-empty {
+  color: var(--glass-text-muted);
 }
 
 [data-glass="off"] .app .ascii-bg,

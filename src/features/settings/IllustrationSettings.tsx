@@ -217,7 +217,7 @@ export function IllustrationSettings() {
               <div className="illus-defaults" aria-label="内置默认插画预览">
                 {[
                   { tag: "背景", name: DEFAULT_BACKGROUND_ART[theme].meta.name, url: DEFAULT_BACKGROUND_ART[theme].url, cutout: false },
-                  { tag: "侧栏", name: DEFAULT_SIDEBAR_ART[theme].meta.name, url: DEFAULT_SIDEBAR_ART[theme].url, cutout: false },
+                  { tag: "侧栏", name: DEFAULT_SIDEBAR_ART[theme].meta.name, url: DEFAULT_SIDEBAR_ART[theme].url, cutout: true },
                   ...DEFAULT_PRINT_PLATES.map((p) => ({
                     tag: `图版 ${p.meta.plateIndex}`,
                     name: p.meta.name,

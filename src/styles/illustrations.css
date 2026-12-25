@@ -46,18 +46,30 @@
   object-fit: cover;
   object-position: center bottom;
 }
-[data-theme="light"] .side-art[data-default] .illus-img {
-  /* 将米白画纸轻提至纯白，使正片叠底（multiply）完全融掉画纸矩形边界，只留墨线小马与枝条 */
+/* 内置默认侧栏图已转为透明底 RGBA：按原色正常合成、去掉 multiply 与提亮滤镜，
+ * 容器随图片等比自适应（height: auto），遮罩直接作用在 img 上以 1:1 匹配实际渲染边界；
+ * 用户自行导入的画纸图（无 data-default）仍保留原容器比例、multiply 与渐隐遮罩。 */
+.side-art[data-default] {
+  height: auto;
+  max-height: 280px;
+  mix-blend-mode: normal;
+  filter: none;
+  mask-image: none;
+}
+.side-art[data-default] .illus-img {
+  width: 100%;
+  height: auto;
+  max-height: 280px;
   object-fit: contain;
   object-position: center bottom;
   padding: 0;
-  filter: brightness(1.06) contrast(1.08);
-  mask-image: linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 14%, var(--mask-ink) 80%, var(--clear) 100%);
+  filter: none;
+}
+[data-theme="light"] .side-art[data-default] .illus-img {
+  mask-image: linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 8%, var(--mask-ink) 88%, var(--clear) 100%);
 }
 [data-theme="dark"] .side-art[data-default] .illus-img {
-  object-fit: cover;
-  padding: 0;
-  mask-image: linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 16%, var(--mask-ink) 74%, var(--clear) 100%);
+  mask-image: linear-gradient(to top, var(--clear) 0%, var(--mask-ink) 10%, var(--mask-ink) 82%, var(--clear) 100%);
 }
 /* 窄窗口的抽屉侧栏（底色不同、内容更密）和矮窗口（列表空间本就紧张）不显示 */
 .side[role="dialog"] .side-art {
