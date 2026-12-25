@@ -47,6 +47,8 @@
   margin: 0;
   padding: 0 var(--space-2);
   min-width: 0;
+  min-height: var(--space-12);
+  height: auto;
 }
 
 .rv-list .frow .cb {
@@ -62,30 +64,45 @@
 }
 
 .rv-file-btn {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "name name name name" "directory comments stats status";
   align-items: center;
-  gap: var(--space-2);
+  column-gap: var(--space-2);
   flex: 1;
   min-width: 0;
-  height: 100%;
+  align-self: stretch;
   text-align: left;
+  padding-block: var(--space-1);
+  line-height: var(--lh-tight);
   overflow: hidden;
 }
 
-.rv-list .frow .fn {
+.rv-file-btn > .fn {
+  grid-area: name;
+  display: flex;
   min-width: 0;
+}
+
+.rv-file-stem {
   flex: 0 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.rv-list .frow small {
-  min-width: 0;
-  flex: 1 1 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.rv-file-extension {
+  flex: 0 0 auto;
+  max-width: 45%;
+}
+
+.rv-file-btn > small {
+  grid-area: directory;
+}
+
+.rv-file-btn > .cc {
+  grid-area: comments;
+}
+
+.rv-file-btn > em {
+  grid-area: status;
 }
 
 .rv-list .frow em.D {
@@ -93,6 +110,7 @@
 }
 
 .rv-list .frow .rv-stats {
+  grid-area: stats;
   font: var(--fs-2xs) var(--mono);
   color: var(--text-4);
   flex: none;

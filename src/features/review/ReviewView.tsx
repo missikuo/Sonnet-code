@@ -64,6 +64,26 @@ const isInteractiveKeyTarget = (target: EventTarget | null): boolean => {
   );
 };
 
+function stemTailLength(stem: string): number {
+  let hasWide = false;
+  for (let i = 0; i < stem.length; i += 1) {
+    if (stem.charCodeAt(i) > 0xff) {
+      hasWide = true;
+      break;
+    }
+  }
+  const budget = hasWide ? 9 : 12;
+  let units = 0;
+  let count = 0;
+  for (let i = stem.length - 1; i >= 0; i -= 1) {
+    const width = stem.charCodeAt(i) > 0xff ? 2 : 1;
+    if (count > 0 && units + width > budget) break;
+    units += width;
+    count += 1;
+  }
+  return count;
+}
+
 function HighlightedCode({
   text,
   filePath,
@@ -1253,6 +1273,9 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           ) : (
             filteredFiles.map((file, idx) => {
               const { name, dir } = splitPath(file.path);
+              const extensionAt = name.indexOf(".", 1);
+              const stem = extensionAt < 0 ? name : name.slice(0, extensionAt);
+              const extension = extensionAt < 0 ? "" : name.slice(extensionAt);
               const isActive = file.path === activeFile.path;
               return (
                 <div
@@ -1274,14 +1297,16 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                   <button
                     type="button"
                     className="rv-file-btn"
+                    aria-label={`${file.path} ${file.kind} +${file.plus} −${file.minus}${file.comments.length > 0 ? ` ${file.comments.length} 条评论` : ""}`}
                     aria-current={isActive ? "true" : undefined}
                     onClick={() => showReview(file.path)}
                     onKeyDown={(e) => handleFileKeyDown(e, idx)}
                   >
                     <span className="fn" data-tip={file.path}>
-                      {name}
+                      <MiddleEllipsis className="rv-file-stem" text={stem} tailLength={stemTailLength(stem)} />
+                      {extension && <MiddleEllipsis className="rv-file-extension" text={extension} tailLength={6} />}
                     </span>
-                    {dir ? <small><MiddleEllipsis text={dir} /></small> : null}
+                    {dir ? <small data-tip={file.path}><MiddleEllipsis text={dir} /></small> : null}
                     {file.comments.length > 0 ? (
                       <span className="cc" data-tip={`${file.comments.length} 条评论`}>
                         <Icon name="comment" />

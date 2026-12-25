@@ -367,6 +367,79 @@ function splitTableCells(line: string): string[] {
     .map((c) => c.trim());
 }
 
+function tableAlignment(cell: string): "left" | "center" | "right" | undefined {
+  if (cell.endsWith(":")) return cell.startsWith(":") ? "center" : "right";
+  if (cell.startsWith(":")) return "left";
+}
+
+const LIST_ITEM = /^([\t ]*)([-*]|\d+\.)([\t ]+)(.*)$/;
+
+function listColumn(whitespace: string, start = 0): number {
+  let column = start;
+  for (const character of whitespace) {
+    column += character === "\t" ? 4 - (column % 4) : 1;
+  }
+  return column;
+}
+
+function readListItem(line: string | undefined) {
+  const match = line?.match(LIST_ITEM);
+  if (!match) return null;
+  const [, prefix, marker, gap, text] = match;
+  const indent = listColumn(prefix);
+  const end = indent + marker.length;
+  const gapWidth = listColumn(gap, end) - end;
+  return {
+    indent,
+    contentColumn: end + (gapWidth <= 4 ? gapWidth : 1),
+    start: marker.endsWith(".") ? Number.parseInt(marker, 10) : undefined,
+    text,
+  };
+}
+
+function renderReplyList(
+  lines: string[],
+  start: number,
+  first: NonNullable<ReturnType<typeof readListItem>>,
+  onOpenFile: (path: string) => void,
+): { node: ReactNode; next: number } {
+  const ordered = first.start !== undefined;
+  const List = ordered ? "ol" : "ul";
+  const items: ReactNode[] = [];
+  let next = start;
+  let item = first;
+
+  while (true) {
+    const line = next++;
+    const children: ReactNode[] = [];
+    let followingLine = next;
+    while (followingLine < lines.length && !lines[followingLine].trim()) followingLine++;
+    let following = readListItem(lines[followingLine]);
+    while (following && following.indent >= item.contentColumn) {
+      const child = renderReplyList(lines, followingLine, following, onOpenFile);
+      children.push(child.node);
+      next = child.next;
+      followingLine = next;
+      while (followingLine < lines.length && !lines[followingLine].trim()) followingLine++;
+      following = readListItem(lines[followingLine]);
+    }
+    items.push(
+      <li key={line}>
+        {renderInlineMarkdown(item.text, `li-${line}`, onOpenFile)}
+        {children}
+      </li>,
+    );
+    if (!following || following.indent < first.indent || (following.start !== undefined) !== ordered) break;
+    item = following;
+    next = followingLine;
+  }
+
+  return {
+    node: <List className="wb-md-list" key={`list-${start}`} start={first.start}>{items}</List>,
+    next,
+  };
+}
+
 
 function ReplyMarkdown({
   text: rawText,
@@ -465,6 +538,7 @@ function ReplyMarkdown({
       isTableSeparator(lines[i + 1])
     ) {
       const headers = splitTableCells(line);
+      const alignment = splitTableCells(lines[i + 1]).map(tableAlignment);
       i += 2;
       const rows: string[][] = [];
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
@@ -477,8 +551,8 @@ function ReplyMarkdown({
             <thead>
               <tr>
                 {headers.map((h, hi) => (
-                  <th key={hi}>
-                    {renderInlineMarkdown(h, `th-${i}-${hi}`, onOpenFile)}
+                  <th key={hi} scope="col" style={alignment[hi] ? { textAlign: alignment[hi] } : undefined}>
+                    {renderInlineMarkdown(h, `th-${start}-${hi}`, onOpenFile)}
                   </th>
                 ))}
               </tr>
@@ -487,10 +561,10 @@ function ReplyMarkdown({
               {rows.map((row, ri) => (
                 <tr key={ri}>
                   {headers.map((_, ci) => (
-                    <td key={ci}>
+                    <td key={ci} style={alignment[ci] ? { textAlign: alignment[ci] } : undefined}>
                       {renderInlineMarkdown(
                         row[ci] ?? "",
-                        `td-${i}-${ri}-${ci}`,
+                        `td-${start}-${ri}-${ci}`,
                         onOpenFile,
                       )}
                     </td>
@@ -523,41 +597,11 @@ function ReplyMarkdown({
       continue;
     }
 
-    // Unordered list
-    if (/^\s*[-*]\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*[-*]\s+/, ""));
-        i += 1;
-      }
-      blocks.push(
-        <ul className="wb-md-list" key={`ul-${start}`}>
-          {items.map((it, ii) => (
-            <li key={ii}>
-              {renderInlineMarkdown(it, `ul-${i}-${ii}`, onOpenFile)}
-            </li>
-          ))}
-        </ul>,
-      );
-      continue;
-    }
-
-    // Ordered list
-    if (/^\s*\d+\.\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*\d+\.\s+/, ""));
-        i += 1;
-      }
-      blocks.push(
-        <ol className="wb-md-list" key={`ol-${start}`}>
-          {items.map((it, ii) => (
-            <li key={ii}>
-              {renderInlineMarkdown(it, `ol-${i}-${ii}`, onOpenFile)}
-            </li>
-          ))}
-        </ol>,
-      );
+    const item = readListItem(line);
+    if (item) {
+      const list = renderReplyList(lines, i, item, onOpenFile);
+      blocks.push(list.node);
+      i = list.next;
       continue;
     }
 
@@ -569,8 +613,7 @@ function ReplyMarkdown({
       !/^```/.test(lines[i]) &&
       !/^#{1,4}\s+/.test(lines[i]) &&
       !/^>\s?/.test(lines[i]) &&
-      !/^\s*[-*]\s+/.test(lines[i]) &&
-      !/^\s*\d+\.\s+/.test(lines[i])
+      !LIST_ITEM.test(lines[i])
     ) {
       if (
         lines[i].includes("|") &&
