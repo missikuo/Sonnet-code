@@ -33,6 +33,7 @@ import {
   type BackgroundKind,
 } from "../../state/asciiBackground";
 import { IllustrationSettings } from "./IllustrationSettings";
+import { useBackgroundIllustrationStatus } from "../../state/illustrations";
 import {
   useAppearance,
   type ChatFont,
@@ -241,6 +242,7 @@ export function SettingsView(props: SettingsViewProps) {
   const [autoCollapse, setAutoCollapse] = useAutoCollapse();
   const [asciiBackground, setAsciiBackground] = useAsciiBackground();
   const [backgroundKind, setBackgroundKind] = useBackgroundKind();
+  const bgIllustrationStatus = useBackgroundIllustrationStatus();
   const [appearance, setAppearance] = useAppearance();
   const [navQuery, setNavQuery] = useState("");
   const mainRef = useRef<HTMLElement>(null);
@@ -567,10 +569,10 @@ export function SettingsView(props: SettingsViewProps) {
           title="背景"
           description={
             backgroundKind === "illustration"
-              ? "正文背后显示今天的背景插画：新任务页和空页面完整显示，打开会话后淡成很浅的一层"
+              ? "全窗背后透出清晰的纸感插画：新任务页更通透，对话区以轻磨砂保证文字锐利耐读"
               : appearance.glass
-                ? "外壳后方显示缓慢摆动的 ASCII 草地"
-                : "需先打开「玻璃外壳」才能看到 ASCII 草地"
+                ? "外壳与主卡后方透出缓慢摆动的 ASCII 草地"
+                : "需先打开「玻璃外壳」才能看到背景"
           }
           checked={asciiBackground}
           onToggle={() => setAsciiBackground(!asciiBackground)}
@@ -578,7 +580,15 @@ export function SettingsView(props: SettingsViewProps) {
         {asciiBackground && (
           <SegRow<BackgroundKind>
             title="背景内容"
-            description="选「插画」但还没有标为「背景」的图、或插画开关关着时，仍显示 ASCII 草地"
+            description={
+              backgroundKind === "illustration"
+                ? bgIllustrationStatus === "disabled"
+                  ? "已停用 ASCII 草地；当前「插画」总开关已关闭，请在下方开启"
+                  : bgIllustrationStatus === "default"
+                    ? "正在使用内置默认纸感插画（浅色/深色自动切换）；在下方导入并标为「背景」的图片后将优先展示"
+                    : "正在使用你导入的「背景」插画，并已停用 ASCII 草地"
+                : "选择「插画」后停用 ASCII 草地；未导入「背景」插画时使用内置纸感插画"
+            }
             value={backgroundKind}
             options={[
               { value: "ascii", label: "ASCII 草地" },

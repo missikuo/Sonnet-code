@@ -16,6 +16,7 @@ import {
   type MenuEntry,
   type ViewProps,
 } from "../context";
+import { EmptyArt } from "../../components/illustrations/Illustrations";
 import { durationMs } from "../../styles/tokens";
 import "../../styles/pages.css";
 import "./inbox.css";
@@ -718,7 +719,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         </div>
         <div className="emptyblock on">
           <div>
-            <Loader kind="waiting" size={52} />
+            <EmptyArt slot="inbox" fallback={<Loader kind="waiting" size={52} />} />
             <b>尚未打开工作区</b>
             <p>选择一个项目文件夹后，审批请求与完成通知会集中显示在这里。</p>
             <button
@@ -797,8 +798,15 @@ export function InboxView(props: InboxViewProps): JSX.Element {
       <div className="vhead">
         <h1>收件箱</h1>
         <p>
-          待处理 {counts.ask} · 未读 {counts.unread}
-          {counts.failed > 0 ? ` · 异常 ${counts.failed}` : ""}
+          待处理 {counts.ask}
+          <span className="meta-sep" aria-hidden="true">·</span>
+          未读 {counts.unread}
+          {counts.failed > 0 && (
+            <>
+              <span className="meta-sep" aria-hidden="true">·</span>
+              异常 {counts.failed}
+            </>
+          )}
         </p>
         <span className="sp" />
         <div className="acts">
@@ -824,32 +832,32 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         </div>
       </div>
 
-      <div className="inbox-list-col">
-        <div className="inbox-filters">
-          <TabList className="pchips edge-fade" label="收件箱筛选">
-            {(
-              [
-                { value: "all", label: "全部", count: 0 },
-                { value: "ask", label: "待回答和授权", count: counts.ask },
-                { value: "unread", label: "未读", count: counts.unread },
-                { value: "failed", label: "失败", count: counts.failed },
-              ] as const
-            ).map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="tab"
-                aria-selected={filter === option.value}
-                className={filter === option.value ? "on" : ""}
-                onClick={() => setFilter(option.value)}
-              >
-                {option.label}
-                {option.count > 0 && <em>{option.count}</em>}
-              </button>
-            ))}
-          </TabList>
-        </div>
+      <div className="pbar">
+        <TabList className="ptabs edge-fade" label="收件箱筛选">
+          {(
+            [
+              { value: "all", label: "全部", count: 0 },
+              { value: "ask", label: "待回答和授权", count: counts.ask },
+              { value: "unread", label: "未读", count: counts.unread },
+              { value: "failed", label: "失败", count: counts.failed },
+            ] as const
+          ).map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={filter === option.value}
+              className={filter === option.value ? "on" : ""}
+              onClick={() => setFilter(option.value)}
+            >
+              {option.label}
+              {option.count > 0 && <em>{option.count}</em>}
+            </button>
+          ))}
+        </TabList>
+      </div>
 
+      <div className="inbox-list-col">
         <div
           ref={listRef}
           className="list rowl inbox-list-scroll"
@@ -940,12 +948,21 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                       </span>
                     </div>
                     <div className="t2">
-                      <span className="t2-main">
-                        <span className="mono">{item.branch}</span>
-                        {profile ? ` · ${profile.label}` : ""}
-                      </span>
+                      {(item.branch || profile) && (
+                        <span className="t2-main">
+                          {item.branch && (
+                            <span className="mono">{item.branch}</span>
+                          )}
+                          {item.branch && profile ? (
+                            <span className="meta-sep" aria-hidden="true">·</span>
+                          ) : null}
+                          {profile ? profile.label : ""}
+                        </span>
+                      )}
                       <span className="t2-time">
-                        {" · "}
+                        {item.branch || profile ? (
+                          <span className="meta-sep" aria-hidden="true">·</span>
+                        ) : null}
                         {formatTime(item.updated_at, nowMs)}
                       </span>
                     </div>
@@ -1017,7 +1034,9 @@ export function InboxView(props: InboxViewProps): JSX.Element {
               <span className={`tag ${stateTagClass(selected.state)}`}>
                 {taskStateLabel(selected)}
               </span>
-              <span className="inbox-meta-item mono">{selected.branch}</span>
+              {selected.branch && (
+                <span className="inbox-meta-item mono">{selected.branch}</span>
+              )}
               {selectedProfile && (
                 <span className="inbox-meta-item">
                   <ProviderLogo
@@ -1107,48 +1126,59 @@ export function InboxView(props: InboxViewProps): JSX.Element {
             </div>
 
             <div className="inbox-actions">
-              <button
-                type="button"
-                className={selected.state === "ask" ? "btn sec" : "btn pri"}
-                onClick={() => openTask(selected.id, "work")}
-              >
-                打开会话
-              </button>
-              {selected.files.length > 0 && (
+              <div className="inbox-actions-main">
                 <button
                   type="button"
-                  className="btn sec"
-                  onClick={() => openTask(selected.id, "review")}
+                  className={selected.state === "ask" ? "btn sec" : "btn pri"}
+                  onClick={() => openTask(selected.id, "work")}
                 >
-                  审阅变更 ({selected.files.length})
+                  打开会话
                 </button>
-              )}
-              <button
-                type="button"
-                className="btn ghost"
-                disabled={!selected.unread || busyId === selected.id}
-                onClick={() => void handleMarkRead(selected.id)}
-              >
-                {selected.unread ? "标为已读" : "已读"}
-              </button>
-              {selected.state !== "ask" && (
-                <>
+                {selected.files.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn sec"
+                    onClick={() => openTask(selected.id, "review")}
+                  >
+                    审阅变更 ({selected.files.length})
+                  </button>
+                )}
+              </div>
+              <div className="inbox-actions-util">
+                {selected.unread ? (
                   <button
                     type="button"
                     className="btn ghost"
-                    onClick={(e) => handleSnooze(e.currentTarget, selected)}
+                    disabled={busyId === selected.id}
+                    onClick={() => void handleMarkRead(selected.id)}
                   >
-                    稍后提醒
+                    标为已读
                   </button>
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => handleDismiss(selected)}
-                  >
-                    移出收件箱
-                  </button>
-                </>
-              )}
+                ) : (
+                  <span className="inbox-read-state">
+                    <Icon name="check" size={12} />
+                    已读
+                  </span>
+                )}
+                {selected.state !== "ask" && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={(e) => handleSnooze(e.currentTarget, selected)}
+                    >
+                      稍后提醒
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={() => handleDismiss(selected)}
+                    >
+                      移出收件箱
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           </>
         ) : (
@@ -1160,7 +1190,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
 
       <div className="emptyblock">
         <div>
-          <Loader kind="waiting" size={52} />
+          <EmptyArt slot="inbox" fallback={<Loader kind="waiting" size={52} />} />
           <b>收件箱为空</b>
           <p>待审批请求、失败提醒和已完成的会话通知会出现在这里。</p>
         </div>

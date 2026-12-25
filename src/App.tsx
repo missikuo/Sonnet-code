@@ -1,5 +1,5 @@
 import { AsciiBackground } from "./components/background/AsciiBackground";
-import { useAsciiBackground } from "./state/asciiBackground";
+import { useAsciiBackground, useBackgroundKind } from "./state/asciiBackground";
 import {
   IllustrationBackground,
   SidebarArt,
@@ -16,6 +16,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   Suspense,
   lazy,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -181,6 +182,47 @@ const VIEW_LABELS: Record<View, string> = {
   onboarding: "开始",
 };
 
+const sidebarClockListeners = new Set<() => void>();
+let sidebarClockNow = Date.now();
+let sidebarClockTimer: number | null = null;
+
+function subscribeSidebarClock(listener: () => void): () => void {
+  sidebarClockListeners.add(listener);
+  if (sidebarClockTimer === null) {
+    sidebarClockNow = Date.now();
+    sidebarClockTimer = window.setInterval(() => {
+      sidebarClockNow = Date.now();
+      for (const cb of sidebarClockListeners) cb();
+    }, durationMs.elapsedRefresh);
+  }
+  return () => {
+    sidebarClockListeners.delete(listener);
+    if (sidebarClockListeners.size === 0 && sidebarClockTimer !== null) {
+      window.clearInterval(sidebarClockTimer);
+      sidebarClockTimer = null;
+    }
+  };
+}
+
+const noopSubscribe = () => () => {};
+const getSidebarClockNow = () => sidebarClockNow;
+
+/** 仅刷新运行中会话的计时节点，避免每秒重渲染整棵 App 树。 */
+const SidebarElapsed = memo(function SidebarElapsed({
+  item,
+  active,
+}: {
+  item: Task;
+  active: boolean;
+}) {
+  const now = useSyncExternalStore(
+    active ? subscribeSidebarClock : noopSubscribe,
+    getSidebarClockNow,
+    getSidebarClockNow,
+  );
+  return <span className="mt rt">{fmtMmss(getElapsedSeconds(item, now))}</span>;
+});
+
 interface TerminalPoolEntry {
   id: string | null;
   gen: number;
@@ -235,7 +277,6 @@ export default function App() {
   const [collapsedParents, setCollapsedParents] = useState<Set<string>>(
     () => new Set(),
   );
-  const [sidebarNowMs, setSidebarNowMs] = useState(() => Date.now());
   const szoneRef = useRef<HTMLDivElement | null>(null);
   const slistRef = useRef<HTMLDivElement | null>(null);
   const [reviewPath, setReviewPath] = useState<string | null>(null);
@@ -335,9 +376,17 @@ export default function App() {
 
   const { theme, reduce_motion: prefersReducedMotion } = snapshot.preferences;
   const [asciiBackground] = useAsciiBackground();
-  // 背景内容选了「插画」且今天有图时，用插画代替 ASCII 草地；没有图时退回草地
+  const [backgroundKind] = useBackgroundKind();
   const illustrationBackground = useIllustrationBackground();
   const [appearance] = useAppearance();
+  const activeBgKind: "ascii" | "illustration" | "none" =
+    !asciiBackground || !appearance.glass
+      ? "none"
+      : backgroundKind === "illustration"
+        ? illustrationBackground
+          ? "illustration"
+          : "none"
+        : "ascii";
   // 「视觉效果」关闭时与「减少动效」合并：都落到 .nomotion。
   const reduceMotion = prefersReducedMotion || !appearance.visualEffects;
   const resolvedTheme = useSyncExternalStore(subscribeToSystemTheme, () =>
@@ -368,23 +417,11 @@ export default function App() {
       timer = window.setTimeout(() => {
         setSnapshot((current) => ({ ...current }));
         scheduleExpiry();
-      }, next - now);
+      }, Math.max(1000, next - now));
     };
     scheduleExpiry();
     return () => window.clearTimeout(timer);
   }, [pageVisible, snapshot.limits]);
-  const hasRunningTask = Boolean(
-    workspace?.tasks.some((t) => t.state === "run"),
-  );
-  useEffect(() => {
-    if (!hasRunningTask || !pageVisible) return;
-    setSidebarNowMs(Date.now());
-    const id = window.setInterval(
-      () => setSidebarNowMs(Date.now()),
-      durationMs.elapsedRefresh,
-    );
-    return () => window.clearInterval(id);
-  }, [hasRunningTask, pageVisible]);
   // 所有项目里正在运行 / 待审批 / 排队的会话数：大于 0 时更新不自动重启
   const busyTaskCount = useMemo(
     () =>
@@ -2586,9 +2623,7 @@ export default function App() {
       !["run", "ask", "wait", "paused", "failed", "stop"].includes(item.state);
     const meta =
       item.state === "run" ? (
-        <span className="mt rt">
-          {fmtMmss(getElapsedSeconds(item, sidebarNowMs))}
-        </span>
+        <SidebarElapsed item={item} active={pageVisible} />
       ) : item.state === "ask" ? (
         <span className="mt wa">{statusLabel}</span>
       ) : item.state === "wait" ? (
@@ -3230,9 +3265,13 @@ export default function App() {
         <div
           className={`app ${showInspectorHere ? "withinsp" : ""} ${focusMode ? "focus" : ""} ${terminalDrawerOpen ? "tm" : ""}`.trim()}
           data-sidebar={sidebar.compact ? "overlay" : "docked"}
+          data-bg={activeBgKind}
         >
-          {asciiBackground && !illustrationBackground && (
+          {activeBgKind === "ascii" && (
             <AsciiBackground reduceMotion={reduceMotion} />
+          )}
+          {activeBgKind === "illustration" && illustrationBackground && (
+            <IllustrationBackground art={illustrationBackground} />
           )}
           {sidebar.drawer && (
             <div
@@ -3604,9 +3643,6 @@ export default function App() {
           )}
 
           <div className="mainc" inert={sidebar.drawer}>
-            {illustrationBackground && (
-              <IllustrationBackground art={illustrationBackground} />
-            )}
             <header data-tauri-drag-region>
               <button
                 type="button"
@@ -3641,16 +3677,26 @@ export default function App() {
                       </>
                     );
                   })()}
-                <b>
-                  {view === "work"
-                    ? task?.parent_id
+                {view === "work" ? (
+                  <b>
+                    {task?.parent_id
                       ? task.title ||
                         (task.kind === "side" ? "新旁聊" : "新子代理任务")
                       : isNewTask(task)
                         ? "新会话"
-                        : (task?.title ?? "新会话")
-                    : VIEW_LABELS[view]}
-                </b>
+                        : (task?.title ?? "新会话")}
+                  </b>
+                ) : (
+                  <>
+                    {workspace && (
+                      <>
+                        <span className="crumb-ctx">{workspace.name}</span>
+                        <i>/</i>
+                      </>
+                    )}
+                    <span className="crumb-ctx">{VIEW_LABELS[view]}</span>
+                  </>
+                )}
               </div>
               <div className="tools">
                 {returnDraftTask && (

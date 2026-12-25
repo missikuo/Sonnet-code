@@ -11,7 +11,7 @@
 //    三个位置各自只在「用途相同、明暗和当前主题一致」的那一组里按日期每天轮换一张
 //    （同一天里不管刷新多少次都是同一张），可选「打乱顺序」。
 //    深色主题下某个用途还没有深色图时，退回用浅色图并整体压暗（不再反相）；浅色主题从不用深色图。
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 /* ───────────────────────── 设置（localStorage） ───────────────────────── */
 
@@ -24,6 +24,8 @@ export interface IllustrationSettings {
   sidebar: boolean;
   /** 新任务页旁边的装裱插画 */
   home: boolean;
+  /** 空状态与空白详情页的小型插画 */
+  empty: boolean;
 }
 
 const SETTINGS_KEY = "sonnet:illustrations";
@@ -34,6 +36,7 @@ export const defaultIllustrationSettings: IllustrationSettings = {
   shuffle: false,
   sidebar: true,
   home: true,
+  empty: true,
 };
 
 export function readIllustrationSettings(): IllustrationSettings {
@@ -52,6 +55,7 @@ export function readIllustrationSettings(): IllustrationSettings {
       shuffle: bool("shuffle"),
       sidebar: bool("sidebar"),
       home: bool("home"),
+      empty: bool("empty"),
     };
   } catch {
     return { ...defaultIllustrationSettings };
@@ -67,36 +71,58 @@ function writeIllustrationSettings(next: IllustrationSettings): void {
   window.dispatchEvent(new CustomEvent(SETTINGS_EVENT, { detail: next }));
 }
 
+let settingsCached: IllustrationSettings | null = null;
+const settingsListeners = new Set<() => void>();
+let settingsBound = false;
+
+function getSettingsSnapshot(): IllustrationSettings {
+  if (settingsCached === null) settingsCached = readIllustrationSettings();
+  return settingsCached;
+}
+
+function setSettingsSnapshot(next: IllustrationSettings): void {
+  settingsCached = next;
+  for (const listener of settingsListeners) listener();
+}
+
+function bindSettingsEvents(): void {
+  if (settingsBound || typeof window === "undefined") return;
+  settingsBound = true;
+  window.addEventListener(SETTINGS_EVENT, (event: Event) => {
+    setSettingsSnapshot(
+      (event as CustomEvent<IllustrationSettings>).detail ??
+        readIllustrationSettings(),
+    );
+  });
+  window.addEventListener("storage", (event: StorageEvent) => {
+    if (event.key === SETTINGS_KEY) {
+      setSettingsSnapshot(readIllustrationSettings());
+    }
+  });
+}
+
+function subscribeSettings(listener: () => void): () => void {
+  bindSettingsEvents();
+  settingsListeners.add(listener);
+  return () => settingsListeners.delete(listener);
+}
+
+function updateIllustrationSettings(patch: Partial<IllustrationSettings>): void {
+  const next = { ...getSettingsSnapshot(), ...patch };
+  setSettingsSnapshot(next);
+  writeIllustrationSettings(next);
+}
+
 export function useIllustrationSettings(): [
   IllustrationSettings,
   (patch: Partial<IllustrationSettings>) => void,
 ] {
-  const [settings, setSettings] = useState<IllustrationSettings>(
-    readIllustrationSettings,
+  const settings = useSyncExternalStore(
+    subscribeSettings,
+    getSettingsSnapshot,
+    () => defaultIllustrationSettings,
   );
-  useEffect(() => {
-    const onCustom = (event: Event) => {
-      setSettings(
-        (event as CustomEvent<IllustrationSettings>).detail ??
-          readIllustrationSettings(),
-      );
-    };
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === SETTINGS_KEY) setSettings(readIllustrationSettings());
-    };
-    window.addEventListener(SETTINGS_EVENT, onCustom);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener(SETTINGS_EVENT, onCustom);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
-  const update = (patch: Partial<IllustrationSettings>) => {
-    const next = { ...readIllustrationSettings(), ...patch };
-    setSettings(next);
-    writeIllustrationSettings(next);
-  };
-  return [settings, update];
+  return [settings, updateIllustrationSettings];
 }
 
 /* ───────────────────────── 数据库（IndexedDB） ───────────────────────── */
@@ -151,7 +177,150 @@ export interface IllustrationMeta {
   height: number;
   role: IllustrationRole;
   tone: IllustrationTone;
+  isDefault?: boolean;
+  plateIndex?: string;
 }
+
+export const DEFAULT_BACKGROUND_ART: Record<
+  IllustrationTone,
+  { meta: IllustrationMeta; url: string }
+> = {
+  light: {
+    meta: {
+      id: "default-background-light",
+      name: "层林白枝",
+      addedAt: 0,
+      width: 1600,
+      height: 900,
+      role: "background",
+      tone: "light",
+      isDefault: true,
+    },
+    url: "/backgrounds/default-illus-light.webp",
+  },
+  dark: {
+    meta: {
+      id: "default-background-dark",
+      name: "夜林星线",
+      addedAt: 0,
+      width: 1600,
+      height: 900,
+      role: "background",
+      tone: "dark",
+      isDefault: true,
+    },
+    url: "/backgrounds/default-illus-dark.webp",
+  },
+};
+
+export const DEFAULT_SIDEBAR_ART: Record<
+  IllustrationTone,
+  { meta: IllustrationMeta; url: string }
+> = {
+  light: {
+    meta: {
+      id: "default-sidebar-light",
+      name: "奔马蓝果",
+      addedAt: 0,
+      width: 640,
+      height: 400,
+      role: "sidebar",
+      tone: "light",
+      isDefault: true,
+    },
+    url: "/backgrounds/default-illus-sidebar-light.webp",
+  },
+  dark: {
+    meta: {
+      id: "default-sidebar-dark",
+      name: "暮色繁枝",
+      addedAt: 0,
+      width: 640,
+      height: 576,
+      role: "sidebar",
+      tone: "dark",
+      isDefault: true,
+    },
+    url: "/backgrounds/default-illus-sidebar-dark.webp",
+  },
+};
+
+export const DEFAULT_PRINT_PLATES: readonly {
+  meta: IllustrationMeta;
+  lightUrl: string;
+  darkUrl: string;
+}[] = [
+  {
+    meta: {
+      id: "default-plate-1",
+      name: "绿波与奔马",
+      plateIndex: "I",
+      addedAt: 0,
+      width: 746,
+      height: 1105,
+      role: "print",
+      tone: "light",
+      isDefault: true,
+    },
+    lightUrl: "/backgrounds/default-plate-1-light.webp",
+    darkUrl: "/backgrounds/default-plate-1-dark.webp",
+  },
+  {
+    meta: {
+      id: "default-plate-2",
+      name: "沙洲与苇草",
+      plateIndex: "II",
+      addedAt: 1,
+      width: 760,
+      height: 1130,
+      role: "print",
+      tone: "light",
+      isDefault: true,
+    },
+    lightUrl: "/backgrounds/default-plate-2-light.webp",
+    darkUrl: "/backgrounds/default-plate-2-dark.webp",
+  },
+  {
+    meta: {
+      id: "default-plate-3",
+      name: "月夜繁枝",
+      plateIndex: "III",
+      addedAt: 2,
+      width: 760,
+      height: 1211,
+      role: "print",
+      tone: "light",
+      isDefault: true,
+    },
+    lightUrl: "/backgrounds/default-plate-3-light.webp",
+    darkUrl: "/backgrounds/default-plate-3-dark.webp",
+  },
+  {
+    meta: {
+      id: "default-plate-4",
+      name: "红日落瓣",
+      plateIndex: "IV",
+      addedAt: 3,
+      width: 760,
+      height: 1211,
+      role: "print",
+      tone: "light",
+      isDefault: true,
+    },
+    lightUrl: "/backgrounds/default-plate-4-light.webp",
+    darkUrl: "/backgrounds/default-plate-4-dark.webp",
+  },
+];
+
+export type EmptyArtSlot = "inbox" | "board" | "notes" | "auto" | "review";
+
+const EMPTY_SLOT_PLATE: Record<EmptyArtSlot, number> = {
+  board: 0, // 绿波与奔马
+  inbox: 1, // 沙洲与苇草
+  notes: 2, // 月夜繁枝
+  auto: 3, // 红日落瓣
+  review: 2, // 月夜繁枝
+};
 
 interface IllustrationRecord extends IllustrationMeta {
   full: Blob;
@@ -610,22 +779,119 @@ export function pickToday(
   return index >= 0 ? { meta: set[index], dimmed } : null;
 }
 
+export type BackgroundIllustrationStatus =
+  | "ready"
+  | "default"
+  | "disabled";
+
+/** 诊断「背景内容 = 插画」当前展示用户导入图、内置默认图，还是已关闭总开关。 */
+export function useBackgroundIllustrationStatus(): BackgroundIllustrationStatus {
+  const [settings] = useIllustrationSettings();
+  const { items: list } = useIllustrations(settings.enabled);
+  const theme = useThemeTone();
+  return useMemo(() => {
+    if (!settings.enabled) return "disabled";
+    const bgItems = list.filter((item) => item.role === "background");
+    if (bgItems.some((item) => item.tone === theme)) return "ready";
+    if (theme === "dark" && bgItems.some((item) => item.tone === "light")) {
+      return "ready";
+    }
+    return "default";
+  }, [list, settings.enabled, theme]);
+}
+
 /**
- * 某个位置今天的插画（已考虑总开关）。总开关关闭、或这个位置的那一组里没有图时返回 null，
- * 调用方据此整块不渲染（背景则退回 ASCII 草地）。
+ * 某个位置今天的插画（已考虑总开关）。
+ * 用户导入的图片永远优先；某个用途还没有匹配的用户图时，自动使用内置默认纸感插画。
  */
-export function useTodayIllustration(role: IllustrationRole): {
+export function useTodayIllustration(
+  role: IllustrationRole,
+  offset = 0,
+): {
   meta: IllustrationMeta;
   url: string;
   /** 深色主题下没有深色图、借用浅色图时为 true：调用方据此整体压暗 */
   dimmed: boolean;
+  /** 当前池子里共有几张可选（用来决定是否显示「换一幅」按钮） */
+  poolSize: number;
 } | null {
   const [settings] = useIllustrationSettings();
   const { items: list } = useIllustrations(settings.enabled);
   const day = useToday();
   const theme = useThemeTone();
-  if (!settings.enabled) return null;
-  const pick = pickToday(list, role, theme, day, settings.shuffle);
-  const url = pick ? illustrationUrl(pick.meta.id, "full") : null;
-  return pick && url ? { ...pick, url } : null;
+  return useMemo(() => {
+    if (!settings.enabled) return null;
+    const effectiveDay = day + offset;
+    let userSet = illustrationsFor(list, role, theme);
+    let userDimmed = false;
+    if (userSet.length === 0 && theme === "dark") {
+      userSet = illustrationsFor(list, role, "light");
+      userDimmed = true;
+    }
+    if (userSet.length > 0) {
+      const idx = pickIndex(
+        userSet.length,
+        effectiveDay,
+        settings.shuffle,
+        roleSalt(role),
+      );
+      const meta = idx >= 0 ? userSet[idx] : null;
+      const url = meta ? illustrationUrl(meta.id, "full") : null;
+      if (meta && url) {
+        return { meta, url, dimmed: userDimmed, poolSize: userSet.length };
+      }
+    }
+    if (role === "background") {
+      const fallback = DEFAULT_BACKGROUND_ART[theme];
+      return { meta: fallback.meta, url: fallback.url, dimmed: false, poolSize: 1 };
+    }
+    if (role === "sidebar") {
+      const fallback = DEFAULT_SIDEBAR_ART[theme];
+      return { meta: fallback.meta, url: fallback.url, dimmed: false, poolSize: 1 };
+    }
+    const idx = pickIndex(
+      DEFAULT_PRINT_PLATES.length,
+      effectiveDay,
+      settings.shuffle,
+      roleSalt("print"),
+    );
+    const plate = DEFAULT_PRINT_PLATES[idx >= 0 ? idx : 0];
+    return {
+      meta: plate.meta,
+      url: theme === "dark" ? plate.darkUrl : plate.lightUrl,
+      dimmed: false,
+      poolSize: DEFAULT_PRINT_PLATES.length,
+    };
+  }, [day, list, offset, role, settings.enabled, settings.shuffle, theme]);
+}
+
+/** 空状态与空白详情页用的小型插画（优先复用用户「装裱」图，否则取内置透明底纯画面）。 */
+export function useEmptyIllustration(slot: EmptyArtSlot): {
+  meta: IllustrationMeta;
+  url: string;
+  dimmed: boolean;
+} | null {
+  const [settings] = useIllustrationSettings();
+  const { items: list } = useIllustrations(settings.enabled && settings.empty);
+  const theme = useThemeTone();
+  return useMemo(() => {
+    if (!settings.enabled || !settings.empty) return null;
+    let userSet = illustrationsFor(list, "print", theme);
+    let dimmed = false;
+    if (userSet.length === 0 && theme === "dark") {
+      userSet = illustrationsFor(list, "print", "light");
+      dimmed = true;
+    }
+    if (userSet.length > 0) {
+      const pick = userSet[EMPTY_SLOT_PLATE[slot] % userSet.length];
+      const url = illustrationUrl(pick.id, "full");
+      if (url) return { meta: pick, url, dimmed };
+    }
+    const plate = DEFAULT_PRINT_PLATES[EMPTY_SLOT_PLATE[slot]];
+    return {
+      meta: plate.meta,
+      url: theme === "dark" ? plate.darkUrl : plate.lightUrl,
+      dimmed: false,
+    };
+  }, [list, settings.empty, settings.enabled, slot, theme]);
 }

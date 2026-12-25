@@ -111,16 +111,20 @@ function liveAnimationPhaseMs(periodMs: number, selfEl?: HTMLElement | null): nu
  * with the same period starts locked to a single shared clock, including
  * instances mounted later or after returning from a background tab.
  */
+let phaseCache: { periodMs: number; atMs: number; value: number } | null = null
+
 export function getLoaderPhaseMs(periodMs: number, selfEl?: HTMLElement | null): number {
   ensureLoaderObservers()
-  const synced = liveAnimationPhaseMs(periodMs, selfEl)
-  if (synced !== null) {
-    return periodMs + synced
-  }
   const now = typeof performance === 'undefined' ? 0 : performance.now()
-  const effectiveNow = hiddenAtMs !== null ? hiddenAtMs : now
-  const elapsed = Math.max(0, effectiveNow - originMs - hiddenTotalMs)
-  return periodMs + (elapsed % periodMs)
+  if (phaseCache && phaseCache.periodMs === periodMs && now - phaseCache.atMs < 16) {
+    return phaseCache.value
+  }
+  const synced = liveAnimationPhaseMs(periodMs, selfEl)
+  const value = synced !== null
+    ? periodMs + synced
+    : periodMs + (Math.max(0, (hiddenAtMs !== null ? hiddenAtMs : now) - originMs - hiddenTotalMs) % periodMs)
+  phaseCache = { periodMs, atMs: now, value }
+  return value
 }
 
 function subscribeDocumentVisible(onChange: () => void) {

@@ -55,10 +55,11 @@ export function DelegationCard({ wb, child }: { wb: WorkbenchProps; child: Task 
   const pending = pendingApproval(child);
   const tone =
     child.state === "failed" ? "bad" : child.state === "done" ? "ok" : pending ? "warn" : "run";
+  const actionLabel = pending ? "去审批" : child.state === "run" || child.state === "wait" ? "查看进展" : "查看";
   return (
     <div className={`wb-deleg ${tone}`} data-child-id={child.id}>
-      <span className="wb-deleg-g">
-        <ChildGlyph child={child} size={16} />
+      <span className="wb-deleg-g" aria-hidden="true">
+        {pending ? <Icon name="shield" size={14} /> : <ChildGlyph child={child} size={14} />}
       </span>
       <div className="wb-deleg-body">
         <div className="wb-deleg-t">
@@ -70,13 +71,13 @@ export function DelegationCard({ wb, child }: { wb: WorkbenchProps; child: Task 
       </div>
       <button
         type="button"
-        className="btn ghost wb-deleg-open"
+        className={`btn ${pending ? "wb-deleg-open is-warn" : "ghost wb-deleg-open"}`}
         aria-label="在右栏打开"
         data-tip="在右栏打开"
         onClick={() => wb.showInspector(threadTab(child.id))}
       >
-        <Icon name="side" size={14} />
-        <span>在右栏打开</span>
+        <Icon name={pending ? "shield" : "side"} size={13} />
+        <span>{actionLabel}</span>
       </button>
     </div>
   );

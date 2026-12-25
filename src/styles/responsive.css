@@ -148,6 +148,9 @@ header {
   .mainc .rv-dpane > * {
     flex-shrink: 0;
   }
+  #v-new .starts {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 #v-new.show {
@@ -303,12 +306,13 @@ header {
     flex: 1 0 28%;
   }
   .composer .wb-crow .wb-model {
-    max-width: none;
-    flex-basis: 46%;
+    max-width: calc(100% - 36px);
+    flex: 0 1 auto;
+    justify-content: flex-start;
   }
   .composer .wb-crow .wb-model > span {
     text-align: left;
-    flex: 1;
+    flex: 0 1 auto;
   }
   .chat .cmeta .cmeta-ws,
   .chat .cmeta .cmeta-ws + i {

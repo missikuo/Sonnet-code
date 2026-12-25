@@ -7,12 +7,11 @@
   background: var(--shell);
 }
 
-
 .onboard {
   background: var(--content);
 }
 
-/* ASCII 草地背景：位于 .app 的层叠上下文最底层，只在画布区域露出 */
+/* 全窗背景层（ASCII 草地 / 插画互斥渲染）：位于 .app 层叠最底层，对话区主卡与侧栏均按层级透出。 */
 .ascii-bg {
   position: fixed;
   inset: 0;
@@ -21,50 +20,127 @@
   overflow: hidden;
 }
 
-.ascii-bg video {
+.ascii-bg video,
+.ascii-bg img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.34;
+  opacity: 0.62;
+  filter: saturate(1.08) contrast(1.08);
 }
 
-/* 径向遮罩（SPEC §5.2）：中心对话区较实、四周较透，上下边缘略加深 */
 .ascii-bg::after {
-  content: '';
+  content: "";
   position: absolute;
   inset: 0;
   background: var(--ascii-bg-mask);
 }
 
-[data-theme='light'] .ascii-bg video {
-  opacity: 0.22;
-  filter: saturate(0.7);
+[data-theme="light"] .ascii-bg video,
+[data-theme="light"] .ascii-bg img {
+  opacity: 0.48;
+  filter: saturate(0.98) contrast(1.1);
 }
 
-/* 玻璃外壳（data-glass="on"）：侧栏 / 任务监控 / 外壳缝隙半透明 + 模糊，透出背后的 ASCII 草地；
-   正文卡（.mainc）始终不透明。玻璃关闭时外壳为不透明 --shell。 */
-[data-glass='on'] .app:has(> .ascii-bg) {
-  background: var(--shell-glass);
+/* 静态微噪点层（仅在开启玻璃且有背景时启用单一合成层，消除大面积半透明渐变色带与塑料感） */
+[data-glass="on"] .app[data-bg]:not([data-bg="none"])::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: var(--glass-noise-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
 }
-[data-glass='on'] .app .side,
-[data-glass='on'] .app .insp {
-  background: var(--shell-glass);
-  backdrop-filter: var(--shell-blur);
-}
-/* 窗口级玻璃（data-window-glass="on"，仅在系统材质生效时由 App 设置）：
-   页面底色改透明，让 Mica / Acrylic 透出来；系统已负责模糊，侧栏不再叠 backdrop-filter。 */
-html[data-window-glass='on'],
-html[data-window-glass='on'] body,
-html[data-window-glass='on'] #root {
+
+/* 光学分级玻璃：低透主卡 > 中透侧栏 > 全窗背景；仅最外层稳定平面启用 backdrop-filter，禁止逐条卡片模糊。 */
+[data-glass="on"] .app[data-bg="ascii"] {
   background: var(--clear);
 }
-[data-window-glass='on'] .app {
+[data-glass="on"] .app[data-bg="ascii"] .side,
+[data-glass="on"] .app[data-bg="ascii"] .insp {
+  background: var(--shell-glass);
+  backdrop-filter: var(--shell-blur);
+  box-shadow: var(--glass-side-edge);
+}
+[data-glass="on"] .app[data-bg="ascii"] .mainc {
+  background: var(--main-glass);
+  backdrop-filter: var(--main-blur);
+  box-shadow: var(--shadow-border), var(--glass-edge);
+}
+
+[data-glass="on"] .app[data-bg="illustration"] {
+  background: var(--clear);
+}
+[data-glass="on"] .app[data-bg="illustration"] .side,
+[data-glass="on"] .app[data-bg="illustration"] .insp {
+  background: var(--shell-glass-illus);
+  backdrop-filter: var(--shell-blur);
+  box-shadow: var(--glass-side-edge);
+}
+[data-glass="on"] .app[data-bg="illustration"] .mainc {
+  background: var(--main-glass-illus);
+  backdrop-filter: var(--main-blur);
+  box-shadow: var(--shadow-border), var(--glass-edge);
+  transition: background-color var(--dur-3) var(--ease-in-out), backdrop-filter var(--dur-3) var(--ease-in-out);
+}
+/* 新任务页（开始对话之前）文字密度低，主卡进一步放透，让画面呼吸感更足 */
+[data-glass="on"] .app[data-bg="illustration"] .mainc:has(#v-new.show) {
+  background: var(--main-glass-new-illus);
+  backdrop-filter: var(--main-blur-new);
+}
+[data-glass="on"] .app[data-bg="ascii"] .mainc:has(#v-new.show) {
+  background: var(--main-glass-new-ascii);
+  backdrop-filter: var(--main-blur-new);
+}
+
+[data-theme="dark"][data-glass="on"] .app[data-bg]:not([data-bg="none"]) .side,
+[data-theme="dark"][data-glass="on"] .app[data-bg]:not([data-bg="none"]) .insp {
+  backdrop-filter: var(--shell-blur-dark);
+}
+[data-theme="dark"][data-glass="on"] .app[data-bg]:not([data-bg="none"]) .mainc:not(:has(#v-new.show)) {
+  backdrop-filter: var(--main-blur-dark);
+}
+
+/* 主角控件与代码块保持高不透明度，保证输入与代码语法高亮锐利耐读。 */
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .composer {
+  background: var(--hero-glass);
+  backdrop-filter: var(--hero-blur);
+}
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .wb-md-pre-wrap,
+[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .rv-dpane {
+  background: var(--code-glass);
+}
+
+/* 窗口级玻璃（Windows 11 Mica / Windows 10 Acrylic）：
+   仅在无应用内背景（data-bg="none"）时由系统材质接管并关掉 CSS backdrop-filter；
+   有应用内 ASCII 或插画背景时保留 CSS 模糊，避免背景纹理未经模糊穿透文字。 */
+html[data-window-glass="on"],
+html[data-window-glass="on"] body,
+html[data-window-glass="on"] #root {
+  background: var(--clear);
+}
+[data-window-glass="on"] .app[data-bg="none"] {
   background: var(--shell-glass);
 }
-[data-window-glass='on'] .app .side,
-[data-window-glass='on'] .app .insp {
+[data-window-glass="on"] .app[data-bg="none"] .side,
+[data-window-glass="on"] .app[data-bg="none"] .insp {
+  background: var(--shell-glass);
   backdrop-filter: none;
 }
-[data-glass='off'] .app:has(> .ascii-bg) .ascii-bg {
+
+[data-glass="off"] .app .ascii-bg,
+[data-glass="off"] .app .illus-bg {
   display: none;
+}
+
+/* 窄窗下背景主体与文字重叠更密，主卡稍微抬升不透明度以稳住阅读对比度 */
+@media (max-width: 640px) {
+  [data-glass="on"] .app[data-bg="illustration"] .mainc {
+    background: color-mix(in srgb, var(--content) 70%, transparent);
+  }
+  [data-glass="on"] .app[data-bg="ascii"] .mainc {
+    background: color-mix(in srgb, var(--content) 74%, transparent);
+  }
 }

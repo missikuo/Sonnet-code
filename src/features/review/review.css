@@ -3,7 +3,8 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  padding-right: var(--space-1);
+  padding-right: var(--space-4);
+  border-right: var(--hairline) solid var(--border-4);
 }
 
 .rv-list-controls {
@@ -19,6 +20,8 @@
   font-size: var(--fs-xs);
   margin: 0;
   padding: 0 var(--space-3);
+  background: var(--card-surface);
+  box-shadow: var(--shadow-ring-sb);
 }
 
 .rv-filter-bar {
@@ -71,7 +74,7 @@
 
 .rv-list .frow .fn {
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -79,7 +82,7 @@
 
 .rv-list .frow small {
   min-width: 0;
-  flex: 0 1 36%;
+  flex: 1 1 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -125,16 +128,26 @@
   padding-right: var(--space-2);
 }
 
+.rv-diff-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-md);
+  background: var(--content);
+  box-shadow: var(--shadow-card);
+  overflow: clip;
+  flex: 0 0 auto;
+}
+
 .rv-dpane .dtitle {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  background: var(--content);
   background: var(--review-sticky);
-  /* 标题条有底色，左右留白，避免文件名贴边 */
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--r);
-  margin-bottom: var(--space-1);
+  border: 0;
+  border-bottom: var(--hairline) solid var(--border-3);
+  border-radius: var(--r-none);
+  margin-bottom: 0;
   flex-wrap: wrap;
   row-gap: var(--space-2);
 }
@@ -200,13 +213,14 @@
   overflow-y: visible;
   scrollbar-width: thin;
   min-width: 0;
-  padding-bottom: var(--space-3);
+  padding-bottom: 0;
 }
 
 .rv-uni-inner,
 .rv-sbs-inner {
   min-width: max-content;
   width: 100%;
+  padding: 0;
 }
 
 .rv-dpane .dline,
@@ -221,14 +235,25 @@
 }
 
 .rv-ln {
-  width: 34px;
+  width: 38px;
   text-align: right;
   padding-right: var(--space-2);
   color: var(--text-4);
+  background: var(--fill-4);
   font: inherit;
   flex: none;
   user-select: none;
   cursor: pointer;
+}
+
+.rv-dpane .dline .rv-ln:nth-of-type(2),
+.rv-dpane .sc .rv-ln,
+.rv-dpane .sc .rv-ln-empty {
+  border-right: var(--hairline) solid var(--border-3);
+}
+
+.rv-dpane .sr > .sc:first-child {
+  border-right: var(--hairline) solid var(--border-3);
 }
 
   .rv-ln:hover {
@@ -240,14 +265,26 @@
 }
 
 .rv-ln-empty {
-  width: 34px;
+  width: 38px;
   flex: none;
+  background: var(--fill-3);
+}
+
+.rv-dpane .sc.empty {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--review-hatch-stripe) 0,
+    var(--review-hatch-stripe) 1px,
+    var(--fill-4) 1px,
+    var(--fill-4) 8px
+  );
 }
 
 .rv-dpane .dline .rv-code,
 .rv-dpane .sc .rv-code {
   min-width: 0;
   flex: 1;
+  padding-left: var(--space-3);
   padding-right: var(--space-4);
 }
 
@@ -285,11 +322,24 @@
 }
 
 .rv-dpane .hunk {
-  padding: var(--space-3) 0 var(--space-1) var(--space-24);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  margin: var(--space-2) 0 0;
+  background: var(--fill-3);
+  border-top: var(--hairline) solid var(--border-4);
+  border-bottom: var(--hairline) solid var(--border-4);
+}
+
+.rv-dpane .rv-uni-inner > .hunk:first-child,
+.rv-dpane .rv-sbs-inner > .hunk:first-child {
+  margin-top: 0;
+  border-top: 0;
 }
 
 .rv-dpane.sbsmode .hunk {
-  padding-left: var(--space-10);
+  padding-left: var(--space-4);
 }
 
 .rv-dpane .cmt {
@@ -383,6 +433,8 @@
 .rfoot {
   flex-wrap: wrap;
   row-gap: var(--space-2);
+  border-top: var(--hairline) solid var(--border-4);
+  margin-top: var(--space-2);
 }
 
 .tk-k {
@@ -471,8 +523,6 @@
 /* 文件头 13/500，diff 12/1.6 等宽，add/del 用 success/error 三档 */
 .rv-dpane .dtitle {
   font-size: var(--fs-sm);
-  border: 1px solid var(--border-3);
-  border-radius: var(--r-md);
 }
 
 .rv-dpane .dtitle b {
@@ -488,7 +538,7 @@
 
 .rv-dpane .hunk {
   font: var(--fs-xs) / 1.6 var(--mono);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* 底：*-bg；行号槽：*-border；标记：前景色 */

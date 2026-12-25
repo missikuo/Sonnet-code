@@ -1057,9 +1057,13 @@ export function TurnItem({
       )}
 
       {/* 本轮分派的子代理：状态字形 + 一行结果，可在右栏打开 */}
-      {delegated.map((child) => (
-        <DelegationCard key={child.id} wb={wb} child={child} />
-      ))}
+      {delegated.length > 0 && (
+        <div className="wb-deleg-group">
+          {delegated.map((child) => (
+            <DelegationCard key={child.id} wb={wb} child={child} />
+          ))}
+        </div>
+      )}
 
       {/* 回答前的等待：轮次头部已经有唯一的实时字形，这里只留一行安静的文字占位。
           300ms 内首块到达则根本不出现（CSS 延迟淡入），出现后与正文共用同一起笔位置、同一行高，
@@ -1341,12 +1345,13 @@ export function TurnItem({
           {turn.changed_files.length > 0 && (
             <button
               type="button"
-              className="btn ghost"
+              className="btn ghost wb-turn-review"
               onClick={() =>
                 wb.showReview(turn.changed_files[0].path, turn.id)
               }
             >
-              审阅本轮 {turn.changed_files.length} 个变更文件
+              <span>审阅本轮 {turn.changed_files.length} 个变更文件</span>
+              <Icon name="chev" size={12} />
             </button>
           )}
         </div>

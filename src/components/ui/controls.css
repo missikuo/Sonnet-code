@@ -58,23 +58,38 @@
 .btn.pri {
   background: var(--primary);
   color: var(--on-primary);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
+  box-shadow: var(--shadow-btn-pri);
+}
+.btn.pri:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.btn.pri:active:not(:disabled) {
+  background: var(--primary-active);
 }
 .btn.sec {
-  background: var(--fill-1);
+  background: var(--raised);
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  box-shadow: var(--shadow-btn-sec);
+}
+.btn.sec:hover:not(:disabled) {
+  background: var(--elevated);
 }
 .btn.ghost {
   color: var(--text-2);
 }
-  .btn.ghost:hover {
+  .btn.ghost:hover:not(:disabled) {
     background: var(--fill-2);
+    color: var(--text);
   }
 .btn.danger {
   color: var(--error);
 }
 .field {
   height: 30px;
-  background: var(--fill-2);
+  background: var(--card-surface);
+  box-shadow: var(--shadow-ring-sb);
   border-radius: var(--r);
   padding: 0 var(--space-3);
   display: flex;
@@ -666,9 +681,10 @@ button.mi:disabled {
 :is(.btn, .ib, .mi, .sess, .nav button, .seg button):not(:disabled) {
   transition:
     background-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out);
+    color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
 }
-:is(.btn, .ib, .mi, .nav button, .seg button):enabled:active {
+:is(.btn:not(.sec):not(.pri), .ib, .mi, .nav button, .seg button):enabled:active {
   box-shadow: var(--shadow-control);
 }
 :is(.mi, .choice-row, .sess, .nav button):focus-visible {
@@ -751,7 +767,9 @@ button.mi:disabled {
 }
 kbd.kbd-hint {
   color: inherit;
-  opacity: 0.72;
+  background: var(--on-primary-kbd-bg);
+  box-shadow: var(--shadow-kbd-on-pri);
+  opacity: 0.92;
 }
 .ib[data-flip] {
   transform: rotate(180deg);

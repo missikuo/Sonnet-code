@@ -1,10 +1,10 @@
 #v-board .lanes {
   min-height: 0;
   overflow: auto;
-  row-gap: var(--space-8);
-  column-gap: var(--space-10);
-  align-content: start;
-  padding: 0 var(--space-1) var(--space-8) var(--space-1);
+  row-gap: var(--space-6);
+  column-gap: var(--space-4);
+  align-items: stretch;
+  padding: var(--space-1) var(--space-1) var(--space-6);
   scrollbar-width: thin;
 }
 
@@ -12,26 +12,76 @@
   grid-template-columns: minmax(0, 560px);
 }
 
+#v-board .lane {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--fill-4);
+  border: var(--hairline) solid var(--border-4);
+  border-radius: var(--r-lg);
+  padding: var(--space-3);
+}
+
+#v-board .lh {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text-2);
+}
+
+#v-board .lh .lh-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-circle);
+  background: var(--text-4);
+  flex: none;
+  corner-shape: round;
+}
+
+#v-board .lh .lh-dot.is-running {
+  background: var(--primary);
+}
+
+#v-board .lh .lh-dot.is-attention {
+  background: var(--warning);
+}
+
+#v-board .lh .lh-dot.is-completed {
+  background: var(--success);
+}
+
 #v-board .item {
-  margin: 0 0 var(--space-3);
+  margin: 0 0 var(--space-2);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--r-md);
-  background: var(--elevated);
-  border: 1px solid var(--border-3);
+  background: var(--card-surface);
+  border: var(--hairline) solid var(--border-3);
+  box-shadow: var(--shadow-card-drop);
   cursor: default;
   transition:
     background var(--duration-ui-fast),
-    border-color var(--duration-ui-fast);
+    border-color var(--duration-ui-fast),
+    box-shadow var(--duration-ui-fast);
+}
+
+#v-board .item:last-child {
+  margin-bottom: 0;
 }
 
   #v-board .item:hover {
   background: var(--raised);
   border-color: var(--border-2);
+  box-shadow: var(--shadow-card-hover-drop);
 }
 
 #v-board .item:focus-within {
   background: var(--raised);
   border-color: var(--border-2);
+  box-shadow: var(--shadow-card-hover-drop);
 }
 
 .board-card-main {
@@ -125,16 +175,53 @@
 
 #v-board .it4.board-item-actions {
   display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
   padding-left: var(--space-8);
-  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  margin-top: var(--space-3);
+  border-top: var(--hairline) solid var(--border-4);
   min-width: 0;
   gap: var(--space-2);
 }
 
-#v-board .it4.board-item-actions .sp {
+#v-board .board-card-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+#v-board .board-card-acts:not(:has(button)) {
   display: none;
+}
+
+#v-board .board-card-acts .sp {
+  flex: 1;
+}
+
+#v-board .board-meta-group .ag {
+  opacity: 0.78;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+
+#v-board .item:hover .board-meta-group .ag,
+#v-board .item:focus-within .board-meta-group .ag {
+  opacity: 1;
+}
+
+#v-board .board-ask-btn {
+  background: var(--warning-bg);
+  border: var(--hairline) solid var(--warning-border);
+  color: var(--warning-text);
+  font-weight: var(--fw-medium);
+  opacity: 1;
+}
+
+#v-board .board-ask-btn:hover:not(:disabled) {
+  border-color: var(--warning);
+  color: var(--warning-text);
 }
 
 .board-summary {
@@ -160,16 +247,16 @@
 }
 
 .board-meta-group {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   overflow: hidden;
 }
 
 .board-meta-branch {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -185,6 +272,7 @@
 }
 
 .board-tag-elapsed {
+  margin-left: var(--space-1);
   font: var(--fs-2xs) var(--mono);
   opacity: 0.85;
 }
@@ -195,13 +283,15 @@
   height: 24px;
   padding: 0 var(--space-3);
   font-size: var(--fs-xs);
+  opacity: 1;
 }
 
 .board-item-actions .ib.board-more-btn {
   flex: none;
   width: var(--ib-size-sm);
   height: var(--ib-size-sm);
-  opacity: 0;
+  opacity: 0.45;
+  transition: opacity var(--dur-1) var(--ease-out);
 }
 
   #v-board .item:hover .it4 .btn,

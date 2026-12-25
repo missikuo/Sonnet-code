@@ -5,6 +5,9 @@ import { useRef, useState } from "react";
 import { Segmented, Switch } from "../../components/ui";
 import { Icon } from "../../components/visual";
 import {
+  DEFAULT_BACKGROUND_ART,
+  DEFAULT_PRINT_PLATES,
+  DEFAULT_SIDEBAR_ART,
   deleteIllustration,
   ILLUSTRATION_ROLES,
   ILLUSTRATION_TONES,
@@ -64,7 +67,7 @@ export function IllustrationSettings() {
         ).filter(Boolean)
       : [],
   );
-  const off = !settings.enabled || items.length === 0;
+  const off = !settings.enabled;
 
   const onFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -207,25 +210,53 @@ export function IllustrationSettings() {
         {loaded && items.length === 0 && !status && (
           <div className="scrow">
             <div className="scrow-l">
+              <b>内置默认纸感插画</b>
               <small>
-                还没有导入插画。新导入的图默认用作背景，明暗按亮度自动判断；某个位置没有分到图时，那里不显示任何内容。深色主题下某个位置没有深色图时，会借用浅色图并压暗。
+                当前未导入个人图片，背景、侧栏底部、新任务页装裱和空状态正在使用下列内置默认图；导入并指定对应用途后将自动优先显示你的图片。
               </small>
+              <div className="illus-defaults" aria-label="内置默认插画预览">
+                {[
+                  { tag: "背景", name: DEFAULT_BACKGROUND_ART[theme].meta.name, url: DEFAULT_BACKGROUND_ART[theme].url, cutout: false },
+                  { tag: "侧栏", name: DEFAULT_SIDEBAR_ART[theme].meta.name, url: DEFAULT_SIDEBAR_ART[theme].url, cutout: false },
+                  ...DEFAULT_PRINT_PLATES.map((p) => ({
+                    tag: `图版 ${p.meta.plateIndex}`,
+                    name: p.meta.name,
+                    url: theme === "dark" ? p.darkUrl : p.lightUrl,
+                    cutout: true,
+                  })),
+                ].map((d) => (
+                  <div className="illus-default-card" key={d.tag}>
+                    <div className={`illus-def-frame${d.cutout ? " is-cutout" : ""}`}>
+                      <img src={d.url} alt={d.name} loading="lazy" decoding="async" />
+                      <span className="illus-default-tag">{d.tag}</span>
+                    </div>
+                    <span>{d.name}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
         <Row
           title="侧栏底部"
-          description="从标为「侧栏」的图里每天选一张，贴在侧栏底部向上渐隐；不挡会话列表"
+          description="从标为「侧栏」的图里每天选一张（未导入时用默认水墨小品），贴在侧栏底部向上渐隐；不挡会话列表"
           checked={settings.sidebar}
           disabled={off}
           onToggle={() => setSettings({ sidebar: !settings.sidebar })}
         />
         <Row
-          title="新任务页"
-          description="从标为「装裱」的图里每天选一张，装裱好放在输入框旁边；窗口较窄时自动隐藏"
+          title="新任务页装裱"
+          description="开始对话之前在输入框旁展示装裱图版，悬停可切换「换一幅」；窗口较窄时自动隐藏"
           checked={settings.home}
           disabled={off}
           onToggle={() => setSettings({ home: !settings.home })}
+        />
+        <Row
+          title="空状态与空白详情"
+          description="在收件箱清空、看板/笔记/自动化/审阅为空时显示无边框纯画面插画，关闭后回到静态字形"
+          checked={settings.empty}
+          disabled={off}
+          onToggle={() => setSettings({ empty: !settings.empty })}
         />
         <Row
           title="打乱顺序"
