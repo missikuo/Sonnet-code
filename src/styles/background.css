@@ -67,7 +67,7 @@
 [data-glass="on"] .app[data-bg="ascii"] .mainc {
   background: var(--main-glass);
   backdrop-filter: var(--main-blur);
-  box-shadow: var(--shadow-border), var(--glass-edge);
+  box-shadow: var(--shadow-mainc-glass);
 }
 
 [data-glass="on"] .app[data-bg="illustration"] {
@@ -82,7 +82,7 @@
 [data-glass="on"] .app[data-bg="illustration"] .mainc {
   background: var(--main-glass-illus);
   backdrop-filter: var(--main-blur);
-  box-shadow: var(--shadow-border), var(--glass-edge);
+  box-shadow: var(--shadow-mainc-glass);
   transition: background-color var(--dur-3) var(--ease-in-out), backdrop-filter var(--dur-3) var(--ease-in-out);
 }
 /* 新任务页（开始对话之前）文字密度低，主卡进一步放透，让画面呼吸感更足 */

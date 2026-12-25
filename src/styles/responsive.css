@@ -29,7 +29,7 @@
   --iw: min(max(var(--insp-w), var(--insp-thread-w)), var(--insp-limit));
 }
 .app .pane-resizer.pane-side {
-  left: calc(var(--sw) - 5px);
+  left: calc(var(--sw) + var(--shell-gap) / 2 - 4.5px);
 }
 .app .pane-resizer.pane-insp {
   right: calc(var(--iw) - 4px);

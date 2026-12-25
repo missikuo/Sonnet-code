@@ -264,6 +264,10 @@
   --icon-md: 16px;
   --icon-sm: 14px;
   --icon-xs: 12px;
+  --icon-stroke: 2.05;
+  --icon-stroke-sub: 1.65;
+  --icon-stroke-sm: 2.45;
+  --icon-stroke-sub-sm: 2.0;
   --ib-optical: calc((var(--icon-sm) - var(--ib-size)) / 2);
   --ib-optical-sm: calc((var(--icon-sm) - var(--ib-size-sm)) / 2);
   --row-inset-x: var(--space-3);
@@ -612,6 +616,7 @@
   --ascii-bg-opacity: 0.48;
   --ascii-bg-saturate: 1.05;
   --shadow-mainc: 0 0 0 1px rgba(20, 22, 20, 0.085), 0 2px 10px rgba(20, 22, 20, 0.035), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --shadow-mainc-glass: 0 0 0 1px rgba(20, 22, 20, 0.08), 0 2px 10px rgba(20, 22, 20, 0.035), inset 0 1px 0 rgba(255, 255, 255, 0.62);
   --shadow-kbd: inset 0 0 0 1px var(--border-2), inset 0 -1px 0 var(--border-1);
   --on-primary-kbd-bg: color-mix(in srgb, var(--on-primary) 16%, transparent);
   --shadow-kbd-on-pri: inset 0 0 0 1px color-mix(in srgb, var(--on-primary) 30%, transparent);
@@ -621,7 +626,7 @@
   --main-glass-alpha-new-illus: 36%;
   --hero-glass-alpha: 88%;
   --code-glass-alpha: 92%;
-  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.56), inset 1px 0 0 rgba(255, 255, 255, 0.3);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.56);
   --glass-side-edge: inset -1px 0 0 color-mix(in srgb, var(--text) 7%, transparent);
   --glass-divider: color-mix(in srgb, var(--text) 8%, transparent);
   --glass-text-muted: color-mix(in srgb, var(--text) 35%, var(--text-2));
@@ -691,6 +696,7 @@
   --ascii-bg-opacity: 0.62;
   --ascii-bg-saturate: 1.08;
   --shadow-mainc: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 4px 18px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-mainc-glass: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 4px 18px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.10);
   --shadow-kbd: inset 0 0 0 1px var(--border-2), inset 0 -1px 0 rgba(0, 0, 0, 0.38);
   --main-glass-alpha: 58%;
   --main-glass-alpha-illus: 50%;
@@ -698,7 +704,7 @@
   --main-glass-alpha-new-illus: 34%;
   --hero-glass-alpha: 84%;
   --code-glass-alpha: 90%;
-  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 1px 0 0 rgba(255, 255, 255, 0.05);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.10);
   --glass-side-edge: inset -1px 0 0 rgba(255, 255, 255, 0.06);
   --glass-divider: color-mix(in srgb, var(--text) 8%, transparent);
   --glass-text-muted: var(--text-2);

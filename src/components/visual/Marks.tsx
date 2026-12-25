@@ -9,10 +9,11 @@ interface MarkProps {
 export type IconName = keyof typeof glyphs
 
 export function Icon({ name, size, className = '', label }: MarkProps & { name: IconName }) {
+  const small = size !== undefined && size <= 13
   return (
     <svg
-      viewBox="0 0 16 16"
-      className={`i ${name === 'volta' ? 'volt' : ''} ${className}`.trim()}
+      viewBox="0 0 24 24"
+      className={`i${small ? ' i-sm' : ''}${name === 'volta' ? ' volt' : ''}${className ? ` ${className}` : ''}`}
       style={size === undefined ? undefined : { width: size, height: size }}
       role={label ? 'img' : undefined}
       aria-hidden={!label}

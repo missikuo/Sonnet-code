@@ -20,13 +20,13 @@ export type SettingsNavIconName =
   | "shield"
   | "layers"
   | "download"
-  | "inbox"
-  | "retry"
-  | "sun"
+  | "bell"
+  | "wrench"
+  | "palette"
   | "spark"
   | "gauge"
   | "folder"
-  | "term"
+  | "keyboard"
   | "info";
 
 export interface SettingsNavItem {
@@ -49,7 +49,7 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
     id: "appearance",
     label: "外观",
     subtitle: "主题、配色、玻璃外壳与对话排版",
-    icon: "sun",
+    icon: "palette",
     keywords: ["主题", "亮色", "暗色", "深色", "浅色", "配色", "森林", "羊皮纸", "玻璃", "背景", "ASCII", "字体", "衬线", "字号", "宽度", "视觉效果", "动效"],
   },
   {
@@ -84,7 +84,7 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
     id: "keys",
     label: "快捷键",
     subtitle: "全局与会话内高频键盘操作",
-    icon: "term",
+    icon: "keyboard",
     keywords: ["键盘", "快捷键", "Ctrl"],
   },
   {
@@ -94,10 +94,10 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
     icon: "info",
     keywords: ["版本", "更新", "检查更新", "升级"],
   },
-  { id: "notifications", label: "通知", subtitle: "完成提醒、审批请求与勿扰时段", icon: "inbox", keywords: ["消息", "系统通知"] },
+  { id: "notifications", label: "通知", subtitle: "完成提醒、审批请求与勿扰时段", icon: "bell", keywords: ["消息", "系统通知"] },
   { id: "permissions", label: "权限规则", subtitle: "管理已保存的项目和全局审批规则", icon: "shield", keywords: ["授权", "批准"] },
   { id: "mcp", label: "MCP 与技能", subtitle: "当前工作区可用的工具和技能", icon: "layers", keywords: ["Skills", "服务器", "扫描"] },
-  { id: "maintenance", label: "诊断与维护", subtitle: "存储、日志与恢复默认设置", icon: "retry", keywords: ["清理", "重置", "引导", "缓存"] },
+  { id: "maintenance", label: "诊断与维护", subtitle: "存储、日志与恢复默认设置", icon: "wrench", keywords: ["清理", "重置", "引导", "缓存"] },
 ];
 
 export function normalizeSettingsTab(tab: SettingsTab): CanonicalSettingsTab {
