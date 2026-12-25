@@ -143,13 +143,26 @@
 }
 
 button.lk {
-  display: inline;
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
   margin: 0;
-  font: inherit;
-  line-height: inherit;
+  border: var(--hairline) solid var(--primary-border);
+  border-radius: var(--r-xs);
+  background: var(--primary-bg);
+  color: var(--primary);
+  font: var(--fw-medium) var(--fs-xs) / 1.55 var(--mono);
+  text-decoration: none;
   text-align: left;
   vertical-align: baseline;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+button.lk:hover {
+  background: var(--primary-bg-hover);
+  border-color: var(--primary);
+  text-decoration: none;
 }
 
 .wb-err-log {
@@ -959,7 +972,9 @@ button.lk {
 }
 
 .wb-thread-wrap .thread {
-  width: calc(100% + var(--space-4));
+  width: 100%;
+  padding-right: 0;
+  margin-right: 0;
 }
 
 /* 入场 */
@@ -1288,6 +1303,15 @@ button.lk {
   margin-top: var(--space-2);
 }
 
+.wb-turn-review {
+  gap: var(--space-1);
+  color: var(--text-2);
+}
+
+.wb-turn-review:hover:not(:disabled) {
+  color: var(--text);
+}
+
 /* 赞 / 踩：选中态用强调色 */
   .wb-fb.on:hover {
   color: var(--primary);
@@ -1298,20 +1322,20 @@ button.lk {
 
 /* 回合折叠头「工作了 N 秒 ›」：结束后思考与步骤收进这一行（T3 Worked for） */
 .wb-worked {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  width: 100%;
   height: var(--control-h-sm);
-  margin-top: var(--space-2);
-  padding: 0;
-  border-bottom: var(--hairline) solid var(--border-4);
+  margin: var(--space-2) 0 0 calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border-radius: var(--r-sm);
   font-size: var(--fs-sm);
   color: var(--text-3);
   text-align: left;
 }
 
 .wb-worked:not(:disabled):hover {
+  background: var(--fill-3);
   color: var(--text-2);
 }
 
@@ -1637,8 +1661,8 @@ button.lk {
   width: 28px;
   height: 28px;
   border-radius: var(--r-circle);
-  box-shadow: var(--shadow-ring-tree);
-  color: var(--text-2);
+  background: var(--clear);
+  color: var(--text-3);
   corner-shape: round;
 }
 
@@ -1803,7 +1827,9 @@ button.lk {
 }
 
 .wb-send.empty {
-  opacity: var(--opacity-disabled);
+  background: var(--fill-2);
+  color: var(--text-4);
+  opacity: 1;
 }
 
 .wb-send .wb-up {
@@ -1830,7 +1856,7 @@ button.lk {
   position: absolute;
   top: var(--space-6);
   bottom: var(--space-6);
-  right: calc(var(--space-8) * -1 - var(--space-1));
+  right: calc(var(--space-6) * -1);
   width: 14px;
   display: flex;
   align-items: center;
@@ -2187,27 +2213,56 @@ button.lk {
   flex-wrap: wrap;
 }
 
-/* 对话流里的委派列表：去多余灰框，以极细分割线保持冷静层级 */
+.wb-deleg-group {
+  margin: var(--space-3) 0;
+  border: var(--hairline) solid var(--border-3);
+  border-radius: var(--r-md);
+  background: var(--card-surface);
+  box-shadow: var(--shadow-card-drop);
+  overflow: hidden;
+}
 .wb-deleg {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   margin: 0;
-  padding: var(--space-2) var(--space-1);
-  border-radius: 0;
-  border-bottom: var(--hairline) solid var(--border-4);
-  background: transparent;
-  max-width: 680px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--r-none);
+  background: var(--clear);
+  max-width: none;
   transition: background var(--dur-1) var(--ease-out);
 }
+.wb-deleg + .wb-deleg {
+  border-top: var(--hairline) solid var(--border-4);
+}
 .wb-deleg:hover {
-  background: var(--fill-4);
-  border-radius: var(--r);
+  background: var(--fill-3);
 }
 .wb-deleg-g {
   display: inline-grid;
   place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-sm);
+  background: var(--fill-3);
+  color: var(--text-3);
   flex: none;
+}
+.wb-deleg.run .wb-deleg-g {
+  background: var(--primary-bg);
+  color: var(--primary);
+}
+.wb-deleg.warn .wb-deleg-g {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+.wb-deleg.ok .wb-deleg-g {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.wb-deleg.bad .wb-deleg-g {
+  background: var(--error-bg);
+  color: var(--error);
 }
 .wb-deleg-body {
   flex: 1;
@@ -2235,16 +2290,31 @@ button.lk {
 }
 .wb-deleg-s {
   flex: none;
-  font-size: var(--fs-xs);
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--space-2);
+  border-radius: var(--r-xs);
+  background: var(--fill-2);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-medium);
   color: var(--text-3);
+  white-space: nowrap;
+}
+.wb-deleg.run .wb-deleg-s {
+  background: var(--primary-bg);
+  color: var(--primary);
 }
 .wb-deleg.ok .wb-deleg-s {
+  background: var(--success-bg);
   color: var(--success);
 }
 .wb-deleg.bad .wb-deleg-s {
+  background: var(--error-bg);
   color: var(--error);
 }
 .wb-deleg.warn .wb-deleg-s {
+  background: var(--warning-bg);
   color: var(--warning-text);
 }
 .wb-deleg-r {
@@ -2257,13 +2327,34 @@ button.lk {
 }
 .wb-deleg-open {
   flex: none;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.wb-deleg-open:hover {
+  color: var(--text);
+}
+.wb-deleg-open.is-warn {
+  background: var(--warning-bg);
+  border: var(--hairline) solid var(--warning-border);
+  color: var(--warning-text);
+  font-weight: var(--fw-medium);
+  padding: 0 var(--space-3);
+}
+.wb-deleg-open.is-warn:hover {
+  border-color: var(--warning);
+  color: var(--warning-text);
 }
 @media (max-width: 640px) {
-  .wb-deleg-open {
+  .wb-deleg-open,
+  .wb-deleg-open.is-warn {
     width: var(--ib-size-sm);
     height: var(--ib-size-sm);
     padding: 0;
+    justify-content: center;
   }
   .wb-deleg-open span {
     display: none;
@@ -2291,25 +2382,33 @@ button.lk {
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin: var(--space-3) 0 0;
-  padding: var(--space-1) 0;
-  border-radius: var(--r-md);
+  margin: var(--space-3) var(--space-3) calc(var(--space-4) * -1);
+  padding: var(--space-1) 0 var(--space-4);
   border: var(--hairline) solid var(--border-3);
-  background: var(--fill-3);
+  border-bottom: 0;
+  border-radius: var(--r-md) var(--r-md) var(--r-none) var(--r-none);
+  background: var(--fill-4);
+  box-shadow: none;
   font-size: var(--fs-sm);
   animation: wb-rise var(--dur-2) var(--ease-out) both;
 }
 .wb-activity + .wb-runstrip {
-  margin-top: var(--space-2);
+  margin-top: 0;
+  border-radius: var(--r-none);
+}
+.wb-activity + .composer {
+  position: relative;
+  z-index: var(--z-raised);
+  margin-top: 0;
 }
 .wb-bgw-row + .wb-bgw-row {
-  border-top: var(--hairline) solid var(--border-3);
+  border-top: var(--hairline) solid var(--border-4);
 }
 .wb-bgw-row {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: var(--space-1) var(--space-4);
+  padding: var(--space-2) var(--space-4);
 }
 .wb-bgw-line {
   display: flex;
@@ -2323,7 +2422,7 @@ button.lk {
   color: var(--text-3);
 }
 .wb-bgw-row.is-user .wb-bgw-g {
-  color: var(--info);
+  color: var(--warning-text);
 }
 .wb-bgw-text {
   display: flex;
@@ -2393,7 +2492,16 @@ button.lk {
   background: var(--fill-3);
 }
 .wb-bgw-btn.info {
-  color: var(--info);
+  background: var(--warning-bg);
+  border: var(--hairline) solid var(--warning-border);
+  color: var(--warning-text);
+  font-weight: var(--fw-medium);
+  padding: 0 var(--space-3);
+}
+.wb-bgw-btn.info:hover:not(:disabled) {
+  background: var(--warning-bg);
+  border-color: var(--warning);
+  color: var(--warning-text);
 }
 .wb-bgw-btn:disabled {
   opacity: var(--opacity-disabled);

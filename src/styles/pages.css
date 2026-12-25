@@ -18,7 +18,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  height: var(--control-h);
+  height: calc(var(--control-h) + var(--space-2));
   padding: 0;
   border: 0;
   background: var(--clear);
@@ -36,6 +36,18 @@
 .ptabs button.on,
 .ptabs button[aria-selected='true'] {
   color: var(--text);
+}
+
+.ptabs button.on::after,
+.ptabs button[aria-selected='true']::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--r-track);
+  border-radius: var(--r-line);
+  background: var(--primary);
 }
 
 .ptabs button em {
@@ -79,9 +91,15 @@
 .pchips button.on,
 .pchips button[aria-pressed='true'],
 .pchips button[aria-selected='true'] {
-  background: var(--fill-2);
-  border-color: var(--clear);
-  color: var(--text);
+  background: var(--primary-bg);
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+
+.pchips button.on em,
+.pchips button[aria-pressed='true'] em,
+.pchips button[aria-selected='true'] em {
+  color: var(--primary);
 }
 
 .pchips button em {
@@ -103,6 +121,7 @@
   gap: var(--space-6);
   flex-wrap: wrap;
   margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  border-bottom: var(--hairline) solid var(--border-4);
 }
 
 /* 标签 / 胶囊行放不下时横向滚动并两端渐隐（.edge-fade），而不是换行挤乱 */
@@ -172,4 +191,11 @@
   font-size: var(--fs-sm);
   line-height: var(--lh-ui);
   color: var(--text-3);
+}
+
+.meta-sep {
+  display: inline-block;
+  margin: 0 var(--space-2);
+  color: var(--text-4);
+  user-select: none;
 }

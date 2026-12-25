@@ -714,21 +714,26 @@ export function WorkView(props: WorkbenchProps) {
           />
           {/* 新会话页上方已有项目 / 工作树选择，不显示 meta 行 */}
           <div className="starts">
-            {STARTER_PROMPTS.map((text) => (
-              <button
-                key={text}
-                type="button"
-                onClick={() => {
-                  handleDraftChange(text);
-                  taRef.current?.focus();
-                }}
-              >
-                {text}
-              </button>
-            ))}
+            {STARTER_PROMPTS.map((text, index) => {
+              const iconName = (["tree", "check", "spark", "review"] as const)[index % 4];
+              return (
+                <button
+                  key={text}
+                  type="button"
+                  onClick={() => {
+                    handleDraftChange(text);
+                    taRef.current?.focus();
+                  }}
+                >
+                  <Icon name={iconName} size={14} />
+                  <span className="starts-label">{text}</span>
+                </button>
+              );
+            })}
             {workspace && workspace.notes.length > 0 && (
               <button
                 type="button"
+                className="starts-note"
                 onClick={() => {
                   const firstNote = workspace.notes[0];
                   handleRefsChange([{ kind: "note", id: firstNote.id }]);
@@ -736,7 +741,11 @@ export function WorkView(props: WorkbenchProps) {
                   taRef.current?.focus();
                 }}
               >
-                从笔记「{workspace.notes[0].title}」开始
+                <Icon name="note" size={14} />
+                <span className="starts-label">
+                  从笔记「{workspace.notes[0].title}」开始
+                </span>
+                <span className="starts-hint">引用笔记</span>
               </button>
             )}
           </div>
@@ -998,14 +1007,18 @@ export function WorkView(props: WorkbenchProps) {
                   if (loose.length === 0 && sides.length === 0) return null;
                   return (
                     <>
-                      {loose.map((child) => (
-                        <DelegationCard key={child.id} wb={props} child={child} />
-                      ))}
+                      {loose.length > 0 && (
+                        <div className="wb-deleg-group">
+                          {loose.map((child) => (
+                            <DelegationCard key={child.id} wb={props} child={child} />
+                          ))}
+                        </div>
+                      )}
                       {sides.length > 0 && (
                         <div className="rel-strip">
                           <div className="rel-head">
                             <Icon name="comment" />
-                            <span>旁聊 · {sides.length} 个（在右栏打开）</span>
+                            <span>旁聊 · {sides.length} 个</span>
                           </div>
                           <div className="rel-list">
                             {sides.map((child) => (

@@ -379,6 +379,14 @@ export default function App() {
   const [backgroundKind] = useBackgroundKind();
   const illustrationBackground = useIllustrationBackground();
   const [appearance] = useAppearance();
+  const activeBgKind: "ascii" | "illustration" | "none" =
+    !asciiBackground || !appearance.glass
+      ? "none"
+      : backgroundKind === "illustration"
+        ? illustrationBackground
+          ? "illustration"
+          : "none"
+        : "ascii";
   // 「视觉效果」关闭时与「减少动效」合并：都落到 .nomotion。
   const reduceMotion = prefersReducedMotion || !appearance.visualEffects;
   const resolvedTheme = useSyncExternalStore(subscribeToSystemTheme, () =>
@@ -3257,9 +3265,13 @@ export default function App() {
         <div
           className={`app ${showInspectorHere ? "withinsp" : ""} ${focusMode ? "focus" : ""} ${terminalDrawerOpen ? "tm" : ""}`.trim()}
           data-sidebar={sidebar.compact ? "overlay" : "docked"}
+          data-bg={activeBgKind}
         >
-          {asciiBackground && backgroundKind === "ascii" && appearance.glass && (
+          {activeBgKind === "ascii" && (
             <AsciiBackground reduceMotion={reduceMotion} />
+          )}
+          {activeBgKind === "illustration" && illustrationBackground && (
+            <IllustrationBackground art={illustrationBackground} />
           )}
           {sidebar.drawer && (
             <div
@@ -3631,9 +3643,6 @@ export default function App() {
           )}
 
           <div className="mainc" inert={sidebar.drawer}>
-            {illustrationBackground && (
-              <IllustrationBackground art={illustrationBackground} />
-            )}
             <header data-tauri-drag-region>
               <button
                 type="button"

@@ -8,6 +8,7 @@ import {
   type MouseEvent,
 } from "react";
 import { TabList } from "../../components/ui";
+import { EmptyArt } from "../../components/illustrations/Illustrations";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -558,71 +559,71 @@ export function BoardView(props: BoardViewProps): JSX.Element {
                 <span className="board-del">−{diffs.minus}</span>
               </span>
             ) : null}
+            <button
+              type="button"
+              className="ib board-more-btn"
+              aria-label={`更多操作：${task.title}`}
+              data-tip="更多操作"
+              onClick={(e) => {
+                e.stopPropagation();
+                taskMenu(e.currentTarget, task);
+              }}
+            >
+              <Icon name="more" size={14} />
+            </button>
           </div>
-          <span className="sp" />
-
-          {task.state === "ask" && (
-            <button
-              type="button"
-              className="btn pri"
-              disabled={isBusy}
-              onClick={(e) => handleOpenApproval(e, task)}
-            >
-              {requestKind === "question"
-                ? "查看并回答"
-                : requestKind === "permit"
-                  ? "查看授权"
-                  : "查看详情"}
-            </button>
-          )}
-
-          {(task.state === "run" || task.state === "wait") && (
-            <button
-              type="button"
-              className="btn sec"
-              disabled={isBusy}
-              onClick={(e) => void handleStop(e, task)}
-            >
-              {task.state === "wait" ? "取消目录等待" : "停止"}
-            </button>
-          )}
-
-          {canRetry && (
-            <button
-              type="button"
-              className="btn sec"
-              disabled={isBusy}
-              onClick={(e) => void handleRetry(e, task)}
-            >
-              {task.state === "paused" ? "继续" : "重试"}
-            </button>
-          )}
-
-          {task.files.length > 0 &&
-            (task.state === "done" ||
-              task.state === "stop" ||
-              task.state === "failed") && (
+          <div className="board-card-acts">
+            <span className="sp" />
+            {task.state === "ask" && (
               <button
                 type="button"
-                className="btn sec board-review-btn"
-                onClick={(e) => handleReview(e, task)}
+                className="btn board-ask-btn"
+                disabled={isBusy}
+                onClick={(e) => handleOpenApproval(e, task)}
               >
-                审阅 {task.files.length} 个文件
+                {requestKind === "question"
+                  ? "查看并回答"
+                  : requestKind === "permit"
+                    ? "查看授权"
+                    : "查看详情"}
               </button>
             )}
 
-          <button
-            type="button"
-            className="ib board-more-btn"
-            aria-label={`更多操作：${task.title}`}
-            data-tip="更多操作"
-            onClick={(e) => {
-              e.stopPropagation();
-              taskMenu(e.currentTarget, task);
-            }}
-          >
-            <Icon name="more" size={14} />
-          </button>
+            {(task.state === "run" || task.state === "wait") && (
+              <button
+                type="button"
+                className="btn sec"
+                disabled={isBusy}
+                onClick={(e) => void handleStop(e, task)}
+              >
+                {task.state === "wait" ? "取消目录等待" : "停止"}
+              </button>
+            )}
+
+            {canRetry && (
+              <button
+                type="button"
+                className="btn sec"
+                disabled={isBusy}
+                onClick={(e) => void handleRetry(e, task)}
+              >
+                {task.state === "paused" ? "继续" : "重试"}
+              </button>
+            )}
+
+            {task.files.length > 0 &&
+              (task.state === "done" ||
+                task.state === "stop" ||
+                task.state === "failed") && (
+                <button
+                  type="button"
+                  className="btn sec board-review-btn"
+                  onClick={(e) => handleReview(e, task)}
+                >
+                  审阅 {task.files.length} 个文件
+                </button>
+              )}
+          </div>
         </div>
       </article>
     );
@@ -765,6 +766,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
         {lanes.map((lane) => (
           <div key={lane.id} className="lane">
             <div className="lh">
+              <span className={`lh-dot is-${lane.id}`} aria-hidden="true" />
               <span>{lane.label}</span>
               <em>{lane.tasks.length}</em>
             </div>
@@ -782,7 +784,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
 
       <div className="emptyblock">
         <div>
-          <Loader kind="thinking" size={52} />
+          <EmptyArt slot="board" fallback={<Loader kind="thinking" size={52} />} />
           <b>
             {filter === "all"
               ? "并行看板为空"

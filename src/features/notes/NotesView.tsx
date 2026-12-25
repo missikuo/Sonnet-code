@@ -3,6 +3,7 @@ import { TabList, Segmented, hasOpenOverlay } from "../../components/ui";
 import { Icon, Loader } from "../../components/visual";
 import type { Note } from "../../ipc";
 import type { ViewProps } from "../context";
+import { EmptyArt } from "../../components/illustrations/Illustrations";
 import { MarkdownView } from "./MarkdownView";
 import "../../styles/pages.css";
 import "./notes.css";
@@ -234,7 +235,11 @@ export function NotesView(props: ViewProps) {
   const header = (
     <div className="vhead">
       <h1>笔记</h1>
-      <p>{notes.length} 篇 · 所有会话可用 @ 引用</p>
+      <p>
+        {notes.length} 篇
+        <span className="meta-sep" aria-hidden="true">·</span>
+        所有会话可用 @ 引用
+      </p>
       <span className="sp" />
       <div className="acts">
         <button
@@ -256,7 +261,7 @@ export function NotesView(props: ViewProps) {
         {header}
         <div className="emptyblock on">
           <div>
-            <Loader kind="coding" size={52} />
+            <EmptyArt slot="notes" fallback={<Loader kind="coding" size={52} />} />
             <b>尚未打开工作区</b>
             <p>笔记按工作区隔离保存，先选择一个项目文件夹。</p>
             <button
@@ -278,7 +283,7 @@ export function NotesView(props: ViewProps) {
         {header}
         <div className="emptyblock on">
           <div>
-            <Loader kind="coding" size={52} />
+            <EmptyArt slot="notes" fallback={<Loader kind="coding" size={52} />} />
             <b>还没有笔记</b>
             <p>把规范、约定写在这里，会话里用 @ 引用。</p>
             <button type="button" className="btn sec" onClick={() => void startNew()}>
@@ -520,12 +525,13 @@ export function NotesView(props: ViewProps) {
           <h2 className="notes-detail-title">{activeNote.title}</h2>
           <div className="meta">编辑于 {formatEditedAt(activeNote.edited_at)}</div>
           <MarkdownView text={activeNote.body_md} />
-          <div className="inline-acts" style={{ marginTop: "var(--space-6)" }}>
+          <div className="inline-acts notes-detail-actions">
             <button
               type="button"
               className="btn sec"
               onClick={() => startEdit(activeNote)}
             >
+              <Icon name="edit" size={13} />
               编辑
             </button>
             <span
@@ -534,13 +540,15 @@ export function NotesView(props: ViewProps) {
             >
               <button
                 type="button"
-                className="btn ghost"
+                className="btn sec"
                 disabled={!task}
                 onClick={() => void referenceInTask(activeNote)}
               >
+                <Icon name="at" size={13} />
                 在当前会话中引用
               </button>
             </span>
+            <span className="sp" />
             <button
               type="button"
               className="btn ghost danger"
@@ -552,8 +560,9 @@ export function NotesView(props: ViewProps) {
         </div>
       ) : (
         <div className="detail">
-          <div className="txt-note notes-empty-detail">
-            选择左侧笔记或新建一篇笔记。
+          <div className="empty-art-detail txt-note notes-empty-detail">
+            <EmptyArt slot="notes" />
+            <span>选择左侧笔记或新建一篇笔记。</span>
           </div>
         </div>
       )}

@@ -569,10 +569,10 @@ export function SettingsView(props: SettingsViewProps) {
           title="背景"
           description={
             backgroundKind === "illustration"
-              ? "正文背后显示今天的背景插画：新任务页和空页面完整显示，打开会话后淡成很浅的一层"
+              ? "全窗背后透出清晰的纸感插画：新任务页更通透，对话区以轻磨砂保证文字锐利耐读"
               : appearance.glass
-                ? "外壳后方显示缓慢摆动的 ASCII 草地"
-                : "需先打开「玻璃外壳」才能看到 ASCII 草地"
+                ? "外壳与主卡后方透出缓慢摆动的 ASCII 草地"
+                : "需先打开「玻璃外壳」才能看到背景"
           }
           checked={asciiBackground}
           onToggle={() => setAsciiBackground(!asciiBackground)}
@@ -584,12 +584,10 @@ export function SettingsView(props: SettingsViewProps) {
               backgroundKind === "illustration"
                 ? bgIllustrationStatus === "disabled"
                   ? "已停用 ASCII 草地；当前「插画」总开关已关闭，请在下方开启"
-                  : bgIllustrationStatus === "empty"
-                    ? "已停用 ASCII 草地；尚未导入标为「背景」的插画，请在下方导入或调整用途"
-                    : bgIllustrationStatus === "tone-mismatch"
-                      ? "已停用 ASCII 草地；当前浅色主题下没有浅色背景插画，请在下方导入或切换明暗"
-                      : "已切换为插画背景，正文背后展示下方「插画」中标为「背景」的图片"
-                : "选择「插画」后将立即停用 ASCII 草地，改用下方标为「背景」的插画"
+                  : bgIllustrationStatus === "default"
+                    ? "正在使用内置默认纸感插画（浅色/深色自动切换）；在下方导入并标为「背景」的图片后将优先展示"
+                    : "正在使用你导入的「背景」插画，并已停用 ASCII 草地"
+                : "选择「插画」后停用 ASCII 草地；未导入「背景」插画时使用内置纸感插画"
             }
             value={backgroundKind}
             options={[

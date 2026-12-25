@@ -1,25 +1,34 @@
-// 导入插画的三个展示位置：侧栏底部、新任务页的装裱画、正文背景。
-// 图片来自用户自己导入的本地数据库（见 state/illustrations.ts）。每个位置只用标了对应用途、
-// 且明暗和当前主题一致的图；深色主题下没有深色图时借用浅色图并压暗（data-dim）。
-// 某个位置一张能用的图都没有、或总开关关闭时，这个位置不渲染。
-import { useState } from "react";
+// 导入插画的展示位置：侧栏底部、新任务页的装裱画、全窗背景、空状态微型插画。
+// 图片优先取用户自己导入的本地数据库（见 state/illustrations.ts）；
+// 某个用途还没有匹配的用户图时，自动展示内置默认纸感插画。
+// 总开关关闭或对应位置关闭时，该位置不渲染。
+import { useState, type ReactNode } from "react";
+import { Icon } from "../visual";
 import {
   useAsciiBackground,
   useBackgroundKind,
 } from "../../state/asciiBackground";
 import {
+  useEmptyIllustration,
   useIllustrationSettings,
   useTodayIllustration,
+  type EmptyArtSlot,
   type IllustrationMeta,
 } from "../../state/illustrations";
 import "../../styles/illustrations.css";
 
-export type TodayArt = { meta: IllustrationMeta; url: string; dimmed: boolean };
+export type TodayArt = {
+  meta: IllustrationMeta;
+  url: string;
+  dimmed: boolean;
+  poolSize?: number;
+};
 
-/** 容器上的公共属性：data-dim 让 CSS 换成「压暗、不混合」的处理；data-shape 区分横图 / 竖图。 */
+/** 容器上的公共属性：data-dim 让 CSS 换成「压暗、不混合」的处理；data-shape 区分横图 / 竖图；data-default 标记内置默认图。 */
 function artAttrs(art: TodayArt) {
   return {
     "data-dim": art.dimmed ? "" : undefined,
+    "data-default": art.meta.isDefault ? "" : undefined,
     "data-shape": art.meta.width > art.meta.height ? "landscape" : "portrait",
   };
 }
@@ -68,34 +77,75 @@ export function SidebarArt() {
 
 /**
  * 新任务页旁边的装裱插画：像画廊里带卡纸的版画，有一圈细纸边和柔和投影。
- * 只从标为「装裱」的图里选，和背景用的是两组不同的图，所以背景用插画时也照常显示。
- * 窗口太窄时由 CSS 隐藏。
+ * 底部带极克制的图版题签，悬停时可点按「换一幅」在图版之间切换；
+ * 窗口太窄或矮时由 CSS 隐藏。
  */
 export function HomePrint() {
   const [settings] = useIllustrationSettings();
-  const art = useTodayIllustration("print");
+  const [offset, setOffset] = useState(0);
+  const art = useTodayIllustration("print", offset);
   if (!art || !settings.home) return null;
+  const canCycle = (art.poolSize ?? 1) > 1;
+  const caption = art.meta.isDefault
+    ? `图版 ${art.meta.plateIndex ?? "I"} · ${art.meta.name}`
+    : art.meta.name.replace(/\.[^.]+$/, "");
   return (
-    <figure
-      className="home-print"
-      aria-hidden="true"
-      {...artAttrs(art)}
-      style={{ aspectRatio: `${art.meta.width} / ${art.meta.height}` }}
-    >
-      <ArtImage url={art.url} />
+    <figure className="home-print" {...artAttrs(art)}>
+      <div
+        className="home-print-frame"
+        aria-hidden="true"
+        style={{ aspectRatio: `${art.meta.width} / ${art.meta.height}` }}
+      >
+        <ArtImage url={art.url} />
+      </div>
+      <figcaption className="home-print-cap">
+        <span title={art.meta.name}>{caption}</span>
+        {canCycle && (
+          <button
+            type="button"
+            className="home-print-next"
+            aria-label="切换下一幅插画"
+            onClick={() => setOffset((n) => n + 1)}
+          >
+            <Icon name="retry" size={11} />
+            换一幅
+          </button>
+        )}
+      </figcaption>
     </figure>
   );
 }
 
 /**
- * 正文背景（「背景内容 → 插画」）：画贴在正文卡右下角，左侧和上方渐隐。
- * 竖图按原比例、高度占满；横图（3:2）铺满正文卡（cover），锚在右下角，画块落在右侧、左边留给文字。
- * 空页面（新任务页、空状态）全强度显示；打开会话后淡成很浅的一层，不干扰阅读。
- * 「全强度 / 浅底」由 CSS 根据当前页面自动切换（见 illustrations.css）。
+ * 空状态与空白详情页的微型插画：羽化四边、浅色模式正片叠底融掉画纸，
+ * 关闭「插画」或「空状态与空白详情」时平滑回退到 fallback（通常是字形 Loader）。
+ */
+export function EmptyArt({
+  slot,
+  fallback = null,
+}: {
+  slot: EmptyArtSlot;
+  fallback?: ReactNode;
+}) {
+  const art = useEmptyIllustration(slot);
+  if (!art) return <>{fallback}</>;
+  return (
+    <div className="empty-art" aria-hidden="true" {...artAttrs(art)}>
+      <ArtImage url={art.url} />
+    </div>
+  );
+}
+
+/**
+ * 全窗背景（「背景内容 → 插画」）：位于 .app 层叠最底层，贯穿侧栏与对话区主卡。
  */
 export function IllustrationBackground({ art }: { art: TodayArt }) {
   return (
-    <div className="illus-bg" aria-hidden="true" {...artAttrs(art)}>
+    <div
+      className="illus-bg"
+      aria-hidden="true"
+      {...artAttrs(art)}
+    >
       <ArtImage url={art.url} />
     </div>
   );

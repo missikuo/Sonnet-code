@@ -7,6 +7,7 @@ import { accountStateLabel, profileModels, useProfileStatuses } from "../../ipc/
 import { providerNames, stateNames, type ViewProps } from "../context";
 import "../../styles/pages.css";
 import "./automations.css";
+import { EmptyArt } from "../../components/illustrations/Illustrations";
 import { FULL_ACCESS_WARNING } from "../settings/constants";
 import { approvalModeLabel, approvalModeOptions } from "../../state/approvalModes";
 
@@ -409,7 +410,9 @@ export function AutomationsView(props: ViewProps) {
     <div className="vhead">
       <h1>自动化</h1>
       <p>
-        {enabledCount} 个启用 · {pausedCount} 个暂停
+        {enabledCount} 个启用
+        <span className="meta-sep" aria-hidden="true">·</span>
+        {pausedCount} 个暂停
       </p>
       <span className="sp" />
       <div className="acts">
@@ -432,7 +435,7 @@ export function AutomationsView(props: ViewProps) {
         {header}
         <div className="emptyblock on">
           <div>
-            <Loader kind="planning" size={52} />
+            <EmptyArt slot="auto" fallback={<Loader kind="planning" size={52} />} />
             <b>尚未打开工作区</b>
             <p>自动化任务按工作区隔离配置，先选择一个项目文件夹。</p>
             <button
@@ -530,8 +533,15 @@ export function AutomationsView(props: ViewProps) {
                       {item.title}
                     </div>
                     <div className="prow-sub">
-                      {triggerLabel(item.trigger)} · {item.enabled ? "已启用" : "已暂停"}
-                      {item.last_run ? ` · 上次 ${formatTime(item.last_run)}` : ""}
+                      {triggerLabel(item.trigger)}
+                      <span className="meta-sep" aria-hidden="true">·</span>
+                      {item.enabled ? "已启用" : "已暂停"}
+                      {item.last_run ? (
+                        <>
+                          <span className="meta-sep" aria-hidden="true">·</span>
+                          上次 {formatTime(item.last_run)}
+                        </>
+                      ) : null}
                     </div>
                   </div>
                 </button>
@@ -732,7 +742,7 @@ export function AutomationsView(props: ViewProps) {
             <dt>完成后</dt>
             <dd>发到收件箱</dd>
           </dl>
-          <div className="inline-acts">
+          <div className="inline-acts auto-detail-actions">
             <button
               type="button"
               className="btn pri"
@@ -756,6 +766,7 @@ export function AutomationsView(props: ViewProps) {
             >
               {activeAuto.enabled ? "暂停" : "启用"}
             </button>
+            <span className="sp" />
             <button
               type="button"
               className="btn ghost danger"
@@ -852,8 +863,9 @@ export function AutomationsView(props: ViewProps) {
         </div>
       ) : (
         <div className="detail">
-          <div className="txt-note auto-empty-detail">
-            点击右上角「新建自动化」，配置定时或提交事件任务规则。
+          <div className="empty-art-detail txt-note auto-empty-detail">
+            <EmptyArt slot="auto" />
+            <span>点击右上角「新建自动化」，配置定时或提交事件任务规则。</span>
           </div>
         </div>
       )}

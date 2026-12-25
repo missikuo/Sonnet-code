@@ -11,6 +11,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { Icon, Loader } from "../../components/visual";
+import { EmptyArt } from "../../components/illustrations/Illustrations";
 import { desktop, type Comment, type FileChange, type GitCommit, type GitFileAction, type GitReviewScope, type SendInput } from "../../ipc";
 import { quote } from "../../ipc/excerpts";
 import { isTauri } from "@tauri-apps/api/core";
@@ -27,6 +28,7 @@ import {
   tokenizeLine,
   type DiffCodeLine,
 } from "./diff";
+import "../../styles/pages.css";
 import "./review.css";
 
 export interface ReviewExtras {
@@ -1063,7 +1065,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         </div>
         <div className="emptyblock on">
           <div>
-            <Loader kind="done" size={52} />
+            <EmptyArt slot="review" fallback={<Loader kind="done" size={52} />} />
             <b>{currentRange?.error ? "无法读取差异" : comparison && !currentRange ? "正在读取差异" : task ? "没有待审阅的变更" : "未选择会话"}</b>
             <p>
               {currentRange?.error ?? (reviewTurnId && !historicalTurn && rangeKind === "default"
@@ -1153,7 +1155,10 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
       <div className="vhead">
         <h1>{rangeKind === "default" && historicalTurn ? `第 ${historicalIndex + 1} 轮变更` : "代码审阅"}</h1>
         <p>
-          {task.title} · {files.length} 个文件 ·{" "}
+          {task.title}
+          <span className="meta-sep" aria-hidden="true">·</span>
+          {files.length} 个文件
+          <span className="meta-sep" aria-hidden="true">·</span>
           <span className="rv-ok">+{totalPlus}</span>{" "}
           <span className="rv-bad">−{totalMinus}</span>
         </p>
@@ -1300,6 +1305,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         className={`dpane rv-dpane ${mode === "sbs" ? "sbsmode" : ""}`}
         id="dpane"
       >
+        <div className="rv-diff-card">
         <div className="dtitle">
           <b><MiddleEllipsis text={activeFile.path} /></b>
           <span className="rv-title-stats">
@@ -1652,6 +1658,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             </div>
           </div>
         )}
+        </div>
 
         {unmatchedComments.length > 0 ? (
           <div className="rv-unmatched">
