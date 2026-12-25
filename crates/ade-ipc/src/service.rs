@@ -591,6 +591,14 @@ fn validate_approval_mode(mode: ApprovalMode, provider: Provider) -> Result<()> 
     Ok(())
 }
 
+fn ensure_task_profile(task: &Task, profile_id: Uuid) -> Result<()> {
+    ensure!(
+        (task.turns.is_empty() && task.parent_id.is_none()) || task.profile_id == Some(profile_id),
+        "本次操作的账号与会话当前选择不一致。请先在模型选择器确认目标账号。"
+    );
+    Ok(())
+}
+
 fn is_non_git_error(err: &anyhow::Error) -> bool {
     let msg = err.root_cause().to_string().to_ascii_lowercase();
     msg.contains("not a git repository")
@@ -1354,6 +1362,7 @@ impl DesktopService {
                 mode,
                 dir,
             } => {
+                let _guard = self.inner.git_mutations.lock().await;
                 let task = self.inner.store.task(task_id).await?;
                 ensure!(!task.state.is_live(), "运行或排队期间无法更改会话选项");
                 if let Some(id) = profile_id {
@@ -1524,6 +1533,7 @@ impl DesktopService {
         delivery: Option<&str>,
     ) -> Result<SendResult> {
         let task_id = input.task_id;
+        ensure_task_profile(&self.task_window(task_id, 1).await?, input.profile_id)?;
         let profile = self.account_profile(input.profile_id).await?;
         validate_approval_mode(input.mode, profile.provider)?;
         ensure!(
@@ -1589,6 +1599,11 @@ impl DesktopService {
                 .lock()
                 .await
                 .get(&task_id)
+                .filter(|running| {
+                    live.turns
+                        .last()
+                        .is_some_and(|turn| turn.id == running.turn_id)
+                })
                 .map(|r| r.control.clone());
             if let Some(tx) = running {
                 if delivery == Some("interrupt") {
@@ -1622,6 +1637,7 @@ impl DesktopService {
             ensure!(delivery.is_none(), "正在准备运行，暂时只能排队");
         }
         let _guard = self.inner.git_mutations.lock().await;
+        ensure_task_profile(&self.task_window(task_id, 1).await?, input.profile_id)?;
         let outcome = self.inner.store.send_once(input, message_id).await?;
         self.publish_send_outcome(task_id, outcome).await
     }

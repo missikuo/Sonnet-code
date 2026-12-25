@@ -52,7 +52,7 @@ export interface GlobalShortcutDeps extends Pick<
   sidebarOrderRef: MutableRefObject<Task[]>;
   historyRef: MutableRefObject<HistoryEntry[]>;
   historyIdxRef: MutableRefObject<number>;
-  handleStop: (taskId: string, turnId: string) => Promise<unknown>;
+  handleStop: (taskId: string, turnId: string, waiting?: boolean) => Promise<unknown>;
   /** 沉淀 / 移回进行中（Ctrl Shift S） */
   toggleSettle: (task: Task) => Promise<unknown>;
   /** 重命名：侧栏可见时原地编辑（F2） */
@@ -255,7 +255,7 @@ export function useGlobalShortcuts({
           const lastTurn = task.turns[task.turns.length - 1];
           if (lastTurn) {
             event.preventDefault();
-            void handleStop(task.id, lastTurn.id);
+            void handleStop(task.id, lastTurn.id, task.state === "wait");
           }
           return;
         }

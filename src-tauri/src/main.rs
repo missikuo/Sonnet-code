@@ -95,6 +95,7 @@ fn main() {
             commands::undo_delete,
             commands::send_prompt,
             commands::stop_turn,
+            commands::cancel_waiting_turn,
             commands::decide_approval,
             commands::answer_user_input,
             commands::approval_rules,

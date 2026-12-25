@@ -103,6 +103,12 @@ export interface ViewProps {
   /** 重新读取项目列表（导入会话或按路径添加项目之后） */
   syncWorkspaces?: () => Promise<void>;
   editTask: (id: string, edit: TaskEdit) => Promise<void>;
+  selectTaskModel: (
+    taskId: string | undefined,
+    profileId: string,
+    model?: string,
+    effort?: string | null,
+  ) => Promise<boolean>;
   refreshTask: (id: string) => Promise<void>;
   /** targetWorkspaceId 省略时作用于当前项目 */
   editWorkspace: (edit: WorkspaceEdit, targetWorkspaceId?: string) => Promise<void>;
@@ -147,6 +153,12 @@ export interface TaskProps extends ViewProps {
 }
 
 export const live = (task: Task) => ["run", "ask", "wait"].includes(task.state);
+
+export const operationAccountMismatch =
+  "本次操作的账号与会话当前选择不一致。请先在模型选择器确认目标账号。";
+
+export const carriesContext = (task: Task) =>
+  task.turns.length > 0 || task.parent_id !== null;
 
 export const providerNames = {
   codex: "Codex",

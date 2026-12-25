@@ -297,6 +297,108 @@ async fn queues_are_fifo_by_workspace_and_transactional_on_failure() -> Result<(
 }
 
 #[tokio::test]
+async fn cancelling_directory_wait_preserves_followups() -> Result<()> {
+    let (_dir, db, ws, p) = setup().await?;
+    for count in 0..=2 {
+        let a = db.create_task(ws).await?.id;
+        let b = db.create_task(ws).await?.id;
+        let running = start(db.send(send(a, p, "占用目录")).await?);
+        let SendOutcome::Waiting { task } = db
+            .send(SendInput {
+                conflict: Some(ConflictChoice::Wait),
+                ..send(b, p, "等待目录")
+            })
+            .await?
+        else {
+            panic!("预期目录等待");
+        };
+        let waiting = task.turns[0].id;
+        for index in 0..count {
+            db.send(SendInput {
+                refs: vec![file()],
+                ..send(b, p, &format!("追问 {index}"))
+            })
+            .await?;
+        }
+        let before = db.task(b).await?;
+        assert!(db.cancel_waiting_turn(a, waiting, false).await.is_err());
+        assert!(db
+            .cancel_waiting_turn(b, Uuid::new_v4(), false)
+            .await
+            .is_err());
+        assert!(db.finish(b, waiting, Finish::Stopped, false).await.is_err());
+        let (x, y) = tokio::join!(
+            db.cancel_waiting_turn(b, waiting, false),
+            db.cancel_waiting_turn(b, waiting, false)
+        );
+        assert_ne!(x.is_ok(), y.is_ok());
+        assert!(x.or(y)?.start.is_none());
+        assert!(db
+            .finish(a, running.turns[0].id, done(), false)
+            .await?
+            .start
+            .is_none());
+        let stopped = db.task(b).await?;
+        assert_eq!(stopped.state, TaskState::Stop);
+        assert_eq!(stopped.turns.len(), 1);
+        assert_eq!(stopped.turns[0].id, waiting);
+        assert_eq!(stopped.started_at, None);
+        assert_eq!(to_string(&stopped.queue)?, to_string(&before.queue)?);
+        if count == 2 {
+            db.withdraw(b, before.queue[1].id).await?;
+            assert_eq!(
+                to_string(&db.task(b).await?.queue)?,
+                to_string(&before.queue[..1])?
+            );
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn directory_release_and_wait_cancellation_have_one_winner() -> Result<()> {
+    let (_dir, db, ws, p) = setup().await?;
+    for release_first in [Some(true), Some(false), None] {
+        let a = db.create_task(ws).await?.id;
+        let b = db.create_task(ws).await?.id;
+        let running = start(db.send(send(a, p, "占用目录")).await?);
+        let SendOutcome::Waiting { task } = db
+            .send(SendInput {
+                conflict: Some(ConflictChoice::Wait),
+                ..send(b, p, "等待目录")
+            })
+            .await?
+        else {
+            panic!("预期目录等待");
+        };
+        let turn = task.turns[0].id;
+        let release = db.finish(a, running.turns[0].id, done(), false);
+        let cancel = db.cancel_waiting_turn(b, turn, false);
+        let (released, cancelled) = match release_first {
+            Some(true) => (release.await, cancel.await),
+            Some(false) => {
+                let cancelled = cancel.await;
+                (release.await, cancelled)
+            }
+            None => tokio::join!(release, cancel),
+        };
+        let current = db.task(b).await?;
+        if let Some(started) = released?.start {
+            assert_eq!(started.id, b);
+            assert!(cancelled.unwrap_err().to_string().contains("已开始执行"));
+            assert_eq!(current.state, TaskState::Run);
+            assert!(current.started_at.is_some());
+            db.finish(b, turn, done(), false).await?;
+        } else {
+            assert!(cancelled?.start.is_none());
+            assert_eq!(current.state, TaskState::Stop);
+            assert!(current.started_at.is_none());
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn approvals_are_scoped_and_stop_does_not_advance_local_queue() -> Result<()> {
     let (_dir, db, ws, p) = setup().await?;
     let a = db.create_task(ws).await?.id;

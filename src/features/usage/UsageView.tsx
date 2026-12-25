@@ -7,7 +7,8 @@ import {
   useDocumentVisible,
 } from "../../components/visual";
 import type { LimitKind, LimitWindow, Provider, ProviderProfile, UsageSample } from "../../ipc";
-import { providerNames, type MenuEntry, type ViewProps } from "../context";
+import { live, providerNames, type MenuEntry, type ViewProps } from "../context";
+import { accountModelTarget } from "../workbench/utils";
 import {
   PROVIDER_COLOR,
   RANGE_LABELS,
@@ -29,10 +30,6 @@ export interface UsageViewProps extends ViewProps {
   usageStatus: "loading" | "ready" | "failed";
   refreshing: boolean;
   onRefresh: () => Promise<void>;
-  onSwitchProfile?: (
-    profileId: string,
-    options?: { navigate?: boolean },
-  ) => Promise<boolean | void> | void;
 }
 
 type UsageTab = "tokens" | "limits";
@@ -110,12 +107,11 @@ export function UsageView(props: UsageViewProps): JSX.Element {
     task: activeTask,
     navigate,
     menu,
-    notify,
+    selectTaskModel,
     usageSamples: allSamples,
     usageStatus,
     refreshing,
     onRefresh,
-    onSwitchProfile,
   } = props;
 
   const [tab, setTab] = useState<UsageTab>("tokens");
@@ -451,12 +447,11 @@ export function UsageView(props: UsageViewProps): JSX.Element {
     void onRefresh();
   };
 
-  const switchToProfile = async (profile: ProviderProfile) => {
-    if (!onSwitchProfile) return;
-    const result = await onSwitchProfile(profile.id, { navigate: false });
-    if (result !== false) {
-      notify(`已切换到 ${profile.label}`);
-    }
+  const switchReason = (profile: ProviderProfile) => {
+    if (!activeTask) return "请先选择一个会话";
+    if (live(activeTask)) return "运行或排队期间无法切换账号或模型";
+    if (activeTask.state === "closed") return "会话已关闭，无法切换账号或模型";
+    return accountModelTarget(snapshot, profile, activeTask).reason;
   };
 
   const selectedWorkspaceName =
@@ -705,6 +700,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
 
     const openAccountMenu = (anchor: HTMLElement, profile: ProviderProfile) => {
       const isCurrent = activeTask?.profile_id === profile.id;
+      const reason = switchReason(profile);
       const entries: MenuEntry[] = [
         {
           heading: true,
@@ -713,8 +709,9 @@ export function UsageView(props: UsageViewProps): JSX.Element {
         {
           label: isCurrent ? "当前正在使用此账号" : "切换到此账号",
           icon: <Icon name="check" size={13} />,
-          disabled: isCurrent || !onSwitchProfile,
-          run: () => void switchToProfile(profile),
+          disabled: isCurrent || !!reason,
+          hint: isCurrent ? undefined : reason,
+          run: () => selectTaskModel(activeTask?.id, profile.id),
         },
       ];
       menu(anchor, entries);
@@ -855,8 +852,9 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                       <button
                         type="button"
                         className="btn ghost"
-                        disabled={!onSwitchProfile}
-                        onClick={() => void switchToProfile(profile)}
+                        disabled={!!switchReason(profile)}
+                        title={switchReason(profile)}
+                        onClick={() => void selectTaskModel(activeTask?.id, profile.id)}
                       >
                         切换到此账号
                       </button>

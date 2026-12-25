@@ -8,8 +8,6 @@ import {
 import { applyAppearance, useAppearance } from "./state/appearance";
 import {
   accountStateLabel,
-  accountStatus,
-  profileModels,
   useProfileStatuses,
 } from "./ipc/accounts";
 import { isTauri } from "@tauri-apps/api/core";
@@ -48,7 +46,9 @@ import {
 } from "./components/visual";
 import { durationMs } from "./styles/tokens";
 import {
+  carriesContext,
   live,
+  operationAccountMismatch,
   providerNames,
   stateNames,
   type InspectorTab,
@@ -74,13 +74,13 @@ import {
   pruneTurnFeedback,
 } from "./features/workbench/feedback";
 import {
+  accountModelTarget,
   estimateContextPct,
   fmtMmss,
   getElapsedSeconds,
   isNewTask,
+  limitExpiresAt,
   limitSummary,
-  supportsMode,
-  unsupportedModeHint,
 } from "./features/workbench/utils";
 import {
   desktop,
@@ -356,6 +356,21 @@ export default function App() {
     usageRefreshing,
     refreshUsage,
   } = useUsageData({ ready, view, pageVisible, profileKeys, setSnapshot });
+  useEffect(() => {
+    if (!pageVisible) return;
+    let timer: number;
+    const scheduleExpiry = () => {
+      const now = Date.now();
+      const next = Math.min(...snapshot.limits.map(limitExpiresAt).filter((time) => time > now));
+      if (!Number.isFinite(next)) return;
+      timer = window.setTimeout(() => {
+        setSnapshot((current) => ({ ...current }));
+        scheduleExpiry();
+      }, next - now);
+    };
+    scheduleExpiry();
+    return () => window.clearTimeout(timer);
+  }, [pageVisible, snapshot.limits]);
   const hasRunningTask = Boolean(
     workspace?.tasks.some((t) => t.state === "run"),
   );
@@ -1345,12 +1360,16 @@ export default function App() {
         notify("请先输入任务或添加引用");
         return false;
       }
+      const snap = snapshotRef.current;
+      const ownerWs = snap.workspaces.find((ws) =>
+        ws.tasks.some((t) => t.id === input.task_id),
+      );
+      const existing = ownerWs?.tasks.find((t) => t.id === input.task_id);
+      if (existing && carriesContext(existing) && existing.profile_id !== input.profile_id) {
+        reportError(operationAccountMismatch);
+        return false;
+      }
       if (!isTauri()) {
-        const snap = snapshotRef.current;
-        const ownerWs = snap.workspaces.find((ws) =>
-          ws.tasks.some((t) => t.id === input.task_id),
-        );
-        const existing = ownerWs?.tasks.find((t) => t.id === input.task_id);
         if (!ownerWs || !existing) {
           notify("未找到目标会话");
           return false;
@@ -2022,38 +2041,72 @@ export default function App() {
     ],
   );
 
+  const stoppingTurns = useRef(new Set<string>());
   const handleStop = useCallback(
-    async (taskId: string, turnId: string): Promise<boolean> => {
-      if (!isTauri()) {
-        setSnapshot((prev) => ({
-          ...prev,
-          workspaces: prev.workspaces.map((ws) => ({
-            ...ws,
-            tasks: ws.tasks.map((t) =>
-              t.id !== taskId
-                ? t
-                : {
-                    ...t,
-                    state: "stop",
-                    turns: t.turns.map((turn) =>
-                      turn.id !== turnId ? turn : { ...turn, state: "stop" },
-                    ),
-                  },
-            ),
-          })),
-        }));
-        return true;
-      }
+    async (
+      taskId: string,
+      turnId: string,
+      waiting = false,
+    ): Promise<boolean> => {
+      if (stoppingTurns.current.has(turnId)) return false;
+      stoppingTurns.current.add(turnId);
       try {
-        await desktop.stop(taskId, turnId);
-        await refreshTask(taskId);
+        if (isTauri()) {
+          if (waiting) await desktop.cancelWaitingTurn(taskId, turnId);
+          else await desktop.stop(taskId, turnId);
+        } else {
+          const current = snapshotRef.current.workspaces
+            .flatMap((ws) => ws.tasks)
+            .find((task) => task.id === taskId);
+          if (
+            !current ||
+            current.turns.at(-1)?.id !== turnId ||
+            (waiting
+              ? current.state !== "wait"
+              : !["run", "ask"].includes(current.state))
+          ) {
+            throw new Error(
+              waiting && current?.state === "run"
+                ? "该轮次已开始执行。如需中断，请使用停止按钮"
+                : "该轮次已不在可取消或停止的状态",
+            );
+          }
+          setSnapshot((prev) => ({
+            ...prev,
+            workspaces: prev.workspaces.map((ws) => ({
+              ...ws,
+              tasks: ws.tasks.map((t) =>
+                t.id !== taskId ||
+                t.turns.at(-1)?.id !== turnId ||
+                t.state !== current.state
+                  ? t
+                  : {
+                      ...t,
+                      state: "stop",
+                      turns: t.turns.map((turn) =>
+                        turn.id !== turnId ? turn : { ...turn, state: "stop" },
+                      ),
+                    },
+              ),
+            })),
+          }));
+        }
+        if (waiting) notify("已取消目录等待");
         return true;
       } catch (err) {
         reportError(err);
         return false;
+      } finally {
+        try {
+          await refreshTask(taskId);
+        } catch (err) {
+          reportError(err);
+        } finally {
+          stoppingTurns.current.delete(turnId);
+        }
       }
     },
-    [refreshTask, reportError],
+    [notify, refreshTask, reportError],
   );
 
   useGlobalShortcuts({
@@ -2094,6 +2147,83 @@ export default function App() {
     toggleSettle,
     startRename,
   });
+  const selectingTaskModel = useRef(false);
+  const selectTaskModel = useCallback<ViewProps["selectTaskModel"]>(
+    async (taskId, profileId, model, effort = null) => {
+      if (selectingTaskModel.current) return false;
+      const readTask = () =>
+        snapshotRef.current.workspaces
+          .flatMap((ws) => ws.tasks)
+          .find((task) => task.id === taskId);
+      const selection = (current: Task, requestedModel?: string) => {
+        if (live(current)) throw new Error("运行或排队期间无法切换账号或模型");
+        if (current.state === "closed") throw new Error("会话已关闭，无法切换账号或模型");
+        const snapshot = snapshotRef.current;
+        const profile = snapshot.profiles.find((p) => p.id === profileId);
+        if (!profile) throw new Error("目标账号已移除");
+        const target = accountModelTarget(snapshot, profile, current, requestedModel);
+        if (target.model === undefined) throw new Error(target.reason);
+        return { ...target, account: `${providerNames[profile.provider]} · ${profile.label}` };
+      };
+      selectingTaskModel.current = true;
+      try {
+        const current = readTask();
+        if (!current) throw new Error("请先选择一个会话");
+        const target = selection(current, model);
+        const switchingAccount = current.profile_id !== profileId;
+        if (switchingAccount && carriesContext(current)) {
+          const history = current.turns.length > 0
+            ? "会话的工作目录和分支、任务目标、相关历史消息、工具输入或结果、变更路径及历史引用的文本摘要。历史图片仅提供名称。"
+            : "";
+          const parentContext = current.parent_id
+            ? "下次发送时，目标账号会收到父会话标题、分支，以及相关消息、轮次状态、工具输入或结果和变更路径的摘要。"
+            : "";
+          const followups = current.queue.length
+            ? `本次切换会保留 ${current.queue.length} 条追问。通过目标账号继续会话后，队列可按原顺序执行。`
+            : "";
+          const allowed = await confirm(
+            "切换账号并交接上下文？",
+            `目标账号为 ${target.account}，模型为 ${target.label}。${history ? `下次发送时，Sonnet 将向目标账号提供${history}` : ""}${parentContext}${followups}`,
+            "确认切换",
+          );
+          if (!allowed) return false;
+          const latest = isTauri() ? await desktop.getTask(current.id, 1) : readTask();
+          if (
+            !latest ||
+            latest.turns.at(-1)?.id !== current.turns.at(-1)?.id ||
+            latest.state !== current.state ||
+            latest.profile_id !== current.profile_id ||
+            latest.model !== current.model ||
+            latest.mode !== current.mode ||
+            latest.dir !== current.dir ||
+            latest.parent_id !== current.parent_id ||
+            latest.parent_turn_id !== current.parent_turn_id ||
+            latest.queue.length !== current.queue.length ||
+            latest.queue.some((entry, index) => entry.id !== current.queue[index].id) ||
+            selection(latest, target.model).account !== target.account
+          ) {
+            throw new Error("会话或目标账号已变化，请重新选择");
+          }
+        }
+        await editTask(current.id, {
+          kind: "options",
+          profile_id: profileId,
+          model: target.model,
+          effort,
+          mode: target.mode,
+          dir: current.dir,
+        });
+        if (switchingAccount) notify(`已切换至 ${target.account} · ${target.label}`);
+        return true;
+      } catch (err) {
+        reportError(err);
+        return false;
+      } finally {
+        selectingTaskModel.current = false;
+      }
+    },
+    [confirm, editTask, notify, reportError],
+  );
   const viewProps: ViewProps = {
     snapshot,
     workspace,
@@ -2118,6 +2248,7 @@ export default function App() {
     removeWorkspace,
     syncWorkspaces,
     editTask,
+    selectTaskModel,
     refreshTask,
     editWorkspace,
     updatePreferences:
@@ -2878,57 +3009,6 @@ export default function App() {
     [notify],
   );
 
-  const handleSwitchProfile = useCallback(
-    async (
-      profileId: string,
-      options?: { navigate?: boolean },
-    ): Promise<boolean> => {
-      const currentTask = taskRef.current;
-      if (!currentTask) {
-        notify("请先选择一个会话");
-        return false;
-      }
-      if (live(currentTask)) {
-        notify("运行或排队期间无法切换账号");
-        return false;
-      }
-      const nextProf = snapshotRef.current.profiles.find(
-        (p) => p.id === profileId,
-      );
-      if (!nextProf) return false;
-      if (!supportsMode(nextProf, currentTask.mode)) {
-        notify(unsupportedModeHint(currentTask.mode, nextProf));
-        return false;
-      }
-      const status = accountStatus(nextProf.id);
-      if (isTauri() && status?.state !== "connected") {
-        notify(`目标账号${accountStateLabel(status)}`);
-        return false;
-      }
-      const model = profileModels(nextProf)[0]?.id;
-      if (!model) {
-        notify("目标账号没有可用模型");
-        return false;
-      }
-      try {
-        await editTask(currentTask.id, {
-          kind: "options",
-          profile_id: nextProf.id,
-          model,
-          effort: null,
-          mode: currentTask.mode,
-          dir: currentTask.dir,
-        });
-        if (options?.navigate === true) navigate("work");
-        return true;
-      } catch (err) {
-        reportError(err);
-        return false;
-      }
-    },
-    [editTask, navigate, notify, reportError],
-  );
-
   const terminalCallbacks = useMemo(
     () =>
       isTauri()
@@ -3413,15 +3493,10 @@ export default function App() {
                           (limit) => limit.profile_id === profile.id,
                         ),
                       );
-                      // 单个账号不可选的原因（与 handleSwitchProfile 的检查一致）
-                      const reason =
-                        profile.id === activeProfile?.id || !task
-                          ? null
-                          : !supportsMode(profile, task.mode)
-                            ? unsupportedModeHint(task.mode, profile)
-                            : isTauri() && status?.state !== "connected"
-                              ? `${accountStateLabel(status)}，不能切换`
-                              : null;
+                      const target = task && profile.id !== activeProfile?.id
+                        ? accountModelTarget(snapshot, profile, task)
+                        : null;
+                      const reason = target?.reason;
                       entries.push({
                         label: `${providerNames[profile.provider]} · ${profile.label}`,
                         account: true,
@@ -3436,18 +3511,9 @@ export default function App() {
                             .join(" · "),
                         checked: profile.id === activeProfile?.id,
                         disabled: Boolean(lockReason || reason),
-                        run: async () => {
-                          if (profile.id === activeProfile?.id) return;
-                          if (
-                            task?.turns.length &&
-                            !(await confirm(
-                              "切换账号并交接上下文？",
-                              `下次发送将向 ${providerNames[profile.provider]} · ${profile.label} 提供历史消息、工具结果和引用摘要。`,
-                              "确认切换",
-                            ))
-                          )
-                            return;
-                          await handleSwitchProfile(profile.id);
+                        run: () => {
+                          if (profile.id === activeProfile?.id || !target?.model) return;
+                          return selectTaskModel(task?.id, profile.id, target.model);
                         },
                       });
                     }
@@ -3693,12 +3759,7 @@ export default function App() {
                 {view === "board" && (
                   <BoardView
                     {...viewProps}
-                    onStop={
-                      handleStop as unknown as (
-                        taskId: string,
-                        turnId: string,
-                      ) => Promise<void>
-                    }
+                    onStop={handleStop}
                     onApprove={
                       handleApprove as unknown as (
                         taskId: string,
@@ -3731,7 +3792,6 @@ export default function App() {
                     usageStatus={usageStatus}
                     refreshing={usageRefreshing}
                     onRefresh={refreshUsage}
-                    onSwitchProfile={handleSwitchProfile}
                   />
                 )}
               </Suspense>

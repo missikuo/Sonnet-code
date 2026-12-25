@@ -103,14 +103,7 @@ impl DesktopService {
             .lock()
             .await
             .get(&profile_id)
-            .is_some_and(|windows| {
-                windows.iter().any(|w| {
-                    pool_applies(w.pool_id.as_deref(), model)
-                        && w.remaining_pct == Some(0)
-                        && w.checked_at.is_some_and(|at| now - at <= LIMIT_MAX_AGE)
-                        && w.resets_at.is_none_or(|at| at > now)
-                })
-            })
+            .is_some_and(|windows| windows.iter().any(|w| window_exhausted(w, model, now)))
     }
 
     pub(super) async fn note_context_usage(
@@ -323,11 +316,21 @@ async fn probe_agy(mut command: CommandSpec, profile: &ProviderProfile) -> Resul
 
 fn pool_applies(pool: Option<&str>, model: &str) -> bool {
     match pool {
-        Some("codex" | "claude") => true,
+        Some("codex" | "codex/primary" | "codex/secondary" | "claude") => true,
         Some("gemini" | "gemini-weekly" | "gemini-5h") => model.starts_with("gemini-"),
         Some("3p-weekly" | "3p-5h") => model.starts_with("claude-") || model.starts_with("gpt-"),
         _ => false,
     }
+}
+
+fn window_exhausted(window: &LimitWindow, model: &str, now: DateTime<Utc>) -> bool {
+    pool_applies(window.pool_id.as_deref(), model)
+        && window.error.is_none()
+        && window.remaining_pct == Some(0)
+        && window
+            .checked_at
+            .is_some_and(|at| at <= now && now - at <= LIMIT_MAX_AGE)
+        && window.resets_at.is_none_or(|at| at > now)
 }
 
 #[tokio::test]
@@ -393,6 +396,62 @@ fn exhausted_window_applies_only_to_its_model_pool() {
     assert!(pool_applies(Some("3p-5h"), "claude-sonnet"));
     assert!(!pool_applies(Some("3p-weekly"), "gemini-helium-high"));
     assert!(!pool_applies(None, "gemini-helium-high"));
+}
+
+#[test]
+fn enforcement_requires_a_fresh_known_window_before_reset() {
+    let now = Utc::now();
+    let profile = test_agy_profile(PathBuf::new());
+    for (kind, pool) in [
+        (LimitKind::Session, "gemini-5h"),
+        (LimitKind::Weekly, "gemini-weekly"),
+    ] {
+        let window = window(
+            &profile,
+            now,
+            kind,
+            pool,
+            String::new(),
+            0.0,
+            Some(now + chrono::Duration::minutes(30)),
+        );
+        let exhausted = |window: &LimitWindow, at| window_exhausted(window, "gemini-fixture", at);
+        assert!(exhausted(&window, now));
+        assert!(!window_exhausted(&window, "claude-fixture", now));
+        assert!(!exhausted(&window, now - chrono::Duration::seconds(1)));
+        assert!(!exhausted(
+            &window,
+            now + LIMIT_MAX_AGE + chrono::Duration::seconds(1)
+        ));
+        assert!(!exhausted(
+            &LimitWindow {
+                resets_at: Some(now),
+                ..window.clone()
+            },
+            now
+        ));
+        assert!(!exhausted(
+            &LimitWindow {
+                remaining_pct: None,
+                ..window.clone()
+            },
+            now
+        ));
+        assert!(!exhausted(
+            &LimitWindow {
+                checked_at: None,
+                ..window.clone()
+            },
+            now
+        ));
+        assert!(!exhausted(
+            &LimitWindow {
+                error: Some("probe".into()),
+                ..window
+            },
+            now
+        ));
+    }
 }
 
 fn source(provider: Provider) -> &'static str {

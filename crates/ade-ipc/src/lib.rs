@@ -280,6 +280,18 @@ pub mod commands {
     }
 
     #[tauri::command]
+    pub async fn cancel_waiting_turn(
+        service: State<'_, DesktopService>,
+        task_id: Uuid,
+        turn_id: Uuid,
+    ) -> Result<(), String> {
+        service
+            .cancel_waiting_turn(task_id, turn_id)
+            .await
+            .map_err(err)
+    }
+
+    #[tauri::command]
     pub async fn decide_approval(
         service: State<'_, DesktopService>,
         task_id: Uuid,

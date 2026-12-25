@@ -25,6 +25,7 @@ export interface WorkbenchCallbacks {
   onStop?: (
     taskId: string,
     turnId: string,
+    waiting?: boolean,
   ) => Promise<boolean | void> | boolean | void;
   onRollback?: (
     taskId: string,

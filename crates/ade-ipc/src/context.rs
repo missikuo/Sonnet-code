@@ -130,11 +130,19 @@ impl DesktopService {
             return Ok(());
         }
         ensure!(refs.len() <= 16, "一次最多发送 16 个引用");
-        let (ws, _, root) = self.resolve_task_root(id, true).await?;
+        let source = if refs
+            .iter()
+            .any(|reference| !matches!(reference, Reference::Attachment { .. }))
+        {
+            Some(self.resolve_task_root(id, true).await?)
+        } else {
+            None
+        };
         let mut total = 0;
         for r in refs {
             let (name, bytes) = match r {
                 Reference::Note { id } => {
+                    let (ws, _, _) = source.as_ref().context("缺少引用所在工作区")?;
                     let note = ws
                         .notes
                         .iter()
@@ -146,6 +154,7 @@ impl DesktopService {
                     )
                 }
                 Reference::File { path } => {
+                    let (_, _, root) = source.as_ref().context("缺少引用所在目录")?;
                     let full = if path.is_absolute() {
                         let candidate = path.canonicalize().context("所选文件不可访问")?;
                         let allowed = candidate.starts_with(root.canonicalize()?)
@@ -160,12 +169,12 @@ impl DesktopService {
                             "请通过文件选择器明确授权外部文件"
                         );
                         if let Ok(rel) = candidate.strip_prefix(root.canonicalize()?) {
-                            resolve_safe_file(&root, &rel.to_string_lossy())?
+                            resolve_safe_file(root, &rel.to_string_lossy())?
                         } else {
                             candidate
                         }
                     } else {
-                        resolve_safe_file(&root, &path.to_string_lossy())?
+                        resolve_safe_file(root, &path.to_string_lossy())?
                     };
                     let file = tokio::fs::File::open(&full)
                         .await

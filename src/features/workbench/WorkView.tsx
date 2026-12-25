@@ -1,11 +1,11 @@
 import { isTauri } from "@tauri-apps/api/core";
 import {quote} from "../../ipc/excerpts";
-import { profileModels, useProfileStatuses } from "../../ipc/accounts";
+import { useProfileStatuses } from "../../ipc/accounts";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, stepAnimKind, useDocumentVisible } from "../../components/visual";
 import type { ApprovalMode, Reference, Task, TaskDir, Turn } from "../../ipc";
-import { live, providerNames, type MenuEntry } from "../context";
+import { live, operationAccountMismatch, providerNames, type MenuEntry } from "../context";
 import { CodeSplit } from "./CodeSplit";
 import { BranchPicker } from "./BranchPicker";
 import { Composer } from "./Composer";
@@ -29,7 +29,7 @@ import {
   isNewTask,
   isOverlayOpen,
   isProfileExhausted,
-  profileRemainingPct,
+  accountModelTarget,
   supportsMode,
   resolveActiveModel,
 } from "./utils";
@@ -415,7 +415,7 @@ export function WorkView(props: WorkbenchProps) {
     if (!task) return;
     const lastTurn = task.turns[task.turns.length - 1];
     if (!lastTurn) return;
-    void invokeStopTurn(props, task.id, lastTurn.id).catch(props.reportError);
+    void invokeStopTurn(props, task.id, lastTurn.id, task.state === "wait").catch(props.reportError);
   }, [props, task]);
 
   const handleSendPrompt = useCallback(
@@ -503,6 +503,10 @@ export function WorkView(props: WorkbenchProps) {
   const handleRetryPrompt = useCallback(
     async (original:Turn) => {
       if (!task) return;
+      if (task.profile_id !== original.profile_id) {
+        props.reportError(operationAccountMismatch);
+        return;
+      }
       const profile = findProfile(snapshot, original.profile_id);
       if (!profile) {
         props.notify("请先在设置中配置账号");
@@ -698,12 +702,17 @@ export function WorkView(props: WorkbenchProps) {
   const activeTask: Task = task!;
   const activeProfile = findProfile(snapshot, activeTask.profile_id);
   const quotaExhausted = isProfileExhausted(snapshot, activeTask.profile_id, activeTask.model);
-  const alternativeProfile = snapshot.profiles.find((p) => {
-    if (p.id === activeTask.profile_id || !supportsMode(p, activeTask.mode)) return false;
-    if (!profileModels(p).length || accountStatuses[p.id]?.state !== "connected") return false;
-    const rem = profileRemainingPct(snapshot, p.id);
-    return rem === null || rem > 0;
-  });
+  let alternative: { profile: NonNullable<typeof activeProfile>; model: string } | undefined;
+  if (quotaExhausted && !live(activeTask) && activeTask.state !== "closed") {
+    for (const profile of snapshot.profiles) {
+      if (profile.id === activeTask.profile_id) continue;
+      const target = accountModelTarget(snapshot, profile, activeTask);
+      if (target.model !== undefined) {
+        alternative = { profile, model: target.model };
+        break;
+      }
+    }
+  }
   const lastTurn = activeTask.turns[activeTask.turns.length - 1];
   const elapsedSeconds = getElapsedSeconds(activeTask, nowMs);
   const errText = lastTurn?.error ?? "";
@@ -733,28 +742,11 @@ export function WorkView(props: WorkbenchProps) {
       key: `quota:${activeProfile.id}`,
       tone: "warn",
       icon: "info",
-      text: `${providerNames[activeProfile.provider]} · ${activeProfile.label} 额度已用尽，Sonnet 不会自动切换账号。`,
-      action: alternativeProfile
+      text: `${providerNames[activeProfile.provider]} · ${activeProfile.label} 的当前模型额度已用尽。`,
+      action: alternative
         ? {
-            label: `换到 ${providerNames[alternativeProfile.provider]} · ${alternativeProfile.label}`,
-            run: async () => {
-              if(!await props.confirm("切换账号并交接上下文？","下次发送将向新账号提供历史消息、变更路径、工具结果和引用的文本摘要。","确认切换"))return;
-              void props
-                .editTask(activeTask.id, {
-                  kind: "options",
-                  profile_id: alternativeProfile.id,
-                  model: profileModels(alternativeProfile)[0]?.id ?? null,
-                  effort: null,
-                  mode: activeTask.mode,
-                  dir: activeTask.dir,
-                })
-                .then(() =>
-                  props.notify(
-                    `已切换到 ${providerNames[alternativeProfile.provider]} · ${alternativeProfile.label}`,
-                  ),
-                )
-                .catch(props.reportError);
-            },
+            label: `换到 ${providerNames[alternative.profile.provider]} · ${alternative.profile.label}`,
+            run: () => void props.selectTaskModel(activeTask.id, alternative.profile.id, alternative.model),
           }
         : {
             label: "账号与额度",

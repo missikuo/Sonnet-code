@@ -367,22 +367,36 @@ async fn native_handoff_roundtrip() -> Result<()> {
     let mut sessions = Vec::new();
     for (profile, prompt) in rounds {
         let is_codex = profile.provider == Provider::Codex;
+        let model = if is_codex {
+            codex_model.clone()
+        } else {
+            target_model.clone()
+        };
+        let mode = if is_codex {
+            ApprovalMode::ReadOnly
+        } else {
+            target_mode
+        };
+        let effort = native_effort(profile.provider, "medium");
+        svc.edit_task(
+            task.id,
+            TaskEdit::Options {
+                profile_id: Some(profile.id),
+                model: Some(model.clone()),
+                effort: effort.clone(),
+                mode,
+                dir: TaskDir::Current,
+            },
+        )
+        .await?;
         svc.send_prompt(SendInput {
             task_id: task.id,
             profile_id: profile.id,
             prompt,
             refs: Vec::new(),
-            model: if is_codex {
-                codex_model.clone()
-            } else {
-                target_model.clone()
-            },
-            effort: native_effort(profile.provider, "medium"),
-            mode: if is_codex {
-                ApprovalMode::ReadOnly
-            } else {
-                target_mode
-            },
+            model,
+            effort,
+            mode,
             dir: TaskDir::Current,
             conflict: None,
         })

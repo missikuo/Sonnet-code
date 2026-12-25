@@ -32,7 +32,7 @@ import "../../styles/pages.css";
 import "./board.css";
 
 export interface BoardViewProps extends ViewProps {
-  onStop?: (taskId: string, turnId: string) => Promise<boolean | void>;
+  onStop?: (taskId: string, turnId: string, waiting: boolean) => Promise<boolean>;
   onApprove?: (
     taskId: string,
     turnId: string,
@@ -127,7 +127,6 @@ export function BoardView(props: BoardViewProps): JSX.Element {
     workspace,
     openTask,
     newTask,
-    editTask,
     send,
     taskMenu,
     onStop,
@@ -354,23 +353,6 @@ export function BoardView(props: BoardViewProps): JSX.Element {
       e.stopPropagation();
       if (busyRef.current === task.id) return;
 
-      // Cancel queued prompt directly for waiting tasks instead of invoking stop_turn
-      if (task.state === "wait" && task.queue.length > 0) {
-        setBusy(task.id);
-        try {
-          await editTask(task.id, {
-            kind: "remove_queued",
-            id: task.queue[0].id,
-          });
-          notify("已取消排队");
-        } catch (err) {
-          reportError(err);
-        } finally {
-          setBusy(null);
-        }
-        return;
-      }
-
       const turn = lastTurnOf(task);
       if (!onStop || !turn) {
         openTask(task.id, "work");
@@ -378,18 +360,16 @@ export function BoardView(props: BoardViewProps): JSX.Element {
       }
       setBusy(task.id);
       try {
-        const result = await onStop(task.id, turn.id);
-        if (result === false) {
-          return;
+        if (await onStop(task.id, turn.id, task.state === "wait") && task.state !== "wait") {
+          notify("已请求停止");
         }
-        notify(task.state === "wait" ? "已取消排队" : "已停止任务");
       } catch (err) {
         reportError(err);
       } finally {
         setBusy(null);
       }
     },
-    [editTask, notify, onStop, openTask, reportError, setBusy],
+    [notify, onStop, openTask, reportError, setBusy],
   );
 
   const handleRetry = useCallback(
@@ -597,7 +577,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               disabled={isBusy}
               onClick={(e) => void handleStop(e, task)}
             >
-              {task.state === "wait" ? "取消排队" : "停止"}
+              {task.state === "wait" ? "取消目录等待" : "停止"}
             </button>
           )}
 
