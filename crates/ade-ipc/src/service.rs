@@ -1354,6 +1354,7 @@ impl DesktopService {
                 mode,
                 dir,
             } => {
+                let _guard = self.inner.git_mutations.lock().await;
                 let task = self.inner.store.task(task_id).await?;
                 ensure!(!task.state.is_live(), "运行或排队期间无法更改会话选项");
                 if let Some(id) = profile_id {

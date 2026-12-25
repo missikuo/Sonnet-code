@@ -103,6 +103,12 @@ export interface ViewProps {
   /** 重新读取项目列表（导入会话或按路径添加项目之后） */
   syncWorkspaces?: () => Promise<void>;
   editTask: (id: string, edit: TaskEdit) => Promise<void>;
+  selectTaskModel: (
+    taskId: string | undefined,
+    profileId: string,
+    model?: string,
+    effort?: string | null,
+  ) => Promise<boolean>;
   refreshTask: (id: string) => Promise<void>;
   /** targetWorkspaceId 省略时作用于当前项目 */
   editWorkspace: (edit: WorkspaceEdit, targetWorkspaceId?: string) => Promise<void>;

@@ -39,7 +39,8 @@ import {
   SLASH_COMMANDS,
   asBoolOrVoid,
   collectKnownFiles,
-  findLimitsForProfile,
+  accountModelBlockReason,
+  modelQuotaBlockReason,
   findProfile,
   limitLevelClass,
   nextApprovalMode,
@@ -84,7 +85,7 @@ interface ComposerProps {
   }) => void;
 }
 
-type PickModel = (profileId: string, model: string, opts?: { quiet?: boolean }) => void | Promise<unknown>;
+type PickModel = (profileId: string, model: string) => Promise<boolean>;
 
 /**
  * 打开 Codex 式模型选择器（components/ui/ModelPicker）。
@@ -93,7 +94,6 @@ type PickModel = (profileId: string, model: string, opts?: { quiet?: boolean }) 
  */
 function openModelPickerMenu(
   wb: WorkbenchProps,
-  task: Task | null,
   anchor: HTMLElement,
   opts: {
     activeProfileId: string | null;
@@ -105,7 +105,7 @@ function openModelPickerMenu(
   },
 ) {
   wb.menu(anchor, (snapshot) => [
-    { label: "选择模型", modelPicker: buildModelPicker(wb, snapshot, task, opts) },
+    { label: "选择模型", modelPicker: buildModelPicker(wb, snapshot, opts) },
   ]);
 }
 
@@ -133,23 +133,16 @@ const toPickerEfforts = (levels: { value: string }[]): ModelPickerEffort[] =>
 function buildModelPicker(
   wb: WorkbenchProps,
   snapshot: WorkbenchProps["snapshot"],
-  task: Task | null,
-  opts: Parameters<typeof openModelPickerMenu>[3],
+  opts: Parameters<typeof openModelPickerMenu>[2],
 ): ModelPickerData {
   const { activeProfileId, activeModel, activeEffort, mode } = opts;
   const all = new Map<string, ModelPickerItem>();
   const sections: ModelPickerSection[] = [];
   for (const profile of snapshot.profiles) {
     const isActive = profile.id === activeProfileId;
-    const quota = profileRemainingPct(snapshot, profile.id, isActive ? activeModel : undefined);
+    const quota = isActive ? profileRemainingPct(snapshot, profile.id, activeModel) : null;
     const status = accountStatus(profile.id);
-    const blocked = isTauri() && status?.state !== "connected";
-    const compatible = supportsMode(profile, mode);
-    const resetsAt = findLimitsForProfile(snapshot, profile.id).session?.resets_at ?? null;
-    const exhaustedReason = resetsAt
-      ? `额度已用完，${new Date(resetsAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 恢复`
-      : "额度已用完";
-    const accountReason = blocked ? accountStateLabel(status) : !compatible ? unsupportedModeHint(mode) : quota === 0 ? exhaustedReason : undefined;
+    const accountReason = accountModelBlockReason(profile, mode);
 
     // 按基础模型合并：档位写在模型名里的变体并成一行
     const groups = new Map<string, { label: string; variants: { id: string; effort: ReasoningEffort | null }[]; known: { value: string }[] }>();
@@ -169,41 +162,30 @@ function buildModelPicker(
       const selected = current !== undefined;
       const first = group.variants[0].id;
       const caps = status?.models?.find((item) => item.id === (current?.id ?? first));
-      const modelQuota = profile.provider === "antigravity" ? profileRemainingPct(snapshot, profile.id, first) : null;
       const sorted = [...group.variants].sort((a, b) => EFFORT_ORDER.indexOf(a.effort!) - EFFORT_ORDER.indexOf(b.effort!));
       const key = `${profile.id}:${base}`;
       // 切到这个模型时用哪个变体：沿用当前档位（若该模型有这一档），否则用提供方列出的第一个
       const wanted = current?.effort ?? splitEffortVariant(activeModel ?? "")?.effort ?? activeEffort;
       const target = variantBased ? (group.variants.find((v) => v.effort === wanted)?.id ?? first) : first;
+      const reason = accountReason ?? modelQuotaBlockReason(snapshot, profile.id, target);
       const item: ModelPickerItem = {
         key,
         label: group.label,
         logo: <ProviderLogo provider={profile.provider} size={14} />,
         description: caps?.context_window ? `上下文 ${fmtContextWindow(caps.context_window)}` : undefined,
-        disabled: accountReason !== undefined || modelQuota === 0,
-        reason: accountReason ?? (modelQuota === 0 ? exhaustedReason : undefined),
+        disabled: reason !== undefined,
+        reason,
         selected,
         efforts: variantBased ? toPickerEfforts(sorted.map((v) => ({ value: v.effort! }))) : toPickerEfforts(group.known),
         effort: selected ? (variantBased ? current!.effort : activeEffort) : null,
         allowDefault: !variantBased,
         pick: async () => {
-          if (
-            task?.turns.length &&
-            task.profile_id !== profile.id &&
-            !(await wb.confirm(
-              "切换账号并交接上下文？",
-              "下次发送时，将向 " + profile.label + " 提供任务目标、相关历史消息、工具结果、变更路径和引用的文本摘要。历史图片仅传递名称。",
-              "确认切换",
-            ))
-          )
-            return;
-          pushRecent(key);
-          await opts.onPick(profile.id, target);
+          if (await opts.onPick(profile.id, target)) pushRecent(key);
         },
         setEffort: variantBased
           ? (effort) => {
               const id = group.variants.find((v) => v.effort === effort)?.id;
-              return id ? opts.onPick(profile.id, id, { quiet: true }) : undefined;
+              return id ? opts.onPick(profile.id, id) : undefined;
             }
           : (effort) => opts.onEffort(effort),
       };
@@ -217,7 +199,7 @@ function buildModelPicker(
       quotaLevel: limitLevelClass(quota),
       reason: accountReason,
       items,
-      empty: items.length ? undefined : blocked ? accountStateLabel(status) : "没有可用模型",
+      empty: items.length ? undefined : accountReason ?? "没有可用模型",
     });
   }
   // 最近使用不含当前模型（它在自己的分组里已打勾），没有别的就不显示这一组
@@ -607,46 +589,31 @@ export function Composer({
   );
 
   const applyModelChoice = useCallback(
-    async (profileId: string, nextModel: string, pickOpts?: { quiet?: boolean }) => {
-      const nextProf = findProfile(wb.snapshot, profileId);
-      if (!nextProf || !supportsMode(nextProf, pickerMode)) return;
+    async (profileId: string, nextModel: string): Promise<boolean> => {
+      const nextProfile = findProfile(wb.snapshot, profileId);
+      if (!nextProfile) return false;
       const available = statuses[profileId]?.models?.find((item) => item.id === nextModel);
       const nextEffort = normalizeEffortForModel(
-        nextProf?.provider,
+        nextProfile.provider,
         nextModel,
         rawEffort,
         available?.efforts,
       );
-      if (onOptionsChange) {
-        onOptionsChange({
-          profile_id: profileId,
-          model: nextModel,
-          effort: nextEffort,
-          mode,
-        });
+      if (task) return wb.selectTaskModel(task.id, profileId, nextModel, nextEffort);
+
+      const reason = accountModelBlockReason(nextProfile, pickerMode) ??
+        modelQuotaBlockReason(wb.snapshot, profileId, nextModel);
+      if (reason || !onOptionsChange) {
+        wb.notify(reason ?? "请先选择一个项目或新建会话");
+        return false;
       }
-      if (!task) {
-        if (!onOptionsChange) {
-          wb.notify("请先选择一个项目或新建会话");
-        }
-        return;
-      }
-      try {
-        await wb.editTask(task.id, {
-          kind: "options",
-          profile_id: profileId,
-          model: nextModel,
-          effort: nextEffort,
-          mode: task.mode,
-          dir: task.dir,
-        });
-        // 只换推理档位（档位写在模型名里的同一基础模型）时不提示交接
-        if (!pickOpts?.quiet && task.turns.length > 0 && (task.profile_id !== profileId || task.model !== nextModel)) {
-          wb.notify(`已切换至 ${nextModel}，下次发送将自动交接上下文`);
-        }
-      } catch (err) {
-        wb.reportError(err);
-      }
+      onOptionsChange({
+        profile_id: profileId,
+        model: nextModel,
+        effort: nextEffort,
+        mode,
+      });
+      return true;
     },
     [mode, onOptionsChange, pickerMode, rawEffort, statuses, task, wb],
   );
@@ -1237,7 +1204,7 @@ export function Composer({
           aria-haspopup="dialog"
           data-tip={isRunning ? "运行中不能切换模型" : `${profile?.label ?? "选择账号"} · ${triggerModel || "切换模型"}${triggerEffort ? ` · 推理 ${triggerEffortTitle}` : ""}`}
           onClick={(e) => {
-            openModelPickerMenu(wb, task, e.currentTarget, {
+            openModelPickerMenu(wb, e.currentTarget, {
               activeProfileId: profile?.id ?? null,
               activeModel: model || null,
               activeEffort: effort,

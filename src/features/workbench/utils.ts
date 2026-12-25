@@ -1,4 +1,4 @@
-import { profileModels } from "../../ipc/accounts";
+import { accountStateLabel, accountStatus, profileModels } from "../../ipc/accounts";
 import { isTauri } from "@tauri-apps/api/core";
 import type {
   ApprovalMode,
@@ -187,19 +187,53 @@ export const findProfile = (
   return null;
 };
 
+const LIMIT_MAX_AGE_MS = 10 * 60_000;
+
+export function limitExpiresAt(limit: LimitWindow): number {
+  if (limit.error || limit.remaining_pct == null) return NaN;
+  const measured = Date.parse(limit.checked_at ?? "");
+  const reset = limit.resets_at ? Date.parse(limit.resets_at) : Infinity;
+  return Math.min(measured + LIMIT_MAX_AGE_MS + 1, reset);
+}
+
+function effectiveLimit(limit: LimitWindow, now: number): boolean {
+  return Date.parse(limit.checked_at ?? "") <= now && limitExpiresAt(limit) > now;
+}
+
+function modelLimits(
+  snapshot: DesktopSnapshot,
+  profileId: string | null,
+  model?: string | null,
+): LimitWindow[] {
+  if (!profileId || !model) return [];
+  const now = Date.now();
+  return snapshot.limits.filter((limit) => {
+    if (limit.profile_id !== profileId || !effectiveLimit(limit, now)) return false;
+    switch (limit.pool_id) {
+      case "codex":
+      case "codex/primary":
+      case "codex/secondary":
+      case "claude":
+        return true;
+      case "gemini":
+      case "gemini-weekly":
+      case "gemini-5h":
+        return model.startsWith("gemini-");
+      case "3p-weekly":
+      case "3p-5h":
+        return /^(claude|gpt)-/.test(model);
+      default:
+        return false;
+    }
+  });
+}
+
 export const findLimitsForProfile = (
   snapshot: DesktopSnapshot,
   profileId: string | null,
   model?: string | null,
 ): { session: LimitWindow | null; weekly: LimitWindow | null } => {
-  if (!profileId) return { session: null, weekly: null };
-  const limits = snapshot.limits.filter(limit => {
-    if (limit.profile_id !== profileId) return false;
-    if (!model) return true;
-    if (limit.pool_id?.startsWith("gemini-")) return model.startsWith("gemini-");
-    if (limit.pool_id?.startsWith("3p-")) return /^(claude|gpt)-/.test(model);
-    return true;
-  });
+  const limits = modelLimits(snapshot, profileId, model);
   const session = limits.find(limit => limit.kind === "session") ?? null;
   const weekly = limits.find(limit => limit.kind === "weekly") ?? null;
   return { session, weekly };
@@ -210,13 +244,54 @@ export const profileRemainingPct = (
   profileId: string,
   model?: string | null,
 ): number | null => {
-  const { session, weekly } = findLimitsForProfile(snapshot, profileId, model);
-  const vals = [session?.remaining_pct, weekly?.remaining_pct].filter(
-    (v): v is number => typeof v === "number",
-  );
+  const vals = modelLimits(snapshot, profileId, model).map((limit) => limit.remaining_pct!);
   if (vals.length === 0) return null;
   return Math.min(...vals);
 };
+
+export function modelQuotaBlockReason(
+  snapshot: DesktopSnapshot,
+  profileId: string,
+  model: string,
+): string | undefined {
+  const depleted = modelLimits(snapshot, profileId, model).filter((limit) => limit.remaining_pct === 0);
+  if (!depleted.length) return;
+  const reset = depleted.every((limit) => limit.resets_at)
+    ? new Date(Math.max(...depleted.map((limit) => Date.parse(limit.resets_at!))))
+    : null;
+  return reset
+    ? `额度已用完，${reset.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 恢复`
+    : "额度已用完";
+}
+
+export function accountModelBlockReason(profile: ProviderProfile, mode: ApprovalMode) {
+  if (!supportsMode(profile, mode)) return unsupportedModeHint(mode, profile);
+  const status = accountStatus(profile.id);
+  if (isTauri() && status?.state !== "connected") return accountStateLabel(status);
+}
+
+export function accountModelTarget(
+  snapshot: DesktopSnapshot,
+  profile: ProviderProfile,
+  mode: ApprovalMode,
+  requestedModel?: string,
+): { model: string; label: string; reason?: never } | { model?: never; reason: string } {
+  const blocked = accountModelBlockReason(profile, mode);
+  if (blocked) return { reason: blocked };
+  const models = profileModels(profile);
+  const target = requestedModel === undefined
+    ? models.find(({ id }) => !modelQuotaBlockReason(snapshot, profile.id, id))
+    : models.find(({ id }) => id === requestedModel);
+  if (!target) {
+    return {
+      reason: models.length && requestedModel === undefined
+        ? "此账号的可选模型额度均已用完"
+        : "目标账号没有所选模型",
+    };
+  }
+  const reason = modelQuotaBlockReason(snapshot, profile.id, target.id);
+  return reason ? { reason } : { model: target.id, label: target.label };
+}
 
 /**
  * 账号剩余额度的一行中文摘要：「5 小时 72% · 本周 58%」。
@@ -224,7 +299,8 @@ export const profileRemainingPct = (
  * 用后端标签的池名区分，如「Gemini 5 小时 80%」。
  */
 export const limitSummary = (limits: LimitWindow[]): string => {
-  const known = limits.filter((limit) => typeof limit.remaining_pct === "number");
+  const now = Date.now();
+  const known = limits.filter((limit) => effectiveLimit(limit, now));
   const name = (limit: LimitWindow) =>
     limit.kind === "session" ? "5 小时" : limit.kind === "weekly" ? "本周" : (limit.label?.split(" · ").at(-1) ?? "额度");
   return known
