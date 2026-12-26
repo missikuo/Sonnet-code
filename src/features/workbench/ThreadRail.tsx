@@ -85,14 +85,20 @@ export function ThreadRail({ turns, threadRef, virtualizer, onJump }: ThreadRail
     const el = threadRef.current;
     if (!el) return;
     onJump?.();
-    if (virtualizer) {
-      virtualizer.scrollToIndex(index, { align: "start" });
-      return;
-    }
-    const node = el.querySelector<HTMLElement>(`[data-turn="${index}"]`);
-    if (!node) return;
-    const offset = node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
-    el.scrollTo({ top: Math.max(0, offset - 8), behavior: "smooth" });
+    requestAnimationFrame(() => {
+      if (threadRef.current !== el) return;
+      if (virtualizer) {
+        virtualizer.scrollToIndex(index, { align: "start" });
+        return;
+      }
+      const node = el.querySelector<HTMLElement>(`[data-turn="${index}"]`);
+      if (!node) return;
+      const offset = node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+      el.scrollTo({
+        top: Math.max(0, offset - 8),
+        behavior: document.documentElement.classList.contains("nomotion") ? "instant" : "smooth",
+      });
+    });
   };
 
   const hovered = hover ? turns[hover.index] : null;

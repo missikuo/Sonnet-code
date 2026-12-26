@@ -10,6 +10,7 @@
 }
 
 .app {
+  --sidebar-title-offset: calc(var(--space-3) + var(--ib-size) + var(--space-1));
   --main-min: 534px;
   --insp-limit: calc(100vw - var(--main-min) - 222px);
   --side-limit: calc(100vw - var(--main-min) - var(--iw, 0px));
@@ -70,11 +71,14 @@ header {
 .app[data-sidebar="overlay"] .mainc {
   margin-left: var(--shell-gap);
 }
-.app[data-sidebar="overlay"] header .sbopen {
-  display: inline-grid;
+.sidebar-toggle {
+  position: absolute;
+  top: calc(var(--shell-gap) + (var(--titlebar-h) - var(--ib-size)) / 2);
+  left: calc(var(--shell-gap) + var(--space-3));
+  -webkit-app-region: no-drag;
 }
-.app[data-sidebar="overlay"] .focus-toggle {
-  display: none;
+.app > .sidebar-toggle {
+  z-index: var(--z-resizer);
 }
 .drawer-shade {
   position: absolute;
@@ -92,6 +96,10 @@ header {
   background: var(--content);
   box-shadow: var(--shadow-pop);
   z-index: var(--z-drawer);
+}
+.side[role="dialog"] .sbh {
+  margin-top: var(--shell-gap);
+  padding-left: calc(var(--shell-gap) + var(--sidebar-title-offset));
 }
 .side[role="dialog"] .sl {
   mask-image: none;

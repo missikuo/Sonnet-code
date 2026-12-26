@@ -195,9 +195,13 @@ html[data-window-glass="on"] #root {
 /* 窄窗下背景主体与文字重叠更密，主卡稍微抬升不透明度以稳住阅读对比度 */
 @media (max-width: 640px) {
   [data-glass="on"] .app[data-bg="illustration"] .mainc {
-    background: color-mix(in srgb, var(--content) 70%, transparent);
+    background: var(--main-glass-narrow-illus);
   }
   [data-glass="on"] .app[data-bg="ascii"] .mainc {
-    background: color-mix(in srgb, var(--content) 74%, transparent);
+    background: var(--main-glass-narrow-ascii);
   }
+}
+
+[data-glass="on"] .app:is([data-bg="illustration"], [data-bg="ascii"]) .mainc:has(#v-work.show) {
+  background: var(--main-glass-reading);
 }

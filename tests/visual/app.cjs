@@ -56,7 +56,7 @@ async function checkLayout(page, width) {
       }))
     const sideStyle = getComputedStyle(document.querySelector('#side'))
     const qaStyle = getComputedStyle(document.querySelector('.side .field.qa'))
-    const actNavStyle = getComputedStyle(document.querySelector('.nav button.act') || document.querySelector('.nav button'))
+    const actNavStyle = getComputedStyle(document.querySelector('.nav button[aria-current="page"]') || document.querySelector('.nav button'))
     return {
       header: rect('header'),
       side: rect('#side'),
@@ -226,10 +226,10 @@ async function main() {
 
     await page.setViewportSize({ width: 1440, height: 900 })
     // Collapse & expand sidebar + QA capsule & Ctrl K
-    await page.locator('#side button[aria-label="收起侧边栏"]').click()
+    await page.getByRole('button', { name: '收起侧边栏' }).click()
     assert.equal(await page.locator('#side').isVisible(), false)
     assert.equal((await page.locator('header').boundingBox()).x, 0)
-    await page.locator('header .sbopen').click()
+    await page.getByRole('button', { name: '展开侧边栏' }).click()
     assert.equal((await page.locator('#side').boundingBox()).x, 8)
     await page.locator('.side .field.qa').click()
     await page.locator('.pal.show').waitFor({ state: 'visible' })

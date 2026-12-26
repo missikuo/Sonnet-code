@@ -359,7 +359,7 @@ async function run() {
       if (c.view === "session" || c.view === "session-insp") {
         const sess = p.locator('#slist .sess[data-task-id$="0101"]').first();
         if (!(await sess.isVisible())) {
-          await p.locator("header .sbopen").click();
+          await p.getByRole("button", { name: "展开侧边栏" }).click();
         }
         await sess.click();
         if (c.view === "session-insp") {
@@ -368,7 +368,7 @@ async function run() {
       } else if (c.view === "new") {
         const newBtn = p.locator('.nav button[aria-label="新任务"]');
         if (!(await newBtn.isVisible())) {
-          await p.locator("header .sbopen").click();
+          await p.getByRole("button", { name: "展开侧边栏" }).click();
         }
         await newBtn.click();
         await p.locator("#v-new.show").waitFor({ state: "visible" });
@@ -380,7 +380,7 @@ async function run() {
       } else if (c.view === "settings-illus") {
         const gear = p.locator(".sfoot-bar .gearb");
         if (!(await gear.isVisible())) {
-          await p.locator("header .sbopen").click();
+          await p.getByRole("button", { name: "展开侧边栏" }).click();
         }
         await gear.click();
         await p.locator(".set-nav-item", { hasText: "外观" }).click();

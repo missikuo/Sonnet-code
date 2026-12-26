@@ -27,7 +27,7 @@ export function useSidebar(blocked: boolean, hasPane: boolean) {
     const opener = trigger.current;
     const inspector = document.getElementById("insp");
     if (inspector) inspector.inert = true;
-    panel.current?.querySelector<HTMLButtonElement>(".sbh button")?.focus();
+    panel.current?.querySelector<HTMLButtonElement>(".sidebar-toggle")?.focus();
     return () => {
       if (inspector) inspector.inert = false;
       opener?.focus({ preventScroll: true });

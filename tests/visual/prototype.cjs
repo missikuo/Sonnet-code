@@ -81,7 +81,7 @@ async function scene(page, width, theme) {
     await page.locator('#side [data-act="focus"]').click();
     assert.equal(await page.locator("#side").isVisible(), false);
     assert.equal((await page.locator("header").boundingBox()).x, 0);
-    await page.locator("header .sbopen").click();
+    await page.getByRole("button", { name: "展开侧边栏" }).click();
     assert.deepEqual(await page.locator("#side").boundingBox(), metrics["#side"]);
     await page.locator(".sz-head").click();
     const expanded = await page.locator("#szone").boundingBox();

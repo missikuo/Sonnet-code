@@ -2,7 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import {quote} from "../../ipc/excerpts";
 import { useProfileStatuses } from "../../ipc/accounts";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, Loader, stepAnimKind, useDocumentVisible } from "../../components/visual";
 import type { ApprovalMode, Reference, Task, TaskDir, Turn } from "../../ipc";
 import { live, operationAccountMismatch, providerNames, type MenuEntry } from "../context";
@@ -38,6 +38,16 @@ import { durationMs } from "../../styles/tokens";
 import "./workbench.css";
 
 const VIRTUALIZE_THRESHOLD = 20;
+const LEAVE_LATEST_DISTANCE = 48;
+const REACH_LATEST_DISTANCE = 2;
+
+function threadPosition(el: HTMLDivElement) {
+  return { top: el.scrollTop, end: el.scrollHeight - el.clientHeight };
+}
+
+function keepsComposerOpen(target: EventTarget | null) {
+  return target instanceof Element && target.closest("[data-composer-focus]") !== null;
+}
 
 interface PendingSend {
   delivery?:"queue"|"steer"|"interrupt";
@@ -86,12 +96,14 @@ export function WorkView(props: WorkbenchProps) {
   const [showJump, setShowJump] = useState(false);
   const [autoCollapse] = useAutoCollapse();
   const [composerFocused, setComposerFocused] = useState(false);
-  const [compCollapsed, setCompCollapsed] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const compCollapsed = autoCollapse && showJump && !composerFocused && task?.kind !== "subagent";
 
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
+  const virtualListRef = useRef<HTMLDivElement | null>(null);
   const pinnedBottomRef = useRef(true);
+  const threadPositionRef = useRef<ReturnType<typeof threadPosition> | null>(null);
   const prevTaskIdRef = useRef<string | null>(task?.id ?? null);
   const autoFocusedTaskRef = useRef<string | null>(null);
   const prevTurnsLenRef = useRef<number>(task?.turns.length ?? 0);
@@ -155,19 +167,19 @@ export function WorkView(props: WorkbenchProps) {
       pinnedBottomRef.current = true;
       prevTurnsLenRef.current = task?.turns.length ?? 0;
       setShowJump(false);
-      setCompCollapsed(false);
     }
   }, [flushDraftSave, task?.draft, task?.id, task?.refs, task?.turns.length]);
 
   // Restore composer focus & saved caret whenever opening a session that has a draft
   useEffect(() => {
-    if (!task) return;
-    if (autoFocusedTaskRef.current === task.id) return;
-    const hasDraft = task.draft.trim().length > 0 || task.refs.length > 0;
-    if (!hasDraft) return;
-    autoFocusedTaskRef.current = task.id;
+    if (!task || autoFocusedTaskRef.current === task.id) return;
     const taskId = task.id;
+    if (!task.draft.trim() && task.refs.length === 0) {
+      autoFocusedTaskRef.current = taskId;
+      return;
+    }
     const raf = requestAnimationFrame(() => {
+      autoFocusedTaskRef.current = taskId;
       if (isOverlayOpen()) return;
       if (document.querySelector(".sess.renaming")) return;
       const active = document.activeElement;
@@ -319,7 +331,7 @@ export function WorkView(props: WorkbenchProps) {
     overscan: 6,
   });
 
-  // Auto-scroll to bottom smoothly without thrashing scrollToIndex on streaming deltas
+  // Avoid repeated scrollToIndex calls on streamed deltas.
   const lastReplyLen = turns[turns.length - 1]?.reply.length ?? 0;
   useEffect(() => {
     const el = threadRef.current;
@@ -342,43 +354,43 @@ export function WorkView(props: WorkbenchProps) {
       } else {
         node.scrollTop = node.scrollHeight;
       }
+      threadPositionRef.current = threadPosition(node);
     });
   }, [lastReplyLen, shouldVirtualize, turns.length, virtualizer]);
+
+  useLayoutEffect(() => {
+    const thread = threadRef.current;
+    if (!thread) return;
+    const top = threadPositionRef.current?.top ?? thread.scrollTop;
+    thread.style.removeProperty("--thread-end-space");
+    if (pinnedBottomRef.current) {
+      thread.scrollTop = thread.scrollHeight;
+    } else {
+      if (compCollapsed) {
+        // Reclaim reading space without letting the shorter scroll range clamp the current line.
+        const space = Math.ceil(top - threadPosition(thread).end + REACH_LATEST_DISTANCE + 1);
+        if (space > 0) thread.style.setProperty("--thread-end-space", `${space}px`);
+      }
+      thread.scrollTop = top;
+    }
+    threadPositionRef.current = threadPosition(thread);
+  }, [compCollapsed]);
 
   useEffect(() => {
     const thread = threadRef.current;
     if (!thread) return;
     const observer = new ResizeObserver(() => {
       if (pinnedBottomRef.current) thread.scrollTop = thread.scrollHeight;
+      threadPositionRef.current = threadPosition(thread);
     });
     observer.observe(thread);
+    if (virtualListRef.current) observer.observe(virtualListRef.current);
     return () => observer.disconnect();
-  }, [task?.id, turns.length > 0]);
+  }, [task?.id, turns.length > 0, shouldVirtualize]);
 
-  const syncCompCollapse = useCallback(
-    (el: HTMLDivElement | null, focused = composerFocused) => {
-      if (!el || !autoCollapse || isNewTask(task) || focused || pinnedBottomRef.current) {
-        setCompCollapsed(false);
-        return;
-      }
-      const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-      setCompCollapsed(dist >= 48);
-    },
-    [autoCollapse, composerFocused, task],
-  );
-
-  useEffect(() => {
-    syncCompCollapse(threadRef.current);
-  }, [syncCompCollapse, turns.length]);
-
-  const handleThreadScroll = () => {
-    const el = threadRef.current;
-    if (!el) return;
-    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const atBottom = dist < 48;
-    pinnedBottomRef.current = atBottom;
-    setShowJump(!atBottom);
-    syncCompCollapse(el);
+  const readHistory = () => {
+    pinnedBottomRef.current = false;
+    setShowJump(true);
   };
 
   const scrollToBottom = () => {
@@ -386,20 +398,39 @@ export function WorkView(props: WorkbenchProps) {
     if (!el) return;
     pinnedBottomRef.current = true;
     setShowJump(false);
-    setCompCollapsed(false);
     if (shouldVirtualize && turns.length > 0) {
       virtualizer.scrollToIndex(turns.length - 1, { align: "end" });
     } else {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      el.scrollTop = el.scrollHeight;
+    }
+    threadPositionRef.current = threadPosition(el);
+  };
+
+  const returnToLatest = () => {
+    scrollToBottom();
+    threadRef.current?.focus({ preventScroll: true });
+  };
+
+  const handleThreadScroll = () => {
+    const el = threadRef.current;
+    if (!el) return;
+    const previous = threadPositionRef.current;
+    const current = threadPosition(el);
+    threadPositionRef.current = current;
+    if (!previous || current.end !== previous.end) return;
+    const distance = current.end - current.top;
+    if (pinnedBottomRef.current && current.top < previous.top && distance >= LEAVE_LATEST_DISTANCE) {
+      readHistory();
+    } else if (!pinnedBottomRef.current && current.top > previous.top && distance <= REACH_LATEST_DISTANCE) {
+      scrollToBottom();
     }
   };
 
   const expandComposer = () => {
     setComposerFocused(true);
-    setCompCollapsed(false);
     requestAnimationFrame(() => {
       if (taRef.current) {
-        taRef.current.focus();
+        taRef.current.focus({ preventScroll: true });
       } else {
         setComposerFocused(false);
       }
@@ -890,7 +921,17 @@ export function WorkView(props: WorkbenchProps) {
       id="v-work"
       style={{ ["--codew" as string]: `${codeWidth}px` }}
     >
-      <div className="chat">
+      <div
+        className="chat"
+        onFocusCapture={(e) => {
+          if (keepsComposerOpen(e.target)) setComposerFocused(true);
+        }}
+        onBlurCapture={(e) => {
+          if (keepsComposerOpen(e.target) && !keepsComposerOpen(e.relatedTarget)) {
+            setComposerFocused(false);
+          }
+        }}
+      >
         {showBanner && banner && (
           <div className={`banner show ${banner.tone}`} id="banner">
             <Icon name={banner.icon} className="bi" />
@@ -929,6 +970,9 @@ export function WorkView(props: WorkbenchProps) {
             className="thread"
             id="w-thread"
             ref={threadRef}
+            role="region"
+            aria-label="会话消息"
+            tabIndex={0}
             onScroll={handleThreadScroll}
           >
             {activeTask.has_earlier && (loadingEarlier ? (
@@ -948,6 +992,7 @@ export function WorkView(props: WorkbenchProps) {
             {shouldVirtualize ? (
               <div
                 className="wb-vlist"
+                ref={virtualListRef}
                 style={{ height: `${virtualizer.getTotalSize()}px` }}
               >
                 {virtualizer.getVirtualItems().map((row) => {
@@ -1059,9 +1104,7 @@ export function WorkView(props: WorkbenchProps) {
             turns={turns}
             threadRef={threadRef}
             virtualizer={shouldVirtualize ? virtualizer : null}
-            onJump={() => {
-              pinnedBottomRef.current = false;
-            }}
+            onJump={readHistory}
           />
 
           {showJump && !compCollapsed && (
@@ -1069,10 +1112,11 @@ export function WorkView(props: WorkbenchProps) {
               <button
                 type="button"
                 className="jump"
-                onClick={scrollToBottom}
+                data-composer-focus
+                onClick={returnToLatest}
               >
                 <Icon name="arrowdown" />
-                <span>回到底部</span>
+                <span>回到最新</span>
               </button>
             </div>
           )}
@@ -1082,18 +1126,7 @@ export function WorkView(props: WorkbenchProps) {
           id="w-comp"
           className={compCollapsed ? "collapsed" : undefined}
         >
-          <div
-            onFocusCapture={() => {
-              setComposerFocused(true);
-              setCompCollapsed(false);
-            }}
-            onBlurCapture={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                setComposerFocused(false);
-                syncCompCollapse(threadRef.current, false);
-              }
-            }}
-          >
+          <div data-composer-focus>
             <ChildApprovals wb={props} parent={activeTask} />
             <SubagentActivity wb={props} parent={activeTask} />
             {live(activeTask) && <RunStrip task={activeTask} />}
@@ -1115,30 +1148,21 @@ export function WorkView(props: WorkbenchProps) {
             )}
             {props.composerMeta}
           </div>
-          <div
-            className="comp-mini"
-            id="comp-mini"
-            role="button"
-            tabIndex={0}
-            aria-label="展开输入框"
-            onClick={expandComposer}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                expandComposer();
-              }
-            }}
-          >
-            <span className="cm-txt">{draft || "继续提问…"}</span>
+          <div className="comp-mini" id="comp-mini">
+            <button
+              type="button"
+              className="cm-txt"
+              aria-label="展开输入框"
+              onClick={expandComposer}
+            >
+              {draft || "继续提问…"}
+            </button>
             <button
               type="button"
               className="cm-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                scrollToBottom();
-              }}
+              onClick={returnToLatest}
             >
-              回到最新 ↓
+              回到最新 <Icon name="arrowdown" size={12} />
             </button>
           </div>
         </div>

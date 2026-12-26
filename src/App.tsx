@@ -171,16 +171,6 @@ const UsageView = lazy(() =>
 );
 
 const MAX_TERMINAL_BUFFER = 65_536;
-const VIEW_LABELS: Record<View, string> = {
-  work: "工作台",
-  review: "代码审阅",
-  board: "并行看板",
-  inbox: "收件箱",
-  notes: "笔记",
-  auto: "自动化",
-  usage: "用量",
-  onboarding: "开始",
-};
 
 const sidebarClockListeners = new Set<() => void>();
 let sidebarClockNow = Date.now();
@@ -299,6 +289,7 @@ export default function App() {
     showInspectorHere || (view === "work" && codePath !== null),
   );
   const { focusMode, setFocusMode, setClosed: closeDrawer } = sidebar;
+  const sidebarToggleLabel = focusMode ? "展开侧边栏" : "收起侧边栏";
 
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
@@ -3278,6 +3269,19 @@ export default function App() {
               onClick={() => closeDrawer(true)}
             />
           )}
+          <button
+            type="button"
+            className="ib sidebar-toggle"
+            ref={sidebar.trigger}
+            hidden={sidebar.drawer}
+            aria-expanded={!focusMode}
+            aria-controls="side"
+            data-tip={`${sidebarToggleLabel} · Ctrl B`}
+            aria-label={sidebarToggleLabel}
+            onClick={() => setFocusMode((value) => !value)}
+          >
+            <Icon name="side" />
+          </button>
           <aside
             className="side"
             id="side"
@@ -3289,6 +3293,19 @@ export default function App() {
             {/* 侧栏底部的导入插画：在所有内容下面、不接收点击 */}
             <SidebarArt />
             <div className="sbh" data-tauri-drag-region>
+              {sidebar.drawer && (
+                <button
+                  type="button"
+                  className="ib sidebar-toggle"
+                  aria-expanded="true"
+                  aria-controls="side"
+                  data-tip="收起侧边栏 · Ctrl B"
+                  aria-label="收起侧边栏"
+                  onClick={() => closeDrawer(true)}
+                >
+                  <Icon name="side" />
+                </button>
+              )}
               <button
                 type="button"
                 className="n"
@@ -3321,15 +3338,6 @@ export default function App() {
               >
                 <Icon name="search" />
               </button>
-              <button
-                type="button"
-                className="ib"
-                data-tip="收起侧边栏 · Ctrl B"
-                aria-label="收起侧边栏"
-                onClick={() => setFocusMode(true)}
-              >
-                <Icon name="side" />
-              </button>
             </div>
 
             <div className="sbbody">
@@ -3348,7 +3356,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className={view === "inbox" ? "act" : ""}
+                  aria-current={view === "inbox" ? "page" : undefined}
                   aria-label="收件箱"
                   onClick={() => navigate("inbox")}
                 >
@@ -3362,7 +3370,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className={view === "notes" ? "act" : ""}
+                  aria-current={view === "notes" ? "page" : undefined}
                   aria-label="笔记"
                   onClick={() => navigate("notes")}
                 >
@@ -3374,7 +3382,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className={view === "auto" ? "act" : ""}
+                  aria-current={view === "auto" ? "page" : undefined}
                   aria-label="自动化"
                   onClick={() => navigate("auto")}
                 >
@@ -3386,7 +3394,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className={view === "board" ? "act" : ""}
+                  aria-current={view === "board" ? "page" : undefined}
                   aria-label="并行看板"
                   onClick={() => navigate("board")}
                 >
@@ -3634,18 +3642,6 @@ export default function App() {
 
           <div className="mainc" inert={sidebar.drawer}>
             <header data-tauri-drag-region>
-              <button
-                type="button"
-                className="ib sbopen"
-                ref={sidebar.trigger}
-                aria-expanded={!focusMode}
-                aria-controls="side"
-                data-tip="展开侧边栏 · Ctrl B"
-                aria-label="展开侧边栏"
-                onClick={() => setFocusMode(false)}
-              >
-                <Icon name="side" />
-              </button>
               <div className="crumb" data-tauri-drag-region>
                 {view === "work" &&
                   task?.parent_id &&
@@ -3677,15 +3673,11 @@ export default function App() {
                         : (task?.title ?? "新会话")}
                   </b>
                 ) : (
-                  <>
-                    {workspace && (
-                      <>
-                        <span className="crumb-ctx">{workspace.name}</span>
-                        <i>/</i>
-                      </>
-                    )}
-                    <span className="crumb-ctx">{VIEW_LABELS[view]}</span>
-                  </>
+                  (focusMode || sidebar.compact) && workspace && (
+                    <span className="crumb-ctx" title={workspace.name}>
+                      {workspace.name}
+                    </span>
+                  )
                 )}
               </div>
               <div className="tools">
@@ -3759,15 +3751,6 @@ export default function App() {
                     <span className="del">−{totals.minus}</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  className={`ib focus-toggle ${focusMode ? "on" : ""}`.trim()}
-                  data-tip="专注模式 · Ctrl B"
-                  aria-label="切换专注模式"
-                  onClick={() => setFocusMode((v) => !v)}
-                >
-                  <Icon name="focus" />
-                </button>
                 <button
                   type="button"
                   className={`ib terminal-toggle ${terminalOpen ? "on" : ""}`.trim()}

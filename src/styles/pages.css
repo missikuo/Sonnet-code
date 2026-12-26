@@ -1,6 +1,5 @@
 /*
  * 列表页共用件：自动化 / 看板 / 笔记 / 收件箱
- * - .ptabs   顶部文字标签页：选中 --text，未选 --text-3，无底色
  * - .pchips  胶囊筛选：圆角 full，细边框，选中填充 --fill-2
  * - .picon   条目左侧 36px 图标方块
  * - .prow-*  条目标题 15/500 + 一行 --text-3 描述
@@ -9,51 +8,42 @@
 .ptabs {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .ptabs button {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   height: calc(var(--control-h) + var(--space-2));
-  padding: 0;
-  border: 0;
-  background: var(--clear);
-  color: var(--text-3);
+  padding-inline: var(--space-3);
+  border-radius: var(--r-md);
+  color: var(--text-2);
   font: var(--fw-medium) var(--fs-md) / var(--lh-tight) var(--font);
   white-space: nowrap;
-  cursor: pointer;
-  transition: color var(--dur-1) var(--ease-std);
+  transition: background var(--dur-1) var(--ease-std), color var(--dur-1) var(--ease-std);
 }
 
-  .ptabs button:hover {
-  color: var(--text-2);
-}
-
-.ptabs button.on,
-.ptabs button[aria-selected='true'] {
+.ptabs button:hover {
+  background: var(--sidebar-hover);
   color: var(--text);
 }
 
-.ptabs button.on::after,
-.ptabs button[aria-selected='true']::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--r-track);
-  border-radius: var(--r-line);
-  background: var(--primary);
+.ptabs button[aria-selected='true'] {
+  background: var(--sidebar-active);
+  color: var(--text);
+  box-shadow: var(--shadow-ring-sb);
+}
+
+.ptabs button:focus-visible {
+  outline-offset: var(--focus-ring-inset);
 }
 
 .ptabs button em {
   font: var(--fw-regular) var(--fs-xs) / 1 var(--mono);
   font-style: normal;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .pchips {
