@@ -234,18 +234,13 @@
   }
 }
 
-/* vibedesign 015：确认框 / 设置对话框打开时，背后的应用整体后退——略缩小、模糊、降饱和，
-   让注意力落在模态框上；关闭时同一过渡回位。命令面板（透明遮罩）不后退，它是随手调出的工具。
-   减少动效时不缩放（不产生位移），只保留静态模糊。 */
+/* 模态框打开时，背后应用轻微缩小（不再对整棵应用树做实时 filter: blur 动画以降低 GPU 合成开销）。 */
 .app {
   transform-origin: 50% 50%;
-  transition:
-    transform var(--dur-recede) var(--ease-out),
-    filter var(--dur-recede) var(--ease-out);
+  transition: transform var(--dur-recede) var(--ease-out);
 }
 body:has(.dlg.show, .set-modal:not([data-state='closing'])) .app {
   transform: scale(var(--recede-scale));
-  filter: blur(var(--recede-blur)) saturate(var(--recede-saturate));
 }
 .nomotion body:has(.dlg.show, .set-modal) .app {
   transform: none;

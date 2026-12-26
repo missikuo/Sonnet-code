@@ -101,19 +101,21 @@ export class AsciiStrokes {
           vec2 cell = floor(gl_FragCoord.xy);
           vec3 sum = vec3(0.0), mx = vec3(0.0);
           vec3 dir = vec3(0.0);
-          for (int y = 0; y < ${CELL_H}; y++) for (int x = 0; x < ${CELL_W}; x++) {
-            vec2 uv = (cell * uCell + vec2(x, y) + 0.5) / uRes;
-            vec3 c = clamp(texture2D(tColor, uv).rgb, 0.0, 16.0);
+          // Sparse 3×3 stratified sample per 5×7 cell (18 reads vs 70 reads).
+          for (int sy = 0; sy < 3; sy++) for (int sx = 0; sx < 3; sx++) {
+            vec2 off = vec2((float(sx) + 0.5) / 3.0, (float(sy) + 0.5) / 3.0) * uCell;
+            vec2 uv = (cell * uCell + off) / uRes;
+            vec3 c = texture2D(tColor, uv).rgb;
             sum += c; mx = max(mx, c);
             dir += texture2D(tDir, uv).rgb;
           }
-          // mean of doubled-angle vectors: its angle halved is the strands'
-          // heading, its length over the weight is how much they agree
-          float coh = dir.z > 1e-4 ? length(dir.xy) / dir.z : 0.0;
-          float cover = dir.z / ${(CELL_W * CELL_H).toFixed(1)};
-          float theta = dir.z > 1e-4 ? mod(0.5 * atan(dir.y, dir.x), 3.14159265) : 0.0;
+          // Decode (d * 0.5 + 0.5) * w back to signed doubled-angle vector sum
+          vec2 dvec = dir.xy * 2.0 - dir.z;
+          float coh = dir.z > 1e-4 ? length(dvec) / dir.z : 0.0;
+          float cover = dir.z / 9.0;
+          float theta = dir.z > 1e-4 ? mod(0.5 * atan(dvec.y, dvec.x), 3.14159265) : 0.0;
           float bin = mod(floor(theta / (3.14159265 / ${BINS}.0) + 0.5), ${BINS}.0);
-          gl_FragColor = vec4(mix(sum / ${(CELL_W * CELL_H).toFixed(1)}, mx, 0.3), bin + 0.9 * clamp(coh * smoothstep(0.15, 0.6, cover), 0.0, 1.0));
+          gl_FragColor = vec4(mix(sum / 9.0, mx, 0.3), bin + 0.9 * clamp(coh * smoothstep(0.15, 0.6, cover), 0.0, 1.0));
         }`,
     });
 

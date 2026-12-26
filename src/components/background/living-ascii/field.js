@@ -8,9 +8,9 @@
 import * as THREE from 'three';
 
 const TAU = Math.PI * 2;
-const SEG = 7;                      // segments per strand
+const SEG = 3;                      // segments per strand (low-cost curve for ASCII quantization)
 const REF_W = 1080, REF_H = 1772;   // the frame the defaults were tuned on
-const REF_STRANDS = 160000;
+const REF_STRANDS = 96000;
 
 function mulberry32(a) {
   return () => {
@@ -38,9 +38,9 @@ const COMMON = /* glsl */`
                mix(hash(mod(i + vec2(0, 1), per)), hash(mod(i + vec2(1, 1), per)), u.x), u.y);
   }
   float pfbm(vec2 p, vec2 per) {
-    float s = 0.0, a = 0.5;
-    for (int i = 0; i < 4; i++) { s += a * pnoise(p, per); p *= 2.0; per *= 2.0; a *= 0.5; }
-    return s / 0.9375;
+    float s = 0.5 * pnoise(p, per);
+    s += 0.25 * pnoise(p * 2.0, per * 2.0);
+    return s / 0.75;
   }
   vec3 toLin(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }
   vec2 isoOf(vec2 uv) { return vec2(uv.x * uRes.x / uRes.y, uv.y); }
@@ -74,7 +74,7 @@ const STRAND_VS = /* glsl */`
   attribute float aDepth;
   varying vec2 vRestUv;
   varying vec2 vDir;
-  varying float vS, vSide, vGust;
+  varying float vS, vSide, vGust, vSun;
   const int SEG = ${SEG};
 
   void main() {
@@ -126,6 +126,7 @@ const STRAND_VS = /* glsl */`
 
     vRestUv = rest / uRes;
     vDir = dir; vS = sHere; vSide = aStrand.x; vGust = gust;
+    vSun = sunPool(rq);
     // taller clumps draw over the hollows
     float z = 0.9 - 0.85 * (0.65 * m.g + 0.35 * aDepth);
     gl_Position = vec4(pos / uRes * 2.0 - 1.0, z, 1.0);
@@ -135,40 +136,37 @@ const STRAND_FS = /* glsl */`
   ${COMMON}
   varying vec2 vRestUv;
   varying vec2 vDir;
-  varying float vS, vSide, vGust;
+  varying float vS, vSide, vGust, vSun;
   void main() {
-    // MSAA samples can extrapolate varyings past the strand; pow() of a
-    // negative s would be NaN
     float s = clamp(vS, 0.0, 1.0);
     // the strand carries the image it covered at rest
     vec3 c = toLin(texture(tImg, vRestUv).rgb);
     c *= mix(0.72, 1.18, pow(s, 0.6)) * (1.0 - 0.22 * vSide * vSide);  // darker roots, rounded edges
-    vec2 uv = gl_FragCoord.xy / uRes;
-    float sun = sunPool(windFrame(isoOf(uv)));
-    c *= mix(1.0, relight(vRestUv), 0.7) * poolTint(sun);
+    float sun = vSun;
+    c *= poolTint(sun);
 
     // anisotropic glint: a strand lights up when it turns across the sun,
     // so turning regions flash together like a school of fish
     vec3 T = normalize(vec3(vDir, 0.55));
     vec3 H = normalize(sunDir() + vec3(0.0, 0.0, 1.0));
     float th = dot(T, H);
-    float glint = pow(sqrt(max(0.0, 1.0 - th * th)), 70.0) * smoothstep(0.2, 1.0, s);
+    float glint = pow(sqrt(max(0.0, 1.0 - th * th)), 48.0) * smoothstep(0.2, 1.0, s);
     vec3 lightCol = vec3(1.0, 0.94, 0.7) * (0.35 + 0.65 * sun);
     c += lightCol * glint * (0.25 + 0.6 * vGust) * (0.3 + dot(c, vec3(2.0)));
     // sheen where gusts flatten the strands, tinted by the image's own colour
     c += uSheen * vGust * sun * s * 0.6;
-    gl_FragColor = vec4(c, 1.0);
+    gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
   }`;
 
-// Direction pass for the ASCII layer: each strand writes its current heading
-// as a doubled-angle vector (so opposite headings agree), weighted toward
-// the tip where the sway is largest.
+// Direction pass for the ASCII layer: encodes doubled-angle heading into [0, 1]
+// so the target can use UnsignedByteType (half the bandwidth of HalfFloatType).
 const DIR_FS = /* glsl */`
   varying vec2 vDir;
   varying float vS;
   void main() {
-    float w = 0.4 + clamp(vS, 0.0, 1.0);
-    gl_FragColor = vec4(vec2(vDir.x * vDir.x - vDir.y * vDir.y, 2.0 * vDir.x * vDir.y) * w, w, 1.0);
+    float w = 0.28 + 0.72 * clamp(vS, 0.0, 1.0);
+    vec2 d = vec2(vDir.x * vDir.x - vDir.y * vDir.y, 2.0 * vDir.x * vDir.y);
+    gl_FragColor = vec4((d * 0.5 + 0.5) * w, w, 1.0);
   }`;
 
 // the darker undergrowth that shows through the gaps between strands
@@ -202,7 +200,7 @@ function strandGeometry(rand, W, H, density) {
     const cx = i % cols, cy = Math.floor(i / cols) % rows;
     root[i * 2] = -0.04 + ((cx + rand()) / cols) * 1.06;
     root[i * 2 + 1] = -0.03 + ((cy + rand()) / rows) * 1.05;
-    param.set([(48 + 62 * rand()) * scale, (3.0 + 2.4 * rand()) * scale / Math.sqrt(density), rand() * TAU, (rand() - 0.5) * 0.6], i * 4);
+    param.set([(48 + 62 * rand()) * scale, (3.6 + 2.8 * rand()) * scale / Math.sqrt(density), rand() * TAU, (rand() - 0.5) * 0.6], i * 4);
     depth[i] = rand();
   }
   geo.setAttribute('aRoot', new THREE.InstancedBufferAttribute(root, 2));

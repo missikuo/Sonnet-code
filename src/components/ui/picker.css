@@ -152,10 +152,14 @@
 .mp-list::-webkit-scrollbar-thumb {
   border: 1px solid var(--clear);
   border-radius: var(--r-full);
+  background: transparent;
+  transition: background-color var(--dur-3) var(--ease-out);
+}
+.mp-list[data-scrolling="true"]::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb) padding-box;
 }
-.mp-list:hover::-webkit-scrollbar-thumb {
-  background-color: var(--scrollbar-thumb-hover);
+.mp-list::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover) padding-box;
 }
 .mp-group + .mp-group {
   margin-top: var(--space-2);

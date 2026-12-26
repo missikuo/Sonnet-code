@@ -4,16 +4,17 @@
 @import '../components/ui/controls.css';
 @import './responsive.css';
 
-/* 滚动条：Chromium/WebView2 下用 ::-webkit-scrollbar 绘制细圆角透明轨道并隐藏上下箭头；
-   仅在不支持 ::-webkit-scrollbar 的引擎（如 Firefox）回退到标准 scrollbar-width/color。
+/* 滚动条：默认隐藏，仅在滚动中（data-scrolling="true"）、悬停滚动条或拖拽滑块时显现。
+   Chromium/WebView2 下用 ::-webkit-scrollbar 绘制细圆角透明轨道并隐藏上下箭头；
+   仅在不支持 ::-webkit-scrollbar 的引擎回退到标准 scrollbar-width/color。
    原生滚动保持不变（滚轮、键盘、查找、滚动锚点）。 */
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) var(--clear);
+    scrollbar-color: transparent transparent;
   }
-  *:hover {
-    scrollbar-color: var(--scrollbar-thumb-hover) var(--clear);
+  *[data-scrolling="true"] {
+    scrollbar-color: var(--scrollbar-thumb) var(--clear);
   }
 }
 *::-webkit-scrollbar {
@@ -31,6 +32,10 @@
 }
 *::-webkit-scrollbar-thumb {
   border-radius: var(--r-full);
+  background: transparent;
+  transition: background-color var(--dur-3) var(--ease-out);
+}
+*[data-scrolling="true"]::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
 }
 *::-webkit-scrollbar-thumb:hover {

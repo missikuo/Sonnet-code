@@ -21,11 +21,16 @@ const FINAL_FS = /* glsl */`
   }`;
 
 export function makePost(renderer, W, H, field) {
+  // ASCII output reduces into 5×7 cells, so 4× MSAA and half-float targets waste
+  // huge fillrate/bandwidth for no visible gain.
   const rt = new THREE.WebGLRenderTarget(W, H, {
-    type: THREE.HalfFloatType,
-    samples: renderer.capabilities.isWebGL2 ? 4 : 0,
+    type: THREE.UnsignedByteType,
+    samples: 0,
   });
-  const dirRT = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
+  const dirRT = new THREE.WebGLRenderTarget(W, H, {
+    type: THREE.UnsignedByteType,
+    samples: 0,
+  });
   const ascii = new AsciiStrokes(renderer, W, H);
   const finalMat = new THREE.ShaderMaterial({
     uniforms: { tScene: { value: rt.texture }, uFrame: { value: 0 } },

@@ -471,6 +471,7 @@ export default function App() {
     lastLookRef.current = look;
     root.dataset.theme = resolvedTheme;
     root.dataset.themeMode = theme;
+    root.dataset.bg = activeBgKind;
     applyAppearance(root, appearance);
     root.classList.toggle("nomotion", reduceMotion);
     // 主题 / 配色切换时做 160ms 颜色过渡；首帧和减少动效时跳过。
@@ -484,7 +485,7 @@ export default function App() {
       window.clearTimeout(id);
       root.classList.remove("theming");
     };
-  }, [theme, resolvedTheme, reduceMotion, appearance]);
+  }, [theme, resolvedTheme, reduceMotion, appearance, activeBgKind]);
 
   // 窗口级玻璃：只有系统材质确实生效时才把页面背景改透明（data-window-glass="on"），
   // 否则保持不透明窗口 + 应用内 backdrop-filter 模糊。

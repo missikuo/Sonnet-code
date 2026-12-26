@@ -30,7 +30,7 @@
   display: block;
   object-fit: cover;
   opacity: var(--ascii-bg-opacity);
-  filter: saturate(var(--ascii-bg-saturate)) contrast(1.08);
+  filter: saturate(var(--ascii-bg-saturate)) contrast(1.06);
 }
 
 .ascii-bg::after {
@@ -47,7 +47,7 @@
   filter: saturate(var(--ascii-bg-saturate)) contrast(1.06);
 }
 
-/* 静态微噪点层（仅在开启玻璃且有背景时启用单一合成层，消除大面积半透明渐变色带与塑料感） */
+/* 预烘焙静态灰度微噪点层（零 SVG feTurbulence 实时滤镜开销） */
 [data-glass="on"] .app[data-bg]:not([data-bg="none"])::before {
   content: "";
   position: fixed;
@@ -55,11 +55,17 @@
   z-index: 0;
   pointer-events: none;
   opacity: var(--glass-noise-opacity);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 160px 160px;
+  background-image: url("data:image/png;base64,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");
+  background-size: 128px 128px;
 }
 
-/* 光学分级玻璃：低透主卡 > 中透侧栏 > 全窗背景；仅最外层稳定平面启用 backdrop-filter，禁止逐条卡片模糊。 */
+/* 玻璃态统一覆盖描边/分隔语义色为透明折射光边，消除暗色/亮色背景上的生硬黑框 */
+[data-glass="on"][data-bg]:not([data-bg="none"]) {
+  --border-3: var(--glass-ring);
+  --border-4: var(--glass-divider);
+}
+
+/* 光学分级玻璃：仅最外层稳定平面启用 backdrop-filter，禁止容器内嵌套模糊。 */
 [data-glass="on"] .app[data-bg="ascii"] {
   background: var(--clear);
 }
@@ -88,7 +94,7 @@
   background: var(--main-glass-illus);
   backdrop-filter: var(--main-blur);
   box-shadow: var(--shadow-mainc-glass);
-  transition: background-color var(--dur-3) var(--ease-in-out), backdrop-filter var(--dur-3) var(--ease-in-out);
+  transition: background-color var(--dur-3) var(--ease-in-out);
 }
 /* 新任务页（开始对话之前）文字密度低，主卡进一步放透，让画面呼吸感更足 */
 [data-glass="on"] .app[data-bg="illustration"] .mainc:has(#v-new.show) {
@@ -108,21 +114,139 @@
   backdrop-filter: var(--main-blur-dark);
 }
 
-/* 主角控件与代码块保持高不透明度，保证输入与代码语法高亮锐利耐读。 */
-[data-glass="on"] .app[data-bg]:not([data-bg="none"]) .t3card {
+/* L4 全局独立浮层（.pop / .pal / .dlg / .tip / .toast / .peek / .set-dialog 为 .app 兄弟节点，依赖根元素 data-bg） */
+[data-glass="on"][data-bg]:not([data-bg="none"]) :is(.pop, .pal, .dlg, .tip, .toast, .peek, .ltip, .utip, .set-dialog) {
+  background: var(--overlay-glass);
+  backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--shadow-overlay-glass);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .set-dialog .set-shell,
+[data-glass="on"][data-bg]:not([data-bg="none"]) .set-dialog .set-main {
+  background: var(--clear);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .set-dialog .set-side {
+  background: var(--panel-glass);
+}
+
+/* L2 页面内嵌大面板：低不透明度透出底层模糊背景，不叠加嵌套 backdrop-filter */
+[data-glass="on"][data-bg]:not([data-bg="none"]) #v-board .lane,
+[data-glass="on"][data-bg]:not([data-bg="none"]) #v-auto .detail,
+[data-glass="on"][data-bg]:not([data-bg="none"]) #v-auto .detail .dl2,
+[data-glass="on"][data-bg]:not([data-bg="none"]) .auto-run-table th,
+[data-glass="on"][data-bg]:not([data-bg="none"]) #v-inbox .detail,
+[data-glass="on"][data-bg]:not([data-bg="none"]) #v-notes .detail,
+[data-glass="on"][data-bg]:not([data-bg="none"]) .approve {
+  background: var(--panel-glass);
+  border-color: var(--glass-ring);
+}
+
+/* L3 内容子卡片与停靠态详情卡 */
+[data-glass="on"][data-bg]:not([data-bg="none"]) #v-board .item,
+[data-glass="on"][data-bg]:not([data-bg="none"]) .ulim-card,
+[data-glass="on"][data-bg]:not([data-bg="none"]) .notes-search,
+[data-glass="on"][data-bg]:not([data-bg="none"]) .t3card {
   background: var(--card-glass);
-  border: none;
+  border-color: var(--glass-ring);
   box-shadow: var(--shadow-card-glass);
 }
+[data-glass="on"][data-bg]:not([data-bg="none"]) #v-board .item:hover,
+[data-glass="on"][data-bg]:not([data-bg="none"]) #v-board .item:focus-within {
+  background: var(--glass-btn-bg-hover);
+  border-color: var(--glass-ring-strong);
+}
+
+/* 浮动压在消息上的会话详情卡（窄窗 / 右栏打开时）单独给高可读磨砂 */
+[data-glass="on"][data-bg]:not([data-bg="none"]) .dstack .t3card {
+  background: var(--overlay-glass);
+  backdrop-filter: var(--overlay-blur);
+  border: 0;
+  box-shadow: var(--shadow-overlay-glass);
+}
+@media (min-width: 1100px) {
+  [data-glass="on"][data-bg]:not([data-bg="none"]) .app:not(.withinsp) #v-work.det-open:not(.code) .dstack .t3card {
+    background: var(--card-glass);
+    backdrop-filter: none;
+    box-shadow: var(--shadow-card-glass);
+  }
+}
+@media (min-width: 1400px) {
+  [data-glass="on"][data-bg]:not([data-bg="none"]) .app.withinsp #v-work.det-open:not(.code) .dstack .t3card {
+    background: var(--card-glass);
+    backdrop-filter: none;
+    box-shadow: var(--shadow-card-glass);
+  }
+}
+
+/* 输入框去掉嵌套 backdrop-filter（底层 .mainc 已模糊），保持柔和半透明与高光边缘 */
 [data-glass="on"] .app[data-bg]:not([data-bg="none"]) .composer {
   background: var(--hero-glass);
-  backdrop-filter: var(--hero-blur);
+  backdrop-filter: none;
   border-color: var(--clear);
   box-shadow: var(--shadow-card-glass);
 }
 [data-glass="on"] .app[data-bg]:not([data-bg="none"]) .wb-md-pre-wrap,
 [data-glass="on"] .app[data-bg]:not([data-bg="none"]) .rv-dpane {
   background: var(--code-glass);
+}
+
+/* 玻璃态控件：去掉生硬深色实心描边，统一为柔和半透明面 + 折射高光 */
+[data-glass="on"][data-bg]:not([data-bg="none"]) .nav button[aria-current="page"],
+[data-glass="on"][data-bg]:not([data-bg="none"]) .ptabs button[aria-selected="true"] {
+  background: var(--glass-nav-active-bg);
+  box-shadow: var(--glass-nav-active-ring);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .ptabs button:hover {
+  background: var(--glass-pill-bg-hover);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .pbar {
+  padding-bottom: var(--space-2);
+  border-bottom-color: var(--glass-divider);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .pchips button {
+  background: var(--glass-pill-bg);
+  border-color: transparent;
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .pchips button:hover {
+  background: var(--glass-pill-bg-hover);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .pchips button:is(.on, [aria-pressed="true"], [aria-selected="true"]) {
+  background: var(--glass-pill-active-bg);
+  border-color: var(--glass-pill-active-border);
+  color: var(--primary);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .seg,
+[data-glass="on"][data-bg]:not([data-bg="none"]) .thseg,
+[data-glass="on"][data-bg]:not([data-bg="none"]) .chg {
+  background: var(--glass-pill-bg);
+  box-shadow: none;
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .seg button:is(.on, [aria-checked="true"]),
+[data-glass="on"][data-bg]:not([data-bg="none"]) .seg-thumb,
+[data-glass="on"][data-bg]:not([data-bg="none"]) .t3chips button {
+  background: var(--glass-nav-active-bg);
+  box-shadow: var(--glass-nav-active-ring);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .seg-slide button:is(.on, [aria-checked="true"]) {
+  background: var(--clear);
+  box-shadow: none;
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .picon {
+  background: var(--glass-pill-bg);
+  box-shadow: inset 0 0 0 1px var(--glass-ring);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .sfoot-bar .acct-me .av {
+  box-shadow: inset 0 0 0 1px var(--glass-ring);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .auto-row.act,
+[data-glass="on"][data-bg]:not([data-bg="none"]) .notes-row.act,
+[data-glass="on"][data-bg]:not([data-bg="none"]) #v-inbox .rowl .li.act {
+  background: var(--glass-nav-active-bg);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) :is(.auto-row, .notes-row, #v-inbox .rowl .li):hover {
+  background: var(--glass-pill-bg);
+}
+[data-glass="on"][data-bg]:not([data-bg="none"]) .t3chips button:hover {
+  background: var(--glass-pill-bg-hover);
 }
 
 /* 玻璃态细线、可读次级文字与轻磨砂次级按钮（禁止逐按钮加 backdrop-filter） */

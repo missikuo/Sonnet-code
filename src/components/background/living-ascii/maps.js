@@ -7,7 +7,7 @@
 // thing for any input size and large photos don't stall the page.
 import * as THREE from 'three';
 
-const MAP_WIDTH = 640;
+const MAP_WIDTH = 320;
 
 export function loadImage(url) {
   return new Promise((resolve, reject) => {
@@ -63,16 +63,16 @@ export function deriveMaps(img) {
     for (let k = 0; k < 3; k++) tint[k] += (px[i + k] / 255) ** 2.2;
   }
   const tmax = Math.max(...tint, 1e-6);
-  const ridge = normalise(blur(L, w, h, 14));
-  const clump = normalise(blur(L, w, h, 3.5));
-  const fine = blur(L, w, h, 1.0);
+  const ridge = normalise(blur(L, w, h, 7));
+  const clump = normalise(blur(L, w, h, 1.8));
+  const fine = blur(L, w, h, 0.8);
   const gxx = new Float32Array(w * h), gyy = new Float32Array(w * h), gxy = new Float32Array(w * h);
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     const i = y * w + x;
     const gx = (fine[i + 1] - fine[i - 1]) * 0.5, gy = (fine[i + w] - fine[i - w]) * 0.5;
     gxx[i] = gx * gx; gyy[i] = gy * gy; gxy[i] = gx * gy;
   }
-  const Jxx = blur(gxx, w, h, 4), Jyy = blur(gyy, w, h, 4), Jxy = blur(gxy, w, h, 4);
+  const Jxx = blur(gxx, w, h, 2), Jyy = blur(gyy, w, h, 2), Jxy = blur(gxy, w, h, 2);
   const data = new Uint8Array(w * h * 4);
   let sx = 0, sy = 0;
   for (let i = 0; i < w * h; i++) {

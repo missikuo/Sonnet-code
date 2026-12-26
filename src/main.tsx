@@ -10,6 +10,28 @@ import "@fontsource/source-serif-4/latin-400-italic.css";
 import "./styles/index.css";
 import App from "./App";
 
+// 滚动时才显示滚动条：用捕获阶段 passive 监听，停滚 800ms 后自动隐藏（零布局抖动）。
+if (typeof document !== "undefined") {
+  const timers = new WeakMap<Element, number>();
+  const SCROLL_IDLE_MS = 800;
+  document.addEventListener(
+    "scroll",
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      target.setAttribute("data-scrolling", "true");
+      const prev = timers.get(target);
+      if (prev !== undefined) window.clearTimeout(prev);
+      const id = window.setTimeout(() => {
+        target.removeAttribute("data-scrolling");
+        timers.delete(target);
+      }, SCROLL_IDLE_MS);
+      timers.set(target, id);
+    },
+    { capture: true, passive: true },
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
