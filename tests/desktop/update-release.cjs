@@ -122,16 +122,19 @@ async function main() {
       "previous",
       `Sonnet_${baseline}_x64-setup.exe`,
     );
+    console.log(`安装正式版 ${baseline}`);
     assert.equal(
       await processExit(
         spawn(previousInstaller, ["/S", `/D=${installDir}`], {
           env,
           windowsHide: true,
+          signal: AbortSignal.timeout(90000),
         }),
       ),
       0,
     );
     await stat(executable);
+    console.log(`启动连接测试更新源的 ${baseline}`);
     await copyFile(path.join(root, "baseline.exe"), executable);
     app = spawn(executable, [], { env, windowsHide: true });
     const exited = processExit(app);
@@ -147,6 +150,7 @@ async function main() {
         [name, args],
       );
     assert.equal(await invoke(before, "plugin:app|version"), baseline);
+    console.log(`旧版 WebView2 已就绪：${baseline}`);
     const workspaceDir = path.join(root, "workspace");
     await mkdir(workspaceDir);
     const workspace = await invoke(before, "open_workspace", {
@@ -184,6 +188,7 @@ async function main() {
     );
     assert.equal(await exited, 0);
     assert.ok(downloads > 0, "更新器未完整请求候选安装包");
+    console.log("旧版已完成下载和验签，并交由安装器更新");
     await beforeBrowser.close().catch(() => undefined);
     afterBrowser = await connect(profile);
     const context = afterBrowser.contexts()[0];

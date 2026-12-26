@@ -12,6 +12,10 @@ on:
         description: "本次更新内容"
         type: string
         required: false
+      draft_commit:
+        description: "继续验证已签名草稿时，填写草稿原始提交的完整 SHA"
+        type: string
+        required: false
 
 concurrency:
   group: sonnet-windows-release
@@ -76,6 +80,23 @@ jobs:
         with:
           key: release
 
+      - name: Resolve an existing signed draft
+        id: resume
+        if: inputs.draft_commit != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRAFT_COMMIT: ${{ inputs.draft_commit }}
+        run: |
+          if ($env:DRAFT_COMMIT -notmatch '^[a-f0-9]{40}$') { throw '草稿提交必须是完整 SHA' }
+          $existing = gh release view $env:RELEASE_TAG --json databaseId,isDraft,targetCommitish | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $existing.isDraft -or $existing.targetCommitish -ne $env:DRAFT_COMMIT) { throw '找不到匹配的已签名草稿' }
+          git fetch --no-tags origin $env:DRAFT_COMMIT
+          if ($LASTEXITCODE -ne 0) { throw '草稿提交不可访问' }
+          $changes = @(git diff --name-only $env:DRAFT_COMMIT $env:GITHUB_SHA)
+          if ($LASTEXITCODE -ne 0 -or ($changes | Where-Object { $_ -notin @('.github/workflows/release.yml', 'tests/desktop/update-release.cjs') })) { throw '候选程序源码已变化，需要重新构建' }
+          "id=$($existing.databaseId)" >> $env:GITHUB_OUTPUT
+
       - name: Build the previous stable updater against the test endpoint
         id: baseline
         shell: pwsh
@@ -109,6 +130,7 @@ jobs:
 
       - name: Build, sign & upload draft
         id: draft
+        if: inputs.draft_commit == ''
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -130,42 +152,57 @@ jobs:
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
-      - name: Verify signed Windows upgrade before publishing
+      - name: Download the previous and candidate installers
+        timeout-minutes: 3
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_ID: ${{ steps.draft.outputs.releaseId }}
+          GH_PROMPT_DISABLED: '1'
+          RELEASE_ID: ${{ steps.resume.outputs.id || steps.draft.outputs.releaseId }}
+          RELEASE_COMMIT: ${{ inputs.draft_commit || github.sha }}
           BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
           CANDIDATE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           $root = Join-Path $env:RUNNER_TEMP 'sonnet-upgrade'
           $draft = gh api "repos/$env:GITHUB_REPOSITORY/releases/$env:RELEASE_ID" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or -not $draft.draft -or $draft.tag_name -ne $env:RELEASE_TAG -or $draft.target_commitish -ne $env:GITHUB_SHA) { throw '发布草稿与当前构建不符' }
+          if ($LASTEXITCODE -ne 0 -or -not $draft.draft -or $draft.tag_name -ne $env:RELEASE_TAG -or $draft.target_commitish -ne $env:RELEASE_COMMIT) { throw '发布草稿与候选提交不符' }
           $previous = Join-Path $root 'previous'
           $candidate = Join-Path $root 'candidate'
-          New-Item -ItemType Directory -Path $previous, $candidate | Out-Null
+          $installer = "Sonnet_${env:CANDIDATE_VERSION}_x64-setup.exe"
+          Write-Host "下载正式版 $env:BASELINE_TAG"
           gh release download $env:BASELINE_TAG --pattern 'Sonnet_*_x64-setup.exe' --dir $previous
           if ($LASTEXITCODE -ne 0) { throw '旧版安装包下载失败' }
-          $installer = "Sonnet_${env:CANDIDATE_VERSION}_x64-setup.exe"
+          Write-Host "下载草稿 $env:RELEASE_TAG"
+          gh release download $env:RELEASE_TAG --pattern 'latest.json' --pattern $installer --pattern "$installer.sig" --dir $candidate
+          if ($LASTEXITCODE -ne 0) { throw '草稿产物下载失败' }
           foreach ($name in @('latest.json', $installer, "$installer.sig")) {
             $asset = $draft.assets | Where-Object name -eq $name
-            if (-not $asset.id) { throw "缺少发布产物：$name" }
-            gh api "repos/$env:GITHUB_REPOSITORY/releases/assets/$($asset.id)" -H 'Accept: application/octet-stream' > (Join-Path $candidate $name)
-            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath (Join-Path $candidate $name)).Length -ne $asset.size) { throw "产物下载不完整：$name" }
+            if (-not $asset.size -or (Get-Item -LiteralPath (Join-Path $candidate $name)).Length -ne $asset.size) { throw "产物下载不完整：$name" }
           }
-          $cert = New-SelfSignedCertificate -Type SSLServerAuthentication -DnsName localhost -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy Exportable -NotAfter (Get-Date).AddHours(2)
+
+      - name: Verify signed Windows upgrade before publishing
+        timeout-minutes: 6
+        shell: pwsh
+        env:
+          BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
+          CANDIDATE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'sonnet-upgrade'
+          Write-Host '准备仅用于本次测试的 localhost HTTPS 证书'
+          $cert = New-SelfSignedCertificate -Type SSLServerAuthentication -DnsName localhost -CertStoreLocation 'Cert:\LocalMachine\My' -KeyExportPolicy Exportable -NotAfter (Get-Date).AddHours(2)
           $password = [Guid]::NewGuid().ToString('N')
           try {
             $cer = Join-Path $root 'localhost.cer'
             Export-Certificate -Cert $cert -FilePath $cer | Out-Null
-            Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
+            Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
             Export-PfxCertificate -Cert $cert -FilePath (Join-Path $root 'localhost.pfx') -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
             $env:SONNET_UPDATE_TLS_PASSWORD = $password
+            Write-Host '执行 Windows 更新验收'
             node tests/desktop/update-release.cjs $root $env:BASELINE_TAG.Substring(1) $env:CANDIDATE_VERSION
             if ($LASTEXITCODE -ne 0) { throw 'Windows 自动更新未通过' }
           } finally {
-            Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath "Cert:\LocalMachine\Root\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath "Cert:\LocalMachine\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
             Remove-Item Env:SONNET_UPDATE_TLS_PASSWORD -ErrorAction SilentlyContinue
           }
 
@@ -173,7 +210,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_ID: ${{ steps.draft.outputs.releaseId }}
+          RELEASE_ID: ${{ steps.resume.outputs.id || steps.draft.outputs.releaseId }}
           BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
         run: |
           $latest = gh release view --json tagName --jq .tagName
