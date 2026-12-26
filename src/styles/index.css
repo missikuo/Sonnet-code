@@ -4,14 +4,40 @@
 @import '../components/ui/controls.css';
 @import './responsive.css';
 
-/* 滚动条：全局统一为细条、令牌色，轨道透明（vibedesign 032）；不再在各视图里各写一套颜色。
+/* 滚动条：Chromium/WebView2 下用 ::-webkit-scrollbar 绘制细圆角透明轨道并隐藏上下箭头；
+   仅在不支持 ::-webkit-scrollbar 的引擎（如 Firefox）回退到标准 scrollbar-width/color。
    原生滚动保持不变（滚轮、键盘、查找、滚动锚点）。 */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) var(--clear);
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--clear);
+  }
+  *:hover {
+    scrollbar-color: var(--scrollbar-thumb-hover) var(--clear);
+  }
 }
-*:hover {
-  scrollbar-color: var(--scrollbar-thumb-hover) var(--clear);
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  border-radius: var(--r-full);
+  background: var(--scrollbar-thumb);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+*::-webkit-scrollbar-thumb:active {
+  background: var(--text-3);
 }
 /* 长列表预留滚动条槽位：内容从「不满一屏」变成「需要滚动」时不横向跳动（vibedesign 028） */
 .inbox-list-scroll,

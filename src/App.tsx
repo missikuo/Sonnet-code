@@ -121,6 +121,7 @@ import {
   WIDE_DETAILS_QUERY,
 } from "./state/appDefaults";
 import { useToast } from "./state/useToast";
+import { ContextButton } from "./features/workbench/ContextPopover";
 import {
   closePanelTab,
   isThreadTab,
@@ -3207,29 +3208,11 @@ export default function App() {
         {!isNewTask(task) && (
           <>
             <i aria-hidden="true">·</i>
-            <button
-              type="button"
-              onClick={() => navigate("usage")}
-              data-tip={
-                contextUsage?.used != null && contextUsage.window != null
-                  ? `${contextUsage.estimated ? "估算 " : ""}${contextUsage.used.toLocaleString()} / ${contextUsage.window.toLocaleString()} Token`
-                  : "提供方尚未报告当前模型的上下文用量"
-              }
-            >
-              <span
-                className="ring"
-                aria-hidden="true"
-                style={{
-                  background: `conic-gradient(var(--text-3) 0 ${contextUsage?.percent ?? 0}%, var(--fill-1) 0)`,
-                }}
-              />
-              <span>
-                上下文{" "}
-                {contextUsage?.percent == null
-                  ? "未知"
-                  : `${contextUsage.estimated ? "约 " : ""}${contextUsage.percent}%`}
-              </span>
-            </button>
+            <ContextButton
+              wb={viewProps}
+              task={task}
+              contextUsage={contextUsage}
+            />
           </>
         )}
       </div>
@@ -3747,8 +3730,8 @@ export default function App() {
                     }
                   >
                     <span>变更 {totals.count}</span>
-                    <span className="add">+{totals.plus}</span>
-                    <span className="del">−{totals.minus}</span>
+                    {totals.plus > 0 && <span className="add">+{totals.plus}</span>}
+                    {totals.minus > 0 && <span className="del">−{totals.minus}</span>}
                   </button>
                 )}
                 <button

@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon, Loader, stepAnimKind } from "../../components/visual";
+import { requestUsageTabOnce } from "../../state/usageTab";
 import { durationMs } from "../../styles/tokens";
 import {
   desktop,
@@ -272,7 +273,8 @@ export function DetailsCard({
     );
   }
 
-  if (show("repo")) {
+  // 非工作树模式下「本地检出」和「仓库」都显示同一个项目名，避免同屏复读
+  if (show("repo") && (task.dir === "tree" || !show("wt"))) {
     const run = () => void invokeOpenExternal(wb, task.id, "folder");
     card1.push(
       <div
@@ -349,13 +351,16 @@ export function DetailsCard({
         onKeyDown={(e) => handleRowKey(e, run)}
       >
         <Icon name="file" />
-        <span className="t3l">更改</span>
+        <span className="t3l">变更</span>
         <span className="t3v">
           <span>{task.files.length} 个文件</span>
-          <span className="t3num wb-t3-pr">
-            <span className="wb-add">+{totals.plus}</span>{" "}
-            <span className="wb-del">−{totals.minus}</span>
-          </span>
+          {(totals.plus > 0 || totals.minus > 0) && (
+            <span className="t3num wb-t3-pr">
+              {totals.plus > 0 && <span className="wb-add">+{totals.plus}</span>}
+              {totals.plus > 0 && totals.minus > 0 && " "}
+              {totals.minus > 0 && <span className="wb-del">−{totals.minus}</span>}
+            </span>
+          )}
         </span>
       </div>,
     );
@@ -535,6 +540,12 @@ export function DetailsCard({
   ) {
     const used = contextUsage.used;
     const windowSize = contextUsage.window;
+    const ctxLevel =
+      contextUsage.percent >= 95
+        ? "low"
+        : contextUsage.percent >= 80
+          ? "mid"
+          : "";
     card4.push(
       <div key="ctx-head" className="t3r t3col">
         <Icon name="layers" />
@@ -549,10 +560,10 @@ export function DetailsCard({
       <div key="ctx-bar" className="t3bars">
         <div className="sq">
           <span>已用</span>
-          <div className="sqb">
+          <div className={`sqb ctx-used ${ctxLevel}`.trim()}>
             <i style={{ width: `${contextUsage.percent}%` }} />
           </div>
-          <b>{`${contextUsage.percent}%`}</b>
+          <b className={ctxLevel}>{`${contextUsage.percent}%`}</b>
         </div>
       </div>,
     );
@@ -564,11 +575,14 @@ export function DetailsCard({
     { label: "本周", win: weekly },
   ].filter(({ win }) => win != null && win.remaining_pct != null);
   if (show("limits") && profile && limitRows.length > 0) {
-    const run = () => wb.navigate("usage");
+    const run = () => {
+      requestUsageTabOnce("limits");
+      wb.navigate("usage");
+    };
     card4.push(
       <div
         key="limits-head"
-        className="t3r t3col wb-clickable"
+        className="t3sub wb-clickable"
         data-go="usage"
         role="button"
         tabIndex={0}
@@ -576,7 +590,7 @@ export function DetailsCard({
         onKeyDown={(e) => handleRowKey(e, run)}
       >
         <Icon name="gauge" />
-        <span className="t3l">用量限制</span>
+        <span className="t3l">剩余额度</span>
         <span className="t3v mut wb-t3-trunc">
           {`${providerNames[profile.provider]} · ${profile.label}`}
         </span>
@@ -602,10 +616,10 @@ export function DetailsCard({
     );
   }
 
-  // 两张卡：「代码在哪、改了什么」和「运行情况与额度」，减少卡片堆叠。
+  // 两张卡：「代码在哪、改了什么」和「运行与额度」，第二张补齐标题避免视觉截断感。
   const groups = [
-    { id: "workspace", rows: [...card1, ...card2] },
-    { id: "activity", rows: [...card3, ...card4] },
+    { id: "workspace", title: null, rows: [...card1, ...card2] },
+    { id: "activity", title: "运行与额度", rows: [...card3, ...card4] },
   ].filter((group) => group.rows.length > 0);
 
   const headerBar = (
@@ -652,7 +666,9 @@ export function DetailsCard({
       {groups.length > 0 ? (
         groups.map((group, idx) => (
           <div className="t3card" key={group.id}>
-            {idx === 0 && headerBar}
+            {idx === 0 ? headerBar : group.title ? (
+              <div className="t3h"><span>{group.title}</span></div>
+            ) : null}
             {group.rows}
           </div>
         ))
@@ -666,12 +682,13 @@ export function DetailsCard({
   );
 }
 
-/** 卡片空间有限：46,820 → 46.8K，200,000 → 200K；完整数字放在悬停提示里。 */
+/** 卡片空间有限：46,820 → 46.8K，1,048,576 → 1.05M；完整数字放在悬停提示里。 */
 function compactTokens(n: number): string {
   if (n < 1000) return String(n);
   if (n < 1_000_000) {
     const k = n / 1000;
     return `${k >= 100 ? Math.round(k) : Number(k.toFixed(1))}K`;
   }
-  return `${Number((n / 1_000_000).toFixed(1))}M`;
+  const m = n / 1_000_000;
+  return `${Math.abs(m - Math.round(m)) < 0.01 ? Math.round(m) : Number(m.toFixed(2))}M`;
 }

@@ -35,6 +35,7 @@
     "react": "^19",
     "react-dom": "^19",
     "shiki": "^4",
+    "three": "^0.188.0",
     "zustand": "^5"
   },
   "devDependencies": {
@@ -42,6 +43,7 @@
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6",
     "playwright": "1.61.1",
     "prettier": "^3",

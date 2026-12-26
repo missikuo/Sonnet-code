@@ -167,7 +167,7 @@ UsageSample { profile_id, model, ts, cost_usd, tokens_in, tokens_cached, tokens_
 色值、字号、圆角、动效时长全部定义在 `src/styles/tokens.css`（配色 Forest / Parchment，各有浅 / 深）。组件只引用令牌，不写零散颜色值。
 
 ### 5.2 背景与遮罩
-- 背景：living-ascii（yusen-dev，MIT）的草地壁纸，从 4K 原片裁中心 1920×1080（不缩放，保证字符清晰），12 秒无缝循环、30fps、H.264 约 7 MB（`public/backgrounds/ascii-grass.mp4`）。不在应用内实时跑 WebGL。
+- 背景：living-ascii（yusen-dev，MIT）实时 WebGL/Three.js 渲染的草地 ASCII（源图 `public/backgrounds/grass-source.png`，按需懒加载引擎，静态首帧兜底 `public/backgrounds/ascii-grass.jpg`）。
 - 开关：「设置 → 外观 → 背景」，**默认开启**，只保存在本机。首次引导页始终显示草地，不受开关影响。
 - 背景内容：「ASCII 草地 / 插画」二选一（默认草地）。选「插画」时用 §5.5 里标为「背景」的导入插画代替草地视频；没有标为「背景」的图或插画总开关关闭时退回草地。
 - 节能：窗口隐藏或失去焦点时暂停；系统或设置开启「减少动效」时只显示静态首帧。

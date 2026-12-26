@@ -208,7 +208,6 @@
   max-height: 100%;
   align-self: start;
   overflow: auto;
-  scrollbar-width: thin;
 }
 
 #v-auto .detail .meta {

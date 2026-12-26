@@ -15,7 +15,7 @@
   flex: 1;
   min-height: 0;
   width: 100%;
-  max-width: var(--chat-width);
+  max-width: none;
   display: flex;
   flex-direction: column;
 }
@@ -242,10 +242,11 @@ button.lk:hover {
 
 .wb-md-quote {
   margin: var(--space-1) 0;
-  padding: var(--space-1) var(--space-3);
-  background: var(--fill-3);
-  border-radius: var(--r);
-  color: var(--text-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--fill-2);
+  border-left: 2px solid var(--border-1);
+  border-radius: 0 var(--r) var(--r) 0;
+  color: var(--text-2);
 }
 
 .wb-md-pre-wrap {
@@ -279,11 +280,14 @@ button.lk:hover {
 }
 
 .wb-md-code {
-  font: var(--fs-xs) var(--mono);
+  font: var(--fs-xs) / 1.35 var(--mono);
   background: var(--fill-2);
-  padding: var(--space-1) var(--space-2);
+  padding: 1px var(--space-1);
   border-radius: var(--r-xs);
   color: var(--text);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  overflow-wrap: anywhere;
 }
 
 .wb-md-table-wrap {
@@ -630,7 +634,6 @@ button.lk:hover {
   gap: var(--space-3);
   min-height: 0;
   overflow: auto;
-  scrollbar-width: thin;
 }
 
 .wb-pr-toolbar,
@@ -841,7 +844,6 @@ button.lk:hover {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  scrollbar-width: thin;
 }
 
 .wb-ft-row {
@@ -976,9 +978,16 @@ button.lk:hover {
 
 .wb-thread-wrap .thread {
   width: 100%;
-  padding-right: 0;
+  padding-inline: 0;
   padding-bottom: var(--thread-end-space, 0px);
   margin-right: 0;
+}
+
+#v-work:not(.code) .wb-thread-wrap .thread > * {
+  width: 100%;
+  max-width: var(--chat-width);
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .wb-thread-wrap .thread:focus-visible {
@@ -1181,7 +1190,6 @@ button.lk:hover {
   max-height: 240px;
   overflow: auto;
   padding: var(--space-2) var(--space-4);
-  scrollbar-width: thin;
   /* 上下边缘渐隐 */
   -webkit-mask-image: linear-gradient(
     to bottom,
@@ -1864,7 +1872,7 @@ button.lk:hover {
   position: absolute;
   top: var(--space-6);
   bottom: var(--space-6);
-  right: calc(var(--space-6) * -1);
+  right: 10px;
   width: 14px;
   display: flex;
   align-items: center;
@@ -1897,23 +1905,29 @@ button.lk:hover {
   height: 2px;
   border-radius: var(--r-line);
   background: var(--border-1);
+  opacity: 0.55;
   transition:
     width var(--dur-1) var(--ease-std),
-    background var(--dur-1) var(--ease-std);
+    background var(--dur-1) var(--ease-std),
+    opacity var(--dur-1) var(--ease-std);
 }
 
 .wb-rail-tick.on i {
-  background: var(--primary);
+  width: 8px;
+  background: var(--text-3);
+  opacity: 0.9;
 }
 
   .wb-rail-tick:hover i {
   width: 10px;
   background: var(--text-2);
+  opacity: 1;
 }
 
 .wb-rail-tick:focus-visible i {
   width: 10px;
   background: var(--text-2);
+  opacity: 1;
 }
 
 .wb-rail-pop {
@@ -1941,11 +1955,123 @@ button.lk:hover {
   color: var(--text-4);
 }
 
-/* 窄窗口：定位条收进对话区内侧，避免被裁 */
+/* 窄窗口：定位条贴近右缘避免被裁 */
 @media (max-width: 1100px) {
   .wb-rail {
-    right: calc(var(--space-1) * -1);
+    right: var(--space-1);
   }
+}
+
+/* 上下文占用就地浮层（对齐 Antigravity：只展示真实数据 + 压缩入口） */
+.wb-ctx-pop {
+  position: fixed;
+  z-index: var(--z-float);
+  padding: var(--space-3);
+  border-radius: var(--r-popover);
+  background: var(--elevated);
+  border: 1px solid var(--border-3);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.wb-ctx-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.wb-ctx-head b {
+  font: 600 var(--fs-md) / 1.2 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.wb-ctx-head b.mid {
+  color: var(--warning-text);
+}
+
+.wb-ctx-head b.low {
+  color: var(--error);
+}
+
+.wb-ctx-bar {
+  position: relative;
+  height: 4px;
+  border-radius: var(--r-full);
+  background: var(--fill-1);
+  overflow: hidden;
+}
+
+.wb-ctx-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-2);
+  transition: width var(--dur-2) var(--ease-out);
+}
+
+.wb-ctx-bar.mid i {
+  background: var(--warning-text);
+}
+
+.wb-ctx-bar.low i {
+  background: var(--error);
+}
+
+.wb-ctx-grid {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.wb-ctx-grid > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--fs-xs);
+}
+
+.wb-ctx-grid dt {
+  color: var(--text-3);
+}
+
+.wb-ctx-grid dd {
+  margin: 0;
+  font: 500 var(--fs-xs) / 1.4 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.wb-ctx-empty {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.wb-ctx-foot {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-4);
+}
+
+.wb-ctx-compact {
+  width: 100%;
+  height: 28px;
+  justify-content: center;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+}
+
+.cmeta button.on {
+  background: var(--fill-2);
+  color: var(--text);
 }
 
 /* ───────────── 右侧面板（任务监控）：悬浮圆角卡片，T3 式启动器 + 标签页 ───────────── */
@@ -2200,7 +2326,6 @@ button.lk:hover {
   min-height: 0;
   overflow: auto;
   padding: 0 var(--space-3) var(--space-4);
-  scrollbar-width: thin;
 }
 .sthread-list .wb-turn {
   max-width: none;

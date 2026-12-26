@@ -34,7 +34,7 @@ export const DETAIL_ITEMS: DetailItemDef[] = [
   { key: "branch", label: "分支与 PR", defaultOn: true },
   { key: "git", label: "Git 操作", defaultOn: false },
   { key: "repo", label: "仓库", defaultOn: false },
-  { key: "changes", label: "更改", defaultOn: true },
+  { key: "changes", label: "变更", defaultOn: true },
   { key: "server", label: "服务器", defaultOn: false },
   { key: "auto", label: "自动化", defaultOn: false },
   { key: "rel", label: "会话关系", defaultOn: true },

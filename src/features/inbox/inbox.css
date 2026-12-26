@@ -23,7 +23,6 @@
   flex-direction: column;
   gap: 0;
   padding-right: var(--space-1);
-  scrollbar-width: thin;
 }
 
 #v-inbox .rowl .li {
@@ -75,7 +74,6 @@
   display: flex;
   flex-direction: column;
   overflow: auto;
-  scrollbar-width: thin;
 }
 
 .inbox-list-empty {

@@ -614,25 +614,27 @@
 /* 依赖主题色的派生令牌 */
 [data-theme] {
   --shell: var(--shell-solid);
-  --shell-glass-alpha: 64%;
-  --shell-glass-alpha-illus: 58%;
-  --ascii-bg-opacity: 0.48;
-  --ascii-bg-saturate: 1.05;
+  --shell-glass-alpha: 56%;
+  --shell-glass-alpha-illus: 50%;
+  --ascii-bg-opacity: 0.52;
+  --ascii-bg-saturate: 1.06;
   --shadow-mainc: 0 0 0 1px rgba(20, 22, 20, 0.085), 0 2px 10px rgba(20, 22, 20, 0.035), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  --shadow-mainc-glass: 0 0 0 1px rgba(20, 22, 20, 0.08), 0 2px 10px rgba(20, 22, 20, 0.035), inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  --shadow-mainc-glass: 0 10px 30px rgba(20, 22, 20, 0.12), 0 2px 8px rgba(20, 22, 20, 0.06);
   --shadow-pane: 0 0 0 1px rgba(20, 22, 20, 0.065), 0 1px 4px rgba(20, 22, 20, 0.025), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --shadow-card-glass: 0 8px 24px rgba(20, 22, 20, 0.10), 0 2px 6px rgba(20, 22, 20, 0.05);
   --shadow-kbd: inset 0 0 0 1px var(--border-2), inset 0 -1px 0 var(--border-1);
   --on-primary-kbd-bg: color-mix(in srgb, var(--on-primary) 12%, transparent);
   --shadow-kbd-on-pri: inset 0 0 0 1px color-mix(in srgb, var(--on-primary) 34%, transparent);
-  --main-glass-alpha: 66%;
-  --main-glass-alpha-illus: 56%;
-  --main-glass-alpha-reading: 88%;
-  --main-glass-alpha-new-ascii: 52%;
+  --main-glass-alpha: 56%;
+  --main-glass-alpha-illus: 50%;
+  --main-glass-alpha-reading: 82%;
+  --main-glass-alpha-new-ascii: 46%;
   --main-glass-alpha-new-illus: 36%;
-  --hero-glass-alpha: 88%;
-  --code-glass-alpha: 92%;
-  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.56);
-  --glass-side-edge: 0 0 0 1px rgba(20, 22, 20, 0.075), 0 2px 10px rgba(20, 22, 20, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.56);
+  --glass-card-alpha: 52%;
+  --hero-glass-alpha: 84%;
+  --code-glass-alpha: 90%;
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  --glass-side-edge: 0 10px 30px rgba(20, 22, 20, 0.10), 0 2px 8px rgba(20, 22, 20, 0.05);
   --glass-divider: color-mix(in srgb, var(--text) 8%, transparent);
   --glass-text-muted: color-mix(in srgb, var(--text) 35%, var(--text-2));
   --glass-nopts-fg: color-mix(in srgb, var(--text) 42%, var(--text-2));
@@ -697,23 +699,25 @@
   --illus-bg-veil: linear-gradient(180deg, color-mix(in srgb, var(--shell) 12%, transparent) 0%, transparent 14%, transparent 88%, color-mix(in srgb, var(--shell) 14%, transparent) 100%), radial-gradient(ellipse 84% 82% at 62% 52%, transparent 0%, color-mix(in srgb, var(--shell) 4%, transparent) 72%, color-mix(in srgb, var(--shell) 12%, transparent) 100%);
 }
 [data-theme='dark'] {
-  --shell-glass-alpha: 56%;
-  --shell-glass-alpha-illus: 50%;
-  --ascii-bg-opacity: 0.62;
+  --shell-glass-alpha: 46%;
+  --shell-glass-alpha-illus: 44%;
+  --ascii-bg-opacity: 0.68;
   --ascii-bg-saturate: 1.08;
   --shadow-mainc: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 4px 18px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --shadow-mainc-glass: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 4px 18px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  --shadow-mainc-glass: 0 12px 36px rgba(0, 0, 0, 0.46), 0 2px 10px rgba(0, 0, 0, 0.28);
   --shadow-pane: 0 0 0 1px rgba(255, 255, 255, 0.075), 0 2px 10px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --shadow-card-glass: 0 10px 28px rgba(0, 0, 0, 0.40), 0 2px 8px rgba(0, 0, 0, 0.24);
   --shadow-kbd: inset 0 0 0 1px var(--border-2), inset 0 -1px 0 rgba(0, 0, 0, 0.38);
-  --main-glass-alpha: 58%;
-  --main-glass-alpha-illus: 50%;
-  --main-glass-alpha-reading: 86%;
-  --main-glass-alpha-new-ascii: 46%;
-  --main-glass-alpha-new-illus: 34%;
-  --hero-glass-alpha: 84%;
-  --code-glass-alpha: 90%;
-  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.10);
-  --glass-side-edge: 0 0 0 1px rgba(255, 255, 255, 0.085), 0 4px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.085);
+  --main-glass-alpha: 46%;
+  --main-glass-alpha-illus: 44%;
+  --main-glass-alpha-reading: 80%;
+  --main-glass-alpha-new-ascii: 38%;
+  --main-glass-alpha-new-illus: 32%;
+  --glass-card-alpha: 48%;
+  --hero-glass-alpha: 80%;
+  --code-glass-alpha: 88%;
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --glass-side-edge: 0 12px 36px rgba(0, 0, 0, 0.42), 0 2px 10px rgba(0, 0, 0, 0.24);
   --glass-divider: color-mix(in srgb, var(--text) 8%, transparent);
   --glass-text-muted: var(--text-2);
   --glass-nopts-fg: var(--text-2);
@@ -748,8 +752,8 @@
   --illus-bg-veil: linear-gradient(180deg, color-mix(in srgb, var(--shell) 14%, transparent) 0%, transparent 14%, transparent 88%, color-mix(in srgb, var(--shell) 18%, transparent) 100%), radial-gradient(ellipse 84% 82% at 62% 52%, transparent 0%, color-mix(in srgb, var(--shell) 6%, transparent) 74%, color-mix(in srgb, var(--shell) 16%, transparent) 100%);
 }
 [data-theme][data-glass='on'] {
-  --shell-glass: color-mix(in srgb, var(--shell-solid) var(--shell-glass-alpha), transparent);
-  --shell-glass-illus: color-mix(in srgb, var(--shell-solid) var(--shell-glass-alpha-illus), transparent);
+  --shell-glass: color-mix(in srgb, var(--content) var(--shell-glass-alpha), transparent);
+  --shell-glass-illus: color-mix(in srgb, var(--content) var(--shell-glass-alpha-illus), transparent);
   --main-glass: color-mix(in srgb, var(--content) var(--main-glass-alpha), transparent);
   --main-glass-illus: color-mix(in srgb, var(--content) var(--main-glass-alpha-illus), transparent);
   --main-glass-reading: color-mix(in srgb, var(--content) var(--main-glass-alpha-reading), transparent);
@@ -757,13 +761,14 @@
   --main-glass-narrow-ascii: color-mix(in srgb, var(--content) 74%, transparent);
   --main-glass-new-ascii: color-mix(in srgb, var(--content) var(--main-glass-alpha-new-ascii), transparent);
   --main-glass-new-illus: color-mix(in srgb, var(--content) var(--main-glass-alpha-new-illus), transparent);
+  --card-glass: color-mix(in srgb, var(--content) var(--glass-card-alpha), transparent);
   --hero-glass: color-mix(in srgb, var(--composer-bg) var(--hero-glass-alpha), transparent);
   --code-glass: color-mix(in srgb, var(--fill-3) var(--code-glass-alpha), transparent);
-  --shell-blur: blur(10px) saturate(1.18) brightness(1.01);
-  --shell-blur-dark: blur(12px) saturate(1.2) brightness(1.0);
-  --main-blur: blur(7px) saturate(1.16) brightness(1.01);
-  --main-blur-dark: blur(8px) saturate(1.18) brightness(1.0);
-  --main-blur-new: blur(4px) saturate(1.12) brightness(1.0);
+  --shell-blur: blur(10px) saturate(1.16) brightness(1.01);
+  --shell-blur-dark: blur(10px) saturate(1.18) brightness(1.0);
+  --main-blur: blur(10px) saturate(1.16) brightness(1.01);
+  --main-blur-dark: blur(10px) saturate(1.18) brightness(1.0);
+  --main-blur-new: blur(5px) saturate(1.12) brightness(1.0);
   --hero-blur: blur(14px) saturate(1.2);
 }
 

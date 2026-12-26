@@ -49,8 +49,53 @@
 
 #v-usage .ubody {
   overflow: auto;
-  scrollbar-width: thin;
   padding-right: var(--space-1);
+}
+
+#v-usage .u2.u2-single {
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin-top: var(--space-8) !important;
+}
+
+#v-usage .u5 {
+  align-items: start;
+}
+
+#v-usage .u5 > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+#v-usage .u5-sub {
+  font: var(--fs-2xs) / 1.4 var(--mono);
+  color: var(--text-4);
+}
+
+#v-usage .utot small {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+#v-usage .utab tbody tr {
+  border-top: 1px solid var(--border-4);
+  transition: background var(--dur-1) var(--ease-out);
+}
+
+#v-usage .utab tbody tr:hover {
+  background: var(--fill-3);
+}
+
+#v-usage .utab .uu {
+  margin-left: 0;
+}
+
+#v-usage .ulim {
+  max-width: 760px;
 }
 
 
@@ -76,7 +121,6 @@
   color: var(--text-3);
   font: var(--fs-2xs) var(--font);
   letter-spacing: 0;
-  margin-left: var(--space-3);
   vertical-align: middle;
 }
 

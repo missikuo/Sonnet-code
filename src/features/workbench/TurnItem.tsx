@@ -282,11 +282,16 @@ function renderInlineMarkdown(
   text: string,
   keyPrefix: string,
   onOpenFile: (path: string) => void,
+  depth = 0,
 ): ReactNode[] {
   const nodes: ReactNode[] = [];
   let cursor = 0;
   const regex = new RegExp(INLINE_MD_RE.source, "g");
   let match: RegExpExecArray | null = regex.exec(text);
+  const renderNested = (inner: string, nestedKey: string) =>
+    depth < 4
+      ? renderInlineMarkdown(inner, nestedKey, onOpenFile, depth + 1)
+      : renderTextWithFileLinks(inner, nestedKey, onOpenFile);
 
   while (match !== null) {
     if (match.index > cursor) {
@@ -309,19 +314,19 @@ function renderInlineMarkdown(
     } else if (tok.startsWith("**") && tok.endsWith("**")) {
       nodes.push(
         <strong key={key}>
-          {renderTextWithFileLinks(tok.slice(2, -2), `${key}-b`, onOpenFile)}
+          {renderNested(tok.slice(2, -2), `${key}-b`)}
         </strong>,
       );
     } else if (tok.startsWith("~~") && tok.endsWith("~~")) {
       nodes.push(
         <del key={key}>
-          {renderTextWithFileLinks(tok.slice(2, -2), `${key}-d`, onOpenFile)}
+          {renderNested(tok.slice(2, -2), `${key}-d`)}
         </del>,
       );
     } else if (tok.startsWith("*") && tok.endsWith("*")) {
       nodes.push(
         <em key={key}>
-          {renderTextWithFileLinks(tok.slice(1, -1), `${key}-i`, onOpenFile)}
+          {renderNested(tok.slice(1, -1), `${key}-i`)}
         </em>,
       );
     } else if (tok.startsWith("[")) {

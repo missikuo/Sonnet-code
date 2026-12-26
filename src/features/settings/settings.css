@@ -113,7 +113,6 @@
   background: var(--fill-4);
   box-shadow: var(--shadow-set-divider);
   overflow: auto;
-  scrollbar-width: thin;
 }
 
 .set-title {
@@ -126,7 +125,6 @@
 .set-side > [role="tablist"] {
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .set-search {
@@ -224,7 +222,6 @@
   min-height: 0;
   overflow: auto;
   padding: var(--space-12) var(--space-16) var(--space-16);
-  scrollbar-width: thin;
 }
 
 .set-inner {

@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState } from "react";
+import type { LivingAsciiHandle } from "./livingAsciiEngine";
 
 /**
- * ASCII 草地动态背景：播放预先渲染好的 12 秒无缝循环视频（来自 living-ascii）。
- * 不在应用里实时跑 WebGL，只做视频解码，开销与播放一段网页视频相当。
- * - 窗口隐藏或失去焦点时暂停，回到前台再播放
- * - 开启「减少动效」时只显示静态首帧
+ * ASCII 草地实时渲染背景：基于 yusen-dev/living-ascii（MIT）Three.js + 自定义着色器实时运行。
+ * - 按需动态加载 Three.js，不拖慢首屏启动；初始化期间先显示静态兜底图避免黑闪
+ * - 窗口隐藏或失去焦点时暂停 rAF 循环，回到前台继续
+ * - WebGL 不可用或上下文丢失时静默回退到静态首帧图
+ * - 开启「减少动效」时仅显示静态图，不创建 WebGL 上下文
  */
 export function AsciiBackground({ reduceMotion }: { reduceMotion: boolean }) {
-  const ref = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const handleRef = useRef<LivingAsciiHandle | null>(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(
     () => !document.hidden && document.hasFocus(),
   );
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   useEffect(() => {
     const sync = () => setActive(!document.hidden && document.hasFocus());
@@ -25,37 +32,69 @@ export function AsciiBackground({ reduceMotion }: { reduceMotion: boolean }) {
   }, []);
 
   useEffect(() => {
+    handleRef.current?.setActive(active);
+  }, [active]);
+
+  useEffect(() => {
     if (reduceMotion) return;
-    const video = ref.current;
-    if (!video) return;
-    if (active) {
-      void video.play().catch(() => {
-        // 自动播放被拒绝时保持静态首帧即可。
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let cancelled = false;
+    setFailed(false);
+    setReady(false);
+
+    void import("./livingAsciiEngine")
+      .then(({ mountLivingAscii }) => {
+        if (cancelled) return;
+        return mountLivingAscii(canvas, {
+          initialActive: activeRef.current,
+          onReady: () => {
+            if (!cancelled) setReady(true);
+          },
+          onFail: () => {
+            if (!cancelled) {
+              setReady(false);
+              setFailed(true);
+            }
+          },
+        });
+      })
+      .then((handle) => {
+        if (!handle) return;
+        if (cancelled) {
+          handle.dispose();
+          return;
+        }
+        handleRef.current = handle;
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
       });
-    } else {
-      video.pause();
-    }
-  }, [active, reduceMotion]);
+
+    return () => {
+      cancelled = true;
+      handleRef.current?.dispose();
+      handleRef.current = null;
+    };
+  }, [reduceMotion]);
 
   return (
     <div className="ascii-bg" aria-hidden="true">
-      {reduceMotion ? (
+      {(!ready || failed || reduceMotion) && (
         <img
           src="/backgrounds/ascii-grass.jpg"
           alt=""
           decoding="async"
           draggable={false}
         />
-      ) : (
-        <video
-          ref={ref}
-          src="/backgrounds/ascii-grass.mp4"
-          poster="/backgrounds/ascii-grass.jpg"
-          muted
-          loop
-          playsInline
-          preload="auto"
-          disablePictureInPicture
+      )}
+      {!reduceMotion && !failed && (
+        <canvas
+          ref={canvasRef}
+          style={{
+            opacity: ready ? undefined : 0,
+            transition: "opacity var(--dur-3) var(--ease-out)",
+          }}
         />
       )}
     </div>

@@ -17,7 +17,6 @@
 
 .sn-term-host .xterm-viewport {
   background-color: var(--clear) !important;
-  scrollbar-width: thin;
 }
 
 

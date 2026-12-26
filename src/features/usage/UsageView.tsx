@@ -21,6 +21,13 @@ import {
   safeNonNegative,
   type UsageRange,
 } from "./format";
+import {
+  getInitialUsageRange,
+  getInitialUsageTab,
+  saveUsageRange,
+  saveUsageTab,
+  type UsageTab,
+} from "../../state/usageTab";
 import { durationMs } from "../../styles/tokens";
 import "../../styles/pages.css";
 import "./usage.css";
@@ -32,7 +39,6 @@ export interface UsageViewProps extends ViewProps {
   onRefresh: () => Promise<void>;
 }
 
-type UsageTab = "tokens" | "limits";
 type UsageProvider = Provider | "unknown";
 
 const usageProviderNames = { ...providerNames, unknown: "未知提供方" };
@@ -114,8 +120,8 @@ export function UsageView(props: UsageViewProps): JSX.Element {
     onRefresh,
   } = props;
 
-  const [tab, setTab] = useState<UsageTab>("tokens");
-  const [range, setRange] = useState<UsageRange>("7d");
+  const [tab, setTab] = useState<UsageTab>(() => getInitialUsageTab());
+  const [range, setRange] = useState<UsageRange>(() => getInitialUsageRange());
   const [workspaceFilter, setWorkspaceFilter] = useState<string | null>(null);
   const [providerFilter, setProviderFilter] = useState<Provider | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -934,6 +940,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
             className={tab === "tokens" ? "on" : ""}
             onClick={() => {
               setTab("tokens");
+              saveUsageTab("tokens");
               setHoverIdx(null);
             }}
           >
@@ -944,7 +951,10 @@ export function UsageView(props: UsageViewProps): JSX.Element {
             role="tab"
             aria-selected={tab === "limits"}
             className={tab === "limits" ? "on" : ""}
-            onClick={() => setTab("limits")}
+            onClick={() => {
+              setTab("limits");
+              saveUsageTab("limits");
+            }}
           >
             限制
           </button>
@@ -959,6 +969,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                 aria-pressed={range === r}
                 onClick={() => {
                   setRange(r);
+                  saveUsageRange(r);
                   setHoverIdx(null);
                 }}
               >
@@ -971,17 +982,19 @@ export function UsageView(props: UsageViewProps): JSX.Element {
         <span className="sp" />
 
         <div className="pchips ufilters edge-fade" aria-label="筛选">
-          <button
-            type="button"
-            aria-haspopup="menu"
-            className={workspaceFilter !== null ? "on" : ""}
-            aria-label={`筛选环境，当前：${selectedWorkspaceName}`}
-            onClick={(e) => handleOpenWorkspaceMenu(e.currentTarget)}
-          >
-            <span className="k">环境</span>
-            <span className="v">{workspaceFilter === null ? "全部" : selectedWorkspaceName}</span>
-            <Icon name="down" size={12} />
-          </button>
+          {tab !== "limits" && (
+            <button
+              type="button"
+              aria-haspopup="menu"
+              className={workspaceFilter !== null ? "on" : ""}
+              aria-label={`筛选环境，当前：${selectedWorkspaceName}`}
+              onClick={(e) => handleOpenWorkspaceMenu(e.currentTarget)}
+            >
+              <span className="k">环境</span>
+              <span className="v">{workspaceFilter === null ? "全部" : selectedWorkspaceName}</span>
+              <Icon name="down" size={12} />
+            </button>
+          )}
           <button
             type="button"
             aria-haspopup="menu"
@@ -1004,14 +1017,12 @@ export function UsageView(props: UsageViewProps): JSX.Element {
             <div className="ugrid">
               <div>
                 <div className="utot">
-                  <b>
-                    {primaryTotalText}
-                    <span className="usage-source-badge">Sonnet 本机记录</span>
-                  </b>
+                  <b>{primaryTotalText}</b>
                   <small>
                     {filteredSamples.length === 0 || usageStatus === "failed"
                       ? usageStatusText
                       : `${stats.sessionCount} 个会话 · ${range === "24h" ? "过去 24 小时" : `过去 ${range}`}`}
+                    <span className="usage-source-badge">本机记录</span>
                   </small>
                   {(orphanedInFilterCount > 0 || invalidTsCount > 0) && (
                     <div className="usage-filter-note">
@@ -1041,13 +1052,9 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                           <b>{usageProviderNames[p.provider]}</b>
                           <small>{p.sessions} 会话</small>
                           <span className="sp" />
-                          <em>
-                            {formatTokens(p.tokensTotal)}
-                          </em>
+                          <em>{formatTokens(p.tokensTotal)}</em>
                         </div>
-                        <div className="up2">
-                          {formatPct(share)} · {formatTokens(p.tokensTotal)} token
-                        </div>
+                        <div className="up2">占比 {formatPct(share)}</div>
                       </div>
                     );
                   })
@@ -1062,32 +1069,32 @@ export function UsageView(props: UsageViewProps): JSX.Element {
             <div className="usec">总计</div>
             <div className="u5">
               <div>
-                <small>处理的 token</small>
+                <small>总 Token</small>
                 <b>{primaryTotalText}</b>
               </div>
               <div>
-                <small>缓存的输入</small>
+                <small>缓存读取</small>
                 <b>{filteredSamples.length ? formatTokens(stats.tokensCached) : "—"}</b>
               </div>
               <div>
-                <small>非缓存读取的输入</small>
+                <small>未缓存输入</small>
                 <b>{filteredSamples.length ? formatTokens(stats.tokensIn) : "—"}</b>
-                <small>其中缓存写入 {detailCount(stats.writes, stats.writeSamples)}</small>
+                <span className="u5-sub">写入 {detailCount(stats.writes, stats.writeSamples)}</span>
               </div>
               <div>
                 <small>输出</small>
                 <b>{filteredSamples.length ? formatTokens(stats.tokensOut) : "—"}</b>
-                <small>其中推理 {detailCount(stats.reasoning, stats.reasoningSamples)}</small>
+                <span className="u5-sub">推理 {detailCount(stats.reasoning, stats.reasoningSamples)}</span>
               </div>
               <div>
-                <small>输入缓存命中率</small>
+                <small>缓存命中率</small>
                 <b>
-                  {totalInput > 0 ? `${(cacheHitRatio * 100).toFixed(1)}% 命中` : "—"}
+                  {totalInput > 0 ? `${(cacheHitRatio * 100).toFixed(1)}%` : "—"}
                 </b>
               </div>
             </div>
 
-            <div className="u2">
+            <div className="u2 u2-single">
               <div>
                 <div className="usec2">
                   <span>按类型</span>

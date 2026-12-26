@@ -1,8 +1,10 @@
 # 背景素材来源
 
-`ascii-grass.mp4` / `ascii-grass.jpg` 取自 [living-ascii](https://github.com/yusen-dev/living-ascii)
-（作者 yusen-dev，MIT 许可）发布的 `grass-desktop-4k.mp4` 壁纸：
-裁取中心 1920×1080（保持字符原始像素，不缩放）、色相偏向青绿，重新编码为 H.264。
+实时 ASCII 草地背景着色器（`src/components/background/living-ascii/`）与源图
+`grass-source.png` 取自 [living-ascii](https://github.com/yusen-dev/living-ascii)
+（作者 yusen-dev，MIT 许可，见 `src/components/background/living-ascii/LICENSE`）。
+
+`ascii-grass.jpg` 为同源静态兜底图（用于首帧过渡、「减少动效」及 WebGL 不可用时回退）。
 
 MIT License · Copyright (c) yusen-dev
 
