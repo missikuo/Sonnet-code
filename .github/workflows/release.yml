@@ -1,18 +1,20 @@
 name: Release
 
-# 推送 vX.Y.Z 标签即发布：在 Windows 上打 NSIS 安装包，签名后上传到 GitHub Release，
-# 同时上传更新器用的 .sig 与 latest.json（应用内「检查更新」读的就是它）。
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "要发布的标签，例如 v0.2.0（不存在时会在当前分支最新提交上创建）"
+        description: "要发布的标签，例如 v26.1226.1"
         required: true
+      notes:
+        description: "本次更新内容"
+        type: string
+        required: false
 
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  group: sonnet-windows-release
   cancel-in-progress: false
 
 permissions:
@@ -26,6 +28,7 @@ jobs:
   release:
     name: Build & publish (Windows NSIS)
     runs-on: windows-latest
+    timeout-minutes: 55
     env:
       RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
@@ -73,8 +76,39 @@ jobs:
         with:
           key: release
 
-      # 先建草稿，全部产物上传完再发布：避免 releases/latest 指向一个还没有 latest.json 的版本
-      - name: Build, sign & upload
+      - name: Build the previous stable updater against the test endpoint
+        id: baseline
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = gh release view --json tagName --jq .tagName
+          if ($LASTEXITCODE -ne 0 -or $tag -notmatch '^v\d+\.\d+\.\d+$' -or $tag -eq $env:RELEASE_TAG) { throw '无法确定可用的旧版正式发布' }
+          $root = Join-Path $env:RUNNER_TEMP 'sonnet-upgrade'
+          $oldSource = Join-Path $root 'source'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          git fetch --no-tags origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0) { throw '旧版标签读取失败' }
+          git worktree add --detach $oldSource FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw '旧版工作树创建失败' }
+          $config = Join-Path $root 'baseline.json'
+          @{
+            version = $tag.Substring(1)
+            plugins = @{ updater = @{ endpoints = @('https://localhost:45387/latest.json') } }
+          } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $config -Encoding utf8
+          $env:CARGO_TARGET_DIR = Join-Path $env:GITHUB_WORKSPACE 'target'
+          Push-Location $oldSource
+          try {
+            pnpm install --frozen-lockfile
+            if ($LASTEXITCODE -ne 0) { throw '旧版依赖安装失败' }
+            pnpm tauri build --no-bundle --config $config
+            if ($LASTEXITCODE -ne 0) { throw '旧版更新器构建失败' }
+          } finally { Pop-Location }
+          Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/sonnet.exe') -Destination (Join-Path $root 'baseline.exe')
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Build, sign & upload draft
+        id: draft
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -84,8 +118,11 @@ jobs:
           tauriScript: pnpm tauri
           args: --bundles nsis
           tagName: ${{ env.RELEASE_TAG }}
+          releaseCommitish: ${{ github.sha }}
           releaseName: Sonnet ${{ env.RELEASE_TAG }}
           releaseBody: |
+            ${{ inputs.notes }}
+
             Windows 安装包：下载 `Sonnet_${{ steps.version.outputs.version }}_x64-setup.exe` 安装。
             已安装过带自动更新的版本时，应用会在启动后提示「更新并重启」。
           releaseDraft: true
@@ -93,12 +130,53 @@ jobs:
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
-      - name: Publish release
-        shell: bash
+      - name: Verify signed Windows upgrade before publishing
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.draft.outputs.releaseId }}
+          BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
+          CANDIDATE_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | tee assets.txt
-          grep -q '^latest\.json$' assets.txt || { echo "::error::缺少 latest.json"; exit 1; }
-          grep -q '\.exe\.sig$' assets.txt || { echo "::error::缺少安装包签名 .sig"; exit 1; }
-          gh release edit "$RELEASE_TAG" --draft=false
+          $root = Join-Path $env:RUNNER_TEMP 'sonnet-upgrade'
+          $draft = gh api "repos/$env:GITHUB_REPOSITORY/releases/$env:RELEASE_ID" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $draft.draft -or $draft.tag_name -ne $env:RELEASE_TAG -or $draft.target_commitish -ne $env:GITHUB_SHA) { throw '发布草稿与当前构建不符' }
+          $previous = Join-Path $root 'previous'
+          $candidate = Join-Path $root 'candidate'
+          New-Item -ItemType Directory -Path $previous, $candidate | Out-Null
+          gh release download $env:BASELINE_TAG --pattern 'Sonnet_*_x64-setup.exe' --dir $previous
+          if ($LASTEXITCODE -ne 0) { throw '旧版安装包下载失败' }
+          $installer = "Sonnet_${env:CANDIDATE_VERSION}_x64-setup.exe"
+          foreach ($name in @('latest.json', $installer, "$installer.sig")) {
+            $asset = $draft.assets | Where-Object name -eq $name
+            if (-not $asset.id) { throw "缺少发布产物：$name" }
+            gh api "repos/$env:GITHUB_REPOSITORY/releases/assets/$($asset.id)" -H 'Accept: application/octet-stream' > (Join-Path $candidate $name)
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath (Join-Path $candidate $name)).Length -ne $asset.size) { throw "产物下载不完整：$name" }
+          }
+          $cert = New-SelfSignedCertificate -Type SSLServerAuthentication -DnsName localhost -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy Exportable -NotAfter (Get-Date).AddHours(2)
+          $password = [Guid]::NewGuid().ToString('N')
+          try {
+            $cer = Join-Path $root 'localhost.cer'
+            Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+            Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
+            Export-PfxCertificate -Cert $cert -FilePath (Join-Path $root 'localhost.pfx') -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+            $env:SONNET_UPDATE_TLS_PASSWORD = $password
+            node tests/desktop/update-release.cjs $root $env:BASELINE_TAG.Substring(1) $env:CANDIDATE_VERSION
+            if ($LASTEXITCODE -ne 0) { throw 'Windows 自动更新未通过' }
+          } finally {
+            Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+            Remove-Item Env:SONNET_UPDATE_TLS_PASSWORD -ErrorAction SilentlyContinue
+          }
+
+      - name: Publish the verified draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.draft.outputs.releaseId }}
+          BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
+        run: |
+          $latest = gh release view --json tagName --jq .tagName
+          if ($LASTEXITCODE -ne 0 -or $latest -ne $env:BASELINE_TAG) { throw '验证期间最新正式版已变化，需重新验收' }
+          gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/releases/$env:RELEASE_ID" -F draft=false --jq .html_url
+          if ($LASTEXITCODE -ne 0) { throw '已验证的草稿发布失败' }
