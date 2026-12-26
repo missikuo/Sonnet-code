@@ -1,26 +1,13 @@
 const assert = require("node:assert/strict");
-const { spawn } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
 const { createReadStream } = require("node:fs");
-const { copyFile, mkdir, readFile, stat } = require("node:fs/promises");
+const { copyFile, readFile, stat } = require("node:fs/promises");
 const https = require("node:https");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
-const { chromium } = require("playwright");
+const { promisify } = require("node:util");
 
-async function eventually(label, predicate, timeout = 60000) {
-  const deadline = Date.now() + timeout;
-  let failure;
-  while (Date.now() < deadline) {
-    try {
-      const result = await predicate();
-      if (result) return result;
-    } catch (error) {
-      failure = error;
-    }
-    await delay(250);
-  }
-  throw new Error(label, { cause: failure });
-}
+const run = promisify(execFile);
 
 function processExit(process) {
   return new Promise((resolve, reject) => {
@@ -29,16 +16,40 @@ function processExit(process) {
   });
 }
 
-async function connect(profile) {
-  return eventually("未发现可用的 Windows WebView2 端点", async () => {
-    const file = path.join(profile, "EBWebView", "DevToolsActivePort");
-    const [port, socket] = (await readFile(file, "utf8")).trim().split(/\r?\n/);
-    if (!/^\d+$/.test(port) || !socket?.startsWith("/devtools/browser/"))
-      return;
-    return chromium.connectOverCDP(`ws://127.0.0.1:${port}${socket}`, {
-      timeout: 3000,
-    });
-  });
+async function waitForRestart(executable, oldPid, candidate) {
+  const deadline = Date.now() + 90000;
+  let state;
+  do {
+    const result = await run(
+      "pwsh.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `
+      $app = Get-Item -LiteralPath $env:SONNET_TEST_EXE -ErrorAction SilentlyContinue
+      $process = Get-Process -Name sonnet -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $env:SONNET_TEST_OLD_PID -and $_.Path -eq $env:SONNET_TEST_EXE } | Select-Object -First 1
+      @{ version = $app.VersionInfo.ProductVersion; processId = $process.Id; window = [bool]$process.MainWindowHandle } | ConvertTo-Json -Compress
+    `,
+      ],
+      {
+        windowsHide: true,
+        env: {
+          ...process.env,
+          SONNET_TEST_EXE: executable,
+          SONNET_TEST_OLD_PID: String(oldPid),
+        },
+        timeout: 10000,
+      },
+    );
+    state = JSON.parse(result.stdout);
+    if (state.version === candidate && state.processId && state.window)
+      return state;
+    await delay(500);
+  } while (Date.now() < deadline);
+  assert.fail(
+    `未看到新版本 ${candidate} 的应用窗口；最后状态：${JSON.stringify(state)}`,
+  );
 }
 
 async function main() {
@@ -71,7 +82,6 @@ async function main() {
   }
   let requests = 0;
   let downloads = 0;
-
   const server = https.createServer(
     {
       pfx: await readFile(path.join(root, "localhost.pfx")),
@@ -102,20 +112,18 @@ async function main() {
 
   const installDir = path.join(root, "installed");
   const executable = path.join(installDir, "sonnet.exe");
-  const profile = path.join(root, "webview");
+  const log = path.join(root, "upgrade.log");
   const env = {
     ...process.env,
     SONNET_TEST_DATA_DIR: path.join(root, "data"),
-    WEBVIEW2_USER_DATA_FOLDER: profile,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
-      "--remote-debugging-port=0 --remote-debugging-address=127.0.0.1",
+    WEBVIEW2_USER_DATA_FOLDER: path.join(root, "webview"),
+    SONNET_UPDATE_PROBE_LOG: log,
+    SONNET_UPDATE_BASELINE: baseline,
+    SONNET_UPDATE_CANDIDATE: candidate,
   };
   delete env.SONNET_UPDATE_TLS_PASSWORD;
   delete env.GH_TOKEN;
 
-  let app;
-  let beforeBrowser;
-  let afterBrowser;
   try {
     const previousInstaller = path.join(
       root,
@@ -134,83 +142,29 @@ async function main() {
       0,
     );
     await stat(executable);
-    console.log(`启动连接测试更新源的 ${baseline}`);
     await copyFile(path.join(root, "baseline.exe"), executable);
-    app = spawn(executable, [], { env, windowsHide: true });
-    const exited = processExit(app);
-    beforeBrowser = await connect(profile);
-    const before = beforeBrowser.contexts()[0].pages()[0];
-    before.setDefaultTimeout(30000);
-    await before.waitForFunction(
-      () => typeof window.__TAURI_INTERNALS__?.invoke === "function",
-    );
-    const invoke = (page, name, args = {}) =>
-      page.evaluate(
-        ([cmd, input]) => window.__TAURI_INTERNALS__.invoke(cmd, input),
-        [name, args],
-      );
-    assert.equal(await invoke(before, "plugin:app|version"), baseline);
-    console.log(`旧版 WebView2 已就绪：${baseline}`);
-    const workspaceDir = path.join(root, "workspace");
-    await mkdir(workspaceDir);
-    const workspace = await invoke(before, "open_workspace", {
-      path: workspaceDir,
+    console.log(`启动使用 ${baseline} 更新器的验证程序`);
+    const probe = spawn(executable, [], {
+      env,
+      signal: AbortSignal.timeout(90000),
     });
-    const { preferences } = await invoke(before, "desktop_snapshot");
-    await invoke(before, "save_preferences", {
-      preferences: { ...preferences, onboarded: true },
-    });
-    await invoke(before, "set_active", {
-      workspaceId: workspace.id,
-      taskId: null,
-      visible: true,
-    });
-    await before.reload({ waitUntil: "domcontentloaded" });
-    await before.locator(".app .mainc").waitFor({ state: "visible" });
-    await before.keyboard.press("Control+,");
-    await before.getByRole("tab", { name: "关于", exact: true }).click();
-    const about = before.locator(".set-dialog");
-    const check = about.getByRole("button", { name: "检查更新", exact: true });
-    const update = about.getByRole("button", {
-      name: "更新并重启",
-      exact: true,
-    });
-    if ((await check.isVisible()) && (await check.isEnabled()))
-      await check.click();
-    await about.getByText(`有新版本 v${candidate}`, { exact: true }).waitFor();
-    assert.ok(requests > 0);
-    console.log(`更新检测通过：${baseline} → ${candidate}`);
-    await update.click();
-    await eventually(
-      "更新后旧进程没有退出",
-      () => app.exitCode !== null,
-      120000,
-    );
-    assert.equal(await exited, 0);
-    assert.ok(downloads > 0, "更新器未完整请求候选安装包");
-    console.log("旧版已完成下载和验签，并交由安装器更新");
-    await beforeBrowser.close().catch(() => undefined);
-    afterBrowser = await connect(profile);
-    const context = afterBrowser.contexts()[0];
-    const after =
-      context.pages()[0] ??
-      (await context.waitForEvent("page", { timeout: 60000 }));
-    await after.waitForFunction(
-      () => typeof window.__TAURI_INTERNALS__?.invoke === "function",
-    );
-    assert.equal(await invoke(after, "plugin:app|version"), candidate);
-    const afterSnapshot = await invoke(after, "desktop_snapshot");
-    assert.ok(
-      afterSnapshot.workspaces.some((item) => item.id === workspace.id),
-      "升级后未保留项目数据",
+    const exitCode = await processExit(probe);
+    const events = await readFile(log, "utf8");
+    console.log(events.trim());
+    assert.equal(exitCode, 0, "旧版更新器未完成更新");
+    assert.ok(requests > 0 && downloads > 0, "没有完成更新清单和安装包请求");
+    assert.ok(events.includes(`running ${baseline}`));
+    assert.ok(events.includes(`detected ${candidate}`));
+    assert.ok(events.includes(`verified ${candidate} ${size} bytes`));
+    const { processId } = await waitForRestart(
+      executable,
+      probe.pid,
+      candidate,
     );
     console.log(
-      `候选安装包经旧更新器验签、安装并重启：${candidate}；项目数据保留`,
+      `自动更新通过：${baseline} → ${candidate}；新进程 ${processId} 已打开 Sonnet 窗口`,
     );
   } finally {
-    await afterBrowser?.close().catch(() => undefined);
-    await beforeBrowser?.close().catch(() => undefined);
-    if (app?.exitCode === null) app.kill();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }

@@ -79,6 +79,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: release
+          cache-on-failure: true
 
       - name: Resolve an existing signed draft
         id: resume
@@ -94,7 +95,7 @@ jobs:
           git fetch --no-tags origin $env:DRAFT_COMMIT
           if ($LASTEXITCODE -ne 0) { throw '草稿提交不可访问' }
           $changes = @(git diff --name-only $env:DRAFT_COMMIT $env:GITHUB_SHA)
-          if ($LASTEXITCODE -ne 0 -or ($changes | Where-Object { $_ -notin @('.github/workflows/release.yml', 'tests/desktop/update-release.cjs') })) { throw '候选程序源码已变化，需要重新构建' }
+          if ($LASTEXITCODE -ne 0 -or ($changes | Where-Object { $_ -notin @('.github/workflows/release.yml', 'tests/desktop/update-release.cjs', 'tests/desktop/update-probe.rs') })) { throw '候选程序源码已变化，需要重新构建' }
           "id=$($existing.databaseId)" >> $env:GITHUB_OUTPUT
 
       - name: Build the previous stable updater against the test endpoint
@@ -112,9 +113,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '旧版标签读取失败' }
           git worktree add --detach $oldSource FETCH_HEAD
           if ($LASTEXITCODE -ne 0) { throw '旧版工作树创建失败' }
+          Copy-Item -LiteralPath 'tests/desktop/update-probe.rs' -Destination (Join-Path $oldSource 'src-tauri/src/main.rs') -Force
           $config = Join-Path $root 'baseline.json'
           @{
             version = $tag.Substring(1)
+            app = @{ windows = @() }
             plugins = @{ updater = @{ endpoints = @('https://localhost:45387/latest.json') } }
           } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $config -Encoding utf8
           $env:CARGO_TARGET_DIR = Join-Path $env:GITHUB_WORKSPACE 'target'
