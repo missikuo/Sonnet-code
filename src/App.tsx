@@ -1,3 +1,7 @@
+import { PanelDialog } from "./components/tahoeui/sonnet/PanelDialog";
+import { SidebarNav } from "./components/tahoeui/sonnet/SidebarNav";
+import { FluidList } from "./components/tahoeui/sonnet/FluidList";
+import { TButton, TInput } from "./components/tahoeui/sonnet/controls";
 import { AsciiBackground } from "./components/background/AsciiBackground";
 import { useAsciiBackground, useBackgroundKind } from "./state/asciiBackground";
 import {
@@ -117,8 +121,6 @@ import {
   createDraftTask,
   emptySnapshot,
   subscribeToSystemTheme,
-  subscribeToWideViewport,
-  WIDE_DETAILS_QUERY,
 } from "./state/appDefaults";
 import { useToast } from "./state/useToast";
 import { ContextButton } from "./features/workbench/ContextPopover";
@@ -383,11 +385,6 @@ export default function App() {
   const reduceMotion = prefersReducedMotion || !appearance.visualEffects;
   const resolvedTheme = useSyncExternalStore(subscribeToSystemTheme, () =>
     resolveTheme(theme),
-  );
-  const isWideViewport = useSyncExternalStore(
-    subscribeToWideViewport,
-    () => window.matchMedia(WIDE_DETAILS_QUERY).matches,
-    () => true,
   );
   const pageVisible = useDocumentVisible();
   const profileStatuses = useProfileStatuses(snapshot.profiles);
@@ -1649,10 +1646,8 @@ export default function App() {
 
   // 会话详情与右侧面板不再互斥：「自动」只在宽屏且右侧面板关着时默认展开，
   // 手动打开后两者可以同时显示（详情卡浮在主区右上角，不挤占布局）。
-  const detailsOpen =
-    codePath === null &&
-    (detailsMode === "on" ||
-      (detailsMode === "auto" && isWideViewport && !showInspectorHere));
+  // Tahoe 实验（方向 B）：详情是弹窗，只在手动打开时出现，「自动」不再自己弹出来
+  const detailsOpen = codePath === null && detailsMode === "on";
   const toggleDetails = useCallback(() => {
     if (!detailsOpen) showCode(null);
     setDetailsMode(detailsOpen ? "off" : "on");
@@ -1962,7 +1957,7 @@ export default function App() {
   );
 
   const taskMenu = useCallback(
-    (anchor: HTMLElement, target: Task, at?: { x: number; y: number }) => {
+    (anchor: HTMLElement, target: Task, at?: { x: number; y: number }, lead?: MenuEntry[]) => {
       const isRoot = !target.parent_id;
       const canSettle =
         isRoot && !isNewTask(target) && target.state !== "closed";
@@ -2055,7 +2050,7 @@ export default function App() {
           run: () => deleteTaskFlow(target),
         },
       ];
-      menu(anchor, entries, at);
+      menu(anchor, lead ? [...lead, { label: "", separator: true }, ...entries] : entries, at);
     },
     [
       copyTaskId,
@@ -2471,14 +2466,6 @@ export default function App() {
     [navigate, openTask, showCode],
   );
 
-  const unreadCount = workspace
-    ? workspace.tasks.filter((t) => t.unread || t.state === "ask").length
-    : 0;
-  const notesCount = workspace ? workspace.notes.length : 0;
-  const autosCount = workspace ? workspace.automations.length : 0;
-  const runningCount = workspace
-    ? workspace.tasks.filter((t) => t.state === "run").length
-    : 0;
   const totals = diffTotals(task);
   const activeProfile =
     snapshot.profiles.find((p) => p.id === task?.profile_id) ?? null;
@@ -2686,7 +2673,7 @@ export default function App() {
         }}
       >
         {hasChildren && (
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             className={`s-chev${isCollapsed ? " collapsed" : ""}`}
             aria-label={isCollapsed ? "展开子会话" : "收起子会话"}
@@ -2702,7 +2689,7 @@ export default function App() {
             }}
           >
             <Icon name="chev" />
-          </button>
+          </TButton>
         )}
         <span className="lead">{lead}</span>
         {isChild && (
@@ -2713,7 +2700,7 @@ export default function App() {
           </span>
         )}
         {isRenaming ? (
-          <input
+          <TInput
             className="tt-edit"
             aria-label="会话名称"
             defaultValue={item.title || "新会话"}
@@ -2748,7 +2735,7 @@ export default function App() {
         {isPinnedTask(item) && <Icon name="pin" className="pin-ic" />}
         {item.unread && item.state !== "ask" && <span className="udot" />}
         {quickAct && !isRenaming && (
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             className="s-act"
             aria-label={quickAct === "settle" ? "沉淀" : "移回进行中"}
@@ -2766,7 +2753,7 @@ export default function App() {
           >
             <Icon name={quickAct === "settle" ? "check" : "undo"} size={12} />
             <span>{quickAct === "settle" ? "沉淀" : "移回"}</span>
-          </button>
+          </TButton>
         )}
         {meta}
       </div>
@@ -3184,7 +3171,7 @@ export default function App() {
       <div className="cmeta">
         {workspace && (
           <>
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               className="cmeta-ws"
               data-tip="切换项目"
@@ -3192,18 +3179,18 @@ export default function App() {
             >
               <Icon name="folder" size={13} />
               <span>{workspace.name}</span>
-            </button>
+            </TButton>
             <i aria-hidden="true">·</i>
           </>
         )}
-        <button
+        <TButton variant="ghost" size="compact"
           type="button"
           data-tip="查看工作区变更"
           onClick={() => showInspector(showInspectorHere ? null : "changes")}
         >
           <Icon name="layers" size={13} />
           <span>{task.dir === "tree" ? "独立工作树" : "本地"}</span>
-        </button>
+        </TButton>
         <i aria-hidden="true">·</i>
         <BranchPicker key={task.id} wb={viewProps} task={task} />
         {!isNewTask(task) && (
@@ -3236,7 +3223,7 @@ export default function App() {
         </>
       ) : (
         <div
-          className={`app ${showInspectorHere ? "withinsp" : ""} ${focusMode ? "focus" : ""} ${terminalDrawerOpen ? "tm" : ""}`.trim()}
+          className={`app ${focusMode ? "focus" : ""} ${terminalDrawerOpen ? "tm" : ""}`.trim()}
           data-sidebar={sidebar.compact ? "overlay" : "docked"}
           data-bg={activeBgKind}
         >
@@ -3253,9 +3240,9 @@ export default function App() {
               onClick={() => closeDrawer(true)}
             />
           )}
-          <button
+          <TButton
             type="button"
-            className="ib sidebar-toggle"
+            variant="ghost" size="icon-compact" className="sidebar-toggle"
             ref={sidebar.trigger}
             hidden={sidebar.drawer}
             aria-expanded={!focusMode}
@@ -3265,7 +3252,7 @@ export default function App() {
             onClick={() => setFocusMode((value) => !value)}
           >
             <Icon name="side" />
-          </button>
+          </TButton>
           <aside
             className="side"
             id="side"
@@ -3278,9 +3265,9 @@ export default function App() {
             <SidebarArt />
             <div className="sbh" data-tauri-drag-region>
               {sidebar.drawer && (
-                <button
+                <TButton
                   type="button"
-                  className="ib sidebar-toggle"
+                  variant="ghost" size="icon-compact" className="sidebar-toggle"
                   aria-expanded="true"
                   aria-controls="side"
                   data-tip="收起侧边栏 · Ctrl B"
@@ -3288,9 +3275,9 @@ export default function App() {
                   onClick={() => closeDrawer(true)}
                 >
                   <Icon name="side" />
-                </button>
+                </TButton>
               )}
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 className="n"
                 onClick={(event) => openWorkspaceMenu(event.currentTarget)}
@@ -3300,11 +3287,11 @@ export default function App() {
                 </span>
                 <span>{workspace?.name ?? "选择项目"}</span>
                 <Icon name="down" className="down" />
-              </button>
+              </TButton>
               <span className="sp" />
-              <button
+              <TButton
                 type="button"
-                className="ib wsmore"
+                variant="ghost" size="icon-compact" className="wsmore"
                 data-tip="工作区选项"
                 aria-label="工作区选项"
                 onClick={(event) =>
@@ -3312,85 +3299,24 @@ export default function App() {
                 }
               >
                 <Icon name="more" />
-              </button>
-              <button
+              </TButton>
+              <TButton
                 type="button"
-                className="ib"
+                variant="ghost" size="icon-compact"
                 data-tip="搜索与快速操作 · Ctrl K"
                 aria-label="搜索与快速操作"
                 onClick={() => setPaletteOpen(true)}
               >
                 <Icon name="search" />
-              </button>
+              </TButton>
             </div>
 
-            <div className="sbbody">
-              <nav className="nav" aria-label="主导航">
-                <button
-                  type="button"
-                  className="nav-new"
-                  aria-label="新任务"
-                  data-tip="新任务 · Ctrl N"
-                  onClick={() => void newTask().catch(reportError)}
-                >
-                  <span className="nic">
-                    <Icon name="plus" />
-                  </span>
-                  <span className="nl">新任务</span>
-                </button>
-                <button
-                  type="button"
-                  aria-current={view === "inbox" ? "page" : undefined}
-                  aria-label="收件箱"
-                  onClick={() => navigate("inbox")}
-                >
-                  <span className="nic">
-                    <Icon name="inbox" />
-                  </span>
-                  <span className="nl">收件箱</span>
-                  {unreadCount > 0 && (
-                    <span className="cnt">{unreadCount}</span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  aria-current={view === "notes" ? "page" : undefined}
-                  aria-label="笔记"
-                  onClick={() => navigate("notes")}
-                >
-                  <span className="nic">
-                    <Icon name="note" />
-                  </span>
-                  <span className="nl">笔记</span>
-                  {notesCount > 0 && <span className="cnt">{notesCount}</span>}
-                </button>
-                <button
-                  type="button"
-                  aria-current={view === "auto" ? "page" : undefined}
-                  aria-label="自动化"
-                  onClick={() => navigate("auto")}
-                >
-                  <span className="nic">
-                    <Icon name="clock" />
-                  </span>
-                  <span className="nl">自动化</span>
-                  {autosCount > 0 && <span className="cnt">{autosCount}</span>}
-                </button>
-                <button
-                  type="button"
-                  aria-current={view === "board" ? "page" : undefined}
-                  aria-label="并行看板"
-                  onClick={() => navigate("board")}
-                >
-                  <span className="nic">
-                    <Icon name="board" />
-                  </span>
-                  <span className="nl">并行看板</span>
-                  {runningCount > 0 && (
-                    <span className="cnt">{runningCount}</span>
-                  )}
-                </button>
-              </nav>
+            <FluidList className="sbbody" rowSelector=".sess">
+              <SidebarNav
+                view={view}
+                onNavigate={(next) => navigate(next)}
+                onNewTask={() => void newTask().catch(reportError)}
+              />
 
               <div
                 ref={slistRef}
@@ -3407,9 +3333,9 @@ export default function App() {
                     )}
                   </span>
                   <span className="sgrp-acts">
-                    <button
+                    <TButton
                       type="button"
-                      className="ib"
+                      variant="ghost" size="icon-compact"
                       aria-label="筛选会话"
                       data-tip="筛选"
                       onClick={(event) =>
@@ -3417,16 +3343,16 @@ export default function App() {
                       }
                     >
                       <Icon name="filter" size={13} />
-                    </button>
-                    <button
+                    </TButton>
+                    <TButton
                       type="button"
-                      className="ib"
+                      variant="ghost" size="icon-compact"
                       aria-label="新建会话"
                       data-tip="新建会话 · Ctrl N"
                       onClick={() => void newTask().catch(reportError)}
                     >
                       <Icon name="plus" size={13} />
-                    </button>
+                    </TButton>
                   </span>
                 </div>
                 {sidebarPartition.active.length > 0 ? (
@@ -3441,7 +3367,7 @@ export default function App() {
                   </div>
                 )}
               </div>
-            </div>
+            </FluidList>
 
             <div
               ref={szoneRef}
@@ -3464,7 +3390,7 @@ export default function App() {
                   )}
                 </div>
               </div>
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 className="sz-head"
                 aria-expanded={settledOpen}
@@ -3482,14 +3408,14 @@ export default function App() {
                 </span>
                 <span className="sp" />
                 <Icon name="chev" />
-              </button>
+              </TButton>
             </div>
 
             <div className="sfoot-wrap">
               <UpdateNotice busyCount={busyTaskCount} confirm={confirm} />
               <div className="sfoot-bar">
                 <div className="thseg" role="group" aria-label="明暗">
-                  <button
+                  <TButton variant="ghost" size="compact" data-layout="sonnet"
                     type="button"
                     className="tl"
                     aria-label="浅色"
@@ -3498,8 +3424,8 @@ export default function App() {
                     onClick={() => void updatePreferences({ theme: "light" })}
                   >
                     <Icon name="sun" />
-                  </button>
-                  <button
+                  </TButton>
+                  <TButton variant="ghost" size="compact" data-layout="sonnet"
                     type="button"
                     className="td"
                     aria-label="深色"
@@ -3508,9 +3434,9 @@ export default function App() {
                     onClick={() => void updatePreferences({ theme: "dark" })}
                   >
                     <Icon name="moon" />
-                  </button>
+                  </TButton>
                 </div>
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   type="button"
                   className="acct-me"
                   aria-label="切换账号与查看额度"
@@ -3594,16 +3520,16 @@ export default function App() {
                         ? "选择账号"
                         : "添加账号"}
                   </span>
-                </button>
-                <button
+                </TButton>
+                <TButton
                   type="button"
-                  className="ib gearb"
+                  variant="ghost" size="icon-compact" className="gearb"
                   data-tip="设置 · Ctrl ,"
                   aria-label="设置"
                   onClick={() => navigate("settings")}
                 >
                   <Icon name="gear" />
-                </button>
+                </TButton>
               </div>
             </div>
           </aside>
@@ -3613,14 +3539,6 @@ export default function App() {
               edge="right"
               label="调整侧边栏宽度"
               controls="side"
-            />
-          )}
-          {showInspectorHere && !sidebar.drawer && (
-            <PaneResizer
-              pane="insp"
-              edge="left"
-              label="调整任务监控宽度"
-              controls="insp"
             />
           )}
 
@@ -3636,13 +3554,13 @@ export default function App() {
                     if (!parent) return null;
                     return (
                       <>
-                        <button
+                        <TButton variant="ghost" size="compact" data-layout="sonnet"
                           type="button"
                           className="crumb-link"
                           onClick={() => openTask(parent.id, "work")}
                         >
                           {parent.title || "新会话"}
-                        </button>
+                        </TButton>
                         <i>/</i>
                       </>
                     );
@@ -3666,98 +3584,47 @@ export default function App() {
               </div>
               <div className="tools">
                 {returnDraftTask && (
-                  <button
+                  <TButton
                     type="button"
-                    className="btn ghost return-draft-btn"
+                    variant="ghost" size="compact" className="return-draft-btn"
                     data-tip={`返回「${returnDraftTask.title || "新会话"}」原草稿`}
                     onClick={() => openTask(returnDraftTask.id, "work")}
                   >
                     返回原草稿
-                  </button>
+                  </TButton>
                 )}
-                {isExistingConversation && task && (
-                  <span className="hacts">
-                    <button
-                      type="button"
-                      className={`ib ${detailsOpen ? "on" : ""}`.trim()}
-                      aria-label="会话详情"
-                      aria-pressed={detailsOpen}
-                      aria-controls={detailsOpen ? "dcard" : undefined}
-                      data-tip="会话详情"
-                      onClick={toggleDetails}
-                    >
-                      <Icon name="details" />
-                    </button>
-                    <button
-                      type="button"
-                      className={`ib ${codePath !== null ? "on" : ""}`.trim()}
-                      aria-label="代码分栏"
-                      aria-pressed={codePath !== null}
-                      data-tip="代码分栏"
-                      onClick={handleToggleCode}
-                    >
-                      <Icon name="code" />
-                    </button>
-                    <button
-                      type="button"
-                      className="ib task-options"
-                      aria-label="会话选项"
-                      data-tip="会话选项"
-                      onClick={(event) => taskMenu(event.currentTarget, task)}
-                    >
-                      <Icon name="more" />
-                    </button>
-                    <span className="hsep" aria-hidden="true" />
-                  </span>
-                )}
-                <button
+                {statusMeta}
+                <TButton
                   type="button"
-                  className="ib hsearch"
-                  data-tip="全局搜索 · Ctrl K"
-                  aria-label="全局搜索"
-                  onClick={() => setPaletteOpen(true)}
+                  variant="ghost" size="icon-compact" className="task-options"
+                  aria-label="更多"
+                  data-tip="更多"
+                  onClick={(event) => {
+                    const lead: MenuEntry[] = [
+                      ...(isExistingConversation && task
+                        ? [
+                            { label: "会话详情", icon: <Icon name="details" size={14} />, checked: detailsOpen, run: toggleDetails },
+                            { label: "代码", icon: <Icon name="code" size={14} />, checked: codePath !== null, run: handleToggleCode },
+                          ]
+                        : []),
+                      ...(view === "work" || view === "review"
+                        ? [{
+                            label: totals.count > 0 ? `变更 ${totals.count} · +${totals.plus} −${totals.minus}` : "任务监控",
+                            icon: <Icon name="layers" size={14} />,
+                            hint: "Ctrl Shift B",
+                            checked: showInspectorHere,
+                            run: () => showInspector(showInspectorHere ? null : "changes"),
+                          }]
+                        : []),
+                      { label: "终端", icon: <Icon name="term" size={14} />, hint: "Ctrl `", checked: terminalOpen, run: () => setTerminalOpen((v) => !v) },
+                      { label: "搜索与快速操作", icon: <Icon name="search" size={14} />, hint: "Ctrl K", run: () => setPaletteOpen(true) },
+                    ];
+                    if (isExistingConversation && task) taskMenu(event.currentTarget, task, undefined, lead);
+                    else menu(event.currentTarget, lead);
+                  }}
                 >
-                  <Icon name="search" />
-                </button>
-                {totals.count > 0 && (view === "work" || view === "review") && (
-                  <button
-                    type="button"
-                    className={`chg ${showInspectorHere ? "on" : ""}`.trim()}
-                    data-tip="变更栏 · Ctrl Shift B"
-                    aria-expanded={showInspectorHere}
-                    aria-controls={showInspectorHere ? "insp" : undefined}
-                    onClick={() =>
-                      showInspector(showInspectorHere ? null : "changes")
-                    }
-                  >
-                    <span>变更 {totals.count}</span>
-                    {totals.plus > 0 && <span className="add">+{totals.plus}</span>}
-                    {totals.minus > 0 && <span className="del">−{totals.minus}</span>}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={`ib terminal-toggle ${terminalOpen ? "on" : ""}`.trim()}
-                  data-tip="终端 · Ctrl `"
-                  aria-label="切换终端"
-                  aria-pressed={terminalOpen}
-                  onClick={() => setTerminalOpen((v) => !v)}
-                >
-                  <Icon name="term" />
-                </button>
-                {(view === "work" || view === "review") &&
-                  !showInspectorHere && (
-                    <button
-                      type="button"
-                      className="ib rp-toggle"
-                      data-tip="右侧面板 · Ctrl Alt B"
-                      aria-label="打开右侧面板"
-                      aria-expanded={false}
-                      onClick={toggleRightPanel}
-                    >
-                      <Icon name="insp" />
-                    </button>
-                  )}
+                  <Icon name="more" />
+                </TButton>
               </div>
             </header>
 
@@ -3765,7 +3632,6 @@ export default function App() {
               {view === "work" && (
                 <WorkView
                   {...viewProps}
-                  composerMeta={statusMeta}
                   detailsMode={detailsOpen ? "on" : "off"}
                   onCloseDetails={() => setDetailsMode("off")}
                   onApprove={handleApprove}
@@ -3830,12 +3696,13 @@ export default function App() {
                 </Suspense>
               )}
             </main>
-            {view === "review" && statusMeta && (
-              <div className="cmeta-bar">{statusMeta}</div>
-            )}
           </div>
 
-          {showInspectorHere && (
+          <PanelDialog
+            open={showInspectorHere}
+            onClose={() => showInspector(null)}
+            label="任务监控"
+          >
             <Inspector
               {...viewProps}
               inspectorPinned={inspectorPinned}
@@ -3861,7 +3728,7 @@ export default function App() {
               onRefreshGit={handleRefreshGit}
               onDiff={handleDiffLines}
             />
-          )}
+          </PanelDialog>
         </div>
       )}
       {/* 窗口按钮固定在整个窗口右上角，放在 .app 之外：模态框打开时 .app 会缩放 / 模糊，按钮不跟着动 */}

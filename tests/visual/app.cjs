@@ -296,7 +296,7 @@ async function main() {
     assert.equal(await page.locator('.set-dialog [role="tab"]').count(), 7)
     await page.getByRole('tab', { name: '外观' }).click()
     assert.equal(await page.getByText('背景纹理').count(), 0)
-    await page.getByRole('radio', { name: '跟随系统' }).click()
+    await page.getByRole('tab', { name: '跟随系统' }).click()
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme })
       await page.waitForFunction(t => document.documentElement.dataset.theme === t, colorScheme)

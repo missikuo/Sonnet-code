@@ -4,6 +4,7 @@
 // - 子代理标签底部的只读条（T3 ProviderSubagentBar）：子代理由 Agent 驱动，没有输入框；
 // - 右栏「子代理」标签的列表（T3 ThreadSubagentsPanel）：状态、标题、耗时 / 更新时间、一行进展，
 //   没有手动创建入口，底部汇总各状态数量。
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, Loader } from "../../components/visual";
@@ -242,19 +243,19 @@ export function SubagentActivity({ wb, parent }: { wb: WorkbenchProps; parent: T
     }
   };
   const stopButton = (
-    <button type="button" className="wb-bgw-btn" disabled={stopping} onClick={() => void stopAll()}>
+    <TButton variant="ghost" size="compact" data-layout="sonnet" type="button" className="wb-bgw-btn" disabled={stopping} onClick={() => void stopAll()}>
       {stopping ? "正在停止…" : "停止"}
-    </button>
+    </TButton>
   );
   const toggle = (row: "user" | "background") => (
-    <button
+    <TButton variant="ghost" size="compact" data-layout="sonnet"
       type="button"
       className="wb-bgw-btn"
       aria-expanded={openRow === row}
       onClick={() => setOpenRow((cur) => (cur === row ? null : row))}
     >
       {openRow === row ? "收起" : "详情"}
-    </button>
+    </TButton>
   );
 
   let userRow: ReactNode = null;
@@ -269,7 +270,7 @@ export function SubagentActivity({ wb, parent }: { wb: WorkbenchProps; parent: T
         description={waiting.map((child, index) => (
           <span key={child.id} className="wb-bgw-name">
             {index > 0 && "、"}
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               className="wb-bgw-link"
               data-child-id={child.id}
@@ -277,20 +278,20 @@ export function SubagentActivity({ wb, parent }: { wb: WorkbenchProps; parent: T
               onAuxClick={openChildAux(wb, child)}
             >
               {childTitle(child)}
-            </button>
+            </TButton>
           </span>
         ))}
         actions={
           <>
             {toggle("user")}
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               className="wb-bgw-btn info"
               onClick={(event) => openChild(wb, first, event)}
               onAuxClick={openChildAux(wb, first)}
             >
               打开审批
-            </button>
+            </TButton>
             {running.length === 0 && stopButton}
           </>
         }
@@ -339,7 +340,7 @@ export function SubagentActivity({ wb, parent }: { wb: WorkbenchProps; parent: T
             {running.map((child) => {
               const elapsed = elapsedOf(child, now);
               return (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={child.id}
                   type="button"
                   role="listitem"
@@ -363,7 +364,7 @@ export function SubagentActivity({ wb, parent }: { wb: WorkbenchProps; parent: T
                     {stateNames[child.state]}
                     {elapsed && <span className="wb-bgw-time"> · {elapsed}</span>}
                   </span>
-                </button>
+                </TButton>
               );
             })}
           </div>
@@ -415,9 +416,9 @@ export function SubagentReadOnlyBar({ wb, child }: { wb: WorkbenchProps; child: 
       <span className="sp" />
       <span className="wb-robar-mute wb-robar-own">独立运行</span>
       {active && last && (
-        <button
+        <TButton
           type="button"
-          className="btn ghost wb-robar-btn wb-robar-stop"
+          variant="ghost" size="compact" className="wb-robar-btn wb-robar-stop"
           aria-label="停止子代理"
           data-tip="停止"
           disabled={stopping}
@@ -425,17 +426,17 @@ export function SubagentReadOnlyBar({ wb, child }: { wb: WorkbenchProps; child: 
         >
           <Icon name="stop" size={14} />
           <span>{stopping ? "正在停止…" : "停止"}</span>
-        </button>
+        </TButton>
       )}
       {child.parent_id && (
-        <button
+        <TButton
           type="button"
-          className="btn ghost wb-robar-btn"
+          variant="ghost" size="compact" className="wb-robar-btn"
           onClick={() => wb.openTask(child.parent_id as string, "work")}
         >
           <Icon name="rel" size={14} />
           <span>打开父会话</span>
-        </button>
+        </TButton>
       )}
     </div>
   );
@@ -505,7 +506,7 @@ export function SubagentPanelList({
           );
           return (
             <div key={child.id} role="listitem" className="wb-subrow" data-child-id={child.id}>
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 className="wb-subrow-hit"
                 data-tip-off=""
@@ -534,29 +535,29 @@ export function SubagentPanelList({
                     {!active && <span className="wb-subrow-at">{formatDisplayTime(child.updated_at)}</span>}
                   </span>
                 </span>
-              </button>
+              </TButton>
               <span className="wb-subrow-acts">
                 {active && (
-                  <button
+                  <TButton
                     type="button"
-                    className="ib"
+                    variant="ghost" size="icon-compact"
                     aria-label="停止子代理"
                     data-tip="停止"
                     disabled={stopping !== null}
                     onClick={() => void stop(child)}
                   >
                     <Icon name="stop" size={14} />
-                  </button>
+                  </TButton>
                 )}
-                <button
+                <TButton
                   type="button"
-                  className="ib"
+                  variant="ghost" size="icon-compact"
                   aria-label="在主区打开"
                   data-tip="在主区打开"
                   onClick={() => wb.openTask(child.id, "work")}
                 >
                   <Icon name="external" size={14} />
-                </button>
+                </TButton>
               </span>
             </div>
           );

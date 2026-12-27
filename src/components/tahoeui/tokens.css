@@ -1,0 +1,318 @@
+/* tahoeui tokens. The one file to retune.
+
+   The names are shadcn/ui's standard set plus tahoeui's extensions, so components written for shadcn
+   run unchanged inside the scope. The one brand name is tahoeui's own: --highlight, the
+   accent. The values are Z1's: a grey page, white surfaces above it, near-black ink, and one lake blue,
+   which data-accent or --tahoe-accent swaps for another colour.
+
+   Rules
+   - Components read roles, never hex. The dark theme redefines the roles.
+   - Readable text meets WCAG AA (4.5:1) on the page and on every surface, in both themes.
+   - The accent is a light, not a paint: selection, switch tracks and highlights, the same in both
+     themes. It never draws a line or a focus ring; the lake blue on white is 1.7:1.
+   - Interaction is a neutral tint laid over whatever is underneath (--hover, --active, --tint).
+   - Every value lives on one line: --name: value; then a comment, "job | used by".
+
+   Scope: tokens apply inside .tahoeui or [data-system="tahoeui"] only, so a host page keeps its own
+   :root untouched.
+
+   Theme: every colour is written once, as light-dark(light, dark). An element picks a side through
+   color-scheme, which the theme markers below set and every child inherits, so the nearest marker
+   wins: data-theme="dark" (or class "dark") and data-theme="light" (or class "light") on the scope,
+   on any ancestor, or inside it. data-theme="system" follows the OS. The colour block is declared
+   again on every marker inside the scope: a custom property resolves var() and light-dark() where
+   it is declared, so without that a nested dark region would keep the light values it inherited. */
+
+/* ── Colour ─────────────────────────────────────────────── */
+:where(.tahoeui, [data-system="tahoeui"]),
+:where(.tahoeui, [data-system="tahoeui"]) :where([data-theme], .dark, .light) {
+  /* == Surfaces (an 8-step ladder; Elevated climbs it) == */
+  --surface-1: light-dark(#ededed, #0f0f0f); /* the page | app background */
+  --surface-2: light-dark(#f4f4f4, #151515); /* one step up, still part of the page | wells, sunken panels */
+  --surface-3: light-dark(#ffffff, #1b1b1b); /* the first raised surface | cards, menus, selects */
+  --surface-4: light-dark(#ffffff, #222222); /* a surface on a surface | nested panels */
+  --surface-5: light-dark(#ffffff, #292929); /* a modal surface | dialogs */
+  --surface-6: light-dark(#ffffff, #303030); /* above a modal | menus opened in dialogs */
+  --surface-7: light-dark(#ffffff, #373737); /* deeper nesting | rare */
+  --surface-8: light-dark(#ffffff, #3e3e3e); /* the top of the ladder | rare */
+  --background: var(--surface-1); /* the page, by its role name | page, example wells */
+  --card: var(--surface-3); /* a resting card | card */
+
+  /* == Text == */
+  --foreground: light-dark(#171717, #ededed); /* primary text and ink fills | headings, labels, primary button */
+  --card-foreground: light-dark(#171717, #ededed); /* text on a card | card */
+  --muted-foreground: light-dark(#5c5c5c, #b0b0b0); /* secondary text; holds 4.5:1 on every surface, and under a hover up to a menu in a dialog | captions, slider labels, placeholders */
+
+  /* == Fills == */
+  --muted: light-dark(#e4e4e4, #151515); /* a quiet track a step below the page | tabs track, code wells */
+  --accent: light-dark(#dedede, #333333); /* a neutral solid highlight | hovered solid rows */
+  --accent-foreground: light-dark(#171717, #ededed); /* text on that highlight | hovered solid rows */
+  --selected: light-dark(#d0d0d0, #3a3a3a); /* the chosen item in a set | segmented controls, chosen rows */
+
+  /* == Lines == */
+  --border: color-mix(in oklab, var(--foreground) 12%, transparent); /* hairlines that follow the ink | dividers, field borders */
+  --ring: light-dark(#d9d9d9, #2e2e2e); /* a resting outline | field outlines */
+  --input: light-dark(#d9d9d9, #2e2e2e); /* a field's edge | inputs */
+
+  /* == Status == */
+  --destructive: light-dark(#c42b2b, #fca5a5); /* irreversible actions and errors; the red of the destructive glow, so error text holds 4.5:1 on the page | error text, error outlines */
+  --destructive-light: light-dark(#fef2f2, #450a0a); /* the wash behind an error | error banners */
+  --info: light-dark(#3b82f6, #93c5fd); /* neutral information | banners */
+  --success: light-dark(#22c55e, #86efac); /* a completed action | banners */
+  --warning: light-dark(#f59e0b, #fcd34d); /* needs attention | banners */
+  --color-red-700: #9f0712; /* destructive label in light; red-800, so it holds 4.5:1 on its red wash over the grey page | destructive button */
+
+  /* == Interaction == */
+  --hover: light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.06)); /* tint under the pointer | rows, ghost buttons */
+  --active: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.1)); /* tint while pressed | rows, ghost buttons */
+  --tint: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.25)); /* a see-through fill that takes on what is under it | secondary button */
+  --tint-hover: light-dark(rgb(0 0 0 / 0.065), rgb(255 255 255 / 0.2)); /* that fill under the pointer | secondary button hover */
+
+  /* == Focus == */
+  --focus-ring: var(--foreground); /* the focus ring, ink | every focusable element */
+
+  /* == Glow == the light inside a primary or destructive button. The fills are the same in both
+     themes; the rim mirrors. On a light page white seeps in from the edge and the outline is a dark
+     hairline. On a dark page a deeper shade of the same hue seeps in (gold for yellow, never black,
+     which turns yellow olive) and the outline is a bright hairline. */
+  --glow-shade: light-dark(#000000, #ffffff); /* the faint opposite tint along the bottom | glow buttons */
+  --glow-destructive-tint: light-dark(#ffffff, #5c0b0b); /* the rim tint: white, or deep red on a dark page | destructive button */
+  --on-destructive: light-dark(#ffffff, #ffffff); /* label on the red glow | destructive button */
+  --glow-destructive-from: light-dark(#a31f1f, #a31f1f); /* the red glow's top | destructive button */
+  --glow-destructive-to: light-dark(#c42b2b, #c42b2b); /* its bottom | destructive button */
+  --glow-destructive-from-lit: light-dark(#b02424, #b02424); /* top, lit by hover | destructive button */
+  --glow-destructive-to-lit: light-dark(#d03333, #d03333); /* bottom, lit by hover | destructive button */
+  --glow-destructive-from-press: light-dark(#8a1818, #8a1818); /* top, pressed | destructive button */
+  --glow-destructive-to-press: light-dark(#a82121, #a82121); /* bottom, pressed | destructive button */
+  --glow-destructive-edge: light-dark(rgb(255 255 255 / 0.4), rgb(92 11 11 / 0.5)); /* rim tint along the lower edge | destructive button */
+  --glow-destructive-bloom: light-dark(rgb(255 255 255 / 0.16), rgb(92 11 11 / 0.3)); /* rim tint seeping in | destructive button */
+  --glow-destructive-edge-lit: light-dark(rgb(255 255 255 / 0.6), rgb(92 11 11 / 0.4)); /* lower edge, lit by hover | destructive button */
+  --glow-destructive-bloom-lit: light-dark(rgb(255 255 255 / 0.24), rgb(92 11 11 / 0.2)); /* seep, lit by hover | destructive button */
+  --glow-destructive-ring: light-dark(rgb(130 30 30 / 0.22), rgb(255 190 190 / 0.75)); /* the outline, mirrored like the accent's | destructive button */
+
+  /* == shadcn == the rest of shadcn/ui's standard set, so components written for shadcn render in Z1's
+     look inside the scope. Each one points at a role above and follows the theme with it. */
+  --primary: var(--foreground); /* shadcn's main fill, ink | bg-primary */
+  --primary-foreground: var(--surface-3); /* text on the main fill | text-primary-foreground */
+  --secondary: var(--accent); /* shadcn's quiet fill; the accent step, since muted sits too close to the page in dark | bg-secondary */
+  --secondary-foreground: var(--foreground); /* text on the quiet fill | text-secondary-foreground */
+  --popover: var(--surface-3); /* a floating surface | bg-popover */
+  --popover-foreground: var(--foreground); /* text on it | text-popover-foreground */
+  --chart-1: light-dark(#171717, #ededed); /* chart series, ink to light grey; Z1 charts are monochrome | charts */
+  --chart-2: light-dark(#4d4d4d, #bdbdbd); /* chart series 2 | charts */
+  --chart-3: light-dark(#808080, #8c8c8c); /* chart series 3 | charts */
+  --chart-4: light-dark(#a6a6a6, #5f5f5f); /* chart series 4 | charts */
+  --chart-5: light-dark(#cccccc, #3a3a3a); /* chart series 5 | charts */
+  --sidebar: var(--surface-2); /* a sidebar's ground | bg-sidebar */
+  --sidebar-foreground: var(--foreground); /* text in it | text-sidebar-foreground */
+  --sidebar-primary: var(--foreground); /* the chosen item's fill | bg-sidebar-primary */
+  --sidebar-primary-foreground: var(--surface-3); /* text on that fill | text-sidebar-primary-foreground */
+  --sidebar-accent: var(--accent); /* a hovered item | bg-sidebar-accent */
+  --sidebar-accent-foreground: var(--accent-foreground); /* text on it | text-sidebar-accent-foreground */
+  --sidebar-border: var(--border); /* its rules | border-sidebar-border */
+  --sidebar-ring: var(--ring); /* its outlines | ring-sidebar-ring */
+}
+
+/* ── Accent ─────────────────────────────────────────────── */
+/* One colour sets every line here. Name it with data-accent, or give any colour in --tahoe-accent; the
+   nearest one wins, and both can sit outside the scope. The block is declared again on every accent
+   and theme marker, for the reason above.
+
+   The numbers were fitted to a pale yellow, #fef991. A colour with a luminance (y) over 0.28 keeps a dark label in its own hue: deep lake on the lake.
+   Any other takes a white one: its fill is dimmed to 0.15, where white holds 4.5:1 under the sheen in
+   every hue, and the sheen fades to 20%. The switch takes the button's fill, so the two
+   always match. The deeper end of the glow turns the way a colour does in
+   shade: yellow to gold, orange to red, green to teal, blue to indigo. A sine over the hue gives that
+   turn, still at lime and at violet. A light colour also gets richer as it deepens, so nothing goes muddy; a grey has no hue to enrich and stays grey. A colour as dark as ink has nowhere to deepen, so hover and press
+   lift it instead; a grey brightens a little more on hover, since its hue cannot show the change. */
+:where(.tahoeui, [data-system="tahoeui"]),
+:where(.tahoeui, [data-system="tahoeui"]) :where([data-accent], [data-theme], .dark, .light) {
+  /* == Accent == */
+  --highlight: var(--tahoe-accent, #8fe9ff); /* the one lit colour, same in both themes; lake blue unless you pick another | selection, switch track, chosen marks */
+  --highlight-thumb: var(--tahoe-accent-thumb, white); /* the thumb on a lit track; white, except where the accent itself is near white | switch */
+  --highlight-dot: var(--tahoe-accent-dot, light-dark(oklch(from var(--highlight) min(l, 0.62) max(c, min(0.125, c * 1.42)) calc(h + clamp(-9, 15.4 * sin((h - 125) * 1deg), 9) * clamp(0, (l - 0.62) * 10, 1))), var(--highlight))); /* the dot beside a running step; on a light page a deeper shade, which shows on white | running steps */
+  --highlight-dot-low: light-dark(oklch(from var(--highlight) max(l, 0.85) min(c, 0.13) h), color-mix(in srgb, var(--highlight-dot) 35%, transparent)); /* the other end of its breath: the accent itself on a light page, a dimmer dot on a dark one | running steps */
+  --highlight-cursor: var(--tahoe-accent-cursor, var(--highlight-dot)); /* the bar after text being written, in the dot's colour | the end of a reply */
+  --glow-highlight-to: color(from var(--highlight) xyz-d65 calc(x * max(clamp(0, (y - 0.28) * 1000, 1), min(1, 0.15 / y))) calc(y * max(clamp(0, (y - 0.28) * 1000, 1), min(1, 0.15 / y))) calc(z * max(clamp(0, (y - 0.28) * 1000, 1), min(1, 0.15 / y)))); /* the glow's bottom, the accent itself or as deep as a white label needs | primary button */
+  --on-highlight: oklch(from var(--glow-highlight-to) calc(0.2046 + 0.1462 * min(1, c * 20) * clamp(0, (l - 0.68) * 6, 1) + 0.7954 * clamp(0, (0.605 - l) * 1000, 1)) calc(min(0.08, c * 0.778) * min(1, c * 20) * clamp(0, (l - 0.68) * 6, 1) * (1 - clamp(0, (0.605 - l) * 1000, 1))) calc(h + 19.4 * sin((h - 125) * 1deg))); /* a deep shade of a light accent, near ink as the accent darkens, white on a deep one | primary button label */
+  --glow-highlight-from: oklch(from var(--glow-highlight-to) calc(l - 0.03 - 0.117 * max(0, l - 0.72)) calc(c + 0.118 * max(0, l - 0.72) * min(1, c * 20)) calc(h + clamp(-8, 13.25 * sin((h - 125) * 1deg), 8))); /* its deeper top | primary button */
+  --glow-highlight-from-lit: oklch(from var(--glow-highlight-to) calc(l - 0.022 - 0.114 * max(0, l - 0.72) + max(0, 0.32 - l) + 0.05 * (1 - min(1, c * 20))) calc(c + 0.097 * max(0, l - 0.72) * min(1, c * 20)) calc(h + clamp(-8, 12.95 * sin((h - 125) * 1deg), 8))); /* top, lit by hover | primary button */
+  --glow-highlight-to-lit: oklch(from var(--glow-highlight-to) calc(l + 0.0045 + max(0, 0.32 - l) + 0.05 * (1 - min(1, c * 20))) calc(c - 0.043 * max(0, l - 0.72)) h); /* bottom, lit by hover | primary button */
+  --glow-highlight-from-press: oklch(from var(--glow-highlight-to) calc(l - 0.05 - 0.164 * max(0, l - 0.72) + max(0, 0.32 - l)) calc(c + 0.122 * max(0, l - 0.72) * min(1, c * 20)) calc(h + clamp(-9, 15.4 * sin((h - 125) * 1deg), 9))); /* top, pressed | primary button */
+  --glow-highlight-to-press: oklch(from var(--glow-highlight-to) calc(l - 0.0308 + max(0, 0.32 - l)) calc(c + 0.041 * max(0, l - 0.72) * min(1, c * 20)) calc(h + 4.3 * sin((h - 125) * 1deg))); /* bottom, pressed | primary button */
+  --glow-highlight-tint: light-dark(oklch(from var(--glow-highlight-to) 1 0 h / clamp(0.2, (l - 0.63) * 3, 1)), oklch(from var(--glow-highlight-to) calc(l - 0.1926) calc(c + 0.0946 * max(0, l - 0.72) * min(1, c * 20)) calc(h + clamp(-12, 36.9 * sin((h - 125) * 1deg), 12)) / clamp(0.2, (l - 0.63) * 3, 1))); /* the rim tint: white, or a deeper shade on a dark page | primary button */
+  --glow-highlight-edge: light-dark(color-mix(in srgb, var(--glow-highlight-tint) 70%, transparent), color-mix(in srgb, var(--glow-highlight-tint) 60%, transparent)); /* rim tint along the lower edge | primary button */
+  --glow-highlight-bloom: light-dark(color-mix(in srgb, var(--glow-highlight-tint) 28%, transparent), color-mix(in srgb, var(--glow-highlight-tint) 35%, transparent)); /* rim tint seeping in from the edge | primary button */
+  --glow-highlight-edge-lit: light-dark(color-mix(in srgb, var(--glow-highlight-tint) 78%, transparent), color-mix(in srgb, var(--glow-highlight-tint) 45%, transparent)); /* lower edge, lit by hover | primary button */
+  --glow-highlight-bloom-lit: light-dark(color-mix(in srgb, var(--glow-highlight-tint) 32%, transparent), color-mix(in srgb, var(--glow-highlight-tint) 25%, transparent)); /* seep, lit by hover | primary button */
+  --glow-highlight-ring: light-dark(oklch(from var(--glow-highlight-to) 0.5 calc(c * 0.76) calc(h + clamp(-9, 18.1 * sin((h - 125) * 1deg), 9)) / 0.22), oklch(from var(--glow-highlight-to) calc(0.82 + 0.65 * max(0, l - 0.72)) calc(c * 0.52) h / calc(0.55 + 1.43 * max(0, l - 0.72)))); /* the outline, mirrored: a dark hairline on a light page, a bright one on a dark page | primary button */
+}
+
+/* The lake is the default. The others are paler: each sits on the brightest edge a screen can show for its
+   hue. All of them are lights under a dark label of the same hue. */
+:where([data-accent="lake"]) { --tahoe-accent: #8fe9ff; }
+:where([data-accent="yellow"]) { --tahoe-accent: #fef991; }
+:where([data-accent="lime"]) { --tahoe-accent: #d2ffb2; }
+:where([data-accent="mint"]) { --tahoe-accent: #9dffd5; }
+:where([data-accent="lilac"]) { --tahoe-accent: #e0caff; }
+:where([data-accent="pink"]) { --tahoe-accent: #ffc5e1; }
+
+/* No colour at all: the ink itself is the light, so it turns over with the theme. The dot beside
+   a running step is pure white on a dark page and ink on a light one, where white would not show. Red
+   stays for errors and deletions, where it is a warning and not a decoration. */
+:where([data-accent="mono"]) { --tahoe-accent: light-dark(#171717, #ededed); --tahoe-accent-thumb: light-dark(#ffffff, #171717); --tahoe-accent-dot: light-dark(#171717, #ffffff); --tahoe-accent-cursor: light-dark(#171717, #ededed); }
+
+/* ── Everything else: scope only ────────────────────────── */
+:where(.tahoeui, [data-system="tahoeui"]) {
+  /* == Shape == */
+  --radius: 0.5rem; /* shadcn's base radius; Z1 controls are 8px | rounded-* in shadcn components */
+  --corner-shape: superellipse(1.4); /* smooth corners: the curve eases into the straight edge; browsers without corner-shape draw plain round ones | every rounded element except true circles */
+
+  /* == Type (Switzer; hosts may set --tahoeui-font-sans and --tahoeui-weight-*) == */
+  --font-sans: var(--tahoeui-font-sans, "Switzer", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif); /* every text | all */
+  --weight-normal: var(--tahoeui-weight-normal, 350); /* Z1's light Switzer, the weight of every page on z1han.com | scope, rows, buttons, tooltips */
+  --weight-semibold: var(--tahoeui-weight-semibold, 550); /* Z1's emphasis: the chosen row, dialog titles | checked rows, headings */
+  --weight-bold: var(--tahoeui-weight-bold, 700); /* display only | page titles */
+  --tracking-semibold: -0.0125em; /* pulls a label back to its normal width when it turns semibold; Switzer has no opsz axis to do it | checked rows */
+  --fs-display: 28px; /* page titles | page heading */
+  --lh-display: 34px;
+  --fs-display-compact: 24px;
+  --lh-display-compact: 30px;
+  --fs-title: 16px; /* section and dialog titles | dialog title */
+  --lh-title: 22px;
+  --fs-title-compact: 15px;
+  --lh-title-compact: 20px;
+  --fs-subtitle: 14px; /* emphasised rows | card titles */
+  --lh-subtitle: 20px;
+  --fs-subtitle-compact: 13px;
+  --lh-subtitle-compact: 18px;
+  --fs-body: 13px; /* controls and paragraphs | button, menu, body */
+  --lh-body: 20px;
+  --fs-body-compact: 12px;
+  --lh-body-compact: 18px;
+  --fs-caption: 12px; /* secondary text | descriptions, meta rows */
+  --lh-caption: 16px;
+  --fs-caption-compact: 11px;
+  --lh-caption-compact: 14px;
+  --fs-micro: 11px; /* key caps and counters, one line | kbd, badges */
+  --lh-micro: 14px;
+  --fs-micro-compact: 10px;
+  --lh-micro-compact: 12px;
+  --fs-reading: 16px; /* long-form text, read rather than scanned; a tahoeui addition | docs, articles */
+  --lh-reading: 26px;
+
+  /* == Layers == */
+  --z-sticky: 30; /* chrome that sticks while the page scrolls | sticky headers */
+  --z-overlay: 40; /* a backdrop | dialog scrim */
+  --z-modal: 50; /* a modal surface | dialog */
+  --z-popover: 60; /* a floating surface | menu, select */
+  --z-tooltip: 70; /* a hint above everything | tooltip */
+  --z-toast: 80; /* news that must not hide under anything | toast */
+
+  /* == Elevation (one recipe per theme; markers below pick the ladder) == */
+  --shadow-color: rgb(0 0 0 / 0.06); /* the light ladder's one ink | light shadows */
+  --shadow-light-1: 0 0 0 1px var(--shadow-color); /* step 1 | page-level outline */
+  --shadow-light-2: 0 0 0 1px var(--shadow-color), 0 1px 1px -0.5px var(--shadow-color); /* step 2 | wells */
+  --shadow-light-3: 0 0 0 1px var(--shadow-color), 0 1px 1px -0.5px var(--shadow-color), 0 3px 3px -1.5px var(--shadow-color); /* step 3 | cards, menus */
+  --shadow-light-4: 0 0 0 1px var(--shadow-color), 0 1px 1px -0.5px var(--shadow-color), 0 3px 3px -1.5px var(--shadow-color), 0 6px 6px -3px var(--shadow-color); /* step 4 | nested panels */
+  --shadow-light-5: 0 0 0 1px var(--shadow-color), 0 1px 1px -0.5px var(--shadow-color), 0 3px 3px -1.5px var(--shadow-color), 0 6px 6px -3px var(--shadow-color), 0 12px 12px -6px var(--shadow-color); /* step 5 | dialogs */
+  --shadow-light-6: 0 0 0 1px var(--shadow-color), 0 1px 1px -0.5px var(--shadow-color), 0 3px 3px -1.5px var(--shadow-color), 0 6px 6px -3px var(--shadow-color), 0 12px 12px -6px var(--shadow-color), 0 24px 24px -12px var(--shadow-color); /* step 6 | menus in dialogs */
+  --shadow-light-7: 0 0 0 1px var(--shadow-color), 0 1px 1px -0.5px var(--shadow-color), 0 3px 3px -1.5px var(--shadow-color), 0 6px 6px -3px var(--shadow-color), 0 12px 12px -6px var(--shadow-color), 0 24px 24px -12px var(--shadow-color), 0 48px 48px -24px var(--shadow-color); /* step 7 | rare */
+  --shadow-light-8: 0 0 0 1px var(--shadow-color), 0 1px 1px -0.5px var(--shadow-color), 0 3px 3px -1.5px var(--shadow-color), 0 6px 6px -3px var(--shadow-color), 0 12px 12px -6px var(--shadow-color), 0 24px 24px -12px var(--shadow-color), 0 48px 48px -24px var(--shadow-color), 0 96px 96px -48px var(--shadow-color); /* step 8 | rare */
+  --shadow-light-2-inset: inset 0 0 0 1px var(--shadow-color), 0 1px 1px -0.5px var(--shadow-color); /* inset step 2 | fields */
+  --shadow-light-3-inset: inset 0 0 0 1px var(--shadow-color), 0 1px 1px -0.5px var(--shadow-color), 0 3px 3px -1.5px var(--shadow-color); /* inset step 3 | fields */
+  --dm-hi-base: rgba(255, 255, 255, 0.01); /* dark top highlight, faint | dark shadows */
+  --dm-hi-mid: rgba(255, 255, 255, 0.02); /* dark top highlight | dark shadows */
+  --dm-hi-high: rgba(255, 255, 255, 0.04); /* dark top highlight, strong | dark shadows */
+  --dm-hi-peak: rgba(255, 255, 255, 0.06); /* dark top highlight, strongest | dark shadows */
+  --dm-ring-base: rgba(255, 255, 255, 0.02); /* dark inner ring | dark shadows */
+  --dm-ring-mid: rgba(255, 255, 255, 0.04); /* dark inner ring | dark shadows */
+  --dm-ring-high: rgba(255, 255, 255, 0.06); /* dark inner ring, strong | dark shadows */
+  --dm-drop: rgba(0, 0, 0, 0.18); /* dark drop | dark shadows */
+  --shadow-dark-1: inset 0 0 0 1px var(--dm-ring-base); /* step 1 | dark */
+  --shadow-dark-2: inset 0 1px 0 0 var(--dm-hi-base), inset 0 0 0 1px var(--dm-ring-base), 0 1px 1px -0.5px var(--dm-drop); /* step 2 | dark */
+  --shadow-dark-3: inset 0 1px 0 0 var(--dm-hi-mid), inset 0 0 0 1px var(--dm-ring-base), 0 0 0 1px rgba(0, 0, 0, 0.12), 0 1px 1px -0.5px var(--dm-drop), 0 3px 3px -1.5px var(--dm-drop); /* step 3 | dark */
+  --shadow-dark-4: inset 0 1px 0 0 var(--dm-hi-mid), inset 0 0 0 1px var(--dm-ring-mid), 0 0 0 1px rgba(0, 0, 0, 0.14), 0 1px 1px -0.5px var(--dm-drop), 0 3px 3px -1.5px var(--dm-drop), 0 6px 6px -3px var(--dm-drop); /* step 4 | dark */
+  --shadow-dark-5: inset 0 1px 0 0 var(--dm-hi-high), inset 0 0 0 1px var(--dm-ring-mid), 0 0 0 1px rgba(0, 0, 0, 0.16), 0 1px 1px -0.5px var(--dm-drop), 0 3px 3px -1.5px var(--dm-drop), 0 6px 6px -3px var(--dm-drop), 0 12px 12px -6px var(--dm-drop); /* step 5 | dark */
+  --shadow-dark-6: inset 0 1px 0 0 var(--dm-hi-high), inset 0 0 0 1px var(--dm-ring-high), 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 1px -0.5px var(--dm-drop), 0 3px 3px -1.5px var(--dm-drop), 0 6px 6px -3px var(--dm-drop), 0 12px 12px -6px var(--dm-drop), 0 24px 24px -12px var(--dm-drop); /* step 6 | dark */
+  --shadow-dark-7: inset 0 1px 0 0 var(--dm-hi-peak), inset 0 0 0 1px var(--dm-ring-high), 0 0 0 1px rgba(0, 0, 0, 0.2), 0 1px 1px -0.5px var(--dm-drop), 0 3px 3px -1.5px var(--dm-drop), 0 6px 6px -3px var(--dm-drop), 0 12px 12px -6px var(--dm-drop), 0 24px 24px -12px var(--dm-drop), 0 48px 48px -24px var(--dm-drop); /* step 7 | dark */
+  --shadow-dark-8: inset 0 1px 0 0 var(--dm-hi-peak), inset 0 0 0 1px var(--dm-ring-high), 0 0 0 1px rgba(0, 0, 0, 0.22), 0 1px 1px -0.5px var(--dm-drop), 0 3px 3px -1.5px var(--dm-drop), 0 6px 6px -3px var(--dm-drop), 0 12px 12px -6px var(--dm-drop), 0 24px 24px -12px var(--dm-drop), 0 48px 48px -24px var(--dm-drop), 0 96px 96px -48px var(--dm-drop); /* step 8 | dark */
+}
+
+/* == Theme markers ==
+   They set color-scheme (light-dark() does the colours) and pick the shadow ladder, the --overlay
+   triplet and the glow's rim strength, which light-dark() cannot carry. All rules weigh nothing (:where), so order decides: a
+   scope defaults to light, an ancestor marker overrides that, a marker on the element itself
+   overrides both. */
+:where(.tahoeui, [data-system="tahoeui"]) {
+  color-scheme: light;
+  --overlay: 0 0 0;
+  --glow-highlight-light: 1;
+  --shadow-1: var(--shadow-light-1);
+  --shadow-2: var(--shadow-light-2);
+  --shadow-3: var(--shadow-light-3);
+  --shadow-4: var(--shadow-light-4);
+  --shadow-5: var(--shadow-light-5);
+  --shadow-6: var(--shadow-light-6);
+  --shadow-7: var(--shadow-light-7);
+  --shadow-8: var(--shadow-light-8);
+  --shadow-2-inset: var(--shadow-light-2-inset);
+  --shadow-3-inset: var(--shadow-light-3-inset);
+}
+:where([data-theme="system"]) :where(.tahoeui, [data-system="tahoeui"]),
+:where(.tahoeui, [data-system="tahoeui"]):where([data-theme="system"]),
+:where(.tahoeui, [data-system="tahoeui"]) :where([data-theme="system"]) {
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :where([data-theme="system"]) :where(.tahoeui, [data-system="tahoeui"]),
+  :where(.tahoeui, [data-system="tahoeui"]):where([data-theme="system"]),
+  :where(.tahoeui, [data-system="tahoeui"]) :where([data-theme="system"]) {
+    --overlay: 255 255 255;
+    --glow-highlight-light: 0.8;
+    --shadow-1: var(--shadow-dark-1);
+    --shadow-2: var(--shadow-dark-2);
+    --shadow-3: var(--shadow-dark-3);
+    --shadow-4: var(--shadow-dark-4);
+    --shadow-5: var(--shadow-dark-5);
+    --shadow-6: var(--shadow-dark-6);
+    --shadow-7: var(--shadow-dark-7);
+    --shadow-8: var(--shadow-dark-8);
+    --shadow-2-inset: var(--shadow-dark-2);
+    --shadow-3-inset: var(--shadow-dark-3);
+  }
+}
+:where([data-theme="dark"], .dark) :where(.tahoeui, [data-system="tahoeui"]),
+:where(.tahoeui, [data-system="tahoeui"]):where([data-theme="dark"], .dark),
+:where(.tahoeui, [data-system="tahoeui"]) :where([data-theme="dark"], .dark) {
+  color-scheme: dark;
+  --overlay: 255 255 255;
+  --glow-highlight-light: 0.8;
+  --shadow-1: var(--shadow-dark-1);
+  --shadow-2: var(--shadow-dark-2);
+  --shadow-3: var(--shadow-dark-3);
+  --shadow-4: var(--shadow-dark-4);
+  --shadow-5: var(--shadow-dark-5);
+  --shadow-6: var(--shadow-dark-6);
+  --shadow-7: var(--shadow-dark-7);
+  --shadow-8: var(--shadow-dark-8);
+  --shadow-2-inset: var(--shadow-dark-2);
+  --shadow-3-inset: var(--shadow-dark-3);
+}
+:where([data-theme="light"], .light) :where(.tahoeui, [data-system="tahoeui"]),
+:where(.tahoeui, [data-system="tahoeui"]):where([data-theme="light"], .light),
+:where(.tahoeui, [data-system="tahoeui"]) :where([data-theme="light"], .light) {
+  color-scheme: light;
+  --overlay: 0 0 0;
+  --glow-highlight-light: 1;
+  --shadow-1: var(--shadow-light-1);
+  --shadow-2: var(--shadow-light-2);
+  --shadow-3: var(--shadow-light-3);
+  --shadow-4: var(--shadow-light-4);
+  --shadow-5: var(--shadow-light-5);
+  --shadow-6: var(--shadow-light-6);
+  --shadow-7: var(--shadow-light-7);
+  --shadow-8: var(--shadow-light-8);
+  --shadow-2-inset: var(--shadow-light-2-inset);
+  --shadow-3-inset: var(--shadow-light-3-inset);
+}

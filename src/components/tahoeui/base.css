@@ -1,0 +1,100 @@
+/* tahoeui's scoped base. It stands in for Tailwind's preflight inside the scope only, so a page
+   that hosts tahoeui keeps its own resets everywhere else. */
+
+/* On <body> it weighs as much as the host's own body rule, which a new Next.js app has, and comes after it. */
+body:where(.tahoeui, [data-system="tahoeui"]),
+:where(.tahoeui, [data-system="tahoeui"]) {
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-weight: var(--weight-normal);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-synthesis: none;
+  text-wrap: pretty;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* A row changes weight in place when it turns selected, so its label must keep its width. Switzer has
+   no optical-size axis to hold it; tracking does. Calibrated on 25 menu labels at 12-14px: 350 to 550
+   widens a label by up to 5.1px untracked, and by at most 0.73px with this tracking. The selector reads
+   the weight token in the inline style, so every component that uses fontWeights.semibold gets it. */
+:where(.tahoeui, [data-system="tahoeui"]) :where([style*="var(--weight-semibold)"]) {
+  letter-spacing: var(--tracking-semibold);
+}
+
+/* Smooth corners on everything rounded in the scope: buttons, fields, popups, dialogs, frames. The
+   rule weighs nothing, so a component can still set its own shape. corner-shape does not inherit, so
+   it is set on every element; it only shows where a border-radius is set. True circles stay round:
+   a superellipse would square a dot or a thumb. */
+:where(.tahoeui, [data-system="tahoeui"]) :where(*) {
+  corner-shape: var(--corner-shape);
+}
+:where(.tahoeui, [data-system="tahoeui"]) :where(.rounded-full) {
+  corner-shape: round;
+}
+/* A pseudo-element takes its element's shape, so a layer drawn with ::before (the glow's hover light)
+   follows the corner under it. :where() cannot hold a pseudo-element, so these sit outside it. */
+:where(.tahoeui, [data-system="tahoeui"]) :where(*)::before,
+:where(.tahoeui, [data-system="tahoeui"]) :where(*)::after {
+  corner-shape: inherit;
+}
+
+/* A theme marker inside the scope switches color-scheme, but text colour arrives already resolved
+   from above. Re-declare it, so a dark region inside a light scope reads in its own ink. */
+:where(.tahoeui, [data-system="tahoeui"]) :where([data-theme], .dark, .light) {
+  color: var(--foreground);
+}
+
+/* The reset and the focus ring live in the base layer, next to Tailwind's own preflight, so a
+   component's utilities (a button that draws its own ring with outline-none and ring-1) beat them. */
+@layer base {
+  :where(.tahoeui, [data-system="tahoeui"]) :where(*),
+  :where(.tahoeui, [data-system="tahoeui"]) :where(*)::before,
+  :where(.tahoeui, [data-system="tahoeui"]) :where(*)::after {
+    box-sizing: border-box;
+    border: 0 solid var(--border);
+    margin: 0;
+    padding: 0;
+  }
+  :where(.tahoeui, [data-system="tahoeui"]) :where(h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd, pre) {
+    margin: 0;
+    font: inherit;
+  }
+  :where(.tahoeui, [data-system="tahoeui"]) :where(h1, h2, h3) { text-wrap: balance; }
+  :where(.tahoeui, [data-system="tahoeui"]) :where(ul, ol) { list-style: none; }
+  :where(.tahoeui, [data-system="tahoeui"]) :where(a) { color: inherit; text-decoration: inherit; }
+  :where(.tahoeui, [data-system="tahoeui"]) :where(button, input, select, textarea) {
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    background: transparent;
+  }
+  :where(.tahoeui, [data-system="tahoeui"]) :where(button, [role="button"]) { cursor: pointer; }
+  :where(.tahoeui, [data-system="tahoeui"]) :where(button:disabled, [aria-disabled="true"], [data-disabled]) { cursor: default; }
+  :where(.tahoeui, [data-system="tahoeui"]) :where(img, video, canvas, svg) { display: block; max-width: 100%; }
+  :where(.tahoeui, [data-system="tahoeui"]) :where(code, kbd, samp, pre) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  :where(.tahoeui, [data-system="tahoeui"]) :where(td, th, time, data, output) { font-variant-numeric: tabular-nums; }
+
+  /* One focus ring, after fluid's: 1px in --focus-ring (ink), 2px out. data-force-focus-visible pins
+     it for docs and visual tests. */
+  :where(.tahoeui, [data-system="tahoeui"]) :where(*):is(:focus-visible, [data-force-focus-visible]) {
+    outline: 1px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* Selection in the accent, mixed so the text keeps its own colour: 25% in light, 40% in dark. */
+  :where(.tahoeui, [data-system="tahoeui"]) ::selection {
+    background-color: light-dark(
+      color-mix(in oklab, var(--highlight) 25%, transparent),
+      color-mix(in oklab, var(--highlight) 40%, transparent)
+    );
+  }
+}
+
+/* iOS Safari zooms into a focused field set under 16px. On a coarse pointer, fields stay at 16px. */
+@media (pointer: coarse) {
+  :where(.tahoeui, [data-system="tahoeui"]) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="file"]), textarea, select) {
+    font-size: max(16px, 1em);
+  }
+}

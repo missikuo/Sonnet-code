@@ -1,8 +1,10 @@
+import { TButton, TTextarea, TInput } from "../../components/tahoeui/sonnet/controls";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/visual";
 import type { MenuEntry, ViewProps } from "../context";
 import "./rows.css";
+import { Field, FieldContent, FieldDescription, FieldTitle } from "../../components/tahoeui/ui/field";
 
 /**
  * 设置页的通用行：左侧标题 + 灰色说明，右侧控件（对齐 T3 的 Settings 行）。
@@ -28,27 +30,30 @@ export function SetRow({
   stack?: boolean;
   className?: string;
 }) {
+  // Tahoe 实验（方向 B）：设置行用 Tahoe Field——左边标题 + 说明，右边控件；stack 时控件放到下面
   return (
-    <div className={`scrow${stack ? " stack" : ""}${className ? ` ${className}` : ""}`}>
-      <div className="scrow-l">
-        <b className="set-row-title">
+    <Field
+      orientation={stack ? "vertical" : "horizontal"}
+      className={`scrow-tahoe py-3${className ? ` ${className}` : ""}`}
+    >
+      <FieldContent>
+        <FieldTitle className="flex items-center gap-1">
           <span>{title}</span>
           {overridden && onReset && (
-            <button
+            <TButton variant="ghost" size="icon-compact"
               type="button"
-              className="set-row-reset"
               aria-label={resetLabel}
               data-tip={resetLabel}
               onClick={onReset}
             >
               <Icon name="undo" size={12} />
-            </button>
+            </TButton>
           )}
-        </b>
-        {description && <small>{description}</small>}
-      </div>
-      {children !== undefined && <div className="scrow-r">{children}</div>}
-    </div>
+        </FieldTitle>
+        {description && <FieldDescription>{description}</FieldDescription>}
+      </FieldContent>
+      {children !== undefined && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+    </Field>
   );
 }
 
@@ -94,9 +99,11 @@ export function ChoiceButton<T extends string>({
         ? `跟随全局 · ${inheritLabel}`
         : (placeholder ?? "请选择");
   return (
-    <button
+    <TButton
       type="button"
-      className={`btn sec set-choice${value === null ? " inherit" : ""}`}
+      variant="secondary"
+      size="compact"
+      className={`set-choice${value === null ? " inherit" : ""}`}
       aria-label={`${label}：${text}`}
       aria-haspopup="menu"
       disabled={disabled}
@@ -129,7 +136,7 @@ export function ChoiceButton<T extends string>({
     >
       <span className="set-choice-t">{text}</span>
       <Icon name="down" className="dd" />
-    </button>
+    </TButton>
   );
 }
 
@@ -177,7 +184,7 @@ export function CommitInput({
   };
   if (multiline) {
     return (
-      <textarea
+      <TTextarea
         {...shared}
         rows={3}
         onChange={(event) => setDraft(event.target.value)}
@@ -194,7 +201,7 @@ export function CommitInput({
     );
   }
   return (
-    <input
+    <TInput
       {...shared}
       type={type ?? "text"}
       spellCheck={false}
@@ -250,16 +257,16 @@ export function TagInput({
       {tags.map((tag) => (
         <span key={tag} className={`set-tag${mono ? " mono" : ""}`}>
           <span>{tag}</span>
-          <button
+          <TButton variant="ghost" size="compact"
             type="button"
             aria-label={`移除 ${tag}`}
             onClick={() => onChange(tags.filter((t) => t !== tag))}
           >
             <Icon name="x" size={10} />
-          </button>
+          </TButton>
         </span>
       ))}
-      <input
+      <TInput
         ref={inputRef}
         aria-label={label}
         placeholder={tags.length === 0 ? placeholder : ""}

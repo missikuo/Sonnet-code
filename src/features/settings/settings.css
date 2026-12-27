@@ -21,9 +21,7 @@
   width: min(1040px, var(--overlay-width));
   height: min(780px, var(--overlay-height));
   /* 同心：侧栏内边距 9 + 导航项圆角 9 = 18 */
-  border-radius: var(--r-settings);
-  background: var(--content);
-  box-shadow: var(--shadow-pop);
+  /* Tahoe UI 实验：圆角、底色、阴影由 Tahoe 面板（SettingsSurface）给 */
   overflow: hidden;
   outline: 0;
   transform-origin: 50% 50%;
@@ -886,4 +884,12 @@
 
 .set-linkish:hover {
   color: var(--text);
+}
+
+/* Tahoe UI 实验：遮罩用 Tahoe 对话框的深度 */
+.set-modal {
+  background: rgb(0 0 0 / 0.4);
+}
+:root[data-theme='dark'] .set-modal {
+  background: rgb(0 0 0 / 0.8);
 }

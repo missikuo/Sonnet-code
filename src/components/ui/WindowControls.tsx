@@ -1,3 +1,4 @@
+import { TButton } from "../tahoeui/sonnet/controls";
 import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -62,7 +63,7 @@ export function WindowControls({
   return (
     <div className={className ? `win ${className}` : "win"} role="group" aria-label="窗口控制">
       {actions.map(({ id, label, path, run }) => (
-        <button
+        <TButton variant="ghost" size="compact" data-layout="sonnet"
           key={id}
           type="button"
           className={id}
@@ -83,7 +84,7 @@ export function WindowControls({
           >
             <path d={path} />
           </svg>
-        </button>
+        </TButton>
       ))}
     </div>
   );

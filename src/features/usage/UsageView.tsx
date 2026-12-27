@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { TabList, hasOpenOverlay } from "../../components/ui";
 import {
@@ -855,24 +856,24 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                     {isCurrent ? (
                       <span className="ulim-inuse">当前使用中</span>
                     ) : (
-                      <button
+                      <TButton
                         type="button"
-                        className="btn ghost"
+                        variant="ghost" size="compact"
                         disabled={!!switchReason(profile)}
                         title={switchReason(profile)}
                         onClick={() => void selectTaskModel(activeTask?.id, profile.id)}
                       >
                         切换到此账号
-                      </button>
+                      </TButton>
                     )}
-                    <button
+                    <TButton
                       type="button"
-                      className="ib"
+                      variant="ghost" size="icon-compact"
                       aria-label={`${profile.label} 更多选项`}
                       onClick={(e) => openAccountMenu(e.currentTarget, profile)}
                     >
                       <Icon name="more" size={14} />
-                    </button>
+                    </TButton>
                   </div>
                   {known.length > 0 ? (
                     <div className="ulim-rows">
@@ -909,31 +910,31 @@ export function UsageView(props: UsageViewProps): JSX.Element {
         <h1>用量</h1>
         <span className="sp" />
         <div className="acts">
-          <button
+          <TButton
             type="button"
-            className="ib"
+            variant="ghost" size="icon-compact"
             data-tip="刷新用量"
             aria-label="刷新用量"
             disabled={refreshing}
             onClick={handleRefresh}
           >
             <Icon name="retry" size={14} />
-          </button>
-          <button
+          </TButton>
+          <TButton
             type="button"
-            className="ib"
+            variant="ghost" size="icon-compact"
             data-tip="关闭 (Esc)"
             aria-label="关闭"
             onClick={() => navigate("work")}
           >
             <Icon name="x" size={14} />
-          </button>
+          </TButton>
         </div>
       </div>
 
       <div className="pbar upbar">
         <TabList className="ptabs edge-fade" label="用量页签">
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             role="tab"
             aria-selected={tab === "tokens"}
@@ -945,8 +946,8 @@ export function UsageView(props: UsageViewProps): JSX.Element {
             }}
           >
             使用量
-          </button>
-          <button
+          </TButton>
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             role="tab"
             aria-selected={tab === "limits"}
@@ -957,13 +958,13 @@ export function UsageView(props: UsageViewProps): JSX.Element {
             }}
           >
             限制
-          </button>
+          </TButton>
         </TabList>
 
         {tab !== "limits" && (
           <div className="pchips edge-fade" role="group" aria-label="时间范围">
             {(["24h", "7d", "30d", "90d"] as UsageRange[]).map((r) => (
-              <button
+              <TButton variant="tertiary" size="compact" active={range === r}
                 key={r}
                 type="button"
                 aria-pressed={range === r}
@@ -974,7 +975,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
                 }}
               >
                 {RANGE_LABELS[r]}
-              </button>
+              </TButton>
             ))}
           </div>
         )}
@@ -983,7 +984,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
 
         <div className="pchips ufilters edge-fade" aria-label="筛选">
           {tab !== "limits" && (
-            <button
+            <TButton variant="tertiary" size="compact"
               type="button"
               aria-haspopup="menu"
               className={workspaceFilter !== null ? "on" : ""}
@@ -993,9 +994,9 @@ export function UsageView(props: UsageViewProps): JSX.Element {
               <span className="k">环境</span>
               <span className="v">{workspaceFilter === null ? "全部" : selectedWorkspaceName}</span>
               <Icon name="down" size={12} />
-            </button>
+            </TButton>
           )}
-          <button
+          <TButton variant="tertiary" size="compact"
             type="button"
             aria-haspopup="menu"
             className={providerFilter !== null ? "on" : ""}
@@ -1005,7 +1006,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
             <span className="k">提供方</span>
             <span className="v">{providerFilter === null ? "全部" : selectedProviderName}</span>
             <Icon name="down" size={12} />
-          </button>
+          </TButton>
         </div>
       </div>
 

@@ -1,3 +1,4 @@
+import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import { durationMs } from "../../styles/tokens";
 import { useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
@@ -110,15 +111,15 @@ export function AccountConnection({ profile, status, onClose, onStatusChange }: 
           {providerNames[profile.provider]} · {profile.label}
         </b>
         <span className="sp" />
-        <button
+        <TButton
           type="button"
-          className="ib"
+          variant="ghost" size="icon-compact"
           aria-label="关闭账号连接"
           disabled={busy !== null}
           onClick={onClose}
         >
           <Icon name="x" size={13} />
-        </button>
+        </TButton>
       </div>
       <p role="status">
         {accountStateLabel(status)}
@@ -150,13 +151,13 @@ export function AccountConnection({ profile, status, onClose, onStatusChange }: 
           <div className="set-login-open" role="status">
             {prompt.opened && <Icon name="check" size={13} />}
             <span>{prompt.opened ? "已在浏览器中打开授权页" : "无法自动打开浏览器"}</span>
-            <button type="button" className="btn sec" onClick={reopen}>
+            <TButton type="button" variant="secondary" size="compact" onClick={reopen}>
               <Icon name="external" size={12} />
               {prompt.opened ? "重新打开" : "在浏览器中打开"}
-            </button>
-            <button type="button" className="set-linkish" onClick={copy}>
+            </TButton>
+            <TButton variant="ghost" size="compact" data-layout="sonnet" type="button" className="set-linkish" onClick={copy}>
               {copied ? "已复制授权地址" : "复制授权地址"}
-            </button>
+            </TButton>
           </div>
           <p className="hint">
             {prompt.needs_code
@@ -165,8 +166,8 @@ export function AccountConnection({ profile, status, onClose, onStatusChange }: 
           </p>
           {prompt.needs_code && (
             <div className="inline-acts">
-              <input
-                className="tinput sm"
+              <TInput
+                className="sm"
                 type="password"
                 aria-label="授权码或回调地址"
                 placeholder="授权码或回调地址"
@@ -174,14 +175,14 @@ export function AccountConnection({ profile, status, onClose, onStatusChange }: 
                 autoComplete="off"
                 onChange={(event) => setCode(event.target.value)}
               />
-              <button
+              <TButton
                 type="button"
-                className="btn pri"
+                variant="primary" size="compact"
                 disabled={!code.trim() || submitted}
                 onClick={() => void submit()}
               >
                 {submitted ? "正在验证…" : "提交授权"}
-              </button>
+              </TButton>
             </div>
           )}
         </>
@@ -193,9 +194,9 @@ export function AccountConnection({ profile, status, onClose, onStatusChange }: 
       )}
       <div className="inline-acts">
         {busy === "login" ? (
-          <button
+          <TButton
             type="button"
-            className="btn sec"
+            variant="secondary" size="compact"
             onClick={() => {
               void accounts
                 .cancel(profile.id)
@@ -203,20 +204,20 @@ export function AccountConnection({ profile, status, onClose, onStatusChange }: 
             }}
           >
             取消登录
-          </button>
+          </TButton>
         ) : systemPi ? null : status?.state === "connected" ? (
-          <button
+          <TButton
             type="button"
-            className="btn sec"
+            variant="secondary" size="compact"
             disabled={!isTauri() || busy !== null}
             onClick={() => void run("logout")}
           >
             {busy === "logout" ? "正在退出…" : "退出登录"}
-          </button>
+          </TButton>
         ) : pi ? null : (
-          <button
+          <TButton
             type="button"
-            className="btn pri"
+            variant="primary" size="compact"
             disabled={
               !isTauri() || busy !== null || status?.state === "missing_cli"
             }
@@ -225,16 +226,16 @@ export function AccountConnection({ profile, status, onClose, onStatusChange }: 
             {status?.state === "expired" || status?.state === "unavailable"
               ? "重新连接"
               : "登录"}
-          </button>
+          </TButton>
         )}
-        <button
+        <TButton
           type="button"
-          className="btn ghost"
+          variant="ghost" size="compact"
           disabled={!isTauri() || busy !== null}
           onClick={() => void run("refresh")}
         >
           {busy === "refresh" ? "正在检测…" : pi ? "重新检测" : "刷新状态"}
-        </button>
+        </TButton>
       </div>
     </div>
   );

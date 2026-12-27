@@ -30,7 +30,7 @@
   max-width: 100%;
 }
 
-.rv-filter-bar button {
+.rv-filter-bar button:not([role='tab']) {
   padding: 0 var(--space-3);
   font-size: var(--fs-xs);
 }

@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/visual";
@@ -129,7 +130,7 @@ export function ContextButton({ wb, task, contextUsage }: ContextButtonProps) {
 
   return (
     <>
-      <button
+      <TButton variant="ghost" size="compact" data-layout="sonnet"
         ref={triggerRef}
         type="button"
         className={open ? "on" : undefined}
@@ -158,7 +159,7 @@ export function ContextButton({ wb, task, contextUsage }: ContextButtonProps) {
             ? "未知"
             : `${contextUsage.estimated ? "约 " : ""}${contextUsage.percent}%`}
         </span>
-      </button>
+      </TButton>
 
       {open &&
         pos &&
@@ -213,16 +214,16 @@ export function ContextButton({ wb, task, contextUsage }: ContextButtonProps) {
             )}
 
             <div className="wb-ctx-foot">
-              <button
+              <TButton
                 type="button"
-                className="btn ghost wb-ctx-compact"
+                variant="ghost" size="compact" className="wb-ctx-compact"
                 disabled={Boolean(compactReason) || compacting}
                 title={compactReason}
                 onClick={() => void handleCompact()}
               >
                 <Icon name="layers" size={13} />
                 <span>{compacting ? "正在压缩…" : "压缩上下文"}</span>
-              </button>
+              </TButton>
             </div>
           </div>,
           document.body,

@@ -1,3 +1,4 @@
+import { TInput, TButton } from "../tahoeui/sonnet/controls";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Icon, Loader } from '../visual'
 import { durationMs } from '../../styles/tokens'
@@ -193,7 +194,7 @@ export function Palette({ open, items, onClose, onError, search }: PaletteProps)
       <div ref={rootRef} className="pal show" role="dialog" aria-modal="true" aria-label="命令面板">
         <div className="field">
           {searching ? <Loader kind="searching" size={14} /> : <Icon name="search" size={14} />}
-          <input
+          <TInput
             ref={inputRef}
             role="combobox"
             aria-expanded="true"
@@ -225,7 +226,7 @@ export function Palette({ open, items, onClose, onError, search }: PaletteProps)
                     flatIndex += 1
                     const idx = flatIndex
                     return (
-                      <button
+                      <TButton variant="ghost" size="compact" data-layout="sonnet"
                         key={item.id}
                         id={`pal-opt-${item.id}`}
                         data-pal-idx={idx}
@@ -240,7 +241,7 @@ export function Palette({ open, items, onClose, onError, search }: PaletteProps)
                         <span>{item.label}</span>
                         {item.detail && <small>{item.detail}</small>}
                         {item.hint && <kbd>{item.hint}</kbd>}
-                      </button>
+                      </TButton>
                     )
                   })}
               </div>

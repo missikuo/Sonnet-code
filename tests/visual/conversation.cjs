@@ -43,7 +43,7 @@ async function run() {
     await perm.click();
     const picker = page.locator(".pop.show .perm-picker");
     await picker.waitFor();
-    assert.equal(await picker.getByRole("radio").count(), 4);
+    assert.equal(await picker.getByRole("tab").count(), 4);
     assert.equal(await picker.getByRole("switch", { name: /^计划/ }).count(), 1);
     const readOnly = picker.locator('[data-level="ReadOnly"]');
     assert.equal(await readOnly.getAttribute("aria-disabled"), "true");
@@ -100,8 +100,8 @@ async function run() {
     );
     assert.equal(await button("编辑消息").count(), 0);
     assert.equal(await button("撤回消息").count(), 0);
-    await page.locator(".approve button", { hasText: "允许本次" }).click();
-    await page.locator(".composer .wb-stop").waitFor();
+    await page.locator('[data-slot="approval"] button', { hasText: "允许本次" }).click();
+    await page.locator('.composer [data-composer-action="stop"]').waitFor();
     await page.evaluate(() => navigator.clipboard.writeText(""));
     await button("复制消息").click();
     assert.equal(
@@ -110,7 +110,7 @@ async function run() {
     );
     assert.equal(await button("编辑消息").count(), 0);
     assert.equal(await button("撤回消息").count(), 0);
-    await page.locator(".composer .wb-stop").click();
+    await page.locator('.composer [data-composer-action="stop"]').click();
     await button("编辑消息").click();
     await button("取消").click();
     await session("101");
@@ -145,7 +145,7 @@ async function run() {
     await askPane.waitFor();
     assert.equal(await askPane.locator(".composer").count(), 0);
     assert.match(await askPane.locator(".wb-robar").innerText(), /独立运行[\s\S]*打开父会话/);
-    assert.equal(await askPane.locator(".approve button", { hasText: "允许本次" }).count(), 1);
+    assert.equal(await askPane.locator('[data-slot="approval"] button', { hasText: "允许本次" }).count(), 1);
     await button("打开一个面板").click();
     await page.locator('.plaunch-i[data-surface="subagents"]').click();
     const sublist = page.locator(".wb-sublist");
@@ -174,7 +174,7 @@ async function run() {
     await page.locator(".wb-model", { hasText: "GPT-5.4" }).waitFor();
     // 改推理强度不关闭浮层，触发器显示「模型 · 档位」
     await button("选择模型").click();
-    await page.getByRole("radio", { name: /（high）/ }).click();
+    await page.getByRole("tab", { name: /（high）/ }).click();
     assert.equal(await page.locator(".pop.show .model-picker").count(), 1);
     await page.locator(".wb-model", { hasText: "High" }).waitFor();
     await page.keyboard.press("Escape");

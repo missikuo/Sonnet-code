@@ -1,3 +1,4 @@
+import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Switch, TabList, Segmented, hasOpenOverlay } from "../../components/ui";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
@@ -190,7 +191,7 @@ function SegRow<T extends string | number>({
       <div className="scrow-r">
         <Segmented label={title} size="md">
           {options.map((option) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={String(option.value)}
               type="button"
               role="radio"
@@ -199,7 +200,7 @@ function SegRow<T extends string | number>({
               onClick={() => onChange(option.value)}
             >
               {option.label}
-            </button>
+            </TButton>
           ))}
         </Segmented>
       </div>
@@ -536,7 +537,7 @@ export function SettingsView(props: SettingsViewProps) {
                   { value: "parchment", label: "羊皮纸" },
                 ] as const
               ).map((option) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={option.value}
                   type="button"
                   role="radio"
@@ -546,7 +547,7 @@ export function SettingsView(props: SettingsViewProps) {
                 >
                   <PaletteSwatch palette={option.value} />
                   {option.label}
-                </button>
+                </TButton>
               ))}
             </Segmented>
           </div>
@@ -652,15 +653,15 @@ export function SettingsView(props: SettingsViewProps) {
               <small>自定义右侧详情卡片按需显示的字段</small>
             </div>
             <div className="scrow-r">
-              <button
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 aria-expanded={detailsOpen}
                 onClick={() => setDetailsOpen((open) => !open)}
               >
                 已开启 {visibleCount}/{DETAIL_ITEMS.length} 项
                 <Icon name="down" size={12} />
-              </button>
+              </TButton>
             </div>
           </div>
 
@@ -692,13 +693,13 @@ export function SettingsView(props: SettingsViewProps) {
                   <small>仅影响右侧详情分组卡显示，不删除任何会话数据。</small>
                 </div>
                 <div className="scrow-r">
-                  <button
+                  <TButton
                     type="button"
-                    className="btn ghost"
+                    variant="ghost" size="compact"
                     onClick={() => void handleResetDetails()}
                   >
                     恢复默认
-                  </button>
+                  </TButton>
                 </div>
               </div>
             </>
@@ -749,15 +750,15 @@ export function SettingsView(props: SettingsViewProps) {
                 onCommit={(next) => void patchPrefs({ quiet_end: next })}
               />
               {(quietStart || quietEnd) && (
-                <button
+                <TButton
                   type="button"
-                  className="btn ghost"
+                  variant="ghost" size="compact"
                   onClick={() =>
                     void patchPrefs({ quiet_start: null, quiet_end: null })
                   }
                 >
                   清除
-                </button>
+                </TButton>
               )}
             </div>
           </div>
@@ -774,14 +775,14 @@ export function SettingsView(props: SettingsViewProps) {
         <div className="scard-label">恢复默认</div>
         <div className="scard">
           <SetRow title="重新运行首次引导" description="再次查看账号检测、项目文件夹和默认审批配置">
-            <button type="button" className="btn sec" onClick={() => void handleReopenOnboarding()}>
+            <TButton type="button" variant="secondary" size="compact" onClick={() => void handleReopenOnboarding()}>
               打开引导
-            </button>
+            </TButton>
           </SetRow>
           <SetRow title="重置所有偏好设置" description="恢复主题、编辑器、审批模式与通知为默认值；项目和账号不受影响">
-            <button type="button" className="btn ghost danger" onClick={() => void handleResetPreferences()}>
+            <TButton type="button" variant="destructive" size="compact" onClick={() => void handleResetPreferences()}>
               重置偏好…
-            </button>
+            </TButton>
           </SetRow>
         </div>
       </>
@@ -805,7 +806,7 @@ export function SettingsView(props: SettingsViewProps) {
                   { value: "queue", label: "排队" },
                 ] as const
               ).map((option) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={option.value}
                   type="button"
                   role="radio"
@@ -814,7 +815,7 @@ export function SettingsView(props: SettingsViewProps) {
                   onClick={() => void patchPrefs({ send_mode: option.value })}
                 >
                   {option.label}
-                </button>
+                </TButton>
               ))}
             </Segmented>
           </div>
@@ -840,7 +841,7 @@ export function SettingsView(props: SettingsViewProps) {
           <div className="scrow-r">
             <Segmented label="默认审批模式" size="md">
               {APPROVAL_MODE_OPTIONS.map((option) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={option.value}
                   type="button"
                   role="radio"
@@ -849,7 +850,7 @@ export function SettingsView(props: SettingsViewProps) {
                   onClick={() => void patchPrefs({ default_mode: option.value })}
                 >
                   {option.label}
-                </button>
+                </TButton>
               ))}
             </Segmented>
           </div>
@@ -866,7 +867,7 @@ export function SettingsView(props: SettingsViewProps) {
           <div className="scrow-r">
             <Segmented label="自动压缩" size="md">
               {[0, 70, 85, 95].map((percent) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={percent}
                   type="button"
                   role="radio"
@@ -875,7 +876,7 @@ export function SettingsView(props: SettingsViewProps) {
                   onClick={() => void patchPrefs({ compact_percent: percent })}
                 >
                   {percent ? percent + "%" : "关闭"}
-                </button>
+                </TButton>
               ))}
             </Segmented>
           </div>
@@ -948,9 +949,9 @@ export function SettingsView(props: SettingsViewProps) {
         <span>已配置的账号 · {snapshot.profiles.length}</span>
         <span className="sp" />
         {isTauriRuntime() && props.onRefreshLimits && (
-          <button
+          <TButton
             type="button"
-            className="btn ghost set-refresh"
+            variant="ghost" size="compact" className="set-refresh"
             disabled={props.refreshingLimits}
             data-tip="重新读取各账号的剩余额度"
             onClick={() => void props.onRefreshLimits?.()}
@@ -961,7 +962,7 @@ export function SettingsView(props: SettingsViewProps) {
               : lastChecked
                 ? `额度更新于 ${formatAgo(lastChecked)}`
                 : "刷新额度"}
-          </button>
+          </TButton>
         )}
       </div>
 
@@ -1018,22 +1019,22 @@ export function SettingsView(props: SettingsViewProps) {
                 </details>
               </div>
               <div className="set-account-acts">
-                <button
+                <TButton
                   type="button"
-                  className="btn ghost"
+                  variant="ghost" size="compact"
                   onClick={() => setLoginGuideProfileId(profile.id)}
                 >
                   管理连接
-                </button>
-                <button
+                </TButton>
+                <TButton
                   type="button"
-                  className="ib"
+                  variant="ghost" size="icon-compact"
                   aria-label={`${providerNames[profile.provider]} · ${profile.label} 更多操作`}
                   aria-haspopup="menu"
                   onClick={(event) => accountMenu(event.currentTarget, profile)}
                 >
                   <Icon name="more" size={14} />
-                </button>
+                </TButton>
               </div>
               <div className="set-limits">
                 {limits.length ? (
@@ -1051,16 +1052,16 @@ export function SettingsView(props: SettingsViewProps) {
             </div>
           );
         })}
-        <button type="button" className="set-add-row" onClick={openAddAccount}>
+        <TButton variant="ghost" size="compact" data-layout="sonnet" type="button" className="set-add-row" onClick={openAddAccount}>
           <Icon name="plus" size={13} />
           添加账号
-        </button>
+        </TButton>
       </div>
 
       <div className="inline-acts set-after-card">
-        <button type="button" className="btn ghost" onClick={() => props.navigate("usage")}>
+        <TButton type="button" variant="ghost" size="compact" onClick={() => props.navigate("usage")}>
           查看用量与限制
-        </button>
+        </TButton>
       </div>
 
       <p className="hint">
@@ -1083,17 +1084,17 @@ export function SettingsView(props: SettingsViewProps) {
         onSubmit={() => void handleSaveAccount()}
         footer={
           <>
-            <button
+            <TButton
               type="button"
-              className="btn ghost"
+              variant="ghost" size="compact"
               disabled={savingAccount}
               onClick={() => setAccountDialog(null)}
             >
               取消
-            </button>
-            <button
+            </TButton>
+            <TButton
               type="submit"
-              className="btn pri"
+              variant="primary" size="compact"
               disabled={savingAccount || !newLabel.trim() || (addingPi && !piAddable)}
             >
               {savingAccount && <Loader kind="coding" size={13} />}
@@ -1102,7 +1103,7 @@ export function SettingsView(props: SettingsViewProps) {
                 : addingPi
                   ? savingAccount ? "添加中…" : "使用本机 Pi 配置"
                   : savingAccount ? "创建中…" : "创建并登录"}
-            </button>
+            </TButton>
           </>
         }
       >
@@ -1110,7 +1111,7 @@ export function SettingsView(props: SettingsViewProps) {
           <span className="set-form-label">提供方</span>
           <Segmented label="选择提供方" size="md">
             {(["codex", "antigravity", "pi"] as const).map((provider) => (
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 key={provider}
                 type="button"
                 role="radio"
@@ -1127,7 +1128,7 @@ export function SettingsView(props: SettingsViewProps) {
               >
                 <ProviderLogo provider={provider} size={13} />
                 {providerNames[provider]}
-              </button>
+              </TButton>
             ))}
           </Segmented>
         </div>
@@ -1142,8 +1143,8 @@ export function SettingsView(props: SettingsViewProps) {
         )}
         <label className="set-form-field">
           <span className="set-form-label">账号名称</span>
-          <input
-            className="tinput sm"
+          <TInput
+            className="sm"
             placeholder="例如：工作号 / 个人号"
             value={newLabel}
             onChange={(event) => {
@@ -1189,9 +1190,9 @@ export function SettingsView(props: SettingsViewProps) {
               <small>“在编辑器中打开”使用的外部程序</small>
             </div>
             <div className="scrow-r">
-              <button
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 onClick={(event) => {
                   const currentEditor = prefs.editor || "VS Code";
                   props.menu(
@@ -1206,7 +1207,7 @@ export function SettingsView(props: SettingsViewProps) {
               >
                 {prefs.editor || "VS Code"}
                 <Icon name="down" className="dd" />
-              </button>
+              </TButton>
             </div>
           </div>
         </div>
@@ -1238,9 +1239,9 @@ export function SettingsView(props: SettingsViewProps) {
                 title={rule.title}
                 description={`${profile ? `${providerNames[profile.provider]} · ${profile.label}` : rule.profile_id} · ${scope}`}
               >
-                <button type="button" className="btn ghost" onClick={() => void removeRule(rule.id)}>
+                <TButton type="button" variant="ghost" size="compact" onClick={() => void removeRule(rule.id)}>
                   移除
-                </button>
+                </TButton>
               </SetRow>
             );
           })}
@@ -1255,15 +1256,15 @@ export function SettingsView(props: SettingsViewProps) {
         <span>MCP 工具</span>
         <span className="sp" />
         {isTauriRuntime() && scanTaskId && (
-          <button
+          <TButton
             type="button"
-            className="btn ghost"
+            variant="ghost" size="compact"
             disabled={loadingTools}
             onClick={() => setToolsScanNonce((n) => n + 1)}
           >
             {loadingTools ? <Loader kind="searching" size={12} /> : <Icon name="retry" size={12} />}
             <span>重新扫描</span>
-          </button>
+          </TButton>
         )}
       </div>
       <div className="scard scard-pad">
@@ -1437,7 +1438,7 @@ export function SettingsView(props: SettingsViewProps) {
           </h2>
           <div className="set-search">
             <Icon name="search" size={13} />
-            <input
+            <TInput
               type="search"
               aria-label="搜索设置"
               placeholder="搜索设置"
@@ -1454,7 +1455,7 @@ export function SettingsView(props: SettingsViewProps) {
               }}
             />
           </div>
-          <TabList label="设置分类">
+          <TabList label="设置分类" vertical>
             {SETTINGS_GROUPS.map((group) => {
               const items = group.items.flatMap(id => SETTINGS_NAV.filter(item =>
                 item.id === id && (!navMatches || navMatches.has(id)),
@@ -1464,7 +1465,7 @@ export function SettingsView(props: SettingsViewProps) {
                 <div key={group.label} className="set-nav-group">
                   <div className="set-nav-group-label">{group.label}</div>
                   {items.map((item) => (
-                    <button
+                    <TButton variant="ghost" size="compact" data-layout="sonnet"
                       key={item.id}
                       type="button"
                       role="tab"
@@ -1474,7 +1475,7 @@ export function SettingsView(props: SettingsViewProps) {
                     >
                       <SettingsNavIcon name={item.icon} />
                       <span>{item.label}</span>
-                    </button>
+                    </TButton>
                   ))}
                 </div>
               );

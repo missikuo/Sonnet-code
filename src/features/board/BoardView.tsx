@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import {
   useCallback,
   useEffect,
@@ -503,7 +504,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
 
     return (
       <article key={task.id} className="item">
-        <button
+        <TButton variant="ghost" size="compact" data-layout="sonnet"
           type="button"
           className="board-card-main"
           onClick={() => openTask(task.id, "work")}
@@ -534,7 +535,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
           </div>
 
           <div className="it3">{promptSnippet}</div>
-        </button>
+        </TButton>
 
         <div className="it4 board-item-actions">
           <div className="board-meta-group">
@@ -559,9 +560,9 @@ export function BoardView(props: BoardViewProps): JSX.Element {
                 <span className="board-del">−{diffs.minus}</span>
               </span>
             ) : null}
-            <button
+            <TButton
               type="button"
-              className="ib board-more-btn"
+              variant="ghost" size="icon-compact" className="board-more-btn"
               aria-label={`更多操作：${task.title}`}
               data-tip="更多操作"
               onClick={(e) => {
@@ -570,14 +571,14 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               }}
             >
               <Icon name="more" size={14} />
-            </button>
+            </TButton>
           </div>
           <div className="board-card-acts">
             <span className="sp" />
             {task.state === "ask" && (
-              <button
+              <TButton
                 type="button"
-                className="btn board-ask-btn"
+                variant="secondary" size="compact" className="board-ask-btn"
                 disabled={isBusy}
                 onClick={(e) => handleOpenApproval(e, task)}
               >
@@ -586,42 +587,42 @@ export function BoardView(props: BoardViewProps): JSX.Element {
                   : requestKind === "permit"
                     ? "查看授权"
                     : "查看详情"}
-              </button>
+              </TButton>
             )}
 
             {(task.state === "run" || task.state === "wait") && (
-              <button
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 disabled={isBusy}
                 onClick={(e) => void handleStop(e, task)}
               >
                 {task.state === "wait" ? "取消目录等待" : "停止"}
-              </button>
+              </TButton>
             )}
 
             {canRetry && (
-              <button
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 disabled={isBusy}
                 onClick={(e) => void handleRetry(e, task)}
               >
                 {task.state === "paused" ? "继续" : "重试"}
-              </button>
+              </TButton>
             )}
 
             {task.files.length > 0 &&
               (task.state === "done" ||
                 task.state === "stop" ||
                 task.state === "failed") && (
-                <button
+                <TButton
                   type="button"
-                  className="btn sec board-review-btn"
+                  variant="secondary" size="compact" className="board-review-btn"
                   onClick={(e) => handleReview(e, task)}
                 >
                   审阅 {task.files.length} 个文件
-                </button>
+                </TButton>
               )}
           </div>
         </div>
@@ -658,9 +659,9 @@ export function BoardView(props: BoardViewProps): JSX.Element {
             </pre>
           </div>
           <div className="board-modal-actions">
-            <button
+            <TButton
               type="button"
-              className="btn ghost"
+              variant="ghost" size="compact"
               onClick={() => {
                 const id = approvalModal.taskId;
                 closeModal();
@@ -668,33 +669,33 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               }}
             >
               收件箱查看
-            </button>
+            </TButton>
             <span className="sp" />
-            <button
+            <TButton
               type="button"
-              className="btn ghost act-n"
+              variant="ghost" size="compact" className="act-n"
               disabled={busyTaskId === approvalModal.taskId}
               onClick={() => void submitApproval(approvalModal, "deny")}
             >
               拒绝 <kbd>N</kbd>
-            </button>
-            <button
+            </TButton>
+            <TButton
               type="button"
-              className="btn sec act-a"
+              variant="secondary" size="compact" className="act-a"
               disabled={busyTaskId === approvalModal.taskId || !approvalModal.request.can_remember}
               onClick={() => void submitApproval(approvalModal, "allow_session")}
             >
               本会话允许 <kbd>A</kbd>
-            </button>
-            <button
+            </TButton>
+            <TButton
               ref={primaryModalBtnRef}
               type="button"
-              className="btn pri"
+              variant="primary" size="compact"
               disabled={busyTaskId === approvalModal.taskId}
               onClick={() => void submitApproval(approvalModal, "allow_once")}
             >
               允许本次 <kbd className="kbd-hint">Y</kbd>
-            </button>
+            </TButton>
           </div>
         </div>
       </>,
@@ -723,7 +724,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               { value: "ask", label: "待回答和授权" },
             ] as const
           ).map((option) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={option.value}
               type="button"
               role="tab"
@@ -733,19 +734,19 @@ export function BoardView(props: BoardViewProps): JSX.Element {
             >
               {option.label}
               {option.value === "ask" && counts.ask > 0 && <em>{counts.ask}</em>}
-            </button>
+            </TButton>
           ))}
         </TabList>
         {archivedCount > 0 && filter === "all" && (
           <div className="pchips edge-fade">
-            <button
+            <TButton variant="tertiary" size="compact" active={showArchived}
               type="button"
               className="board-archive-toggle"
               aria-pressed={showArchived}
               onClick={() => setShowArchived((v) => !v)}
             >
-              已归档 <em>{archivedCount}</em>
-            </button>
+              已归档
+            </TButton>
           </div>
         )}
       </div>
@@ -798,21 +799,21 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               : "尝试切换筛选条件以查看其他会话。"}
           </p>
           {filter === "all" ? (
-            <button
+            <TButton
               type="button"
-              className="btn pri"
+              variant="primary" size="compact"
               onClick={() => void newTask()}
             >
               新建会话
-            </button>
+            </TButton>
           ) : (
-            <button
+            <TButton
               type="button"
-              className="btn sec"
+              variant="secondary" size="compact"
               onClick={() => setFilter("all")}
             >
               显示全部
-            </button>
+            </TButton>
           )}
         </div>
       </div>

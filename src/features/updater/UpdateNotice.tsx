@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import type { ReactNode } from "react";
 import { Icon } from "../../components/visual";
 import {
@@ -60,12 +61,12 @@ export function UpdateNotice({
     text = `更新失败：${state.error ?? "未知错误"}`;
     actions = (
       <>
-        <button type="button" className="btn sec" onClick={() => void retryUpdate(busy)}>
+        <TButton type="button" variant="secondary" size="compact" onClick={() => void retryUpdate(busy)}>
           重试
-        </button>
-        <button
+        </TButton>
+        <TButton
           type="button"
-          className="ib upd-x"
+          variant="ghost" size="icon-compact" className="upd-x"
           aria-label="收起更新提示"
           data-tip="收起"
           onClick={() => {
@@ -74,25 +75,25 @@ export function UpdateNotice({
           }}
         >
           <Icon name="x" size={12} />
-        </button>
+        </TButton>
       </>
     );
   } else if (phase === "available") {
     text = `新版本 v${version}`;
     actions = (
       <>
-        <button type="button" className="btn pri" onClick={() => void updateAndRestart(busy)}>
+        <TButton type="button" variant="primary" size="compact" onClick={() => void updateAndRestart(busy)}>
           更新并重启
-        </button>
-        <button
+        </TButton>
+        <TButton
           type="button"
-          className="ib upd-x"
+          variant="ghost" size="icon-compact" className="upd-x"
           aria-label="稍后再说"
           data-tip="稍后再说"
           onClick={dismissUpdateNotice}
         >
           <Icon name="x" size={12} />
-        </button>
+        </TButton>
       </>
     );
   } else if (phase === "downloading") {
@@ -102,28 +103,28 @@ export function UpdateNotice({
   } else if (installWhenIdle && busyCount > 0) {
     text = `v${version} 已下载，任务结束后重启`;
     actions = (
-      <button type="button" className="btn ghost" onClick={() => setInstallWhenIdle(false)}>
+      <TButton type="button" variant="ghost" size="compact" onClick={() => setInstallWhenIdle(false)}>
         取消
-      </button>
+      </TButton>
     );
   } else if (busyCount > 0) {
     text = `v${version} 已下载 · ${busyCount} 个会话进行中`;
     actions = (
       <>
-        <button type="button" className="btn pri" onClick={() => setInstallWhenIdle(true)}>
+        <TButton type="button" variant="primary" size="compact" onClick={() => setInstallWhenIdle(true)}>
           任务结束后重启
-        </button>
-        <button type="button" className="btn ghost" onClick={() => void restartNow()}>
+        </TButton>
+        <TButton type="button" variant="ghost" size="compact" onClick={() => void restartNow()}>
           立即重启
-        </button>
+        </TButton>
       </>
     );
   } else {
     text = `v${version} 已下载`;
     actions = (
-      <button type="button" className="btn pri" onClick={() => void installUpdate()}>
+      <TButton type="button" variant="primary" size="compact" onClick={() => void installUpdate()}>
         重启以更新
-      </button>
+      </TButton>
     );
   }
 

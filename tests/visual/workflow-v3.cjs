@@ -114,7 +114,7 @@ async function run() {
 
     // 4. Draft auto-focus, caret restoration, exact return target, and immediate clear
     await firstRow.click();
-    const ta = page.locator("#v-work .composer textarea.ta");
+    const ta = page.locator("#v-work .composer textarea");
     await ta.waitFor({ state: "visible" });
     await ta.click();
     await ta.fill("请保留窄窗下的详情入口");

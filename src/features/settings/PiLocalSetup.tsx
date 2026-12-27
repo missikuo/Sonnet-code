@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { piLocal, piLocalReady, type PiLocalConfig } from "../../ipc/accounts";
@@ -67,10 +68,10 @@ export function PiLocalSetup({ onDetected, compact, preview }: Props) {
   }, [detect]);
 
   const redetect = (
-    <button type="button" className="btn ghost" disabled={detecting} onClick={() => void detect()}>
+    <TButton type="button" variant="ghost" size="compact" disabled={detecting} onClick={() => void detect()}>
       {detecting ? <Loader kind="searching" size={12} /> : <Icon name="retry" size={12} />}
       {detecting ? "正在检测…" : "重新检测"}
-    </button>
+    </TButton>
   );
 
   if (detecting && !config) {

@@ -1,3 +1,6 @@
+import { FluidList } from "../../components/tahoeui/sonnet/FluidList";
+import { ChoiceList } from "../../components/tahoeui/sonnet/ChoiceList";
+import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { TabList, hasOpenOverlay, useFirstMountStagger } from "../../components/ui";
 import {
@@ -218,28 +221,17 @@ function InboxQuestionForm({
             {questions.length > 1 && <span className="inbox-q-tag">Q{qi + 1}</span>}
             {question.question}
           </legend>
-          {question.options.map((option, oi) => {
-            const checked = (choices[question.id] ?? []).includes(option.label);
-            return (
-              <label key={option.label} className={`inbox-q-opt${checked ? " on" : ""}`}>
-                <input
-                  name={`${question.id}`}
-                  type={question.multiple ? "checkbox" : "radio"}
-                  checked={checked}
-                  onChange={(event) => pick(question, option.label, event.target.checked)}
-                />
-                <em>{oi + 1}</em>
-                <span>
-                  {option.label}
-                  {option.description && <small>{option.description}</small>}
-                </span>
-              </label>
-            );
-          })}
+          <ChoiceList
+            label={question.question}
+            multiple={question.multiple}
+            options={question.options}
+            selected={choices[question.id] ?? []}
+            onPick={(option, checked) => pick(question, option, checked)}
+          />
           {question.accepts_text && (
-            <input
+            <TInput
               type="text"
-              className="tinput sm"
+              className="sm"
               value={custom[question.id] ?? ""}
               aria-label={`${question.header || question.question}的其他答案`}
               placeholder="其他答案"
@@ -252,13 +244,13 @@ function InboxQuestionForm({
         </fieldset>
       ))}
       <div className="inline-acts">
-        <button type="submit" className="btn pri" disabled={!ready || busy}>
+        <TButton type="submit" variant="primary" size="compact" disabled={!ready || busy}>
           {submitting && <Loader kind="planning" size={13} />}
           {questions.length ? "提交答案" : "继续"} <kbd>↵</kbd>
-        </button>
-        <button type="button" className="btn ghost" disabled={busy} onClick={() => void run(null)}>
+        </TButton>
+        <TButton type="button" variant="ghost" size="compact" disabled={busy} onClick={() => void run(null)}>
           跳过
-        </button>
+        </TButton>
       </div>
     </form>
   );
@@ -722,13 +714,13 @@ export function InboxView(props: InboxViewProps): JSX.Element {
             <EmptyArt slot="inbox" fallback={<Loader kind="waiting" size={52} />} />
             <b>尚未打开工作区</b>
             <p>选择一个项目文件夹后，审批请求与完成通知会集中显示在这里。</p>
-            <button
+            <TButton
               type="button"
-              className="btn sec"
+              variant="secondary" size="compact"
               onClick={() => void pickWorkspace().catch(reportError)}
             >
               选择项目
-            </button>
+            </TButton>
           </div>
         </div>
       </section>
@@ -760,32 +752,32 @@ export function InboxView(props: InboxViewProps): JSX.Element {
     }
     return (
       <div className="inline-acts" onClick={(event) => event.stopPropagation()}>
-        <button
+        <TButton
           type="button"
-          className="btn pri"
+          variant="primary" size="compact"
           disabled={!onApprove || busy}
           onClick={() => void handleDecision(task, turn, "allow_once")}
         >
           允许本次 <kbd className="inbox-kbd-on-pri">Y</kbd>
-        </button>
+        </TButton>
         {approval.can_remember && (
-          <button
+          <TButton
             type="button"
-            className="btn sec act-a"
+            variant="secondary" size="compact" className="act-a"
             disabled={!onApprove || busy}
             onClick={() => void handleDecision(task, turn, "allow_session")}
           >
             本会话允许 <kbd>A</kbd>
-          </button>
+          </TButton>
         )}
-        <button
+        <TButton
           type="button"
-          className="btn ghost act-n"
+          variant="ghost" size="compact" className="act-n"
           disabled={!onApprove || busy}
           onClick={() => void handleDecision(task, turn, "deny")}
         >
           拒绝 <kbd>N</kbd>
-        </button>
+        </TButton>
       </div>
     );
   };
@@ -810,7 +802,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         </p>
         <span className="sp" />
         <div className="acts">
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             className="inbox-handled"
             disabled={handledToday.length === 0}
@@ -819,16 +811,16 @@ export function InboxView(props: InboxViewProps): JSX.Element {
           >
             <Icon name="check" size={12} />
             今日已处理 <b>{handledToday.length}</b>
-          </button>
-          <button
+          </TButton>
+          <TButton
             type="button"
-            className="btn sec"
+            variant="secondary" size="compact"
             disabled={counts.unread === 0 || markingAll}
             onClick={() => void handleMarkAllRead()}
           >
             {markingAll && <Loader kind="planning" size={13} />}
             {markingAll ? "处理中…" : "全部标为已读"}
-          </button>
+          </TButton>
         </div>
       </div>
 
@@ -842,7 +834,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
               { value: "failed", label: "失败", count: counts.failed },
             ] as const
           ).map((option) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={option.value}
               type="button"
               role="tab"
@@ -852,13 +844,13 @@ export function InboxView(props: InboxViewProps): JSX.Element {
             >
               {option.label}
               {option.count > 0 && <em>{option.count}</em>}
-            </button>
+            </TButton>
           ))}
         </TabList>
       </div>
 
       <div className="inbox-list-col">
-        <div
+        <FluidList rowSelector=".li"
           ref={listRef}
           className="list rowl inbox-list-scroll"
           role="listbox"
@@ -874,21 +866,21 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                   : "当前筛选下没有通知"}
               </span>
               {filter !== "all" ? (
-                <button
+                <TButton
                   type="button"
-                  className="btn sec"
+                  variant="secondary" size="compact"
                   onClick={() => setFilter("all")}
                 >
                   显示全部
-                </button>
+                </TButton>
               ) : hiddenCount > 0 ? (
-                <button
+                <TButton
                   type="button"
-                  className="btn sec"
+                  variant="secondary" size="compact"
                   onClick={handleRestoreHidden}
                 >
                   恢复隐藏 ({hiddenCount})
-                </button>
+                </TButton>
               ) : null}
             </div>
           ) : (
@@ -979,7 +971,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                     )}
                   </div>
                   {pending && (
-                    <button
+                    <TButton variant="ghost" size="compact" data-layout="sonnet"
                       type="button"
                       className={`ib inbox-expand${expanded ? " on" : ""}`}
                       aria-expanded={expanded}
@@ -1004,24 +996,24 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                       }}
                     >
                       <Icon name="down" size={14} />
-                    </button>
+                    </TButton>
                   )}
                 </div>
               );
             })
           )}
-        </div>
+        </FluidList>
 
         {hiddenCount > 0 && (
           <div className="inbox-hidden-bar">
             <span>已隐藏 / 稍后提醒 {hiddenCount} 条</span>
-            <button
+            <TButton
               type="button"
-              className="btn ghost"
+              variant="ghost" size="compact"
               onClick={handleRestoreHidden}
             >
               全部恢复
-            </button>
+            </TButton>
           </div>
         )}
       </div>
@@ -1127,33 +1119,34 @@ export function InboxView(props: InboxViewProps): JSX.Element {
 
             <div className="inbox-actions">
               <div className="inbox-actions-main">
-                <button
+                <TButton
                   type="button"
-                  className={selected.state === "ask" ? "btn sec" : "btn pri"}
+                  variant={selected.state === "ask" ? "secondary" : "primary"}
+                  size="compact"
                   onClick={() => openTask(selected.id, "work")}
                 >
                   打开会话
-                </button>
+                </TButton>
                 {selected.files.length > 0 && (
-                  <button
+                  <TButton
                     type="button"
-                    className="btn sec"
+                    variant="secondary" size="compact"
                     onClick={() => openTask(selected.id, "review")}
                   >
                     审阅变更 ({selected.files.length})
-                  </button>
+                  </TButton>
                 )}
               </div>
               <div className="inbox-actions-util">
                 {selected.unread ? (
-                  <button
+                  <TButton
                     type="button"
-                    className="btn ghost"
+                    variant="ghost" size="compact"
                     disabled={busyId === selected.id}
                     onClick={() => void handleMarkRead(selected.id)}
                   >
                     标为已读
-                  </button>
+                  </TButton>
                 ) : (
                   <span className="inbox-read-state">
                     <Icon name="check" size={12} />
@@ -1162,20 +1155,20 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                 )}
                 {selected.state !== "ask" && (
                   <>
-                    <button
+                    <TButton
                       type="button"
-                      className="btn ghost"
+                      variant="ghost" size="compact"
                       onClick={(e) => handleSnooze(e.currentTarget, selected)}
                     >
                       稍后提醒
-                    </button>
-                    <button
+                    </TButton>
+                    <TButton
                       type="button"
-                      className="btn ghost"
+                      variant="ghost" size="compact"
                       onClick={() => handleDismiss(selected)}
                     >
                       移出收件箱
-                    </button>
+                    </TButton>
                   </>
                 )}
               </div>

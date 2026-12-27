@@ -1,0 +1,3 @@
+# Tahoe UI 实验：@invar-ui/icons 发布不足 pnpm 默认的最短发布期，单独放行（tahoeui init 自动生成）
+minimumReleaseAgeExclude:
+  - '@invar-ui/icons@0.1.4'

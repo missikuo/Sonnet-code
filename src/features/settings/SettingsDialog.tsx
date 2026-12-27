@@ -1,6 +1,7 @@
+import { TahoeIsland } from "../../components/tahoeui/sonnet/TahoeIsland";
+import { SettingsClose, SettingsSurface } from "../../components/tahoeui/sonnet/DialogSurface";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { hasOpenOverlay } from "../../components/ui";
-import { Icon } from "../../components/visual";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 
 export interface SettingsDialogProps extends SettingsViewProps {
@@ -127,25 +128,20 @@ export function SettingsDialog({ open, onClose, ...props }: SettingsDialogProps)
         if (phase === "closing" && event.target === dialogRef.current) finishClose();
       }}
     >
-      <div
-        ref={dialogRef}
-        className="set-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-      >
-        <SettingsView {...props} titleId={titleId} />
-        <button
-          type="button"
-          className="set-close"
-          aria-label="关闭设置"
-          data-tip="关闭 · Esc"
-          onClick={onClose}
+      {/* Tahoe UI 实验：对话框面板换成 Tahoe 的浮层面板（最高一级表面、24px 平滑圆角），关闭按钮用 Tahoe 的图标按钮 */}
+      <TahoeIsland contents>
+        <SettingsSurface
+          ref={dialogRef}
+          className="set-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          tabIndex={-1}
         >
-          <Icon name="x" size={14} />
-        </button>
-      </div>
+          <SettingsView {...props} titleId={titleId} />
+          <SettingsClose onClose={onClose} />
+        </SettingsSurface>
+      </TahoeIsland>
     </div>
   );
 }

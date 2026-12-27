@@ -1,0 +1,19 @@
+/* The cursor at the end of the text being written: a plain bar in the accent. It is CSS because the last
+   line belongs to the markdown renderer: the last block, or in a list, a table or a quote, the last thing in it that has words. */
+:where(.tahoeui, [data-system="tahoeui"]) .tahoeui-caret > :is(p, h3, h4, h5):last-child::after,
+:where(.tahoeui, [data-system="tahoeui"]) .tahoeui-caret > blockquote:last-child > p:last-child::after,
+:where(.tahoeui, [data-system="tahoeui"]) .tahoeui-caret > :is(ul, ol):last-child > li:last-child:not(:has(li, p))::after,
+:where(.tahoeui, [data-system="tahoeui"]) .tahoeui-caret > :is(ul, ol):last-child > li:last-child > p:last-child::after,
+:where(.tahoeui, [data-system="tahoeui"]) .tahoeui-caret > :is(ul, ol):last-child > li:last-child > :is(ul, ol):last-child > li:last-child:not(:has(li, p))::after,
+:where(.tahoeui, [data-system="tahoeui"]) .tahoeui-caret > :last-child tr:last-child > td:not(:empty, :has(~ td:not(:empty)))::after,
+:where(.tahoeui, [data-system="tahoeui"]) .tahoeui-caret > :last-child pre > code::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.15em;
+  /* It takes no room, so it never wraps to a line of its own and nothing moves when it goes. */
+  margin-inline: 0.2em calc(-0.2em - 2px);
+  /* Its middle is the letters' middle, halfway between that of the capitals and that of the small ones. */
+  vertical-align: calc((1cap + 1ex) / 4 - 0.575em);
+  background: var(--highlight-cursor);
+}

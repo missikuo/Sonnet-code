@@ -9,6 +9,7 @@ import "@fontsource-variable/crimson-pro";
 import "@fontsource/source-serif-4/latin-400-italic.css";
 import "./styles/index.css";
 import App from "./App";
+import { TahoeIsland } from "./components/tahoeui/sonnet/TahoeIsland";
 
 // 滚动时才显示滚动条：用捕获阶段 passive 监听，停滚 800ms 后自动隐藏（零布局抖动）。
 if (typeof document !== "undefined") {
@@ -34,6 +35,9 @@ if (typeof document !== "undefined") {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    {/* Tahoe UI 实验：整个应用放进一个 Tahoe 范围（不产生盒子），各处可以直接用 Tahoe 组件 */}
+    <TahoeIsland contents>
+      <App />
+    </TahoeIsland>
   </StrictMode>,
 );

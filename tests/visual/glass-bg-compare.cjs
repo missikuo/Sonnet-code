@@ -441,7 +441,7 @@ async function run() {
         const sbh = sideDocked ? document.querySelector(".sbh") : null;
         const ihead = inspVisible ? document.querySelector(".ihead") : null;
         const commitBtn = inspVisible
-          ? Array.from(document.querySelectorAll("#insp .btn.pri")).find((b) => (b.textContent || "").includes("提交"))
+          ? Array.from(document.querySelectorAll("#insp [data-slot="button"]")).find((b) => (b.textContent || "").includes("提交"))
           : null;
         const commitKbd = commitBtn ? commitBtn.querySelector("kbd") : null;
         const sideArt = sideVisible ? document.querySelector(".side-art") : null;
@@ -460,7 +460,7 @@ async function run() {
         const szText = sideVisible ? document.querySelector(".szone .sz-t") : null;
         const sgrpText = sideVisible ? document.querySelector("#slist .sgrp-head > span:first-child") : null;
         const sgrpEmpty = sideVisible ? document.querySelector("#slist .sgrp-empty") : null;
-        const noptsBtn = document.querySelector("#v-new.show .nopts .btn");
+        const noptsBtn = document.querySelector("#v-new.show .nopts [data-slot="button"]");
         const cutoutCards = Array.from(document.querySelectorAll(".illus-defaults .illus-default-card")).map((card) => ({
           tag: card.querySelector(".illus-default-tag")?.textContent?.trim() || "",
           isCutout: card.querySelector(".illus-def-frame")?.classList.contains("is-cutout") || false,

@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon, Loader, stepAnimKind } from "../../components/visual";
@@ -303,14 +304,14 @@ export function DetailsCard({
         <span className="t3l">项目脚本</span>
         <span className="t3chips">
           {detectedScripts.slice(0, 6).map((item) => (
-            <button
+            <TButton variant="ghost" size="compact"
               key={item.id}
               type="button"
               data-tip={`${item.command} (${item.source})`}
               onClick={() => wb.showTerminal(true, "dev", item.command)}
             >
               {item.label}
-            </button>
+            </TButton>
           ))}
         </span>
       </div>,
@@ -372,18 +373,18 @@ export function DetailsCard({
         <Icon name="commit" />
         <span className="t3l">Git 操作</span>
         <span className="t3chips">
-          <button type="button" onClick={() => wb.showInspector("changes")}>
+          <TButton variant="ghost" size="compact" type="button" onClick={() => wb.showInspector("changes")}>
             提交
-          </button>
-          <button type="button" onClick={() => wb.showInspector("history")}>
+          </TButton>
+          <TButton variant="ghost" size="compact" type="button" onClick={() => wb.showInspector("history")}>
             历史
-          </button>
-          <button
+          </TButton>
+          <TButton variant="ghost" size="compact"
             type="button"
             onClick={() => wb.showInspector("checkpoints")}
           >
             转折点
-          </button>
+          </TButton>
         </span>
       </div>,
     );
@@ -626,25 +627,25 @@ export function DetailsCard({
     <div className="t3h">
       <span>会话详情</span>
       <div className="wb-dcard-acts">
-        <button
+        <TButton
           type="button"
-          className="ib"
+          variant="ghost" size="icon-compact"
           aria-label="选择显示的内容"
           data-tip="选择显示的内容"
           onClick={(e) => openConfigMenu(e.currentTarget)}
         >
           <Icon name="more" />
-        </button>
+        </TButton>
         {onClose && (
-          <button
+          <TButton
             type="button"
-            className="ib wb-dcard-close"
+            variant="ghost" size="icon-compact" className="wb-dcard-close"
             aria-label="关闭会话详情"
             data-tip="关闭会话详情"
             onClick={onClose}
           >
             <Icon name="x" />
-          </button>
+          </TButton>
         )}
       </div>
     </div>

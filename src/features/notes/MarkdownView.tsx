@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useState, type ReactNode } from "react";
 import { Icon } from "../../components/visual";
 import { durationMs } from "../../styles/tokens";
@@ -37,10 +38,10 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
     <div className="md-code-block">
       <div className="md-code-head">
         <span>{language || "code"}</span>
-        <button type="button" className="btn ghost" onClick={handleCopy}>
+        <TButton type="button" variant="ghost" size="compact" onClick={handleCopy}>
           <Icon name={copied ? "check" : "copy"} size={12} />
           <span>{copied ? "已复制" : "复制"}</span>
-        </button>
+        </TButton>
       </div>
       <pre>
         <code>{code}</code>

@@ -48,7 +48,7 @@ withDesktop(async ({ page, profile, output }) => {
     await page.screenshot({ path: path.join(output, `window-${key}.png`) });
     const broken = await page
       .locator(
-        ".ihead, .ihead button, .win, .newpage, #v-new, .wb-crow, .wb-send, .nopts",
+        ".ihead, .ihead button, .win, .newpage, #v-new, .wb-crow, [data-composer-action], .nopts",
       )
       .evaluateAll((nodes) =>
         nodes

@@ -1,3 +1,5 @@
+import { TButton } from "../tahoeui/sonnet/controls";
+import { ToastSurface } from "../tahoeui/sonnet/DialogSurface";
 export interface ToastState {
   message: string
   hasUndo: boolean
@@ -16,7 +18,7 @@ export function Toast({ state, onUndo, onDismiss, onPauseChange }: ToastProps) {
   if (!state) return null
   return (
     <div
-      className={state.tone === 'error' ? 'toast show error' : 'toast show'}
+      className={state.tone === 'error' ? 'toast show toast-tahoe error' : 'toast show toast-tahoe'}
       role={state.tone === 'error' ? 'alert' : 'status'}
       aria-live={state.tone === 'error' ? 'assertive' : 'polite'}
       aria-atomic="true"
@@ -25,22 +27,24 @@ export function Toast({ state, onUndo, onDismiss, onPauseChange }: ToastProps) {
       onFocus={() => onPauseChange?.(true)}
       onBlur={() => onPauseChange?.(false)}
     >
+      <ToastSurface>
       <span>{state.message}</span>
       {state.hasUndo && (
-        <button type="button" className="btn ghost" onClick={onUndo}>
+        <TButton type="button" variant="ghost" size="compact" onClick={onUndo}>
           撤销 <kbd>Ctrl Z</kbd>
-        </button>
+        </TButton>
       )}
       {onDismiss && (
-        <button
+        <TButton
           type="button"
-          className="ib toast-close"
+          variant="ghost" size="icon-compact" className="toast-close"
           aria-label="关闭提示"
           onClick={onDismiss}
         >
           ×
-        </button>
+        </TButton>
       )}
+      </ToastSurface>
     </div>
   )
 }

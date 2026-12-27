@@ -1,3 +1,4 @@
+import { TButton, TInput, TTextarea } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { Icon, Loader } from "../../components/visual";
@@ -229,24 +230,24 @@ export function PrPanel({ wb, task }: PrPanelProps) {
     return (
       <form className="wb-pr-form" onSubmit={(e) => void handleCreatePr(e)}>
         <div className="wb-pr-bar">
-          <button
+          <TButton
             type="button"
-            className="btn ghost wb-commit-back"
+            variant="ghost" size="compact" className="wb-commit-back"
             onClick={() => setCreating(false)}
           >
             <Icon name="undo" />
             <span>返回列表</span>
-          </button>
+          </TButton>
         </div>
         <div className="wb-pr-title">新建 Pull Request</div>
-        <input
-          className="tinput sm"
+        <TInput
+          className="sm"
           placeholder="PR 标题（必填）"
           aria-label="PR 标题"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
         />
-        <textarea
+        <TTextarea
           className="tarea sm"
           rows={4}
           placeholder="描述改动与验证方式…"
@@ -254,8 +255,8 @@ export function PrPanel({ wb, task }: PrPanelProps) {
           value={newBody}
           onChange={(e) => setNewBody(e.target.value)}
         />
-        <input
-          className="tinput sm"
+        <TInput
+          className="sm"
           placeholder="目标分支（可选，默认仓库主分支）"
           aria-label="目标分支"
           value={newBase}
@@ -267,14 +268,14 @@ export function PrPanel({ wb, task }: PrPanelProps) {
             创建为草稿 PR
           </Checkbox>
           <span className="sp" />
-          <button
+          <TButton
             type="submit"
-            className="btn pri"
+            variant="primary" size="compact"
             disabled={submittingPr}
           >
             {submittingPr && <Loader kind="coding" size={13} />}
             <span>{submittingPr ? "创建中…" : "创建"}</span>
-          </button>
+          </TButton>
         </div>
       </form>
     );
@@ -285,19 +286,19 @@ export function PrPanel({ wb, task }: PrPanelProps) {
     return (
       <div className="wb-pr-detail">
         <div className="wb-pr-bar">
-          <button
+          <TButton
             type="button"
-            className="btn ghost wb-commit-back"
+            variant="ghost" size="compact" className="wb-commit-back"
             onClick={() => setSelectedNum(null)}
           >
             <Icon name="undo" />
             <span>返回 PR 列表</span>
-          </button>
+          </TButton>
           <span className="sp" />
           {detail?.summary.url && (
-            <button
+            <TButton
               type="button"
-              className="ib"
+              variant="ghost" size="icon-compact"
               aria-label="复制 PR 链接"
               data-tip="复制 PR 链接"
               onClick={() => {
@@ -308,7 +309,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
               }}
             >
               <Icon name="copy" />
-            </button>
+            </TButton>
           )}
         </div>
 
@@ -321,13 +322,13 @@ export function PrPanel({ wb, task }: PrPanelProps) {
         {detailError && (
           <div className="wb-pr-error">
             <div>{detailError}</div>
-            <button
+            <TButton
               type="button"
-              className="btn sec"
+              variant="secondary" size="compact"
               onClick={() => void openDetail(selectedNum)}
             >
               重试
-            </button>
+            </TButton>
           </div>
         )}
         {detail && (
@@ -383,14 +384,14 @@ export function PrPanel({ wb, task }: PrPanelProps) {
             )}
 
             <div className="wb-pr-acts">
-              <button
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 onClick={() => void handleToggleDiff()}
               >
                 {loadingDiff && <Loader kind="reading" size={13} />}
                 <span>{diffOpen ? "收起 Diff" : "查看 Diff"}</span>
-              </button>
+              </TButton>
             </div>
 
             {diffOpen && !loadingDiff && (
@@ -420,7 +421,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
 
             <div className="wb-pr-section">
               <div className="wb-pr-sec-head">添加评论</div>
-              <textarea
+              <TTextarea
                 className="tarea sm"
                 rows={2}
                 placeholder="输入评论…"
@@ -430,15 +431,15 @@ export function PrPanel({ wb, task }: PrPanelProps) {
               />
               <div className="wb-pr-form-row">
                 <span className="sp" />
-                <button
+                <TButton
                   type="button"
-                  className="btn pri"
+                  variant="primary" size="compact"
                   disabled={commenting || !commentText.trim()}
                   onClick={() => void handleComment()}
                 >
                   {commenting && <Loader kind="coding" size={13} />}
                   <span>发送评论</span>
-                </button>
+                </TButton>
               </div>
             </div>
           </>
@@ -452,7 +453,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
       <div className="wb-pr-toolbar">
         <Segmented label="PR 状态筛选" className="wb-pr-seg">
           {STATE_OPTIONS.map((opt) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={opt.key}
               type="button"
               role="radio"
@@ -461,29 +462,29 @@ export function PrPanel({ wb, task }: PrPanelProps) {
               onClick={() => setFilter(opt.key)}
             >
               {opt.label}
-            </button>
+            </TButton>
           ))}
         </Segmented>
         <span className="sp" />
-        <button
+        <TButton
           type="button"
-          className="ib"
+          variant="ghost" size="icon-compact"
           disabled={loading}
           aria-label="刷新 PR 列表"
           data-tip="刷新 PR 列表"
           onClick={() => void loadList()}
         >
           {loading ? <Loader kind="reading" size={13} /> : <Icon name="retry" />}
-        </button>
-        <button
+        </TButton>
+        <TButton
           type="button"
-          className="ib"
+          variant="ghost" size="icon-compact"
           aria-label="新建 PR"
           data-tip="新建 PR"
           onClick={() => setCreating(true)}
         >
           <Icon name="plus" />
-        </button>
+        </TButton>
       </div>
 
       {loading && prs.length === 0 ? (
@@ -494,29 +495,29 @@ export function PrPanel({ wb, task }: PrPanelProps) {
       ) : error ? (
         <div className="wb-pr-error">
           <div>{error}</div>
-          <button
+          <TButton
             type="button"
-            className="btn sec"
+            variant="secondary" size="compact"
             onClick={() => void loadList()}
           >
             重试
-          </button>
+          </TButton>
         </div>
       ) : prs.length === 0 ? (
         <div className="blank wb-pr-empty">
           <div>当前筛选下没有 Pull Request</div>
-          <button
+          <TButton
             type="button"
-            className="btn sec"
+            variant="secondary" size="compact"
             onClick={() => setCreating(true)}
           >
             新建 PR
-          </button>
+          </TButton>
         </div>
       ) : (
         <div className="list wb-pr-list">
           {prs.map((pr) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={pr.number}
               type="button"
               className="wb-li-btn wb-pr-item"
@@ -535,7 +536,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
                   {pr.base_ref_name}
                 </div>
               </div>
-            </button>
+            </TButton>
           ))}
         </div>
       )}

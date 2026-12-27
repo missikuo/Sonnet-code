@@ -1,3 +1,5 @@
+import { FluidList } from "../../components/tahoeui/sonnet/FluidList";
+import { TButton, TInput, TTextarea } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import { Switch, TabList, Segmented, hasOpenOverlay } from "../../components/ui";
@@ -416,15 +418,15 @@ export function AutomationsView(props: ViewProps) {
       </p>
       <span className="sp" />
       <div className="acts">
-        <button
+        <TButton
           type="button"
-          className="btn sec"
+          variant="secondary" size="compact"
           disabled={!workspace}
           onClick={() => void startNew()}
         >
           <Icon name="plus" />
           新建自动化
-        </button>
+        </TButton>
       </div>
     </div>
   );
@@ -438,13 +440,13 @@ export function AutomationsView(props: ViewProps) {
             <EmptyArt slot="auto" fallback={<Loader kind="planning" size={52} />} />
             <b>尚未打开工作区</b>
             <p>自动化任务按工作区隔离配置，先选择一个项目文件夹。</p>
-            <button
+            <TButton
               type="button"
-              className="btn sec"
+              variant="secondary" size="compact"
               onClick={() => void props.pickWorkspace().catch(props.reportError)}
             >
               选择项目
-            </button>
+            </TButton>
           </div>
         </div>
       </section>
@@ -472,7 +474,7 @@ export function AutomationsView(props: ViewProps) {
               { value: "off", label: "已暂停", count: pausedCount },
             ] as const
           ).map((option) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={option.value}
               type="button"
               role="tab"
@@ -482,12 +484,12 @@ export function AutomationsView(props: ViewProps) {
             >
               {option.label}
               <em>{option.count}</em>
-            </button>
+            </TButton>
           ))}
         </TabList>
         <div className="pchips edge-fade" aria-label="按触发条件筛选">
           {TRIGGER_OPTIONS.map((option) => (
-            <button
+            <TButton variant="tertiary" size="compact" active={triggerFilter === option.value}
               key={option.value}
               type="button"
               aria-pressed={triggerFilter === option.value}
@@ -496,11 +498,11 @@ export function AutomationsView(props: ViewProps) {
               }
             >
               {option.label}
-            </button>
+            </TButton>
           ))}
         </div>
       </div>
-      <div className="list rowl" role="list" aria-label="自动化列表">
+      <FluidList rowSelector=".auto-row" className="list rowl" role="list" aria-label="自动化列表">
         {automations.length === 0 ? (
           <div className="blank start">
             还没有自动化
@@ -518,7 +520,7 @@ export function AutomationsView(props: ViewProps) {
                 role="listitem"
                 className={`auto-row ${isSelected ? "act" : ""}`}
               >
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   type="button"
                   className="auto-row-main"
                   aria-current={isSelected ? "true" : undefined}
@@ -544,7 +546,7 @@ export function AutomationsView(props: ViewProps) {
                       ) : null}
                     </div>
                   </div>
-                </button>
+                </TButton>
                 <Switch
                   checked={item.enabled}
                   label={item.enabled ? `暂停 ${item.title}` : `启用 ${item.title}`}
@@ -554,7 +556,7 @@ export function AutomationsView(props: ViewProps) {
             );
           })
         )}
-      </div>
+      </FluidList>
 
       {form ? (
         <form className="detail" onSubmit={(event) => void handleSave(event)}>
@@ -569,9 +571,9 @@ export function AutomationsView(props: ViewProps) {
               </label>
             </dt>
             <dd>
-              <input
+              <TInput
                 ref={titleRef}
-                className="tinput sm"
+                className="sm"
                 id="aname"
                 aria-invalid={Boolean(formErrors.title)}
                 placeholder="例如：每日构建与测试检查"
@@ -588,7 +590,7 @@ export function AutomationsView(props: ViewProps) {
             <dd>
               <Segmented label="触发条件" className="auto-seg-wrap">
                 {TRIGGER_OPTIONS.map((option) => (
-                  <button
+                  <TButton variant="ghost" size="compact" data-layout="sonnet"
                     key={option.value}
                     type="button"
                     role="radio"
@@ -601,7 +603,7 @@ export function AutomationsView(props: ViewProps) {
                     }
                   >
                     {option.label}
-                  </button>
+                  </TButton>
                 ))}
               </Segmented>
             </dd>
@@ -610,18 +612,18 @@ export function AutomationsView(props: ViewProps) {
               {profiles.length === 0 ? (
                 <div className="auto-missing-prof">
                   <span>尚未配置账号，无法保存自动化。</span>
-                  <button
+                  <TButton
                     type="button"
-                    className="btn sec"
+                    variant="secondary" size="compact"
                     onClick={() => props.navigate("settings", "accounts")}
                   >
                     前往添加账号
-                  </button>
+                  </TButton>
                 </div>
               ) : (
-                <button
+                <TButton
                   type="button"
-                  className="btn sec"
+                  variant="secondary" size="compact"
                   onClick={(event) => openModelMenu(event.currentTarget)}
                 >
                   {formProfile && (
@@ -633,7 +635,7 @@ export function AutomationsView(props: ViewProps) {
                       : "选择账号与模型"}
                   </span>
                   <Icon name="down" className="dd" />
-                </button>
+                </TButton>
               )}
               {formErrors.profile && <div className="auto-field-err">{formErrors.profile}</div>}
             </dd>
@@ -641,7 +643,7 @@ export function AutomationsView(props: ViewProps) {
             <dd>
               <Segmented label="审批模式" className="auto-seg-wrap">
                 {MODE_OPTIONS.map((option) => (
-                  <button
+                  <TButton variant="ghost" size="compact" data-layout="sonnet"
                     key={option.value}
                     type="button"
                     role="radio"
@@ -654,7 +656,7 @@ export function AutomationsView(props: ViewProps) {
                     }
                   >
                     {option.label}
-                  </button>
+                  </TButton>
                 ))}
               </Segmented>
               {form.mode === "FullAccess" && (
@@ -667,7 +669,7 @@ export function AutomationsView(props: ViewProps) {
               </label>
             </dt>
             <dd>
-              <textarea
+              <TTextarea
                 className="tarea sm"
                 id="aprompt"
                 aria-invalid={Boolean(formErrors.prompt)}
@@ -683,22 +685,22 @@ export function AutomationsView(props: ViewProps) {
             </dd>
           </dl>
           <div className="inline-acts">
-            <button
+            <TButton
               type="button"
-              className="btn ghost"
+              variant="ghost" size="compact"
               onClick={() => void cancelForm()}
             >
               取消 <kbd>Esc</kbd>
-            </button>
-            <button
+            </TButton>
+            <TButton
               type="submit"
-              className="btn pri"
+              variant="primary" size="compact"
               disabled={saving || saveBlockedByProfile}
               data-tip={saveBlockedByProfile ? "请先添加账号后再保存" : undefined}
             >
               {saving && <Loader kind="coding" size={13} />}
               {saving ? "保存中…" : form.id ? "保存" : "创建"}
-            </button>
+            </TButton>
           </div>
         </form>
       ) : activeAuto ? (
@@ -743,37 +745,37 @@ export function AutomationsView(props: ViewProps) {
             <dd>发到收件箱</dd>
           </dl>
           <div className="inline-acts auto-detail-actions">
-            <button
+            <TButton
               type="button"
-              className="btn pri"
+              variant="primary" size="compact"
               disabled={running}
               onClick={() => void handleRunNow(activeAuto)}
             >
               {running && <Loader kind="delegating" size={13} />}
               {running ? "启动中…" : "立即运行"}
-            </button>
-            <button
+            </TButton>
+            <TButton
               type="button"
-              className="btn sec"
+              variant="secondary" size="compact"
               onClick={() => void startEdit(activeAuto)}
             >
               编辑
-            </button>
-            <button
+            </TButton>
+            <TButton
               type="button"
-              className="btn sec"
+              variant="secondary" size="compact"
               onClick={() => void handleToggle(activeAuto)}
             >
               {activeAuto.enabled ? "暂停" : "启用"}
-            </button>
+            </TButton>
             <span className="sp" />
-            <button
+            <TButton
               type="button"
-              className="btn ghost danger"
+              variant="destructive" size="compact"
               onClick={() => void handleDelete(activeAuto)}
             >
               删除
-            </button>
+            </TButton>
           </div>
 
           <div className="shead">最近运行</div>

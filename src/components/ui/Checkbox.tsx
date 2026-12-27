@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { TahoeIsland } from "../tahoeui/sonnet/TahoeIsland";
+import { Checkbox as TahoeCheckbox } from "../tahoeui/ui/checkbox";
 
 interface CheckboxProps {
   checked: boolean;
@@ -9,20 +11,15 @@ interface CheckboxProps {
 
 /**
  * 复选框：表单里的一个答案，随表单提交才生效（vibedesign 020）。
- * 立即生效的开关用 Switch；视觉复用 .cb 勾选框。
+ * 立即生效的开关用 Switch。Tahoe UI 实验：勾选框换成 Tahoe 的 Checkbox（勾会画出来）。
  */
 export function Checkbox({ checked, onToggle, children, disabled }: CheckboxProps) {
   return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      disabled={disabled}
-      className="checkbox"
-      onClick={onToggle}
-    >
-      <span className={checked ? "cb on" : "cb"} aria-hidden="true" />
-      <span>{children}</span>
-    </button>
+    <TahoeIsland inline className="checkbox-tahoe">
+      <label className="checkbox">
+        <TahoeCheckbox checked={checked} disabled={disabled} onCheckedChange={() => onToggle()} />
+        <span>{children}</span>
+      </label>
+    </TahoeIsland>
   );
 }

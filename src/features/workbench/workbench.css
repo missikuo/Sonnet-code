@@ -2988,3 +2988,53 @@ button.lk:hover {
   font-size: var(--fs-sm);
   font-weight: var(--fw-medium);
 }
+
+/* Tahoe UI 实验：在根元素上取 Sonnet 的主色（Forest 草绿 / Parchment 陶土，随主题与配色切换），
+   交给 TahoeIsland 当强调色。不能在容器里直接写 var(--primary)：Tahoe 在容器里重新定义了 --primary。 */
+:root {
+  --sonnet-accent: var(--primary);
+  --sonnet-success: var(--success);
+  --sonnet-warning: var(--warning);
+}
+
+/* Tahoe UI 实验（exp/tahoeui）：输入框外壳由 Tahoe Composer 画，外层 .composer 不再画底色和阴影，避免两层框 */
+.composer:has(> .wb-tahoe-composer),
+.composer:has(> .wb-tahoe-composer):focus-within {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+.wb-tahoe-composer .crow.wb-crow {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.wb-tahoe-composer .chips {
+  padding: var(--space-1) var(--space-2) 0;
+}
+
+/* 审批卡里的快捷键提示跟随按钮文字颜色 */
+.wb-tahoe-approval kbd {
+  color: inherit;
+  opacity: 0.7;
+}
+
+/* Tahoe UI 实验：正文、思考、用户气泡沿用「对话正文」的字体与字号设置 */
+.wb-tahoe-reply,
+.wb-tahoe-user [data-role="user"] {
+  font-family: var(--chat-font);
+  font-size: var(--chat-fs);
+  line-height: var(--lh-chat);
+}
+
+.wb-prompt .wb-tahoe-user:has(textarea),
+.wb-prompt .wb-tahoe-user:has(textarea) [data-role="user"] {
+  width: 100%;
+  max-width: none;
+}
+
+.wb-tahoe-think {
+  margin: var(--space-1) 0;
+}
