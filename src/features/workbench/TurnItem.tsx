@@ -1,7 +1,6 @@
 import {quote} from "../../ipc/excerpts";
 import { TabList, useSmoothStream } from "../../components/ui";
-import { FENCE_OPEN_RE, HEADING_RE, isTableSeparator, prepareStreamingMarkdown } from "./streamMarkdown";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   Icon,
   Loader,
@@ -12,12 +11,15 @@ import { TahoeIsland } from "../../components/tahoeui/sonnet/TahoeIsland";
 import { approvalPart, stepToPart } from "../../components/tahoeui/sonnet/toolParts";
 import { ToolCall as TahoeToolCall, type ApprovalAction, type AnyToolView } from "../../components/tahoeui/ui/tool-call";
 import { RowIndex, Rows } from "../../components/tahoeui/ui/step";
+import { Reasoning } from "../../components/tahoeui/ui/reasoning";
+import { Response } from "../../components/tahoeui/ui/response";
+import { UserBubble } from "../../components/tahoeui/sonnet/UserBubble";
+import { OpenFileProvider } from "../../components/tahoeui/sonnet/fileLinks";
 import { desktop, type ApprovalDecision, type InputQuestion, type Task, type Turn } from "../../ipc";
 import { stateNames } from "../context";
 import type { WorkbenchProps } from "./types";
 import { feedbackAvailable, setTurnFeedback, useTurnFeedback } from "./feedback";
 import {
-  FILE_PATH_REGEX,
   findProfile,
   fmtDuration,
   fmtMmss,
@@ -224,438 +226,6 @@ function UserInputForm({
   );
 }
 
-const TRAILING_PUNCT_RE = /^[。，；：、！？）.,;:)!?]+/;
-
-function safeExternalUrl(raw: string): string | null {
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return parsed.href;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function renderTextWithFileLinks(
-  text: string,
-  keyPrefix: string,
-  onOpenFile: (path: string) => void,
-): ReactNode[] {
-  const parts: ReactNode[] = [];
-  let cursor = 0;
-  const regex = new RegExp(FILE_PATH_REGEX.source, "g");
-  let match: RegExpExecArray | null = regex.exec(text);
-
-  while (match !== null) {
-    if (match.index > cursor) {
-      parts.push(text.slice(cursor, match.index));
-    }
-    const path = match[1];
-    const afterStart = match.index + match[0].length;
-    const punctMatch = TRAILING_PUNCT_RE.exec(text.slice(afterStart));
-    const trailingPunct = punctMatch ? punctMatch[0] : "";
-
-    parts.push(
-      <span className="wb-lk-group" key={`${keyPrefix}-f-${match.index}`}>
-        <button
-          type="button"
-          className="lk"
-          onClick={() => onOpenFile(path)}
-        >
-          {path}
-        </button>
-        {trailingPunct}
-      </span>,
-    );
-    cursor = afterStart + trailingPunct.length;
-    regex.lastIndex = cursor;
-    match = regex.exec(text);
-  }
-  if (cursor < text.length) {
-    parts.push(text.slice(cursor));
-  }
-  return parts;
-}
-
-const INLINE_MD_RE =
-  /(`[^`]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|(?<!\w)\*(?!\s)[^*\n]+(?<!\s)\*(?!\w)|\[[^\]\n]+\]\([^)\s]+\))/g;
-
-function renderInlineMarkdown(
-  text: string,
-  keyPrefix: string,
-  onOpenFile: (path: string) => void,
-  depth = 0,
-): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  let cursor = 0;
-  const regex = new RegExp(INLINE_MD_RE.source, "g");
-  let match: RegExpExecArray | null = regex.exec(text);
-  const renderNested = (inner: string, nestedKey: string) =>
-    depth < 4
-      ? renderInlineMarkdown(inner, nestedKey, onOpenFile, depth + 1)
-      : renderTextWithFileLinks(inner, nestedKey, onOpenFile);
-
-  while (match !== null) {
-    if (match.index > cursor) {
-      nodes.push(
-        ...renderTextWithFileLinks(
-          text.slice(cursor, match.index),
-          `${keyPrefix}-t-${cursor}`,
-          onOpenFile,
-        ),
-      );
-    }
-    const tok = match[0];
-    const key = `${keyPrefix}-m-${match.index}`;
-    if (tok.startsWith("`") && tok.endsWith("`")) {
-      nodes.push(
-        <code className="wb-md-code" key={key}>
-          {tok.slice(1, -1)}
-        </code>,
-      );
-    } else if (tok.startsWith("**") && tok.endsWith("**")) {
-      nodes.push(
-        <strong key={key}>
-          {renderNested(tok.slice(2, -2), `${key}-b`)}
-        </strong>,
-      );
-    } else if (tok.startsWith("~~") && tok.endsWith("~~")) {
-      nodes.push(
-        <del key={key}>
-          {renderNested(tok.slice(2, -2), `${key}-d`)}
-        </del>,
-      );
-    } else if (tok.startsWith("*") && tok.endsWith("*")) {
-      nodes.push(
-        <em key={key}>
-          {renderNested(tok.slice(1, -1), `${key}-i`)}
-        </em>,
-      );
-    } else if (tok.startsWith("[")) {
-      const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(tok);
-      const url = linkMatch ? safeExternalUrl(linkMatch[2]) : null;
-      if (linkMatch && url) {
-        nodes.push(
-          <a
-            key={key}
-            className="lk"
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {linkMatch[1]}
-          </a>,
-        );
-      } else {
-        nodes.push(tok);
-      }
-    }
-    cursor = match.index + tok.length;
-    match = regex.exec(text);
-  }
-  if (cursor < text.length) {
-    nodes.push(
-      ...renderTextWithFileLinks(
-        text.slice(cursor),
-        `${keyPrefix}-tail`,
-        onOpenFile,
-      ),
-    );
-  }
-  return nodes;
-}
-
-function splitTableCells(line: string): string[] {
-  return line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((c) => c.trim());
-}
-
-function tableAlignment(cell: string): "left" | "center" | "right" | undefined {
-  if (cell.endsWith(":")) return cell.startsWith(":") ? "center" : "right";
-  if (cell.startsWith(":")) return "left";
-}
-
-const LIST_ITEM = /^([\t ]*)([-*]|\d+\.)([\t ]+)(.*)$/;
-
-function listColumn(whitespace: string, start = 0): number {
-  let column = start;
-  for (const character of whitespace) {
-    column += character === "\t" ? 4 - (column % 4) : 1;
-  }
-  return column;
-}
-
-function readListItem(line: string | undefined) {
-  const match = line?.match(LIST_ITEM);
-  if (!match) return null;
-  const [, prefix, marker, gap, text] = match;
-  const indent = listColumn(prefix);
-  const end = indent + marker.length;
-  const gapWidth = listColumn(gap, end) - end;
-  return {
-    indent,
-    contentColumn: end + (gapWidth <= 4 ? gapWidth : 1),
-    start: marker.endsWith(".") ? Number.parseInt(marker, 10) : undefined,
-    text,
-  };
-}
-
-function renderReplyList(
-  lines: string[],
-  start: number,
-  first: NonNullable<ReturnType<typeof readListItem>>,
-  onOpenFile: (path: string) => void,
-): { node: ReactNode; next: number } {
-  const ordered = first.start !== undefined;
-  const List = ordered ? "ol" : "ul";
-  const items: ReactNode[] = [];
-  let next = start;
-  let item = first;
-
-  while (true) {
-    const line = next++;
-    const children: ReactNode[] = [];
-    let followingLine = next;
-    while (followingLine < lines.length && !lines[followingLine].trim()) followingLine++;
-    let following = readListItem(lines[followingLine]);
-    while (following && following.indent >= item.contentColumn) {
-      const child = renderReplyList(lines, followingLine, following, onOpenFile);
-      children.push(child.node);
-      next = child.next;
-      followingLine = next;
-      while (followingLine < lines.length && !lines[followingLine].trim()) followingLine++;
-      following = readListItem(lines[followingLine]);
-    }
-    items.push(
-      <li key={line}>
-        {renderInlineMarkdown(item.text, `li-${line}`, onOpenFile)}
-        {children}
-      </li>,
-    );
-    if (!following || following.indent < first.indent || (following.start !== undefined) !== ordered) break;
-    item = following;
-    next = followingLine;
-  }
-
-  return {
-    node: <List className="wb-md-list" key={`list-${start}`} start={first.start}>{items}</List>,
-    next,
-  };
-}
-
-
-function ReplyMarkdown({
-  text: rawText,
-  onOpenFile,
-  onCopyCode,
-  streaming = false,
-}: {
-  text: string;
-  onOpenFile: (path: string) => void;
-  onCopyCode: (code: string) => void;
-  streaming?: boolean;
-}) {
-  // vibedesign 030：流式时按稳定速度放字（完成 / 停止立即放完），并补齐末尾未闭合的标记，
-  // 避免半截的 **、[链接](、``` 先按普通文字画出来、闭合时再跳变
-  const smooth = useSmoothStream(rawText, streaming);
-  const text = streaming ? prepareStreamingMarkdown(smooth) : rawText;
-  if (!text) return null;
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
-  const blocks: ReactNode[] = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    // 以块的起始行作 key：流式追加时已有块不会被重新挂载（新块才有入场动画）
-    const start = i;
-    const line = lines[i];
-
-    // Fenced code block
-    const fence = FENCE_OPEN_RE.exec(line);
-    if (fence) {
-      const lang = fence[1].trim().split(/\s+/)[0] || "text";
-      const codeLines: string[] = [];
-      i += 1;
-      while (i < lines.length && !/^```\s*$/.test(lines[i])) {
-        codeLines.push(lines[i]);
-        i += 1;
-      }
-      if (i < lines.length) i += 1;
-      const codeText = codeLines.join("\n");
-      blocks.push(
-        <div className="wb-md-pre-wrap" key={`pre-${start}`}>
-          <div className="wb-md-pre-head">
-            <span>{lang}</span>
-            <button
-              type="button"
-              className="ib"
-              aria-label="复制代码"
-              data-tip="复制代码"
-              onClick={() => onCopyCode(codeText)}
-            >
-              <Icon name="copy" size={13} />
-            </button>
-          </div>
-          <pre className="wb-md-pre">
-            <code>{codeText}</code>
-          </pre>
-        </div>,
-      );
-      continue;
-    }
-
-    // Blank line
-    if (!line.trim()) {
-      i += 1;
-      continue;
-    }
-
-    // Heading
-    const heading = HEADING_RE.exec(line);
-    if (heading) {
-      const level = heading[1].length;
-      const cls = `wb-md-h wb-md-h${level}`;
-      const content = renderInlineMarkdown(heading[2], `h-${i}`, onOpenFile);
-      blocks.push(
-        level === 1 ? (
-          <h3 className={cls} key={`h-${start}`}>
-            {content}
-          </h3>
-        ) : level === 2 ? (
-          <h4 className={cls} key={`h-${start}`}>
-            {content}
-          </h4>
-        ) : (
-          <h5 className={cls} key={`h-${start}`}>
-            {content}
-          </h5>
-        ),
-      );
-      i += 1;
-      continue;
-    }
-
-    // Pipe table
-    if (
-      line.includes("|") &&
-      i + 1 < lines.length &&
-      isTableSeparator(lines[i + 1])
-    ) {
-      const headers = splitTableCells(line);
-      const alignment = splitTableCells(lines[i + 1]).map(tableAlignment);
-      i += 2;
-      const rows: string[][] = [];
-      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
-        rows.push(splitTableCells(lines[i]));
-        i += 1;
-      }
-      blocks.push(
-        <div className="wb-md-table-wrap" key={`tbl-${start}`}>
-          <table className="wb-md-table">
-            <thead>
-              <tr>
-                {headers.map((h, hi) => (
-                  <th key={hi} scope="col" style={alignment[hi] ? { textAlign: alignment[hi] } : undefined}>
-                    {renderInlineMarkdown(h, `th-${start}-${hi}`, onOpenFile)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, ri) => (
-                <tr key={ri}>
-                  {headers.map((_, ci) => (
-                    <td key={ci} style={alignment[ci] ? { textAlign: alignment[ci] } : undefined}>
-                      {renderInlineMarkdown(
-                        row[ci] ?? "",
-                        `td-${start}-${ri}-${ci}`,
-                        onOpenFile,
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>,
-      );
-      continue;
-    }
-
-    // Blockquote
-    if (/^>\s?/.test(line)) {
-      const quoteLines: string[] = [];
-      while (i < lines.length && /^>\s?/.test(lines[i])) {
-        quoteLines.push(lines[i].replace(/^>\s?/, ""));
-        i += 1;
-      }
-      blocks.push(
-        <blockquote className="wb-md-quote" key={`q-${start}`}>
-          {quoteLines.map((ql, qi) => (
-            <div key={qi}>
-              {renderInlineMarkdown(ql, `q-${i}-${qi}`, onOpenFile)}
-            </div>
-          ))}
-        </blockquote>,
-      );
-      continue;
-    }
-
-    const item = readListItem(line);
-    if (item) {
-      const list = renderReplyList(lines, i, item, onOpenFile);
-      blocks.push(list.node);
-      i = list.next;
-      continue;
-    }
-
-    // Paragraph (consecutive plain lines)
-    const paraLines: string[] = [];
-    while (
-      i < lines.length &&
-      lines[i].trim() &&
-      !FENCE_OPEN_RE.test(lines[i]) &&
-      !HEADING_RE.test(lines[i]) &&
-      !/^>\s?/.test(lines[i]) &&
-      !LIST_ITEM.test(lines[i])
-    ) {
-      if (
-        lines[i].includes("|") &&
-        i + 1 < lines.length &&
-        isTableSeparator(lines[i + 1])
-      ) {
-        break;
-      }
-      paraLines.push(lines[i]);
-      i += 1;
-    }
-    if (paraLines.length === 0) {
-      paraLines.push(lines[i]);
-      i += 1;
-    }
-    blocks.push(
-      <p key={`p-${start}`} className="wb-reply-para">
-        {paraLines.map((pl, pi) => (
-          <Fragment key={pi}>
-            {pi > 0 && <br />}
-            {renderInlineMarkdown(pl, `p-${i}-${pi}`, onOpenFile)}
-          </Fragment>
-        ))}
-      </p>,
-    );
-  }
-
-  return (
-    <div className={`wb-md ${streaming ? "streaming" : ""}`.trim()} aria-busy={streaming || undefined}>
-      {blocks}
-    </div>
-  );
-}
 
 /** 把工具名映射成「已执行命令 / 已读取 …」这类完成态动词；识别不了就保留原名。 */
 function stepVerb(name: string): string {
@@ -671,13 +241,6 @@ function stepVerb(name: string): string {
 const FAIL_STATUS = new Set(["failed", "declined", "rejected"]);
 const OK_STATUS = new Set(["completed", "accepted"]);
 
-/** 等宽耗时：12s / 3m05s */
-function fmtSecs(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  return `${m}m${String(s % 60).padStart(2, "0")}s`;
-}
 
 /**
  * 工具组：「查看 N 个步骤 ⌄」，展开后是带 1px 引导线的白底细边卡片，上下 mask 渐隐；
@@ -717,12 +280,10 @@ function ThinkingBlock({
   turn,
   running,
   onOpenFile,
-  onCopyCode,
 }: {
   turn: Turn;
   running: boolean;
   onOpenFile: (path: string) => void;
-  onCopyCode: (code: string) => void;
 }) {
   const text = turn.reasoning ?? "";
   const signature = afterReasoningSignature(turn);
@@ -737,58 +298,14 @@ function ThinkingBlock({
   }
   const live = running && segment.sig === signature;
 
-  const [open, setOpen] = useState(live);
-  const manual = useRef(false);
-  const wasLive = useRef(live);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!manual.current) {
-      if (wasLive.current && !live) setOpen(false);
-      if (!wasLive.current && live) setOpen(true);
-    }
-    wasLive.current = live;
-  }, [live]);
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (live && open && el) el.scrollTop = el.scrollHeight;
-  }, [text, live, open]);
-
   const seconds = (turn.reasoning_ms ?? 0) / 1000;
+  // Tahoe UI 实验：深度思考换成 Tahoe 的 Reasoning（思考中滚动显示最后三行，结束后折成一行「思考了 N 秒」）
   return (
-    <div className={`wb-act wb-think ${open ? "open" : ""} ${live ? "running" : ""}`.trim()}>
-      <button
-        type="button"
-        className="wb-act-head"
-        aria-expanded={open}
-        onClick={() => {
-          manual.current = true;
-          setOpen((v) => !v);
-        }}
-      >
-        <Icon name="think" size={13} />
-        <span>深度思考</span>
-        <Icon name="down" size={12} className="wb-act-chev" />
-        {!live && seconds > 0 && (
-          <span className="wb-act-time" data-tip={`思考用时 ${fmtDuration(Math.max(1, Math.round(seconds)))}`}>
-            {seconds < 1 ? "< 1 秒" : fmtSecs(seconds)}
-          </span>
-        )}
-      </button>
-      {open && (
-        <div className="wb-act-body">
-          <div className="wb-act-card">
-            <div className="wb-act-scroll wb-think-scroll" ref={scrollRef}>
-              <ReplyMarkdown
-                text={text}
-                streaming={live}
-                onOpenFile={onOpenFile}
-                onCopyCode={onCopyCode}
-              />
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    <TahoeIsland className="wb-tahoe-think">
+      <OpenFileProvider value={onOpenFile}>
+        <Reasoning text={text} streaming={live} seconds={!live && seconds > 0 ? Math.max(1, seconds) : undefined} />
+      </OpenFileProvider>
+    </TahoeIsland>
   );
 }
 
@@ -796,6 +313,20 @@ function ThinkingBlock({
 const STEP_VIEW = {
   detail: (input: unknown) => (typeof input === "string" ? input.slice(0, 200) : undefined),
 } as AnyToolView;
+
+/** Tahoe UI 实验：回复正文用 Tahoe 的 Response（streamdown 渲染，流式时保持格式完整），
+ *  仍然沿用 Sonnet 的匀速放字和文件路径点击；字体、字号跟随「对话正文」设置。 */
+function TahoeReply({ text, streaming = false, onOpenFile }: { text: string; streaming?: boolean; onOpenFile: (path: string) => void }) {
+  const smooth = useSmoothStream(text, streaming);
+  if (!text) return null;
+  return (
+    <TahoeIsland className="wb-tahoe-reply">
+      <OpenFileProvider value={onOpenFile}>
+        <Response text={streaming ? smooth : text} streaming={streaming} caret={streaming} />
+      </OpenFileProvider>
+    </TahoeIsland>
+  );
+}
 
 function StepGroup({ turn, running, label }: { turn: Turn; running: boolean; label?: string }) {
   const [open, setOpen] = useState(running);
@@ -932,12 +463,6 @@ export function TurnItem({
     );
   };
 
-  const handleCopyCode = (code: string) => {
-    void navigator.clipboard
-      .writeText(code)
-      .then(() => wb.notify("已复制代码"))
-      .catch(wb.reportError);
-  };
 
   const handleStop = () => {
     void invokeStopTurn(wb, task.id, turn.id, true).catch(wb.reportError);
@@ -970,7 +495,9 @@ export function TurnItem({
   return (
     <div className="wb-turn" data-turn={index}>
       <div className="wb-prompt">
-      <div className="user wb-user">
+      {/* Tahoe UI 实验：用户消息用 Tahoe 的气泡样式 */}
+      <TahoeIsland className="wb-tahoe-user">
+      <UserBubble>
         {turn.refs.length > 0 && (
           <div className="chips wb-chips-inline">
             {turn.refs.map((r) => (
@@ -999,7 +526,8 @@ export function TurnItem({
               if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && (revision.trim() || turn.refs.length)) void revise(revision);
             }} />
         ) : <div className="wb-user-text">{turn.prompt}</div>}
-      </div>
+            </UserBubble>
+      </TahoeIsland>
       <div className="wb-prompt-actions">
         {revision !== null && canRollback ? <>
           <button className="btn ghost" disabled={revising} onClick={() => setRevision(null)}>取消</button>
@@ -1051,7 +579,6 @@ export function TurnItem({
           turn={turn}
           running={running}
           onOpenFile={(p) => wb.showCode(p)}
-          onCopyCode={handleCopyCode}
         />
       )}
 
@@ -1084,12 +611,7 @@ export function TurnItem({
 
       {/* 正文：运行中流式、完成后同一位置，不重新挂载 */}
       {!waitingQueue && (
-        <ReplyMarkdown
-          text={turn.reply}
-          streaming={running}
-          onOpenFile={(p) => wb.showCode(p)}
-          onCopyCode={handleCopyCode}
-        />
+        <TahoeReply text={turn.reply} streaming={running} onOpenFile={(p) => wb.showCode(p)} />
       )}
 
       {/* Inline approval block */}
@@ -1143,11 +665,7 @@ export function TurnItem({
 
       {turn.proposed_plan && (
         <section className="approve" aria-label="实施计划">
-          <ReplyMarkdown
-            text={turn.proposed_plan}
-            onOpenFile={(path) => wb.showCode(path)}
-            onCopyCode={handleCopyCode}
-          />
+          <TahoeReply text={turn.proposed_plan} onOpenFile={(path) => wb.showCode(path)} />
           {isLast && state === "done" && task.kind !== "side" && (
             <div className="inline-acts">
               <button type="button" className="btn pri" onClick={() => void handleExecutePlan()} disabled={executingPlan}>

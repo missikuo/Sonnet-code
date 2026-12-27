@@ -3018,3 +3018,21 @@ button.lk:hover {
   color: inherit;
   opacity: 0.7;
 }
+
+/* Tahoe UI 实验：正文、思考、用户气泡沿用「对话正文」的字体与字号设置 */
+.wb-tahoe-reply,
+.wb-tahoe-user [data-role="user"] {
+  font-family: var(--chat-font);
+  font-size: var(--chat-fs);
+  line-height: var(--lh-chat);
+}
+
+.wb-prompt .wb-tahoe-user:has(textarea),
+.wb-prompt .wb-tahoe-user:has(textarea) [data-role="user"] {
+  width: 100%;
+  max-width: none;
+}
+
+.wb-tahoe-think {
+  margin: var(--space-1) 0;
+}
