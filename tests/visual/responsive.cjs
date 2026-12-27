@@ -280,7 +280,7 @@ async function main() {
         await page.setViewportSize({ width: 800, height: 540 });
         await page.keyboard.press("Control+Shift+b");
         await page.locator("#insp").waitFor();
-        await bounds(".tools, .wb-crow .wb-send");
+        await bounds('.tools, .wb-tahoe-composer [data-composer-action]');
         await fits();
         await shot("minimum");
         await page.setViewportSize({ width, height });

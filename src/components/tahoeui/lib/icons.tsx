@@ -1,0 +1,81 @@
+import { icon as check } from "@invar-ui/icons/data/check";
+import { icon as close } from "@invar-ui/icons/data/close";
+import { icon as minus } from "@invar-ui/icons/data/minus";
+import { renderIconData, type IconData } from "@invar-ui/icons/svg";
+
+export type IconProps = import("react").ComponentProps<typeof import("@invar-ui/icons/icons/check").Check>;
+export { ChevronRight } from "@invar-ui/icons/icons/chevron-right";
+export { ChevronDown } from "@invar-ui/icons/icons/chevron-down";
+export { ChevronsUpDown } from "@invar-ui/icons/icons/chevrons-up-down";
+export { ArrowLeft } from "@invar-ui/icons/icons/arrow-left";
+export { ArrowRight } from "@invar-ui/icons/icons/arrow-right";
+export { ArrowUp } from "@invar-ui/icons/icons/arrow-up";
+export { ArrowDown } from "@invar-ui/icons/icons/arrow-down";
+export { CornerDownRight } from "@invar-ui/icons/icons/corner-down-right";
+export { CornerDownLeft } from "@invar-ui/icons/icons/corner-down-left";
+export { Close as X } from "@invar-ui/icons/icons/close";
+export { Plus } from "@invar-ui/icons/icons/plus";
+export { Minus } from "@invar-ui/icons/icons/minus";
+export { Check } from "@invar-ui/icons/icons/check";
+export { Copy } from "@invar-ui/icons/icons/copy";
+export { Search } from "@invar-ui/icons/icons/search";
+export { Pencil } from "@invar-ui/icons/icons/pencil";
+export { Link } from "@invar-ui/icons/icons/link";
+export { RotateCcw } from "@invar-ui/icons/icons/rotate-ccw";
+export { ScaleUp as Scaling } from "@invar-ui/icons/icons/scale-up";
+export { Pipette } from "@invar-ui/icons/icons/pipette";
+export { Play } from "@invar-ui/icons/icons/play";
+export { Pause } from "@invar-ui/icons/icons/pause";
+export { SkipForward } from "@invar-ui/icons/icons/skip-forward";
+export { Loader } from "@invar-ui/icons/icons/loader";
+export { VolumeHigh } from "@invar-ui/icons/icons/volume-high";
+export { VolumeMute } from "@invar-ui/icons/icons/volume-mute";
+export { Menu } from "@invar-ui/icons/icons/menu";
+export { MoreHorizontal as Ellipsis } from "@invar-ui/icons/icons/more-horizontal";
+export { MoreVertical as EllipsisVertical } from "@invar-ui/icons/icons/more-vertical";
+export { SidebarLeft as PanelLeft } from "@invar-ui/icons/icons/sidebar-left";
+export { SidebarRight as PanelRight } from "@invar-ui/icons/icons/sidebar-right";
+export { Settings } from "@invar-ui/icons/icons/settings";
+export { Sliders as SlidersHorizontal } from "@invar-ui/icons/icons/sliders";
+export { Info } from "@invar-ui/icons/icons/info";
+export { AlertCircle as CircleAlert } from "@invar-ui/icons/icons/alert-circle";
+export { CircleDot as Dot } from "@invar-ui/icons/icons/circle-dot";
+export { Circle } from "@invar-ui/icons/icons/circle";
+export { Square } from "@invar-ui/icons/icons/square";
+export { Rectangle as RectangleHorizontal } from "@invar-ui/icons/icons/rectangle";
+export { Monitor } from "@invar-ui/icons/icons/monitor";
+export { Sun } from "@invar-ui/icons/icons/sun";
+export { Moon } from "@invar-ui/icons/icons/moon";
+export { Home } from "@invar-ui/icons/icons/home";
+export { Inbox } from "@invar-ui/icons/icons/inbox";
+export { Mail } from "@invar-ui/icons/icons/mail";
+export { Bell } from "@invar-ui/icons/icons/bell";
+export { MessageCircle } from "@invar-ui/icons/icons/message-circle";
+export { Calendar } from "@invar-ui/icons/icons/calendar";
+export { Clock } from "@invar-ui/icons/icons/clock";
+export { File } from "@invar-ui/icons/icons/file";
+export { Folder } from "@invar-ui/icons/icons/folder";
+export { Image as ImageIcon } from "@invar-ui/icons/icons/image";
+export { Library as SquareLibrary } from "@invar-ui/icons/icons/library";
+export { Globe } from "@invar-ui/icons/icons/globe";
+export { User } from "@invar-ui/icons/icons/user";
+export { Users } from "@invar-ui/icons/icons/users";
+export { Lock } from "@invar-ui/icons/icons/lock";
+export { Shield } from "@invar-ui/icons/icons/shield";
+export { Star } from "@invar-ui/icons/icons/star";
+export { Heart } from "@invar-ui/icons/icons/heart";
+export { Palette } from "@invar-ui/icons/icons/palette";
+export { Paintbrush } from "@invar-ui/icons/icons/paintbrush";
+export { LightBulb as Lightbulb } from "@invar-ui/icons/icons/light-bulb";
+export { Rocket } from "@invar-ui/icons/icons/rocket";
+export { Brain } from "@invar-ui/icons/icons/brain";
+
+
+// Motion animates pathLength on these glyphs inside a 16-unit viewBox.
+function outline(icon: IconData) {
+  return renderIconData(icon, { size: 16 }).paths.map(path => path.d).join(" ");
+}
+
+export const checkPath = outline(check);
+export const closePath = outline(close);
+export const minusPath = outline(minus);

@@ -2988,3 +2988,27 @@ button.lk:hover {
   font-size: var(--fs-sm);
   font-weight: var(--fw-medium);
 }
+
+/* Tahoe UI 实验（exp/tahoeui）：输入框外壳由 Tahoe Composer 画，外层 .composer 不再画底色和阴影，避免两层框 */
+.composer:has(> .wb-tahoe-composer),
+.composer:has(> .wb-tahoe-composer):focus-within {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+.wb-tahoe-composer .crow.wb-crow {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.wb-tahoe-composer .chips {
+  padding: var(--space-1) var(--space-2) 0;
+}
+
+/* 审批卡里的快捷键提示跟随按钮文字颜色 */
+.wb-tahoe-approval kbd {
+  color: inherit;
+  opacity: 0.7;
+}

@@ -8,6 +8,10 @@ import {
   ProviderLogo,
   stepAnimKind,
 } from "../../components/visual";
+import { TahoeIsland } from "../../components/tahoeui/sonnet/TahoeIsland";
+import { approvalPart, stepToPart } from "../../components/tahoeui/sonnet/toolParts";
+import { ToolCall as TahoeToolCall, type ApprovalAction, type AnyToolView } from "../../components/tahoeui/ui/tool-call";
+import { RowIndex, Rows } from "../../components/tahoeui/ui/step";
 import { desktop, type ApprovalDecision, type InputQuestion, type Task, type Turn } from "../../ipc";
 import { stateNames } from "../context";
 import type { WorkbenchProps } from "./types";
@@ -788,9 +792,13 @@ function ThinkingBlock({
   );
 }
 
+/** 步骤行右侧的灰字：输入的前 200 个字符（Sonnet 的步骤输入是一段文本）。 */
+const STEP_VIEW = {
+  detail: (input: unknown) => (typeof input === "string" ? input.slice(0, 200) : undefined),
+} as AnyToolView;
+
 function StepGroup({ turn, running, label }: { turn: Turn; running: boolean; label?: string }) {
   const [open, setOpen] = useState(running);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const wasRunning = useRef(running);
   useEffect(() => {
     // 运行 → 结束：自动折叠；重新运行：自动展开
@@ -798,15 +806,6 @@ function StepGroup({ turn, running, label }: { turn: Turn; running: boolean; lab
     if (!wasRunning.current && running) setOpen(true);
     wasRunning.current = running;
   }, [running]);
-
-  const toggleStep = (id: string) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
 
   const count = turn.steps.length;
   return (
@@ -823,71 +822,28 @@ function StepGroup({ turn, running, label }: { turn: Turn; running: boolean; lab
       </button>
       {open && (
         <div className="wb-act-body">
-          <div className="wb-act-card">
+          {/* Tahoe UI 实验：每个工具步骤用 Tahoe 的 ToolCall 行（运行中一盏光、完成打勾、可展开看输入 / 输出） */}
+          <TahoeIsland className="wb-act-card wb-tahoe-steps">
             <div className="wb-act-scroll">
-            {turn.steps.map((step, si) => {
-              const status = step.status ?? "";
-              const live = running && si === count - 1 && !status;
-              const failed = FAIL_STATUS.has(status);
-              const ok = OK_STATUS.has(status) || (!running && !failed && !status);
-              const hasDetail = Boolean(step.input || step.output);
-              const stepOpen = expanded.has(step.id);
-              const label = ok ? stepVerb(step.name) : step.name;
-              return (
-                <div key={step.id} className="wb-act-item">
-                  <button
-                    type="button"
-                    className="wb-step-btn"
-                    aria-expanded={hasDetail ? stepOpen : undefined}
-                    disabled={!hasDetail}
-                    onClick={() => toggleStep(step.id)}
-                    title={step.status}
-                  >
-                    <span className={`wb-step-mark ${failed ? "bad" : live ? "live" : ok ? "ok" : "mut"}`}>
-                      {failed ? (
-                        <Icon name="x" size={12} />
-                      ) : live ? (
-                        // Poetic Glyphs：运行中的步骤用逐帧字形，不再用旋转 spinner（README：不做旋转）
-                        <Loader kind={stepAnimKind("run", step.name, { reply: "", steps: [step] })} size={12} />
-                      ) : ok ? (
-                        <Icon name="check" size={12} />
-                      ) : status === "cancelled" ? (
-                        "–"
-                      ) : status === "notice" ? (
-                        <Icon name="info" size={12} />
-                      ) : (
-                        "·"
-                      )}
-                    </span>
-                    <span className="wb-step-name">{label}</span>
-                    {step.input && <span className="wb-step-text">{step.input.slice(0, 200)}</span>}
-                  </button>
-                  {stepOpen && (
-                    <div className="wb-step-detail">
-                      {step.input && (
-                        <>
-                          <div className="wb-step-detail-label">输入</div>
-                          <div>{step.input}</div>
-                        </>
-                      )}
-                      {step.output && (
-                        <>
-                          <div
-                            className="wb-step-detail-label"
-                            style={step.input ? { marginTop: "var(--space-2)" } : undefined}
-                          >
-                            输出
-                          </div>
-                          <div>{step.output}</div>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+              <Rows>
+                {turn.steps.map((step, si) => {
+                  const status = step.status ?? "";
+                  const live = running && si === count - 1 && !status;
+                  const failed = FAIL_STATUS.has(status);
+                  const ok = OK_STATUS.has(status) || (!running && !failed && !status);
+                  return (
+                    <RowIndex key={step.id} value={si}>
+                      <TahoeToolCall
+                        part={stepToPart(step, { live, title: ok ? stepVerb(step.name) : step.name })}
+                        active={live}
+                        view={STEP_VIEW}
+                      />
+                    </RowIndex>
+                  );
+                })}
+              </Rows>
             </div>
-          </div>
+          </TahoeIsland>
         </div>
       )}
     </div>
@@ -1156,60 +1112,32 @@ export function TurnItem({
                 }
               }}
             />
-          ) : <div className="approve">
-            <div className="q">
-              <span className="wb-pulse-dot" aria-hidden="true" />
-              <Icon name="shield" />
-              <span>{request.title}</span>
-            </div>
-            <pre className="wb-approve-pre">
-              {request.details ||
-                turn.command ||
-                (turn.planned_file ? `修改 ${turn.planned_file}` : "执行操作")}
-            </pre>
-            <div className="inline-acts">
-              <button
-                type="button"
-                className="btn pri"
-                disabled={approving}
-                onClick={() => void handleDecision("allow_once")}
-              >
-                允许本次 <kbd className="wb-key-hint">Y</kbd>
-              </button>
-              {request.can_remember && <button
-                type="button"
-                className="btn sec"
-                disabled={approving}
-                onClick={() => void handleDecision("allow_session")}
-              >
-                本会话允许 <kbd>A</kbd>
-              </button>}
-              {request.can_remember && <button
-                type="button"
-                className="btn sec"
-                disabled={approving}
-                onClick={() => void handleDecision("allow_always")}
-              >
-                此项目允许
-              </button>}
-              {request.can_remember && <button
-                type="button"
-                className="btn sec"
-                disabled={approving}
-                onClick={() => void handleDecision("allow_global")}
-              >
-                所有项目允许
-              </button>}
-              <button
-                type="button"
-                className="btn ghost"
-                disabled={approving}
-                onClick={() => void handleDecision("deny")}
-              >
-                拒绝 <kbd>N</kbd>
-              </button>
-            </div>
-          </div>}
+          ) : (
+            // Tahoe UI 实验：审批卡换成 Tahoe ToolCall 的审批卡，五档按钮通过 approval 覆盖传入
+            <TahoeIsland className="wb-tahoe-approval">
+              <TahoeToolCall
+                part={approvalPart(request.id, request.title)}
+                approval={{
+                  title: request.title,
+                  details:
+                    request.details ||
+                    turn.command ||
+                    (turn.planned_file ? `修改 ${turn.planned_file}` : "执行操作"),
+                  actions: [
+                    { label: <>拒绝 <kbd className="wb-key-hint">N</kbd></>, variant: "ghost", disabled: approving, onClick: () => void handleDecision("deny") },
+                    ...(request.can_remember
+                      ? ([
+                          { label: "所有项目允许", disabled: approving, onClick: () => void handleDecision("allow_global") },
+                          { label: "此项目允许", disabled: approving, onClick: () => void handleDecision("allow_always") },
+                          { label: <>本会话允许 <kbd className="wb-key-hint">A</kbd></>, disabled: approving, onClick: () => void handleDecision("allow_session") },
+                        ] satisfies ApprovalAction[])
+                      : []),
+                    { label: <>允许本次 <kbd className="wb-key-hint">Y</kbd></>, variant: "primary", disabled: approving, onClick: () => void handleDecision("allow_once") },
+                  ],
+                }}
+              />
+            </TahoeIsland>
+          )}
         </Fragment>
       )}
 

@@ -162,7 +162,7 @@ withDesktop(
       const interrupted = `Do not use tools. Write the numbers 1 to 500 in order, one per line, starting with 1.`;
       await page.locator(".composer textarea").fill(interrupted);
       await button("发送").click();
-      await page.locator(".composer .wb-stop").waitFor();
+      await page.locator('.composer [data-composer-action="stop"]').waitFor();
       assert.equal(await button("编辑消息").count(), 0);
       assert.equal(await button("撤回消息").count(), 0);
       assert.equal(await button("复制消息").count(), 3);
@@ -171,7 +171,7 @@ withDesktop(
         if (Date.now() > deadline) throw new Error("未收到流式回复");
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
-      await page.locator(".composer .wb-stop").click();
+      await page.locator('.composer [data-composer-action="stop"]').click();
       const stopped = await finish(interrupted, 3, "stop");
       const corrected = `Do not use tools. Ignore any earlier output formatting rules. Reply only with the new code from the previous user message.`;
       const final = await edit(corrected, 3);

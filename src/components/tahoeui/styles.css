@@ -1,0 +1,115 @@
+/* tahoeui's Tailwind entry. Import it once in the root layout, as its own stylesheet and after your
+   globals.css. Then put className="tahoeui" on the element that holds tahoeui UI, usually <body>.
+
+   How it stays out of your way
+   - No preflight. base.css resets inside the scope only.
+   - Tailwind's default theme and the token mapping below are `inline reference`: utilities compile
+     to literal values or to the token variables, and nothing is written to :root.
+   - Utilities are generated only from the folders named by @source, nested under
+     :where(.tahoeui, [data-system="tahoeui"]), so none of them reaches markup outside the scope.
+   - Utilities are unlayered: a layered utility would lose to a host's own unlayered rules. */
+
+@import "tailwindcss/theme.css" theme(reference inline);
+@import "./tokens.css";
+@import "./base.css";
+@import "./vendor.css";
+@import "./glow.css";
+@import "./light.css";
+
+:where(.tahoeui, [data-system="tahoeui"]) {
+  @tailwind utilities source(none);
+}
+
+/* Sonnet：只扫描 Tahoe 自己的目录（含 sonnet/ 适配层），不扫整个 src，避免为 Sonnet 自己的类名生成无用工具类。 */
+@source "./";
+
+/* dark: for one-off cases in your own markup. Components never use it; the tokens flip instead. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
+
+/* A docs page or a test can pin a state with data-force-hover, data-force-focus,
+   data-force-focus-visible or data-force-active on a component's root; the variants answer to the attribute as well as the real
+   pseudo-class. Hover keeps its guard: it fires only on devices that can hover. */
+@custom-variant hover { @media (hover: hover) { &:hover { @slot; } } &[data-force-hover] { @slot; } }
+@custom-variant focus { &:focus { @slot; } &[data-force-focus] { @slot; } }
+@custom-variant focus-visible { &:focus-visible { @slot; } &[data-force-focus-visible] { @slot; } }
+@custom-variant active { &:active { @slot; } &[data-force-active] { @slot; } }
+
+/* shadcn/ui's standard names plus tahoeui's extensions, mapped to utilities: bg-primary, bg-surface-3,
+   text-muted-foreground, shadow-surface-3, text-body. shadcn's class strings work unchanged inside the scope. */
+@theme inline reference {
+  --font-sans: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-selected: var(--selected);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-destructive: var(--destructive);
+  --color-destructive-light: var(--destructive-light);
+  --color-info: var(--info);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --color-tint: var(--tint);
+  --color-tint-hover: var(--tint-hover);
+  --color-highlight: var(--highlight);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-4: var(--surface-4);
+  --color-surface-5: var(--surface-5);
+  --color-surface-6: var(--surface-6);
+  --color-surface-7: var(--surface-7);
+  --color-surface-8: var(--surface-8);
+
+  --shadow-surface-1: var(--shadow-1);
+  --shadow-surface-2: var(--shadow-2);
+  --shadow-surface-3: var(--shadow-3);
+  --shadow-surface-4: var(--shadow-4);
+  --shadow-surface-5: var(--shadow-5);
+  --shadow-surface-6: var(--shadow-6);
+  --shadow-surface-7: var(--shadow-7);
+  --shadow-surface-8: var(--shadow-8);
+
+  --text-display: var(--fs-display);
+  --text-display--line-height: var(--lh-display);
+  --text-title: var(--fs-title);
+  --text-title--line-height: var(--lh-title);
+  --text-subtitle: var(--fs-subtitle);
+  --text-subtitle--line-height: var(--lh-subtitle);
+  --text-body: var(--fs-body);
+  --text-body--line-height: var(--lh-body);
+  --text-caption: var(--fs-caption);
+  --text-caption--line-height: var(--lh-caption);
+  --text-micro: var(--fs-micro);
+  --text-micro--line-height: var(--lh-micro);
+  --text-reading: var(--fs-reading);
+  --text-reading--line-height: var(--lh-reading);
+}

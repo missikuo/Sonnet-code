@@ -100,8 +100,8 @@ async function run() {
     );
     assert.equal(await button("编辑消息").count(), 0);
     assert.equal(await button("撤回消息").count(), 0);
-    await page.locator(".approve button", { hasText: "允许本次" }).click();
-    await page.locator(".composer .wb-stop").waitFor();
+    await page.locator('[data-slot="approval"] button', { hasText: "允许本次" }).click();
+    await page.locator('.composer [data-composer-action="stop"]').waitFor();
     await page.evaluate(() => navigator.clipboard.writeText(""));
     await button("复制消息").click();
     assert.equal(
@@ -110,7 +110,7 @@ async function run() {
     );
     assert.equal(await button("编辑消息").count(), 0);
     assert.equal(await button("撤回消息").count(), 0);
-    await page.locator(".composer .wb-stop").click();
+    await page.locator('.composer [data-composer-action="stop"]').click();
     await button("编辑消息").click();
     await button("取消").click();
     await session("101");
@@ -145,7 +145,7 @@ async function run() {
     await askPane.waitFor();
     assert.equal(await askPane.locator(".composer").count(), 0);
     assert.match(await askPane.locator(".wb-robar").innerText(), /独立运行[\s\S]*打开父会话/);
-    assert.equal(await askPane.locator(".approve button", { hasText: "允许本次" }).count(), 1);
+    assert.equal(await askPane.locator('[data-slot="approval"] button', { hasText: "允许本次" }).count(), 1);
     await button("打开一个面板").click();
     await page.locator('.plaunch-i[data-surface="subagents"]').click();
     const sublist = page.locator(".wb-sublist");
