@@ -2989,6 +2989,12 @@ button.lk:hover {
   font-weight: var(--fw-medium);
 }
 
+/* Tahoe UI 实验：在根元素上取 Sonnet 的主色（Forest 草绿 / Parchment 陶土，随主题与配色切换），
+   交给 TahoeIsland 当强调色。不能在容器里直接写 var(--primary)：Tahoe 在容器里重新定义了 --primary。 */
+:root {
+  --sonnet-accent: var(--primary);
+}
+
 /* Tahoe UI 实验（exp/tahoeui）：输入框外壳由 Tahoe Composer 画，外层 .composer 不再画底色和阴影，避免两层框 */
 .composer:has(> .wb-tahoe-composer),
 .composer:has(> .wb-tahoe-composer):focus-within {
