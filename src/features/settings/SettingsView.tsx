@@ -1454,7 +1454,7 @@ export function SettingsView(props: SettingsViewProps) {
               }}
             />
           </div>
-          <TabList label="设置分类">
+          <TabList label="设置分类" vertical>
             {SETTINGS_GROUPS.map((group) => {
               const items = group.items.flatMap(id => SETTINGS_NAV.filter(item =>
                 item.id === id && (!navMatches || navMatches.has(id)),

@@ -918,3 +918,6 @@ span.mid-trunc {
 .sw-tahoe > div:first-child {
   padding: 0 !important;
 }
+.tahoe-contents {
+  display: contents;
+}

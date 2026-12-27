@@ -2993,6 +2993,8 @@ button.lk:hover {
    交给 TahoeIsland 当强调色。不能在容器里直接写 var(--primary)：Tahoe 在容器里重新定义了 --primary。 */
 :root {
   --sonnet-accent: var(--primary);
+  --sonnet-success: var(--success);
+  --sonnet-warning: var(--warning);
 }
 
 /* Tahoe UI 实验（exp/tahoeui）：输入框外壳由 Tahoe Composer 画，外层 .composer 不再画底色和阴影，避免两层框 */

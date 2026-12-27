@@ -20,11 +20,33 @@ const fontVars = {
   "--tahoe-accent": "var(--sonnet-accent)",
 } as CSSProperties;
 
-export function TahoeIsland({ children, className, inline = false }: { children: ReactNode; className?: string; inline?: boolean }) {
-  // inline：放在一行文字 / 按钮之间（开关、复选框、分段控件），容器用 span 且不占整行
+// 容器里包着整块 Sonnet 界面（设置对话框）时：Tahoe 和 Sonnet 同名的几个变量换回 Sonnet 的值，
+// 否则 Sonnet 自己的按钮、成功 / 警告色会变成 Tahoe 的墨色和配色
+const sonnetVars = {
+  "--primary": "var(--sonnet-accent)",
+  "--success": "var(--sonnet-success)",
+  "--warning": "var(--sonnet-warning)",
+} as CSSProperties;
+
+export function TahoeIsland({
+  children,
+  className,
+  inline = false,
+  contents = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  /** 放在一行文字 / 按钮之间（开关、复选框、页签），容器用 span 且不占整行 */
+  inline?: boolean;
+  /** 不产生盒子（display: contents），用来把一整块 Sonnet 界面放进 Tahoe 范围 */
+  contents?: boolean;
+}) {
   const Tag = inline ? "span" : "div";
   return (
-    <Tag className={cn("tahoeui", inline && "tahoe-inline", className)} style={fontVars}>
+    <Tag
+      className={cn("tahoeui", inline && "tahoe-inline", contents && "tahoe-contents", className)}
+      style={contents ? { ...fontVars, ...sonnetVars } : fontVars}
+    >
       <TahoeProvider>{children}</TahoeProvider>
     </Tag>
   );

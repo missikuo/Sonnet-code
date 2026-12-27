@@ -126,8 +126,8 @@ withDesktop(async ({ page, profile, output }) => {
   await page.screenshot({ path: path.join(output, "review-commit.png") });
 
   await page
-    .getByRole("radiogroup", { name: "变更来源" })
-    .getByRole("radio", { name: "未提交" })
+    .getByRole("tablist", { name: "变更来源" })
+    .getByRole("tab", { name: "未提交" })
     .click();
   await page.getByText("检查第一处修改", { exact: true }).waitFor();
   await page.screenshot({ path: path.join(output, "review-comment.png") });

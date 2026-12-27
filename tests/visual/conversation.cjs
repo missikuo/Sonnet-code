@@ -43,7 +43,7 @@ async function run() {
     await perm.click();
     const picker = page.locator(".pop.show .perm-picker");
     await picker.waitFor();
-    assert.equal(await picker.getByRole("radio").count(), 4);
+    assert.equal(await picker.getByRole("tab").count(), 4);
     assert.equal(await picker.getByRole("switch", { name: /^计划/ }).count(), 1);
     const readOnly = picker.locator('[data-level="ReadOnly"]');
     assert.equal(await readOnly.getAttribute("aria-disabled"), "true");
@@ -174,7 +174,7 @@ async function run() {
     await page.locator(".wb-model", { hasText: "GPT-5.4" }).waitFor();
     // 改推理强度不关闭浮层，触发器显示「模型 · 档位」
     await button("选择模型").click();
-    await page.getByRole("radio", { name: /（high）/ }).click();
+    await page.getByRole("tab", { name: /（high）/ }).click();
     assert.equal(await page.locator(".pop.show .model-picker").count(), 1);
     await page.locator(".wb-model", { hasText: "High" }).waitFor();
     await page.keyboard.press("Escape");

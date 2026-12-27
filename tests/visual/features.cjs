@@ -64,14 +64,14 @@ async function main() {
     await page.locator('.sfoot-bar button[aria-label="设置"]').click();
     await page.getByRole("tab", { name: "对话与交互" }).click();
     await page.waitForTimeout(160);
-    const steerBtn = page.getByRole("radio", { name: "立即插话" });
-    const queueBtn = page.getByRole("radio", { name: "排队等待" });
-    assert.equal(await steerBtn.getAttribute("aria-checked"), "true", "默认应为立即插话");
+    const steerBtn = page.getByRole("tab", { name: "立即插话" });
+    const queueBtn = page.getByRole("tab", { name: "排队等待" });
+    assert.equal(await steerBtn.getAttribute("aria-selected"), "true", "默认应为立即插话");
     await queueBtn.click();
-    assert.equal(await queueBtn.getAttribute("aria-checked"), "true");
+    assert.equal(await queueBtn.getAttribute("aria-selected"), "true");
     await page.screenshot({ path: path.join(OUT, "settings-send-mode-dark.png") });
     await steerBtn.click();
-    assert.equal(await steerBtn.getAttribute("aria-checked"), "true");
+    assert.equal(await steerBtn.getAttribute("aria-selected"), "true");
 
     // 2. Same-thread model handoff + model-scoped reasoning effort
     await page.locator('#slist .sess[data-task-id="00000000-0000-4000-8000-000000000102"]').click();
