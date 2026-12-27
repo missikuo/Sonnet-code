@@ -1,3 +1,5 @@
+import { TSelect } from "../../components/tahoeui/sonnet/TSelect";
+import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import {durationMs} from "../../styles/tokens";
 import { MiddleEllipsis, Segmented, hasOpenOverlay } from "../../components/ui";
 import { profileModels } from "../../ipc/accounts";
@@ -140,20 +142,20 @@ function CommentCard({
         <span>{displayCommentTime(comment.time)}</span>
         {comment.sent_at && <span>已发回</span>}
         <span className="sp" />
-        <button
+        <TButton
           type="button"
-          className="btn ghost rv-cmt-act"
+          variant="ghost" size="compact" className="rv-cmt-act"
           onClick={onEdit}
         >
           编辑
-        </button>
-        <button
+        </TButton>
+        <TButton
           type="button"
-          className="btn ghost rv-cmt-act"
+          variant="ghost" size="compact" className="rv-cmt-act"
           onClick={onDelete}
         >
           删除
-        </button>
+        </TButton>
       </div>
       <p>{comment.text}</p>
     </div>
@@ -220,23 +222,23 @@ function CommentComposer({
       />
       {error ? <div className="rv-cmt-err">{error}</div> : null}
       <div className="ca">
-        <button
+        <TButton
           type="button"
-          className="btn ghost"
+          variant="ghost" size="compact"
           disabled={saving}
           onClick={onCancel}
         >
           取消
-        </button>
-        <button
+        </TButton>
+        <TButton
           type="button"
-          className="btn pri"
+          variant="primary" size="compact"
           disabled={!value.trim() || saving}
           onClick={onSave}
         >
           {saving && <Loader kind="coding" size={13} />}
           {saving ? "保存中…" : submitLabel}
-        </button>
+        </TButton>
       </div>
     </div>
   );
@@ -372,8 +374,8 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
 
   const renderHunkActions = (header: string) => editGit && !ignoreWhitespace && header.startsWith("@@ ") && (
     <span className="rv-hunk-actions">
-      <button type="button" className="btn ghost" disabled={acting} onClick={() => void applyGitAction({ kind: "stage_hunk", header })}>暂存此块</button>
-      <button type="button" className="btn ghost" disabled={acting} onClick={() => void applyGitAction({ kind: "restore_hunk", header })}>恢复此块</button>
+      <TButton type="button" variant="ghost" size="compact" disabled={acting} onClick={() => void applyGitAction({ kind: "stage_hunk", header })}>暂存此块</TButton>
+      <TButton type="button" variant="ghost" size="compact" disabled={acting} onClick={() => void applyGitAction({ kind: "restore_hunk", header })}>恢复此块</TButton>
     </span>
   );
 
@@ -1008,7 +1010,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         ))}
       </Segmented>
       {isTauri() && (
-        <select
+        <TSelect
           aria-label="其他差异范围"
           className={source === "other" ? "on" : ""}
           value={source === "other" ? (rangeKind === "default" ? "turn" : rangeKind) : ""}
@@ -1029,10 +1031,10 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           <option value="turn">指定轮次</option>
           <option value="commit">指定提交</option>
           <option value="checkpoints">两个转折点</option>
-        </select>
+        </TSelect>
       )}
       {source === "other" && (rangeKind === "turn" || (rangeKind === "default" && reviewTurnId)) && (
-        <select aria-label="对话轮次" value={rangeKind === "turn" ? fromTurn : reviewTurnId ?? ""} onChange={(event) => {
+        <TSelect aria-label="对话轮次" value={rangeKind === "turn" ? fromTurn : reviewTurnId ?? ""} onChange={(event) => {
           if (isTauri()) {
             setRangeKind("turn");
             setFromTurn(event.target.value);
@@ -1042,20 +1044,20 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         }}>
           <option value="" disabled>选择轮次</option>
           {task.turns.map((turn, index) => <option value={turn.id} key={turn.id}>第 {index + 1} 轮 · {turn.prompt.slice(0, 28)}</option>)}
-        </select>
+        </TSelect>
       )}
-      {isTauri() && rangeKind === "commit" && <select aria-label="提交" value={commit} onChange={(event) => setCommit(event.target.value)}>
+      {isTauri() && rangeKind === "commit" && <TSelect aria-label="提交" value={commit} onChange={(event) => setCommit(event.target.value)}>
         <option value="">选择提交</option>
         {commits.map((item) => <option value={item.id} key={item.id}>{item.id.slice(0, 7)} · {item.subject}</option>)}
-      </select>}
+      </TSelect>}
       {isTauri() && rangeKind === "checkpoints" && [
         { label: "起始转折点", value: fromTurn, set: setFromTurn },
         { label: "结束转折点", value: toTurn, set: setToTurn },
       ].map(({ label, value, set }) => (
-        <select key={label} aria-label={label} value={value} onChange={(event) => set(event.target.value)}>
+        <TSelect key={label} aria-label={label} value={value} onChange={(event) => set(event.target.value)}>
           <option value="" disabled>{label}</option>
           {checkpoints.map((turn) => <option value={turn.id} key={turn.id}>{turn.prompt.slice(0, 36)}</option>)}
-        </select>
+        </TSelect>
       ))}
     </div>
   ) : null;
@@ -1070,17 +1072,17 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           <span className="sp" />
           <div className="acts">
             {task && onRefreshGit && !historical ? (
-              <button type="button" className="btn ghost" disabled={refreshing} onClick={() => void refreshGit()}>
+              <TButton type="button" variant="ghost" size="compact" disabled={refreshing} onClick={() => void refreshGit()}>
                 刷新 Git 状态
-              </button>
+              </TButton>
             ) : null}
-            <button
+            <TButton
               type="button"
-              className="btn ghost"
+              variant="ghost" size="compact"
               onClick={() => navigate("work")}
             >
               返回对话 <kbd>Esc</kbd>
-            </button>
+            </TButton>
           </div>
         </div>
         <div className="emptyblock on">
@@ -1186,17 +1188,17 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         <span className="sp" />
         <div className="acts">
           {!historical && onRefreshGit ? (
-            <button type="button" className="btn ghost" disabled={refreshing} onClick={() => void refreshGit()}>
+            <TButton type="button" variant="ghost" size="compact" disabled={refreshing} onClick={() => void refreshGit()}>
               刷新 Git 状态
-            </button>
+            </TButton>
           ) : null}
-          <button
+          <TButton
             type="button"
-            className="btn ghost"
+            variant="ghost" size="compact"
             onClick={() => navigate("work")}
           >
             返回对话 <kbd>Esc</kbd>
-          </button>
+          </TButton>
         </div>
       </div>
 
@@ -1204,21 +1206,21 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         <div className="fhead">
           <span>文件</span>
           <span className="sp" />
-          {isTauri() && <button type="button" className="btn ghost" aria-pressed={ignoreWhitespace}
-            onClick={() => setIgnoreWhitespace(!ignoreWhitespace)}>忽略空白</button>}
+          {isTauri() && <TButton type="button" variant="ghost" size="compact" aria-pressed={ignoreWhitespace}
+            onClick={() => setIgnoreWhitespace(!ignoreWhitespace)}>忽略空白</TButton>}
           {!historical && <span>已审阅 {reviewedCount}/{files.length}</span>}
         </div>
 
         <div className="rv-list-controls">
           {editGit && <div className="rv-file-actions" role="group" aria-label="文件 Git 操作">
-            <button type="button" className="btn ghost" disabled={acting} onClick={() => void applyGitAction({ kind: "stage" })}>暂存文件</button>
-            <button type="button" className="btn ghost" disabled={acting} onClick={() => void applyGitAction({ kind: "unstage" })}>取消暂存</button>
-            <button type="button" className="btn ghost" disabled={acting} onClick={() => void applyGitAction({ kind: "restore" })}>恢复文件</button>
+            <TButton type="button" variant="ghost" size="compact" disabled={acting} onClick={() => void applyGitAction({ kind: "stage" })}>暂存文件</TButton>
+            <TButton type="button" variant="ghost" size="compact" disabled={acting} onClick={() => void applyGitAction({ kind: "unstage" })}>取消暂存</TButton>
+            <TButton type="button" variant="ghost" size="compact" disabled={acting} onClick={() => void applyGitAction({ kind: "restore" })}>恢复文件</TButton>
           </div>}
 
-          <input
+          <TInput
             type="search"
-            className="tinput rv-search"
+            className="rv-search"
             aria-label="筛选变更文件"
             placeholder="搜索文件路径…"
             value={fileQuery}
@@ -1259,16 +1261,16 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           {filteredFiles.length === 0 ? (
             <div className="rv-list-empty">
               <span>没有匹配筛选条件的文件</span>
-              <button
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 onClick={() => {
                   setFileFilter("all");
                   setFileQuery("");
                 }}
               >
                 清除筛选
-              </button>
+              </TButton>
             </div>
           ) : (
             filteredFiles.map((file, idx) => {
@@ -1392,9 +1394,9 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
               并排
             </button>
           </Segmented>
-          <button
+          <TButton
             type="button"
-            className="ib"
+            variant="ghost" size="icon-compact"
             data-tip="上一个文件 · K"
             aria-label="上一个文件"
             data-flip=""
@@ -1402,31 +1404,31 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             onClick={() => selectByDelta(-1)}
           >
             <Icon name="chev" />
-          </button>
-          <button
+          </TButton>
+          <TButton
             type="button"
-            className="ib"
+            variant="ghost" size="icon-compact"
             data-tip="下一个文件 · J"
             aria-label="下一个文件"
             disabled={activeFilteredIdx === -1 && files.length <= 1}
             onClick={() => selectByDelta(1)}
           >
             <Icon name="chev" />
-          </button>
+          </TButton>
         </div>
 
         {diffError ? (
           <div className="rv-error-notice">
             <b>无法加载 diff</b>
             <span>{diffError}</span>
-            <button
+            <TButton
               type="button"
-              className="btn sec"
+              variant="secondary" size="compact"
               onClick={() => retryLoadDiff(diffKey)}
             >
               <Icon name="retry" size={13} />
               重试
-            </button>
+            </TButton>
           </div>
         ) : entries.length === 0 ? (
           <div className="rv-empty-diff">
@@ -1718,9 +1720,9 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
       <div className="rfoot">
         {pageCount > 1 ? (
           <>
-            <button type="button" className="btn ghost" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>上一段</button>
+            <TButton type="button" variant="ghost" size="compact" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>上一段</TButton>
             <span>第 {currentPage + 1} / {pageCount} 段</span>
-            <button type="button" className="btn ghost" disabled={currentPage + 1 === pageCount} onClick={() => setPage(currentPage + 1)}>下一段</button>
+            <TButton type="button" variant="ghost" size="compact" disabled={currentPage + 1 === pageCount} onClick={() => setPage(currentPage + 1)}>下一段</TButton>
           </>
         ) : null}
         {!historical && <>
@@ -1730,35 +1732,35 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
         </span>
         <span className="sp" />
         {pendingComments.length > 0 ? (
-          <button
+          <TButton
             type="button"
-            className="btn sec"
+            variant="secondary" size="compact"
             disabled={sending}
             onClick={() => void handleSendBack()}
           >
             {sending && <Loader kind="sonnet" size={13} />}
             {sending ? "发送中…" : "发回给 Agent 修改"}
-          </button>
+          </TButton>
         ) : null}
-        <button
+        <TButton
           type="button"
-          className="btn ghost"
+          variant="ghost" size="compact"
           disabled={busyReview}
           onClick={() =>
             void setFileReviewed(activeFile, !activeFile.reviewed, false)
           }
         >
           {activeFile.reviewed ? "取消已审阅" : "标记已审阅"} <kbd>Space</kbd>
-        </button>
-        <button
+        </TButton>
+        <TButton
           type="button"
-          className="btn pri"
+          variant="primary" size="compact"
           disabled={busyReview}
           onClick={() => void setFileReviewed(activeFile, true, true)}
         >
           {primaryLabel}{" "}
           <kbd className="kbd-hint">J</kbd>
-        </button>
+        </TButton>
         </>}
       </div>
     </section>

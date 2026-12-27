@@ -1,3 +1,4 @@
+import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TabList, Segmented, hasOpenOverlay } from "../../components/ui";
 import { Icon, Loader } from "../../components/visual";
@@ -242,15 +243,15 @@ export function NotesView(props: ViewProps) {
       </p>
       <span className="sp" />
       <div className="acts">
-        <button
+        <TButton
           type="button"
-          className="btn sec"
+          variant="secondary" size="compact"
           disabled={!workspace}
           onClick={() => void startNew()}
         >
           <Icon name="plus" />
           新建笔记
-        </button>
+        </TButton>
       </div>
     </div>
   );
@@ -264,13 +265,13 @@ export function NotesView(props: ViewProps) {
             <EmptyArt slot="notes" fallback={<Loader kind="coding" size={52} />} />
             <b>尚未打开工作区</b>
             <p>笔记按工作区隔离保存，先选择一个项目文件夹。</p>
-            <button
+            <TButton
               type="button"
-              className="btn sec"
+              variant="secondary" size="compact"
               onClick={() => void props.pickWorkspace().catch(props.reportError)}
             >
               选择项目
-            </button>
+            </TButton>
           </div>
         </div>
       </section>
@@ -286,9 +287,9 @@ export function NotesView(props: ViewProps) {
             <EmptyArt slot="notes" fallback={<Loader kind="coding" size={52} />} />
             <b>还没有笔记</b>
             <p>把规范、约定写在这里，会话里用 @ 引用。</p>
-            <button type="button" className="btn sec" onClick={() => void startNew()}>
+            <TButton type="button" variant="secondary" size="compact" onClick={() => void startNew()}>
               新建笔记
-            </button>
+            </TButton>
           </div>
         </div>
       </section>
@@ -335,14 +336,14 @@ export function NotesView(props: ViewProps) {
               onChange={(event) => setQuery(event.target.value)}
             />
             {query && (
-              <button
+              <TButton
                 type="button"
-                className="ib"
+                variant="ghost" size="icon-compact"
                 aria-label="清除搜索"
                 onClick={() => setQuery("")}
               >
                 <Icon name="x" size={12} />
-              </button>
+              </TButton>
             )}
           </div>
         </div>
@@ -350,14 +351,14 @@ export function NotesView(props: ViewProps) {
         {filteredNotes.length === 0 ? (
           <div className="notes-no-match">
             <div>没有匹配的笔记</div>
-            <button
+            <TButton
               type="button"
-              className="btn ghost"
+              variant="ghost" size="compact"
               style={{ marginTop: "var(--space-2)" }}
               onClick={() => setQuery("")}
             >
               清除筛选
-            </button>
+            </TButton>
           </div>
         ) : (
           filteredNotes.map((note) => {
@@ -392,9 +393,9 @@ export function NotesView(props: ViewProps) {
             <label htmlFor="ntitle" className="notes-sr-only">
               笔记标题
             </label>
-            <input
+            <TInput
               ref={titleRef}
-              className="tinput"
+              
               id="ntitle"
               placeholder="笔记标题"
               value={edit.title}
@@ -491,13 +492,13 @@ export function NotesView(props: ViewProps) {
             style={{ maxWidth: editorTab === "split" ? 900 : 680, marginTop: "var(--space-3)" }}
           >
             {edit.mode === "edit" && activeNote && (
-              <button
+              <TButton
                 type="button"
-                className="btn ghost danger"
+                variant="destructive" size="compact"
                 onClick={() => void deleteNote(activeNote)}
               >
                 删除笔记
-              </button>
+              </TButton>
             )}
             {isDirty && (
               <span className="notes-dirty">
@@ -505,19 +506,19 @@ export function NotesView(props: ViewProps) {
               </span>
             )}
             <span className="sp" />
-            <button type="button" className="btn ghost" onClick={() => void cancelEdit()}>
+            <TButton type="button" variant="ghost" size="compact" onClick={() => void cancelEdit()}>
               取消 <kbd>Esc</kbd>
-            </button>
-            <button
+            </TButton>
+            <TButton
               type="button"
-              className="btn pri"
+              variant="primary" size="compact"
               disabled={saving}
               onClick={() => void saveEdit()}
             >
               {saving && <Loader kind="coding" size={13} />}
               {saving ? "保存中…" : "保存笔记"}{" "}
               <kbd className="kbd-hint">Ctrl S</kbd>
-            </button>
+            </TButton>
           </div>
         </div>
       ) : activeNote ? (
@@ -526,36 +527,36 @@ export function NotesView(props: ViewProps) {
           <div className="meta">编辑于 {formatEditedAt(activeNote.edited_at)}</div>
           <MarkdownView text={activeNote.body_md} />
           <div className="inline-acts notes-detail-actions">
-            <button
+            <TButton
               type="button"
-              className="btn sec"
+              variant="secondary" size="compact"
               onClick={() => startEdit(activeNote)}
             >
               <Icon name="edit" size={13} />
               编辑
-            </button>
+            </TButton>
             <span
               className="notes-ref-wrap"
               data-tip={!task ? "请先打开或新建一个会话" : undefined}
             >
-              <button
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 disabled={!task}
                 onClick={() => void referenceInTask(activeNote)}
               >
                 <Icon name="at" size={13} />
                 在当前会话中引用
-              </button>
+              </TButton>
             </span>
             <span className="sp" />
-            <button
+            <TButton
               type="button"
-              className="btn ghost danger"
+              variant="destructive" size="compact"
               onClick={() => void deleteNote(activeNote)}
             >
               删除
-            </button>
+            </TButton>
           </div>
         </div>
       ) : (

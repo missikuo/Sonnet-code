@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import {quote} from "../../ipc/excerpts";
 import { isTauri } from "@tauri-apps/api/core";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -440,7 +441,7 @@ export function CodeSplit({ wb, task, path, line, width, onWidthChange }: CodeSp
         <span className="sp" />
         {path && (
           <>
-            <button type="button" className="btn ghost" onMouseDown={event=>event.preventDefault()} onClick={()=>{
+            <TButton type="button" variant="ghost" size="compact" onMouseDown={event=>event.preventDefault()} onClick={()=>{
               const sel=window.getSelection();
               if(!sel?.rangeCount||sel.isCollapsed)return wb.notify("请在文件中选中代码");
               const range=sel.getRangeAt(0);
@@ -456,25 +457,25 @@ export function CodeSplit({ wb, task, path, line, width, onWidthChange }: CodeSp
                 return slice.toString();
               }).join("\n");
               void quote(wb,task,path+" L"+start+"–"+end,text).catch(wb.reportError);
-            }}>引用选区</button>
-            <button
+            }}>引用选区</TButton>
+            <TButton
               type="button"
-              className="ib"
+              variant="ghost" size="icon-compact"
               aria-label="复制文件路径"
               data-tip="复制文件路径"
               onClick={handleCopyPath}
             >
               <Icon name="copy" />
-            </button>
-            <button
+            </TButton>
+            <TButton
               type="button"
-              className="ib"
+              variant="ghost" size="icon-compact"
               aria-label="在外部编辑器中打开"
               data-tip="在外部编辑器中打开"
               onClick={() => void invokeOpenExternal(wb, task.id, "editor", path, line ?? undefined)}
             >
               <Icon name="edit" />
-            </button>
+            </TButton>
             <button
               type="button"
               className={`ib ${wrap ? "on" : ""}`.trim()}
@@ -487,15 +488,15 @@ export function CodeSplit({ wb, task, path, line, width, onWidthChange }: CodeSp
             </button>
           </>
         )}
-        <button
+        <TButton
           type="button"
-          className="ib"
+          variant="ghost" size="icon-compact"
           aria-label="关闭代码分栏"
           data-tip="关闭代码分栏 · Esc"
           onClick={() => wb.showCode(null)}
         >
           <Icon name="x" />
-        </button>
+        </TButton>
       </div>
       <div className="cpane show">
         {drawerOpen && (
@@ -572,9 +573,9 @@ export function CodeSplit({ wb, task, path, line, width, onWidthChange }: CodeSp
                 )}
                 {hasMoreLines && (
                   <div className="wb-code-more">
-                    <button
+                    <TButton
                       type="button"
-                      className="btn sec"
+                      variant="secondary" size="compact"
                       disabled={loadingMore}
                       onClick={() => void handleLoadMoreLines()}
                     >
@@ -582,7 +583,7 @@ export function CodeSplit({ wb, task, path, line, width, onWidthChange }: CodeSp
                       <span>
                         加载更多（已显示 {loadedEndLine} / {totalLines} 行）
                       </span>
-                    </button>
+                    </TButton>
                   </div>
                 )}
               </div>

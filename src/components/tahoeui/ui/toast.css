@@ -1,0 +1,73 @@
+/* The stack both editions share. Collapsed, two older toasts peek out behind the newest; under the
+   pointer or keyboard focus they fan out. The primitives measure and count, and name a few of
+   those variables differently, hence the pairs of names. */
+:where(.tahoeui, [data-system="tahoeui"]) .tahoeui-toasts {
+  --toast-gap: 8px;
+  --toast-width: 360px;
+  --toast-front: var(--toast-front-height, var(--toast-frontmost-height, 0px));
+  position: fixed;
+  z-index: var(--z-toast);
+  inset: auto;
+  width: var(--toast-width);
+  height: var(--toast-front);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  list-style: none;
+  outline: none;
+
+  &[data-side="bottom"] { --toast-away: -1; bottom: max(16px, env(safe-area-inset-bottom)); }
+  &[data-side="top"] { --toast-away: 1; top: max(16px, env(safe-area-inset-top)); }
+  &[data-align="start"] { inset-inline-start: 16px; }
+  &[data-align="end"] { inset-inline-end: 16px; }
+  &[data-align="center"] { left: calc(50% - var(--toast-width) / 2); }
+
+  /* A phone has no corner to sit in: equal margins on both sides. */
+  @media (max-width: 480px) { --toast-width: calc(100vw - 32px); }
+}
+
+:where(.tahoeui, [data-system="tahoeui"]) .tahoeui-toast {
+  --toast-y: calc(var(--toast-away) * var(--toast-index) * var(--toast-gap));
+  position: absolute;
+  z-index: calc(100 - var(--toast-index));
+  inset-inline: 0;
+  height: var(--toast-front);
+  translate: var(--toast-swipe-x, var(--toast-swipe-movement-x, 0px)) calc(var(--toast-y) + var(--toast-swipe-y, var(--toast-swipe-movement-y, 0px)));
+  scale: calc(1 - var(--toast-index) * 0.05);
+  transition: translate var(--toast-enter), scale var(--toast-enter), height var(--toast-enter), opacity var(--toast-exit) ease-out;
+  user-select: none;
+
+  [data-side="bottom"] > &, [data-side="bottom"] :where(ol, ul) > & { bottom: 0; transform-origin: top; }
+  [data-side="top"] > &, [data-side="top"] :where(ol, ul) > & { top: 0; transform-origin: bottom; }
+
+  /* The gap belongs to the toast, so the stack stays open while the pointer crosses it. */
+  &[data-expanded]::after {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--toast-gap)) 0;
+    z-index: -1;
+  }
+  &[data-front], &[data-expanded] { height: var(--toast-height, auto); }
+  &[data-expanded] {
+    --toast-y: calc(var(--toast-away) * (var(--toast-offset, var(--toast-offset-y, 0px)) + var(--toast-index) * var(--toast-gap)));
+    scale: 1;
+  }
+  &[data-starting-style][data-front] { --toast-y: calc(var(--toast-away) * -100%); }
+  &[data-starting-style], &[data-ending-style], &[data-limited] { opacity: 0; }
+  &[data-limited] { pointer-events: none; }
+  &[data-ending-style] { transition: translate var(--toast-exit) ease-out, scale var(--toast-exit) ease-out, opacity var(--toast-exit) ease-out; }
+  &[data-ending-style][data-front]:not([data-swipe-direction]) { --toast-y: calc(var(--toast-away) * -50%); }
+  &[data-swiping] { transition: none; }
+
+  &:not([data-front], [data-expanded]) .tahoeui-toast-card { opacity: 0; }
+}
+
+:where(.tahoeui, [data-system="tahoeui"]) .tahoeui-toast-card {
+  transition: opacity var(--toast-exit) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.tahoeui, [data-system="tahoeui"]) .tahoeui-toast { transition-property: opacity; }
+}

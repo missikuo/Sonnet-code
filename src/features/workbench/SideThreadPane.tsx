@@ -1,4 +1,5 @@
 // 右侧面板里的子会话对话（T3 SideThreadPane）：完整消息列表；旁聊带自己的输入框，子代理只读。
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/visual";
 import type { Reference, Task } from "../../ipc";
@@ -99,15 +100,15 @@ export function SideThreadPane({ wb, child }: { wb: WorkbenchProps; child: Task 
         <b className="sthread-t">{childTitle(child)}</b>
         <span className="sthread-s">{stateNames[child.state]}</span>
         <span className="sp" />
-        <button
+        <TButton
           type="button"
-          className="ib"
+          variant="ghost" size="icon-compact"
           aria-label="在主区打开"
           data-tip="在主区打开完整视图"
           onClick={() => wb.openTask(child.id, "work")}
         >
           <Icon name="external" size={14} />
-        </button>
+        </TButton>
       </div>
       <div className="sthread-list" ref={threadRef}>
         {child.turns.length === 0 ? (

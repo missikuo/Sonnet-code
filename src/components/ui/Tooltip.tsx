@@ -1,3 +1,4 @@
+import { TipBubble } from '../tahoeui/sonnet/DialogSurface'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { durationMs } from '../../styles/tokens'
 import { overlayPosition, type OverlayPlacement } from './overlayPosition'
@@ -179,8 +180,8 @@ export function TooltipHost() {
 
   if (!tip) return null
   return (
-    <div id={TIP_ID} ref={tipRef} role="tooltip" className={`tip show${tip.overflow ? ' full' : ''}`} data-placement={tip.placement} style={{ left: tip.left, top: tip.top }}>
-      {tip.text}
+    <div id={TIP_ID} ref={tipRef} role="tooltip" className={`tip show tip-tahoe${tip.overflow ? ' full' : ''}`} data-placement={tip.placement} style={{ left: tip.left, top: tip.top }}>
+      <TipBubble>{tip.text}</TipBubble>
     </div>
   )
 }

@@ -26,6 +26,12 @@ const sonnetVars = {
   "--primary": "var(--sonnet-accent)",
   "--success": "var(--sonnet-success)",
   "--warning": "var(--sonnet-warning)",
+  // 层级也用 Sonnet 的（Tahoe 的 50/60/70/80 会打乱 Sonnet 对话框 26、命令面板 30、窗口栏 60 的上下关系）
+  "--z-sticky": "var(--p-z-sticky)",
+  "--z-modal": "var(--p-z-modal)",
+  "--z-popover": "var(--p-z-popover)",
+  "--z-toast": "var(--p-z-toast)",
+  "--z-tooltip": "var(--p-z-tooltip)",
 } as CSSProperties;
 
 export function TahoeIsland({

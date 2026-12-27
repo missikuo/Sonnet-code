@@ -4,6 +4,7 @@
 // - 子代理标签底部的只读条（T3 ProviderSubagentBar）：子代理由 Agent 驱动，没有输入框；
 // - 右栏「子代理」标签的列表（T3 ThreadSubagentsPanel）：状态、标题、耗时 / 更新时间、一行进展，
 //   没有手动创建入口，底部汇总各状态数量。
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, Loader } from "../../components/visual";
@@ -415,9 +416,9 @@ export function SubagentReadOnlyBar({ wb, child }: { wb: WorkbenchProps; child: 
       <span className="sp" />
       <span className="wb-robar-mute wb-robar-own">独立运行</span>
       {active && last && (
-        <button
+        <TButton
           type="button"
-          className="btn ghost wb-robar-btn wb-robar-stop"
+          variant="ghost" size="compact" className="wb-robar-btn wb-robar-stop"
           aria-label="停止子代理"
           data-tip="停止"
           disabled={stopping}
@@ -425,17 +426,17 @@ export function SubagentReadOnlyBar({ wb, child }: { wb: WorkbenchProps; child: 
         >
           <Icon name="stop" size={14} />
           <span>{stopping ? "正在停止…" : "停止"}</span>
-        </button>
+        </TButton>
       )}
       {child.parent_id && (
-        <button
+        <TButton
           type="button"
-          className="btn ghost wb-robar-btn"
+          variant="ghost" size="compact" className="wb-robar-btn"
           onClick={() => wb.openTask(child.parent_id as string, "work")}
         >
           <Icon name="rel" size={14} />
           <span>打开父会话</span>
-        </button>
+        </TButton>
       )}
     </div>
   );
@@ -537,26 +538,26 @@ export function SubagentPanelList({
               </button>
               <span className="wb-subrow-acts">
                 {active && (
-                  <button
+                  <TButton
                     type="button"
-                    className="ib"
+                    variant="ghost" size="icon-compact"
                     aria-label="停止子代理"
                     data-tip="停止"
                     disabled={stopping !== null}
                     onClick={() => void stop(child)}
                   >
                     <Icon name="stop" size={14} />
-                  </button>
+                  </TButton>
                 )}
-                <button
+                <TButton
                   type="button"
-                  className="ib"
+                  variant="ghost" size="icon-compact"
                   aria-label="在主区打开"
                   data-tip="在主区打开"
                   onClick={() => wb.openTask(child.id, "work")}
                 >
                   <Icon name="external" size={14} />
-                </button>
+                </TButton>
               </span>
             </div>
           );

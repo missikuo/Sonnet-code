@@ -19,15 +19,15 @@
   display: flex;
   width: 100%;
 }
-.pp-seg button {
+.pp-seg button:not([role='tab']) {
   flex: 1 1 0;
   padding: 0;
 }
-.pp-seg button[aria-disabled='true'] {
+.pp-seg button:not([role='tab'])[aria-disabled='true'] {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
-.pp-seg button[data-warning][aria-checked='true'] {
+.pp-seg button:not([role='tab'])[data-warning][aria-checked='true'] {
   color: var(--warning-text);
 }
 .pp-desc {

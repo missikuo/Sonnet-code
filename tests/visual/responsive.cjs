@@ -101,10 +101,10 @@ async function main() {
         await page.locator("#side .sess input.tt-edit").waitFor({ state: "detached" });
       } else {
         // 侧栏收起：退回重命名对话框
-        await page.locator(".dlg .tinput:focus").waitFor();
-        await bounds(".dlg, .dlg .tinput, .dlg .btn");
+        await page.locator(".dlg input:focus").waitFor();
+        await bounds(".dlg, .dlg input, .dlg [data-slot="button"]");
         await page
-          .locator(".dlg .tinput")
+          .locator(".dlg input")
           .dispatchEvent("keydown", {
             key: "Escape",
             isComposing: true,
@@ -240,7 +240,7 @@ async function main() {
           await shot(tool);
           await click(close);
         }
-        await page.locator(".wb-actions .btn").first().click();
+        await page.locator(".wb-actions [data-slot="button"]").first().click();
         await page.locator("#v-review").waitFor();
         await bounds("header, #v-review, .rv-list, .rv-dpane, .rfoot");
         await shot("review");

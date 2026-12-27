@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { quote } from "../../ipc/excerpts";
 import { BranchPicker } from "./BranchPicker";
 import { isTauri } from "@tauri-apps/api/core";
@@ -106,10 +107,10 @@ function ChildSessionList(props: {
         ))
       )}
       {onCreate && (
-        <button type="button" className="btn ghost psec-new" onClick={onCreate}>
+        <TButton type="button" variant="ghost" size="compact" className="psec-new" onClick={onCreate}>
           <Icon name="plus" />
           <span>{createLabel}</span>
-        </button>
+        </TButton>
       )}
     </div>
   );
@@ -627,19 +628,19 @@ export function Inspector(props: WorkbenchProps) {
                   <span className="sp" />
                   {isTauri() && (
                     <span className="wb-ibr-sync">
-                      <button
+                      <TButton
                         type="button"
-                        className="ib"
+                        variant="ghost" size="icon-compact"
                         disabled={Boolean(gitBusy)}
                         aria-label="Fetch"
                         data-tip="Fetch 远端更新"
                         onClick={() => void handleGitFetch()}
                       >
                         {gitBusy === "fetch" ? <Loader kind="reading" size={12} /> : <Icon name="retry" size={13} />}
-                      </button>
-                      <button
+                      </TButton>
+                      <TButton
                         type="button"
-                        className="ib wb-sync-btn"
+                        variant="ghost" size="icon-compact" className="wb-sync-btn"
                         disabled={Boolean(gitBusy) || isRunning}
                         aria-label="Pull"
                         data-tip={currentRef?.behind ? `Pull (${currentRef.behind} 个待拉取)` : "Pull 拉取"}
@@ -649,10 +650,10 @@ export function Inspector(props: WorkbenchProps) {
                         {currentRef && currentRef.behind > 0 && (
                           <em className="wb-sync-cnt">{currentRef.behind}</em>
                         )}
-                      </button>
-                      <button
+                      </TButton>
+                      <TButton
                         type="button"
-                        className="ib wb-sync-btn"
+                        variant="ghost" size="icon-compact" className="wb-sync-btn"
                         disabled={Boolean(gitBusy)}
                         aria-label="Push"
                         data-tip={currentRef?.ahead ? `Push (${currentRef.ahead} 个待推送)` : "Push 推送"}
@@ -662,18 +663,18 @@ export function Inspector(props: WorkbenchProps) {
                         {currentRef && currentRef.ahead > 0 && (
                           <em className="wb-sync-cnt">{currentRef.ahead}</em>
                         )}
-                      </button>
+                      </TButton>
                     </span>
                   )}
-                  <button
+                  <TButton
                     type="button"
-                    className="ib"
+                    variant="ghost" size="icon-compact"
                     aria-label="变更选项"
                     data-tip="变更选项"
                     onClick={(e) => openMoreMenu(e.currentTarget)}
                   >
                     <Icon name="more" />
-                  </button>
+                  </TButton>
                 </div>
 
                 {files.length === 0 ? (
@@ -683,20 +684,20 @@ export function Inspector(props: WorkbenchProps) {
                       !isRunning &&
                       activeTask.state !== "closed" && (
                         <div className="inline-acts wb-insp-empty-acts">
-                          <button
+                          <TButton
                             type="button"
-                            className="btn sec"
+                            variant="secondary" size="compact"
                             onClick={() => void handleMerge()}
                           >
                             合并到 main
-                          </button>
-                          <button
+                          </TButton>
+                          <TButton
                             type="button"
-                            className="btn ghost danger"
+                            variant="destructive" size="compact"
                             onClick={() => void handleDiscard()}
                           >
                             丢弃工作树
-                          </button>
+                          </TButton>
                         </div>
                       )}
                   </div>
@@ -731,22 +732,22 @@ export function Inspector(props: WorkbenchProps) {
                             }
                           }}
                         />
-                        <button
+                        <TButton
                           type="button"
-                          className="ib"
+                          variant="ghost" size="icon-compact"
                           aria-label="生成提交信息"
                           data-tip="生成提交信息"
                           onClick={handleGenerateMessage}
                         >
                           <Icon name="spark" />
-                        </button>
+                        </TButton>
                       </div>
                     </div>
 
                     <div className="crow2">
-                      <button
+                      <TButton
                         type="button"
-                        className="btn ghost"
+                        variant="ghost" size="compact"
                         onClick={(e) => {
                           const entries: MenuEntry[] = [
                             {
@@ -783,10 +784,10 @@ export function Inspector(props: WorkbenchProps) {
                       >
                         <span>更多</span>
                         <Icon name="down" className="wb-nopts-dd" />
-                      </button>
-                      <button
+                      </TButton>
+                      <TButton
                         type="button"
-                        className="btn pri"
+                        variant="primary" size="compact"
                         disabled={isRunning || committing}
                         onClick={() => void handleCommit()}
                       >
@@ -798,7 +799,7 @@ export function Inspector(props: WorkbenchProps) {
                             : `${selectedPaths.size} 个文件 `}
                         </span>
                         <kbd className="wb-key-hint">Ctrl Enter</kbd>
-                      </button>
+                      </TButton>
                     </div>
 
                     <div className="fhead">
@@ -814,15 +815,15 @@ export function Inspector(props: WorkbenchProps) {
                         <span className="wb-del">−{totals.minus}</span>
                       </span>
                       <span className="sp" />
-                      <button
+                      <TButton
                         type="button"
-                        className="ib"
+                        variant="ghost" size="icon-compact"
                         aria-label="审阅全部变更"
                         data-tip="审阅全部变更"
                         onClick={() => props.showReview()}
                       >
                         <Icon name="review" />
-                      </button>
+                      </TButton>
                     </div>
 
                     <div>
@@ -858,12 +859,12 @@ export function Inspector(props: WorkbenchProps) {
                               <span className="wb-add">+{file.plus}</span>{" "}
                               <span className="wb-del">−{file.minus}</span>
                             </span>
-                            <button className="ib" aria-label="引用变更" onClick={async()=>{
+                            <TButton variant="ghost" size="icon-compact" aria-label="引用变更" onClick={async()=>{
                               try{
                                 const diff=await props.onDiff?.(activeTask.id,file.path)??file.hunks;
                                 await quote(props,activeTask,"Diff · "+file.path,diff.join("\n"));
                               }catch(error){props.reportError(error)}
-                            }}><Icon name="clip"/></button>
+                            }}><Icon name="clip"/></TButton>
                             <em className={file.kind}>{file.kind}</em>
                           </div>
                         );
@@ -930,14 +931,14 @@ export function Inspector(props: WorkbenchProps) {
                           {turn.prompt.slice(0, 60)}
                         </div>
                       </div>
-                      <button
+                      <TButton
                         type="button"
-                        className="btn ghost"
+                        variant="ghost" size="compact"
                         disabled={isRunning || activeTask.state === "closed"}
                         onClick={(event) => openRollbackMenu(props, event.currentTarget, activeTask, index)}
                       >
                         回滚
-                      </button>
+                      </TButton>
                     </div>
                   ))
                 )}
@@ -948,20 +949,20 @@ export function Inspector(props: WorkbenchProps) {
               <>
                 {selectedCommit ? (
                   <div className="wb-commit-detail">
-                    <button
+                    <TButton
                       type="button"
-                      className="btn ghost wb-commit-back"
+                      variant="ghost" size="compact" className="wb-commit-back"
                       onClick={() => setSelectedCommit(null)}
                     >
                       <Icon name="undo" />
                       <span>返回提交历史</span>
-                    </button>
+                    </TButton>
                     <div className="wb-commit-msg">{selectedCommit.message}</div>
                     <div className="wb-commit-sha">
                       <span>{selectedCommit.sha.slice(0, 10)}</span>
-                      <button
+                      <TButton
                         type="button"
-                        className="ib"
+                        variant="ghost" size="icon-compact"
                         aria-label="复制提交 SHA"
                         data-tip="复制提交 SHA"
                         onClick={async () => {
@@ -974,7 +975,7 @@ export function Inspector(props: WorkbenchProps) {
                         }}
                       >
                         <Icon name="copy" />
-                      </button>
+                      </TButton>
                     </div>
                     <div className="wb-commit-meta">
                       {formatDisplayTime(selectedCommit.time)}
@@ -1084,9 +1085,9 @@ export function Inspector(props: WorkbenchProps) {
             <Icon name="pin" />
           </button>
         )}
-        <button
+        <TButton
           type="button"
-          className="ib on rp-toggle"
+          variant="ghost" size="icon-compact" className="on rp-toggle"
           aria-label="收起右侧面板"
           aria-expanded="true"
           aria-controls="insp"
@@ -1094,7 +1095,7 @@ export function Inspector(props: WorkbenchProps) {
           onClick={() => props.showInspector(null)}
         >
           <Icon name="insp" />
-        </button>
+        </TButton>
       </div>
       {visibleTabs.length > 0 && (
         <div className="ptabs-row">

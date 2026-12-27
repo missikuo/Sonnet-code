@@ -1,6 +1,7 @@
+import { TInput } from "../tahoeui/sonnet/controls";
+import { MenuHeading, MenuRow } from "../tahoeui/sonnet/MenuSurface";
 import { useRef, useState } from "react";
 import type { MenuEntry } from "../../features/context";
-import { Icon } from "../visual";
 
 /**
  * 带搜索的通用选择器（分支选择等）：首项带 searchPlaceholder 时由 Menu 渲染。
@@ -35,48 +36,39 @@ export function Picker({
     shown = true;
     rows.push(entry);
   }
+  // Tahoe UI 实验：搜索框用 Tahoe Input，行和小标题用 Tahoe 菜单行（面板由 Menu.tsx 的 Tahoe 浮层给）
   return (
     <div className="choice-picker">
       <div className="choice-panel">
-        <label>
-          <Icon name="search" size={14} />
-          <input
-            type="search"
-            placeholder={entries[0].searchPlaceholder}
-            aria-label={entries[0].searchPlaceholder}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              list.current?.scrollTo(0, 0);
-            }}
-          />
-        </label>
+        <TInput
+          type="search"
+          size="compact"
+          placeholder={entries[0].searchPlaceholder}
+          aria-label={entries[0].searchPlaceholder}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            list.current?.scrollTo(0, 0);
+          }}
+        />
         <div className="choice-list" ref={list}>
-          {!rows.length && <div className="mh">没有匹配项</div>}
+          {!rows.length && <MenuHeading>没有匹配项</MenuHeading>}
           {rows.map((entry, index) =>
             entry.heading ? (
-              <div key={index} className="mh">
+              <MenuHeading key={index} gap={index > 0}>
                 {entry.label}
-              </div>
+              </MenuHeading>
             ) : (
               <div className="choice-row" key={index}>
-                <button
-                  className="mi"
-                  role={
-                    entry.checked === undefined
-                      ? "menuitem"
-                      : "menuitemcheckbox"
-                  }
-                  aria-checked={entry.checked}
+                <MenuRow
+                  role={entry.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                  checked={entry.checked}
                   disabled={entry.disabled}
-                  data-tip={entry.label}
+                  icon={entry.icon}
+                  label={entry.label}
+                  hint={entry.hint}
                   onClick={() => choose(entry)}
-                >
-                  {entry.icon}
-                  <span>{entry.label}</span>
-                  <small>{entry.hint}</small>
-                  {entry.checked && <Icon name="check" size={13} />}
-                </button>
+                />
               </div>
             ),
           )}

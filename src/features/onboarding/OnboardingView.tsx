@@ -1,3 +1,4 @@
+import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import { Switch, Segmented, hasOpenOverlay } from "../../components/ui";
 import { AsciiBackground } from "../../components/background/AsciiBackground";
 import {
@@ -259,9 +260,9 @@ export function OnboardingView(props: OnboardingViewProps) {
                   >
                     {statusText}
                   </span>
-                  <button
+                  <TButton
                     type="button"
-                    className="btn ghost"
+                    variant="ghost" size="compact"
                     disabled={busyProvider === provider}
                     onClick={() => void handleQuickAdd(provider)}
                   >
@@ -271,7 +272,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                       <Icon name="plus" size={13} />
                     )}
                     {count > 0 ? "添加账号" : "连接"}
-                  </button>
+                  </TButton>
                 </div>
               );
             })}
@@ -303,31 +304,31 @@ export function OnboardingView(props: OnboardingViewProps) {
                   {workspace?.path ?? "尚未选择项目文件夹"}
                 </span>
               </div>
-              <button
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 disabled={picking}
                 onClick={() => void handlePickWorkspace()}
               >
                 {picking && <Loader kind="searching" size={13} />}
                 浏览…
-              </button>
-              <button
+              </TButton>
+              <TButton
                 type="button"
-                className="btn ghost"
+                variant="ghost" size="compact"
                 onClick={() => {
                   setPathError(null);
                   setManualOpen((open) => !open);
                 }}
               >
                 手动输入
-              </button>
+              </TButton>
             </div>
             {manualOpen && (
               <form className="ob-manual-path" onSubmit={(e) => void handleManualOpen(e)}>
-                <input
+                <TInput
                   type="text"
-                  className="tinput sm"
+                  className="sm"
                   aria-label="项目文件夹路径"
                   placeholder="例如：C:\Projects\MyApp"
                   value={manualPath}
@@ -336,9 +337,9 @@ export function OnboardingView(props: OnboardingViewProps) {
                     if (pathError) setPathError(null);
                   }}
                 />
-                <button type="submit" className="btn sec" disabled={picking}>
+                <TButton type="submit" variant="secondary" size="compact" disabled={picking}>
                   打开
-                </button>
+                </TButton>
               </form>
             )}
             {pathError && <div className="ob-inline-err">{pathError}</div>}
@@ -380,24 +381,24 @@ export function OnboardingView(props: OnboardingViewProps) {
 
         <div className="ob-foot-meta">
           <div className="ob-foot-btns">
-            <button
+            <TButton
               type="button"
-              className="btn pri"
+              variant="primary" size="compact"
               disabled={finishing}
               onClick={() => void completeOnboarding(true)}
             >
               {finishing && <Loader kind="sonnet" size={13} />}
               {finishing ? "保存中…" : "开始"}{" "}
               <kbd className="kbd-hint">Enter</kbd>
-            </button>
-            <button
+            </TButton>
+            <TButton
               type="button"
-              className="btn ghost"
+              variant="ghost" size="compact"
               disabled={finishing}
               onClick={() => void completeOnboarding(false)}
             >
               稍后设置
-            </button>
+            </TButton>
           </div>
           {finishError && <div className="ob-inline-err">{finishError}</div>}
         </div>

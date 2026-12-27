@@ -921,3 +921,21 @@ span.mid-trunc {
 .tahoe-contents {
   display: contents;
 }
+
+/* Tahoe Button 把子元素当一段文字放进块级标签里；Sonnet 的按钮常是「图标 + 文字」，让图标随文字排在一行 */
+[data-slot='button'] svg.i {
+  display: inline-block;
+  vertical-align: -0.15em;
+}
+[data-slot='button'] svg.i + * {
+  margin-left: 0.35em;
+}
+
+/* 悬停提示、顶部提示条：外层只定位，气泡和面板由 Tahoe 画 */
+.tip.tip-tahoe,
+.toast.toast-tahoe {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  border-radius: 0;
+}

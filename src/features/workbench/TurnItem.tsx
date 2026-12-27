@@ -1,3 +1,4 @@
+import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import {quote} from "../../ipc/excerpts";
 import { TabList, useSmoothStream } from "../../components/ui";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -188,8 +189,8 @@ function UserInputForm({
           })}
           <div className="wb-qother">
             {current.accepts_text ? (
-              <input
-                className="tinput sm"
+              <TInput
+                className="sm"
                 value={custom[current.id] ?? ""}
                 aria-label={`${current.header || current.question}的其他答案`}
                 placeholder="其他答案…"
@@ -202,24 +203,24 @@ function UserInputForm({
             ) : (
               <span className="wb-qhint">数字键 1–{Math.min(9, current.options.length)} 选择</span>
             )}
-            <button type="button" className="btn ghost" disabled={submitting} onClick={() => void doSubmit(null)}>
+            <TButton type="button" variant="ghost" size="compact" disabled={submitting} onClick={() => void doSubmit(null)}>
               跳过 <kbd>Esc</kbd>
-            </button>
-            <button
+            </TButton>
+            <TButton
               type="submit"
-              className="btn pri"
+              variant="primary" size="compact"
               disabled={submitting || (isLastQ && !ready)}
             >
               {isLastQ ? "提交" : "下一题"} <kbd>↵</kbd>
-            </button>
+            </TButton>
           </div>
         </fieldset>
       )}
       {!current && (
         <div className="wb-qother">
           <span className="wb-qhint" />
-          <button type="button" className="btn ghost" disabled={submitting} onClick={() => void doSubmit(null)}>拒绝</button>
-          <button type="submit" className="btn pri" disabled={submitting}>继续 <kbd>↵</kbd></button>
+          <TButton type="button" variant="ghost" size="compact" disabled={submitting} onClick={() => void doSubmit(null)}>拒绝</TButton>
+          <TButton type="submit" variant="primary" size="compact" disabled={submitting}>继续 <kbd>↵</kbd></TButton>
         </div>
       )}
     </form>
@@ -530,13 +531,13 @@ export function TurnItem({
       </TahoeIsland>
       <div className="wb-prompt-actions">
         {revision !== null && canRollback ? <>
-          <button className="btn ghost" disabled={revising} onClick={() => setRevision(null)}>取消</button>
-          <button className="btn pri" disabled={revising || (!revision.trim() && !turn.refs.length)} onClick={() => void revise(revision)}>编辑并重发</button>
+          <TButton variant="ghost" size="compact" disabled={revising} onClick={() => setRevision(null)}>取消</TButton>
+          <TButton variant="primary" size="compact" disabled={revising || (!revision.trim() && !turn.refs.length)} onClick={() => void revise(revision)}>编辑并重发</TButton>
         </> : canRollback && <>
-          <button className="ib" aria-label="撤回消息" data-tip="撤回消息" disabled={revising} onClick={() => void revise()}><Icon name="undo" /></button>
-          <button className="ib" aria-label="编辑消息" data-tip="编辑消息" disabled={revising} onClick={() => setRevision(turn.prompt)}><Icon name="edit" /></button>
+          <TButton variant="ghost" size="icon-compact" aria-label="撤回消息" data-tip="撤回消息" disabled={revising} onClick={() => void revise()}><Icon name="undo" /></TButton>
+          <TButton variant="ghost" size="icon-compact" aria-label="编辑消息" data-tip="编辑消息" disabled={revising} onClick={() => setRevision(turn.prompt)}><Icon name="edit" /></TButton>
         </>}
-        <button className="ib" aria-label="复制消息" data-tip="复制消息" onClick={() => void navigator.clipboard.writeText(turn.prompt).then(() => wb.notify("已复制消息")).catch(wb.reportError)}><Icon name="copy" /></button>
+        <TButton variant="ghost" size="icon-compact" aria-label="复制消息" data-tip="复制消息" onClick={() => void navigator.clipboard.writeText(turn.prompt).then(() => wb.notify("已复制消息")).catch(wb.reportError)}><Icon name="copy" /></TButton>
       </div>
       </div>
 
@@ -668,9 +669,9 @@ export function TurnItem({
           <TahoeReply text={turn.proposed_plan} onOpenFile={(path) => wb.showCode(path)} />
           {isLast && state === "done" && task.kind !== "side" && (
             <div className="inline-acts">
-              <button type="button" className="btn pri" onClick={() => void handleExecutePlan()} disabled={executingPlan}>
+              <TButton type="button" variant="primary" size="compact" onClick={() => void handleExecutePlan()} disabled={executingPlan}>
                 执行计划
-              </button>
+              </TButton>
             </div>
           )}
         </section>
@@ -681,9 +682,9 @@ export function TurnItem({
         <div className="done-approve">
           <span className="wb-pulse-dot" aria-hidden="true" />
           <span>{turn.reply || "已加入队列，其他任务结束后自动开始。"}</span>
-          <button type="button" className="btn ghost" onClick={handleStop}>
+          <TButton type="button" variant="ghost" size="compact" onClick={handleStop}>
             取消目录等待
-          </button>
+          </TButton>
         </div>
       )}
 
@@ -695,39 +696,39 @@ export function TurnItem({
             <b>执行出错</b>
             <span className="sp" />
             {hasMoreLog && (
-              <button
+              <TButton
                 type="button"
-                className="btn ghost"
+                variant="ghost" size="compact"
                 onClick={() => setLogExpanded((v) => !v)}
               >
                 {logExpanded ? "收起日志" : "展开日志"}
-              </button>
+              </TButton>
             )}
           </div>
           <pre className="elog wb-err-log">{shownErr}</pre>
           <div className="wb-err-acts">
-            <button
+            <TButton
               type="button"
-              className="btn pri"
+              variant="primary" size="compact"
               onClick={() => onRetry(turn.prompt)}
             >
               重试
-            </button>
-            <button
+            </TButton>
+            <TButton
               type="button"
-              className="btn sec"
+              variant="secondary" size="compact"
               onClick={() => wb.showTerminal(true)}
             >
               打开终端
-            </button>
+            </TButton>
             {canRollback && (
-              <button
+              <TButton
                 type="button"
-                className="btn ghost"
+                variant="ghost" size="compact"
                 onClick={(event) => openRollbackMenu(wb, event.currentTarget, task, index)}
               >
                 回滚到转折点
-              </button>
+              </TButton>
             )}
           </div>
         </div>
@@ -740,13 +741,13 @@ export function TurnItem({
           <span>
             {turn.denied ? "已拒绝操作，文件保持不变。" : "本轮已停止。"}
           </span>
-          <button
+          <TButton
             type="button"
-            className="btn ghost"
+            variant="ghost" size="compact"
             onClick={() => onRetry(turn.prompt)}
           >
             重新执行
-          </button>
+          </TButton>
         </div>
       )}
 
@@ -754,15 +755,15 @@ export function TurnItem({
           赞 / 踩只在有回复时出现，评价保存在本机会话库。 */}
       {!running && !showApprove && !waitingQueue && (
         <div className="actions wb-actions">
-          <button
+          <TButton
             type="button"
-            className="ib"
+            variant="ghost" size="icon-compact"
             aria-label={turn.reply ? "复制回复" : "复制指令"}
             data-tip={turn.reply ? "复制回复" : "复制指令"}
             onClick={() => void handleCopy()}
           >
             <Icon name="copy" />
-          </button>
+          </TButton>
           {turn.reply && feedbackAvailable() && (
             <>
               <button
@@ -788,9 +789,9 @@ export function TurnItem({
             </>
           )}
           {task.kind === "root" && wb.createChildTask && turn.reply && (
-            <button
+            <TButton
               type="button"
-              className="ib"
+              variant="ghost" size="icon-compact"
               aria-label="就这条回复旁聊"
               data-tip="就这条回复旁聊（在右栏打开）"
               onClick={() =>
@@ -800,32 +801,32 @@ export function TurnItem({
               }
             >
               <Icon name="comment" />
-            </button>
+            </TButton>
           )}
           {task.kind === "root" && wb.createChildTask && (
-            <button
+            <TButton
               type="button"
-              className="ib"
+              variant="ghost" size="icon-compact"
               aria-label="从此处分支"
               data-tip="从此处分支：旁聊带上到这一轮为止的对话（在右栏打开）"
               onClick={() => void wb.createChildTask?.(task.id, "side", undefined, turn.id)}
             >
               <Icon name="branch" />
-            </button>
+            </TButton>
           )}
-          <button type="button" className="ib" aria-label="引用本轮" data-tip="引用本轮" onClick={()=>void quote(wb,task,"历史消息 · "+displayTime,[turn.id,turn.prompt,turn.reply].join("\n")).catch(wb.reportError)}><Icon name="clip"/></button>
-          <button
+          <TButton type="button" variant="ghost" size="icon-compact" aria-label="引用本轮" data-tip="引用本轮" onClick={()=>void quote(wb,task,"历史消息 · "+displayTime,[turn.id,turn.prompt,turn.reply].join("\n")).catch(wb.reportError)}><Icon name="clip"/></TButton>
+          <TButton
             type="button"
-            className="ib"
+            variant="ghost" size="icon-compact"
             aria-label="重新执行"
             data-tip="重新执行"
             onClick={() => onRetry(turn.prompt)}
           >
             <Icon name="retry" />
-          </button>
-          {!inPanel && <button
+          </TButton>
+          {!inPanel && <TButton
             type="button"
-            className="ib"
+            variant="ghost" size="icon-compact"
             aria-label="回滚到本轮开始前"
             data-tip={
               canRollback ? "回滚到本轮开始前" : "当前状态无法回滚"
@@ -834,23 +835,23 @@ export function TurnItem({
             onClick={(event) => openRollbackMenu(wb, event.currentTarget, task, index)}
           >
             <Icon name="undo" />
-          </button>}
+          </TButton>}
           {!inPanel && <span className="volta">
             <Icon name="volta" />
             <span>转折点 {displayTime}</span>
           </span>}
           <span className="sp" />
           {turn.changed_files.length > 0 && (
-            <button
+            <TButton
               type="button"
-              className="btn ghost wb-turn-review"
+              variant="ghost" size="compact" className="wb-turn-review"
               onClick={() =>
                 wb.showReview(turn.changed_files[0].path, turn.id)
               }
             >
               <span>审阅本轮 {turn.changed_files.length} 个变更文件</span>
               <Icon name="chev" size={12} />
-            </button>
+            </TButton>
           )}
         </div>
       )}

@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/visual";
@@ -94,9 +95,11 @@ export function ChoiceButton<T extends string>({
         ? `跟随全局 · ${inheritLabel}`
         : (placeholder ?? "请选择");
   return (
-    <button
+    <TButton
       type="button"
-      className={`btn sec set-choice${value === null ? " inherit" : ""}`}
+      variant="secondary"
+      size="compact"
+      className={`set-choice${value === null ? " inherit" : ""}`}
       aria-label={`${label}：${text}`}
       aria-haspopup="menu"
       disabled={disabled}
@@ -129,7 +132,7 @@ export function ChoiceButton<T extends string>({
     >
       <span className="set-choice-t">{text}</span>
       <Icon name="down" className="dd" />
-    </button>
+    </TButton>
   );
 }
 

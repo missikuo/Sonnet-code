@@ -1,5 +1,6 @@
 // 旁聊 / 子代理在父会话里的呈现：对话流里的委派卡片（T3 SubagentTimelineLink，结束后仍留在对话里）、
 // 旁聊审批冒泡到父会话（T3 ChildThreadApprovals）；子代理审批由后台工作行的「等你处理」承接。
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useState } from "react";
 import { Icon, Loader, stepAnimKind } from "../../components/visual";
 import type { ApprovalDecision, ApprovalRequest, Task, Turn } from "../../ipc";
@@ -69,16 +70,18 @@ export function DelegationCard({ wb, child }: { wb: WorkbenchProps; child: Task 
         </div>
         <div className="wb-deleg-r">{childResultLine(child)}</div>
       </div>
-      <button
+      <TButton
         type="button"
-        className={`btn ${pending ? "wb-deleg-open is-warn" : "ghost wb-deleg-open"}`}
+        variant={pending ? "secondary" : "ghost"}
+        size="compact"
+        className={`wb-deleg-open${pending ? " is-warn" : ""}`}
         aria-label="在右栏打开"
         data-tip="在右栏打开"
         onClick={() => wb.showInspector(threadTab(child.id))}
       >
         <Icon name={pending ? "shield" : "side"} size={13} />
         <span>{actionLabel}</span>
-      </button>
+      </TButton>
     </div>
   );
 }
@@ -127,31 +130,31 @@ export function ChildApprovalCard({
       )}
       <div className="inline-acts">
         {request.questions ? (
-          <button type="button" className="btn pri" onClick={() => wb.showInspector(threadTab(child.id))}>
+          <TButton type="button" variant="primary" size="compact" onClick={() => wb.showInspector(threadTab(child.id))}>
             在右栏回答
-          </button>
+          </TButton>
         ) : (
           <>
-            <button type="button" className="btn pri" disabled={busy} onClick={() => void decide("allow_once")}>
+            <TButton type="button" variant="primary" size="compact" disabled={busy} onClick={() => void decide("allow_once")}>
               允许本次
-            </button>
+            </TButton>
             {request.can_remember && (
-              <button
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 disabled={busy}
                 onClick={() => void decide("allow_session")}
               >
                 本会话允许
-              </button>
+              </TButton>
             )}
-            <button type="button" className="btn ghost" disabled={busy} onClick={() => void decide("deny")}>
+            <TButton type="button" variant="ghost" size="compact" disabled={busy} onClick={() => void decide("deny")}>
               拒绝
-            </button>
+            </TButton>
             <span className="sp" />
-            <button type="button" className="btn ghost" onClick={() => wb.showInspector(threadTab(child.id))}>
+            <TButton type="button" variant="ghost" size="compact" onClick={() => wb.showInspector(threadTab(child.id))}>
               在右栏查看
-            </button>
+            </TButton>
           </>
         )}
       </div>

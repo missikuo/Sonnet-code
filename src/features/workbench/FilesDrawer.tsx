@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import { MiddleEllipsis, Segmented } from "../../components/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -190,15 +191,15 @@ export function FilesDrawer({
           </button>
         </Segmented>
         {mode === "tree" && tauri && (
-          <button
+          <TButton
             type="button"
-            className="ib"
+            variant="ghost" size="icon-compact"
             aria-label="刷新目录"
             data-tip="刷新目录"
             onClick={() => void loadDir("")}
           >
             <Icon name="retry" size={13} />
-          </button>
+          </TButton>
         )}
       </div>
 

@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import {quote} from "../../ipc/excerpts";
 import { useProfileStatuses } from "../../ipc/accounts";
@@ -694,25 +695,25 @@ export function WorkView(props: WorkbenchProps) {
           <h1>写下第一行。</h1>
           {/* Project + Directory only; Model + Approval live cleanly in Composer bar */}
           <div className="nopts">
-            <button
+            <TButton
               type="button"
-              className="btn"
+              variant="secondary" size="compact"
               onClick={(e) => openWorkspaceMenu(e.currentTarget)}
             >
               <Icon name="folder" />
               <span>{workspace?.name ?? "选择项目"}</span>
               <Icon name="down" className="wb-nopts-dd" />
-            </button>
-            <button
+            </TButton>
+            <TButton
               type="button"
-              className="btn"
+              variant="secondary" size="compact"
               disabled={task?.branch.startsWith("sonnet/task-") && task.dir === "tree"}
               onClick={(e) => openDirMenu(e.currentTarget)}
             >
               <Icon name="layers" />
               <span>{dir === "tree" ? "新建工作树" : "当前目录"}</span>
               <Icon name="down" className="wb-nopts-dd" />
-            </button>
+            </TButton>
             {task && <BranchPicker key={task.id} wb={props} task={task} />}
           </div>
           <Composer
@@ -937,33 +938,33 @@ export function WorkView(props: WorkbenchProps) {
             <Icon name={banner.icon} className="bi" />
             <span className="bt">{banner.text}</span>
             {banner.action && (
-              <button
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 onClick={banner.action.run}
               >
                 {banner.action.label}
-              </button>
+              </TButton>
             )}
-            <button
+            <TButton
               type="button"
-              className="ib"
+              variant="ghost" size="icon-compact"
               aria-label="关闭提示"
               onClick={() => setDismissedBannerKey(banner.key)}
             >
               <Icon name="x" />
-            </button>
+            </TButton>
           </div>
         )}
 
         {activeTask.parent_id&&<div className="rel-strip">
-          <button className="btn ghost" onClick={()=>props.openTask(activeTask.parent_id!,"work")}>返回主会话</button>
-          {lastTurn?.reply&&<button className="btn ghost" onClick={()=>{
+          <TButton variant="ghost" size="compact" onClick={()=>props.openTask(activeTask.parent_id!,"work")}>返回主会话</TButton>
+          {lastTurn?.reply&&<TButton variant="ghost" size="compact" onClick={()=>{
             const parent=workspace?.tasks.find(t=>t.id===activeTask.parent_id);
             if(!parent)return props.notify("父会话已移除");
             void quote(props,activeTask,"子会话 · "+activeTask.title,
               [lastTurn.id,lastTurn.prompt,lastTurn.reply,lastTurn.changed_files.map(f=>f.path).join("\n")].join("\n"),parent).catch(props.reportError);
-          }}>将结论带回主会话</button>}
+          }}>将结论带回主会话</TButton>}
         </div>}
         <div className="wb-thread-wrap">
           <div
@@ -982,12 +983,12 @@ export function WorkView(props: WorkbenchProps) {
                 <span className="wb-skel wb-skel-short" />
               </div>
             ) : (
-              <button className="btn ghost wb-earlier" onClick={() => {
+              <TButton variant="ghost" size="compact" className="wb-earlier" onClick={() => {
                 setLoadingEarlier(true);
                 void (props.loadEarlier?.(activeTask.id) ?? Promise.resolve())
                   .catch(props.reportError)
                   .finally(() => setLoadingEarlier(false));
-              }}>加载更早的消息</button>
+              }}>加载更早的消息</TButton>
             ))}
             {shouldVirtualize ? (
               <div

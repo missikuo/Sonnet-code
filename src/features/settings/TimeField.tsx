@@ -1,3 +1,4 @@
+import { TInput } from "../../components/tahoeui/sonnet/controls";
 import { useEffect, useState } from "react";
 
 /** 把「9:5」「0930」「21:00」等输入规范成 HH:MM；无法识别返回 undefined，空串返回 null。 */
@@ -42,10 +43,10 @@ export function TimeField({
   };
 
   return (
-    <input
+    <TInput
       type="text"
       inputMode="numeric"
-      className="tinput sm"
+      className="sm"
       aria-label={label}
       placeholder={placeholder}
       maxLength={5}

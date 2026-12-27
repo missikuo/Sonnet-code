@@ -54,3 +54,21 @@ export function SettingsClose({ onClose }: { onClose: () => void }) {
     </Button>
   );
 }
+
+/** 悬停提示的气泡：Tahoe Tooltip 的反色小气泡（位置仍由 components/ui/Tooltip.tsx 的全局 data-tip 逻辑算） */
+export function TipBubble({ children }: { children: ReactNode }) {
+  return (
+    <span className="block rounded-lg bg-foreground px-2 py-1 text-[length:var(--fs-caption,12px)] leading-[var(--lh-caption,16px)] text-background">
+      {children}
+    </span>
+  );
+}
+
+/** 顶部提示条：Tahoe Toast 的浮层表面 */
+export function ToastSurface({ children }: { children: ReactNode }) {
+  return (
+    <Elevated offset={3} className="flex items-center gap-1 rounded-xl py-1 pl-3 pr-1 text-body">
+      {children}
+    </Elevated>
+  );
+}

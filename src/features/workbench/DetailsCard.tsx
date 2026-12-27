@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon, Loader, stepAnimKind } from "../../components/visual";
@@ -626,25 +627,25 @@ export function DetailsCard({
     <div className="t3h">
       <span>会话详情</span>
       <div className="wb-dcard-acts">
-        <button
+        <TButton
           type="button"
-          className="ib"
+          variant="ghost" size="icon-compact"
           aria-label="选择显示的内容"
           data-tip="选择显示的内容"
           onClick={(e) => openConfigMenu(e.currentTarget)}
         >
           <Icon name="more" />
-        </button>
+        </TButton>
         {onClose && (
-          <button
+          <TButton
             type="button"
-            className="ib wb-dcard-close"
+            variant="ghost" size="icon-compact" className="wb-dcard-close"
             aria-label="关闭会话详情"
             data-tip="关闭会话详情"
             onClick={onClose}
           >
             <Icon name="x" />
-          </button>
+          </TButton>
         )}
       </div>
     </div>

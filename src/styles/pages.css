@@ -12,7 +12,7 @@
   min-width: 0;
 }
 
-.ptabs button {
+.ptabs button:not([role='tab']) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -25,22 +25,22 @@
   transition: background var(--dur-1) var(--ease-std), color var(--dur-1) var(--ease-std);
 }
 
-.ptabs button:hover {
+.ptabs button:not([role='tab']):hover {
   background: var(--sidebar-hover);
   color: var(--text);
 }
 
-.ptabs button[aria-selected='true'] {
+.ptabs button:not([role='tab'])[aria-selected='true'] {
   background: var(--sidebar-active);
   color: var(--text);
   box-shadow: var(--shadow-ring-sb);
 }
 
-.ptabs button:focus-visible {
+.ptabs button:not([role='tab']):focus-visible {
   outline-offset: var(--focus-ring-inset);
 }
 
-.ptabs button em {
+.ptabs button:not([role='tab']) em {
   font: var(--fw-regular) var(--fs-xs) / 1 var(--mono);
   font-style: normal;
   color: var(--text-3);
@@ -53,7 +53,7 @@
   gap: var(--space-2);
 }
 
-.pchips button {
+.pchips button:not([data-slot='button']) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -73,32 +73,32 @@
   corner-shape: round;
 }
 
-  .pchips button:hover {
+  .pchips button:not([data-slot='button']):hover {
   background: var(--fill-3);
   color: var(--text);
 }
 
-.pchips button.on,
-.pchips button[aria-pressed='true'],
-.pchips button[aria-selected='true'] {
+.pchips button:not([data-slot='button']).on,
+.pchips button:not([data-slot='button'])[aria-pressed='true'],
+.pchips button:not([data-slot='button'])[aria-selected='true'] {
   background: var(--primary-bg);
   border-color: var(--primary-border);
   color: var(--primary);
 }
 
-.pchips button.on em,
-.pchips button[aria-pressed='true'] em,
-.pchips button[aria-selected='true'] em {
+.pchips button:not([data-slot='button']).on em,
+.pchips button:not([data-slot='button'])[aria-pressed='true'] em,
+.pchips button:not([data-slot='button'])[aria-selected='true'] em {
   color: var(--primary);
 }
 
-.pchips button em {
+.pchips button:not([data-slot='button']) em {
   font: var(--fw-regular) var(--fs-2xs) / 1 var(--mono);
   font-style: normal;
   color: var(--text-3);
 }
 
-.pchips button:disabled {
+.pchips button:not([data-slot='button']):disabled {
   opacity: var(--opacity-disabled);
   cursor: default;
 }

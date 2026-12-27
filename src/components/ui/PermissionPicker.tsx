@@ -90,7 +90,8 @@ export function PermissionPicker({ data, onError }: { data: PermissionPickerData
               apply(level.value);
             }}
           >
-            <Icon name={level.icon} size={15} />
+            {/* Tahoe 页签只显示文字：档位名代替原来的图标 */}
+            {level.label}
           </button>
         ))}
       </Segmented>

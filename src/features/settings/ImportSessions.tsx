@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useEffect, useMemo, useState } from "react";
 import { Checkbox, MiddleEllipsis, Segmented } from "../../components/ui";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
@@ -209,10 +210,10 @@ export function ImportSessions({ props, onBack }: { props: ViewProps; onBack: ()
   return (
     <>
       <div className="set-crumb">
-        <button type="button" className="btn ghost set-crumb-back" onClick={onBack}>
+        <TButton type="button" variant="ghost" size="compact" className="set-crumb-back" onClick={onBack}>
           <Icon name="chev" size={12} className="flip" />
           项目
-        </button>
+        </TButton>
         <span className="set-crumb-sep" aria-hidden="true">/</span>
         <b>导入会话</b>
       </div>
@@ -227,10 +228,10 @@ export function ImportSessions({ props, onBack }: { props: ViewProps; onBack: ()
           }
         >
           {isTauriRuntime() && (
-            <button type="button" className="btn sec" disabled={scanning || progress !== null} onClick={() => void scan()}>
+            <TButton type="button" variant="secondary" size="compact" disabled={scanning || progress !== null} onClick={() => void scan()}>
               {scanning ? <Loader kind="searching" size={12} /> : <Icon name="retry" size={12} />}
               {scanning ? "扫描中…" : sessions ? "重新扫描" : "扫描"}
-            </button>
+            </TButton>
           )}
         </SetRow>
         {showAntigravityNote && (
@@ -274,15 +275,15 @@ export function ImportSessions({ props, onBack }: { props: ViewProps; onBack: ()
               ))}
             </Segmented>
             <span className="sp" />
-            <button
+            <TButton
               type="button"
-              className="btn pri"
+              variant="primary" size="compact"
               disabled={picked.length === 0 || missingTarget.length > 0 || progress !== null}
               onClick={() => void runImport()}
             >
               {progress ? <Loader kind="coding" size={12} /> : <Icon name="download" size={12} />}
               {progress ? `导入中 ${progress.done}/${progress.total}` : `导入所选 · ${picked.length}`}
-            </button>
+            </TButton>
           </div>
           {missingTarget.length > 0 && (
             <div className="set-field-err flush" role="alert">
@@ -294,9 +295,9 @@ export function ImportSessions({ props, onBack }: { props: ViewProps; onBack: ()
               <span>
                 还没有配置 {missingProviders.map((p) => providerNames[p]).join(" / ")} 账号，这些会话暂时无法导入。
               </span>
-              <button type="button" className="btn ghost" onClick={() => props.navigate("settings", "accounts")}>
+              <TButton type="button" variant="ghost" size="compact" onClick={() => props.navigate("settings", "accounts")}>
                 去添加账号
-              </button>
+              </TButton>
             </div>
           )}
           {result && result.failed.length > 0 && (
@@ -401,14 +402,14 @@ export function ImportSessions({ props, onBack }: { props: ViewProps; onBack: ()
                         ) : (
                           <span className="tag t-wait">未配置 {providerNames[item.provider]} 账号</span>
                         )}
-                        <button
+                        <TButton
                           type="button"
-                          className="btn ghost"
+                          variant="ghost" size="compact"
                           aria-expanded={preview?.id === item.source_id}
                           onClick={() => void openPreview(item)}
                         >
                           {preview?.id === item.source_id ? "收起" : "预览"}
-                        </button>
+                        </TButton>
                       </div>
                       {preview?.id === item.source_id && (
                         <div className="set-imp-preview">

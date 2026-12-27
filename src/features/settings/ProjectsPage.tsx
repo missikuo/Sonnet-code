@@ -1,3 +1,4 @@
+import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MiddleEllipsis } from "../../components/ui";
 import { Icon, Loader } from "../../components/visual";
@@ -275,23 +276,23 @@ export function ProjectsPage({
           title="添加项目"
           description="选择本机已有的文件夹登记为项目，不会改动文件夹里的内容"
         >
-          <button
+          <TButton
             type="button"
-            className="btn sec"
+            variant="secondary" size="compact"
             onClick={() => void props.pickWorkspace().catch(props.reportError)}
           >
             <Icon name="folder" size={13} />
             选择文件夹…
-          </button>
+          </TButton>
         </SetRow>
         <SetRow
           title="导入其他智能体的会话"
           description="扫描本机 Codex / Pi 的历史对话，按项目分组后批量导入"
         >
-          <button type="button" className="btn sec" onClick={() => setMode("import")}>
+          <TButton type="button" variant="secondary" size="compact" onClick={() => setMode("import")}>
             <Icon name="download" size={13} />
             导入…
-          </button>
+          </TButton>
         </SetRow>
       </div>
 
@@ -338,15 +339,15 @@ export function ProjectsPage({
                     <Icon name="chev" size={13} />
                   </span>
                 </button>
-                <button
+                <TButton
                   type="button"
-                  className="ib set-proj-more"
+                  variant="ghost" size="icon-compact" className="set-proj-more"
                   aria-label={`${ws.name} 更多操作`}
                   aria-haspopup="menu"
                   onClick={(event) => projectMenu(event.currentTarget, ws)}
                 >
                   <Icon name="more" size={14} />
-                </button>
+                </TButton>
               </div>
             );
           })}
@@ -657,26 +658,26 @@ function ProjectDetail({
               addEnv();
             }}
           >
-            <input
-              className="tinput sm mono"
+            <TInput
+              className="sm mono"
               aria-label="变量名"
               placeholder="变量名，例如 OPENAI_BASE_URL"
               spellCheck={false}
               value={envKey}
               onChange={(event) => setEnvKey(event.target.value)}
             />
-            <input
-              className="tinput sm"
+            <TInput
+              className="sm"
               type="password"
               aria-label="变量值"
               placeholder="值"
               value={envValue}
               onChange={(event) => setEnvValue(event.target.value)}
             />
-            <button type="submit" className="btn sec" disabled={!envKey.trim()}>
+            <TButton type="submit" variant="secondary" size="compact" disabled={!envKey.trim()}>
               <Icon name="plus" size={12} />
               添加
-            </button>
+            </TButton>
           </form>
         </SetRow>
       </div>
@@ -691,14 +692,14 @@ function ProjectDetail({
               : "只取消登记，不删除文件夹、工作树或历史会话；再次添加同一文件夹即可恢复"
           }
         >
-          <button
+          <TButton
             type="button"
-            className="btn ghost danger"
+            variant="destructive" size="compact"
             disabled={running > 0 || !props.removeWorkspace}
             onClick={onRemove}
           >
             移除项目…
-          </button>
+          </TButton>
         </SetRow>
       </div>
     </>
@@ -708,10 +709,10 @@ function ProjectDetail({
 function DetailHead({ ws, onBack, saving }: { ws: Workspace; onBack: () => void; saving: boolean }) {
   return (
     <div className="set-crumb">
-      <button type="button" className="btn ghost set-crumb-back" onClick={onBack}>
+      <TButton type="button" variant="ghost" size="compact" className="set-crumb-back" onClick={onBack}>
         <Icon name="chev" size={12} className="flip" />
         项目
-      </button>
+      </TButton>
       <span className="set-crumb-sep" aria-hidden="true">/</span>
       <b>{ws.name}</b>
       <span className="sp" />

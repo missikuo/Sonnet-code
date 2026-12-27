@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useState } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import type {
@@ -150,23 +151,23 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
           title="诊断报告"
           description="复制一份去掉路径、账号与密钥的诊断信息，反馈问题时附上"
         >
-          <button
+          <TButton
             type="button"
-            className="btn ghost"
+            variant="ghost" size="compact"
             disabled={loading || busy}
             onClick={() => void loadAll()}
           >
             {loading ? <Loader kind="searching" size={12} /> : <Icon name="retry" size={12} />}
             <span>刷新</span>
-          </button>
-          <button
+          </TButton>
+          <TButton
             type="button"
-            className="btn sec"
+            variant="secondary" size="compact"
             disabled={busy}
             onClick={() => void handleExport()}
           >
             复制报告
-          </button>
+          </TButton>
         </SetRow>
       </div>
 
@@ -249,32 +250,32 @@ export function DiagnosticsMaintenanceSection({ props }: { props: ViewProps }) {
               title="清理孤立数据"
               description="删除不再被任何会话引用的快照、工作树与附件；先预览会列出数量，不会删除"
             >
-              <button
+              <TButton
                 type="button"
-                className="btn ghost"
+                variant="ghost" size="compact"
                 disabled={busy}
                 onClick={() => void handleCleanup(true)}
               >
                 预览
-              </button>
-              <button
+              </TButton>
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 disabled={busy}
                 onClick={() => void handleCleanup(false)}
               >
                 清理
-              </button>
+              </TButton>
             </SetRow>
             <SetRow title="会话数据库" description="检查完整性并压缩数据库文件">
-              <button
+              <TButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 disabled={busy}
                 onClick={() => void handleVacuum()}
               >
                 检查并压缩
-              </button>
+              </TButton>
             </SetRow>
           </div>
           <div className="scard">

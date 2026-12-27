@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import {quote} from "../../ipc/excerpts";
 import { isTauri } from "@tauri-apps/api/core";
 import {
@@ -775,9 +776,9 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
         <Icon name="term" />
         <b>终端</b>
         {shells.length > 1 && onOpen ? (
-          <button
+          <TButton
             type="button"
-            className="btn ghost sn-term-shell"
+            variant="ghost" size="compact" className="sn-term-shell"
             data-tip="切换终端 Shell"
             onClick={(e) => {
               props.menu(
@@ -795,7 +796,7 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
           >
             <span>{selectedShell ?? shellName}</span>
             <Icon name="down" size={11} />
-          </button>
+          </TButton>
         ) : (
           <span>{selectedShell ?? shellName}</span>
         )}
@@ -805,9 +806,9 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
         ) : null}
         <span className="sp" />
         {devServers.length > 0 && (
-          <button
+          <TButton
             type="button"
-            className="btn ghost sn-term-shell"
+            variant="ghost" size="compact" className="sn-term-shell"
             data-tip={`点击复制 ${devServers[0].url}`}
             onClick={() => {
               void navigator.clipboard
@@ -817,12 +818,12 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
             }}
           >
             <span className="mono">:{devServers[0].port}</span>
-          </button>
+          </TButton>
         )}
         {detectedScripts.length > 0 && (
-          <button
+          <TButton
             type="button"
-            className="ib"
+            variant="ghost" size="icon-compact"
             aria-label="运行项目脚本"
             data-tip="运行项目脚本"
             onClick={(e) => {
@@ -841,31 +842,31 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
             }}
           >
             <Icon name="spark" />
-          </button>
+          </TButton>
         )}
-        {task&&<button type="button" className="ib" aria-label="引用终端选区" data-tip="引用终端选区" onMouseDown={e=>e.preventDefault()} onClick={()=>{
+        {task&&<TButton type="button" variant="ghost" size="icon-compact" aria-label="引用终端选区" data-tip="引用终端选区" onMouseDown={e=>e.preventDefault()} onClick={()=>{
           const text=termRef.current?.getSelection()||window.getSelection()?.toString()||"";
           void quote(props,task,"终端 · "+shellName,text).catch(props.reportError);
-        }}><Icon name="clip"/></button>}
-        <button
+        }}><Icon name="clip"/></TButton>}
+        <TButton
           type="button"
-          className="ib"
+          variant="ghost" size="icon-compact"
           data-tip="清空终端"
           aria-label="清空终端"
           onClick={handleClear}
         >
           <Icon name="trash" />
-        </button>
+        </TButton>
         {props.placement !== "panel" && (
-          <button
+          <TButton
             type="button"
-            className="ib"
+            variant="ghost" size="icon-compact"
             data-tip="收起终端 · Ctrl `"
             aria-label="收起终端"
             onClick={() => showTerminal(false)}
           >
             <Icon name="x" />
-          </button>
+          </TButton>
         )}
       </div>
       {fallbackMode ? (

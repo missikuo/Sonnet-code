@@ -1,3 +1,4 @@
+import { TButton } from "./components/tahoeui/sonnet/controls";
 import { AsciiBackground } from "./components/background/AsciiBackground";
 import { useAsciiBackground, useBackgroundKind } from "./state/asciiBackground";
 import {
@@ -3253,9 +3254,9 @@ export default function App() {
               onClick={() => closeDrawer(true)}
             />
           )}
-          <button
+          <TButton
             type="button"
-            className="ib sidebar-toggle"
+            variant="ghost" size="icon-compact" className="sidebar-toggle"
             ref={sidebar.trigger}
             hidden={sidebar.drawer}
             aria-expanded={!focusMode}
@@ -3265,7 +3266,7 @@ export default function App() {
             onClick={() => setFocusMode((value) => !value)}
           >
             <Icon name="side" />
-          </button>
+          </TButton>
           <aside
             className="side"
             id="side"
@@ -3278,9 +3279,9 @@ export default function App() {
             <SidebarArt />
             <div className="sbh" data-tauri-drag-region>
               {sidebar.drawer && (
-                <button
+                <TButton
                   type="button"
-                  className="ib sidebar-toggle"
+                  variant="ghost" size="icon-compact" className="sidebar-toggle"
                   aria-expanded="true"
                   aria-controls="side"
                   data-tip="收起侧边栏 · Ctrl B"
@@ -3288,7 +3289,7 @@ export default function App() {
                   onClick={() => closeDrawer(true)}
                 >
                   <Icon name="side" />
-                </button>
+                </TButton>
               )}
               <button
                 type="button"
@@ -3302,9 +3303,9 @@ export default function App() {
                 <Icon name="down" className="down" />
               </button>
               <span className="sp" />
-              <button
+              <TButton
                 type="button"
-                className="ib wsmore"
+                variant="ghost" size="icon-compact" className="wsmore"
                 data-tip="工作区选项"
                 aria-label="工作区选项"
                 onClick={(event) =>
@@ -3312,16 +3313,16 @@ export default function App() {
                 }
               >
                 <Icon name="more" />
-              </button>
-              <button
+              </TButton>
+              <TButton
                 type="button"
-                className="ib"
+                variant="ghost" size="icon-compact"
                 data-tip="搜索与快速操作 · Ctrl K"
                 aria-label="搜索与快速操作"
                 onClick={() => setPaletteOpen(true)}
               >
                 <Icon name="search" />
-              </button>
+              </TButton>
             </div>
 
             <div className="sbbody">
@@ -3407,9 +3408,9 @@ export default function App() {
                     )}
                   </span>
                   <span className="sgrp-acts">
-                    <button
+                    <TButton
                       type="button"
-                      className="ib"
+                      variant="ghost" size="icon-compact"
                       aria-label="筛选会话"
                       data-tip="筛选"
                       onClick={(event) =>
@@ -3417,16 +3418,16 @@ export default function App() {
                       }
                     >
                       <Icon name="filter" size={13} />
-                    </button>
-                    <button
+                    </TButton>
+                    <TButton
                       type="button"
-                      className="ib"
+                      variant="ghost" size="icon-compact"
                       aria-label="新建会话"
                       data-tip="新建会话 · Ctrl N"
                       onClick={() => void newTask().catch(reportError)}
                     >
                       <Icon name="plus" size={13} />
-                    </button>
+                    </TButton>
                   </span>
                 </div>
                 {sidebarPartition.active.length > 0 ? (
@@ -3595,15 +3596,15 @@ export default function App() {
                         : "添加账号"}
                   </span>
                 </button>
-                <button
+                <TButton
                   type="button"
-                  className="ib gearb"
+                  variant="ghost" size="icon-compact" className="gearb"
                   data-tip="设置 · Ctrl ,"
                   aria-label="设置"
                   onClick={() => navigate("settings")}
                 >
                   <Icon name="gear" />
-                </button>
+                </TButton>
               </div>
             </div>
           </aside>
@@ -3666,14 +3667,14 @@ export default function App() {
               </div>
               <div className="tools">
                 {returnDraftTask && (
-                  <button
+                  <TButton
                     type="button"
-                    className="btn ghost return-draft-btn"
+                    variant="ghost" size="compact" className="return-draft-btn"
                     data-tip={`返回「${returnDraftTask.title || "新会话"}」原草稿`}
                     onClick={() => openTask(returnDraftTask.id, "work")}
                   >
                     返回原草稿
-                  </button>
+                  </TButton>
                 )}
                 {isExistingConversation && task && (
                   <span className="hacts">
@@ -3698,27 +3699,27 @@ export default function App() {
                     >
                       <Icon name="code" />
                     </button>
-                    <button
+                    <TButton
                       type="button"
-                      className="ib task-options"
+                      variant="ghost" size="icon-compact" className="task-options"
                       aria-label="会话选项"
                       data-tip="会话选项"
                       onClick={(event) => taskMenu(event.currentTarget, task)}
                     >
                       <Icon name="more" />
-                    </button>
+                    </TButton>
                     <span className="hsep" aria-hidden="true" />
                   </span>
                 )}
-                <button
+                <TButton
                   type="button"
-                  className="ib hsearch"
+                  variant="ghost" size="icon-compact" className="hsearch"
                   data-tip="全局搜索 · Ctrl K"
                   aria-label="全局搜索"
                   onClick={() => setPaletteOpen(true)}
                 >
                   <Icon name="search" />
-                </button>
+                </TButton>
                 {totals.count > 0 && (view === "work" || view === "review") && (
                   <button
                     type="button"
@@ -3747,16 +3748,16 @@ export default function App() {
                 </button>
                 {(view === "work" || view === "review") &&
                   !showInspectorHere && (
-                    <button
+                    <TButton
                       type="button"
-                      className="ib rp-toggle"
+                      variant="ghost" size="icon-compact" className="rp-toggle"
                       data-tip="右侧面板 · Ctrl Alt B"
                       aria-label="打开右侧面板"
                       aria-expanded={false}
                       onClick={toggleRightPanel}
                     >
                       <Icon name="insp" />
-                    </button>
+                    </TButton>
                   )}
               </div>
             </header>

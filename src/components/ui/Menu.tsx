@@ -199,13 +199,18 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
   return (
     <div
       ref={ref}
-      className={`pop show${modelPicker || permissionPicker || picker ? '' : ' pop-tahoe'}`}
+      className="pop show pop-tahoe"
       data-placement={pos.placement}
       role={modelPicker || permissionPicker ? 'dialog' : 'menu'}
       aria-label={modelPicker ? '选择模型' : permissionPicker ? '访问权限' : undefined}
       style={{ left: pos.left, top: pos.top, '--pop-room': pos.maxHeight === undefined ? undefined : `${pos.maxHeight}px` } as CSSProperties}
     >
-      {modelPicker ? <ModelPicker data={modelPicker} choose={chooseRun} onError={onError} /> : permissionPicker ? <PermissionPicker data={permissionPicker} onError={onError} /> : picker ? <Picker key={picker} entries={entries} choose={choose} onError={onError} /> : (
+      {modelPicker || permissionPicker || picker ? (
+        // Tahoe UI 实验：模型 / 权限 / 搜索选择器也放进 Tahoe 浮层
+        <MenuSurface>
+          {modelPicker ? <ModelPicker data={modelPicker} choose={chooseRun} onError={onError} /> : permissionPicker ? <PermissionPicker data={permissionPicker} onError={onError} /> : <Picker key={picker} entries={entries} choose={choose} onError={onError} />}
+        </MenuSurface>
+      ) : (
         // Tahoe UI 实验：普通菜单用 Tahoe 的浮层与菜单行；模型 / 权限 / 搜索选择器保持原样
         <TahoeIsland>
           <MenuSurface>

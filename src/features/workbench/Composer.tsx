@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -1091,35 +1092,35 @@ export function Composer({
             <div className="queued" key={entry.id}>
               <span className="tag t-queue">排队 {idx + 1}</span>
               {editing?.id===entry.id?<><textarea aria-label="编辑排队消息" value={editing.text} onChange={event=>setEditing({...editing,text:event.target.value})}/>
-                <button className="btn ghost" disabled={!editing.text.trim()} type="button" onClick={async()=>{
+                <TButton variant="ghost" size="compact" disabled={!editing.text.trim()} type="button" onClick={async()=>{
                   try{await wb.editTask(task.id,{kind:"update_queued",entry:{...entry,prompt:editing.text}});setEditing(null)}
                   catch(error){wb.reportError(error)}
-                }}>保存</button>
-                <button className="btn ghost" type="button" onClick={()=>setEditing(null)}>取消</button>
+                }}>保存</TButton>
+                <TButton variant="ghost" size="compact" type="button" onClick={()=>setEditing(null)}>取消</TButton>
               </>:<span className="qt">{entry.prompt}</span>}
-              <button type="button" className="ib" aria-label="复制排队消息" data-tip="复制排队消息"
+              <TButton type="button" variant="ghost" size="icon-compact" aria-label="复制排队消息" data-tip="复制排队消息"
                 onClick={() => void navigator.clipboard.writeText(entry.prompt).then(() => wb.notify("已复制消息")).catch(wb.reportError)}>
                 <Icon name="copy" />
-              </button>
-              {isTauri()&&task.state==="run"&&nativeSteer&&profile&&model&&<button type="button" disabled={sending||!!editing} className="btn ghost" onClick={async()=>{
+              </TButton>
+              {isTauri()&&task.state==="run"&&nativeSteer&&profile&&model&&<TButton type="button" disabled={sending||!!editing} variant="ghost" size="compact" onClick={async()=>{
                 setSending(true);
                 try{
                   await desktop.send({task_id:task.id,profile_id:profile.id,model,effort,mode,dir,prompt:entry.prompt,refs:entry.refs,conflict:null},"promote",entry.id);
                   wb.notify("已改为引导");
                 }catch(error){wb.reportError(error)}finally{setSending(false);void wb.refreshTask(task.id)}
-              }}>改为引导</button>}
-              {idx>0&&<button type="button" className="btn ghost" onClick={()=>void wb.editTask(task.id,{kind:"move_queued",id:entry.id,position:idx-1}).catch(wb.reportError)}>上移</button>}
-              {idx+1<task.queue.length&&<button type="button" className="btn ghost" onClick={()=>void wb.editTask(task.id,{kind:"move_queued",id:entry.id,position:idx+1}).catch(wb.reportError)}>下移</button>}
-              <button
+              }}>改为引导</TButton>}
+              {idx>0&&<TButton type="button" variant="ghost" size="compact" onClick={()=>void wb.editTask(task.id,{kind:"move_queued",id:entry.id,position:idx-1}).catch(wb.reportError)}>上移</TButton>}
+              {idx+1<task.queue.length&&<TButton type="button" variant="ghost" size="compact" onClick={()=>void wb.editTask(task.id,{kind:"move_queued",id:entry.id,position:idx+1}).catch(wb.reportError)}>下移</TButton>}
+              <TButton
                 type="button"
-                className="btn ghost"
+                variant="ghost" size="compact"
                 onClick={() => void recallQueuedEntry(entry)}
               >
                 编辑
-              </button>
-              <button
+              </TButton>
+              <TButton
                 type="button"
-                className="btn ghost"
+                variant="ghost" size="compact"
                 onClick={async () => {
                   try {
                     await wb.editTask(task.id, {
@@ -1132,7 +1133,7 @@ export function Composer({
                 }}
               >
                 撤回
-              </button>
+              </TButton>
             </div>
           ))}
         </div>
@@ -1201,25 +1202,25 @@ export function Composer({
           }
           toolbar={
             <div className="crow wb-crow">
-        <button
+        <TButton
           type="button"
-          className="ib wb-cbtn"
+          variant="ghost" size="icon-compact" className="wb-cbtn"
           aria-label="添加附件或引用"
           data-tip="添加附件、@ 引用或 / 命令"
           onClick={(e) => handleAttachMenu(e.currentTarget)}
         >
           <Icon name="plus" />
-        </button>
-        <button
+        </TButton>
+        <TButton
           type="button"
-          className="ib wb-cbtn"
+          variant="ghost" size="icon-compact" className="wb-cbtn"
           aria-label="添加文件"
           data-tip="添加文件"
           disabled={staging}
           onClick={() => void handlePickFiles()}
         >
           <Icon name="clip" />
-        </button>
+        </TButton>
         {modeLockReason ? (
           <button
             type="button"

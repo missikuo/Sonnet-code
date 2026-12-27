@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { useEffect } from "react";
 import { BrandMark } from "../../components/visual";
 import {
@@ -74,43 +75,43 @@ export function AboutVersion({
   if (supported) {
     if (phase === "available") {
       action = (
-        <button type="button" className="btn pri" onClick={() => void updateAndRestart(busy)}>
+        <TButton type="button" variant="primary" size="compact" onClick={() => void updateAndRestart(busy)}>
           更新并重启
-        </button>
+        </TButton>
       );
     } else if (phase === "ready" && busyCount > 0 && !state.installWhenIdle) {
       action = (
         <>
-          <button type="button" className="btn sec" onClick={() => setInstallWhenIdle(true)}>
+          <TButton type="button" variant="secondary" size="compact" onClick={() => setInstallWhenIdle(true)}>
             任务结束后重启
-          </button>
-          <button type="button" className="btn ghost" onClick={() => void restartNow()}>
+          </TButton>
+          <TButton type="button" variant="ghost" size="compact" onClick={() => void restartNow()}>
             立即重启
-          </button>
+          </TButton>
         </>
       );
     } else if (phase === "ready" && busyCount === 0) {
       action = (
-        <button type="button" className="btn pri" onClick={() => void installUpdate()}>
+        <TButton type="button" variant="primary" size="compact" onClick={() => void installUpdate()}>
           重启以更新
-        </button>
+        </TButton>
       );
     } else if (phase === "error" && state.failedStep !== "check") {
       action = (
-        <button type="button" className="btn sec" onClick={() => void retryUpdate(busy)}>
+        <TButton type="button" variant="secondary" size="compact" onClick={() => void retryUpdate(busy)}>
           重试
-        </button>
+        </TButton>
       );
     } else if (phase !== "ready") {
       action = (
-        <button
+        <TButton
           type="button"
-          className="btn sec"
+          variant="secondary" size="compact"
           disabled={phase === "checking" || phase === "downloading" || phase === "installing"}
           onClick={() => void checkForUpdate()}
         >
           检查更新
-        </button>
+        </TButton>
       );
     }
   }
