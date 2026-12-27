@@ -934,7 +934,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
 
       <div className="pbar upbar">
         <TabList className="ptabs edge-fade" label="用量页签">
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             role="tab"
             aria-selected={tab === "tokens"}
@@ -946,8 +946,8 @@ export function UsageView(props: UsageViewProps): JSX.Element {
             }}
           >
             使用量
-          </button>
-          <button
+          </TButton>
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             role="tab"
             aria-selected={tab === "limits"}
@@ -958,7 +958,7 @@ export function UsageView(props: UsageViewProps): JSX.Element {
             }}
           >
             限制
-          </button>
+          </TButton>
         </TabList>
 
         {tab !== "limits" && (

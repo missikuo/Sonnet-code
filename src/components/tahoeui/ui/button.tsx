@@ -1,4 +1,6 @@
 "use client";
+/* Sonnet 改动（tahoeui update 会覆盖）：data-layout="sonnet" 的按钮只用 Tahoe 的交互层（悬停 / 按下底色、焦点圈、禁用），
+   不套 Tahoe 的尺寸、胶囊圆角和标签包装，排版交给按钮自己的 Sonnet class（会话行、列表行、卡片等）。 */
 import {
   cloneElement,
   forwardRef,
@@ -261,6 +263,32 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       : loading
         ? loadingBgVariants[variant ?? "primary"]
         : bgVariants[variant ?? "primary"];
+
+    const sonnetLayout = (props as { "data-layout"?: string })["data-layout"] === "sonnet";
+    if (sonnetLayout && !asChildElement) {
+      return (
+        <ButtonPrimitive
+          ref={ref as React.Ref<HTMLButtonElement>}
+          className={cn(
+            "group isolate cursor-pointer outline-none disabled:pointer-events-none focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)]",
+            className
+          )}
+          disabled={disabled || loading}
+          style={style}
+          {...omit(props, ["onClick"])}
+          onClick={(event) => onClick?.(event as MouseEvent<HTMLButtonElement>)}
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute inset-px -z-10 rounded-[inherit] transition-[box-shadow,background-color] [transition-duration:180ms,80ms] group-active:[transition-duration:80ms,80ms]",
+              held ? activeBgVariants.ghost : bgVariants.ghost
+            )}
+          />
+          {children}
+        </ButtonPrimitive>
+      );
+    }
 
     const internals = (
       <>

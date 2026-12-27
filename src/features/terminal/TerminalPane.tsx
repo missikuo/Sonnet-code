@@ -1,4 +1,4 @@
-import { TButton } from "../../components/tahoeui/sonnet/controls";
+import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import {quote} from "../../ipc/excerpts";
 import { isTauri } from "@tauri-apps/api/core";
 import {
@@ -874,7 +874,7 @@ function ActiveTerminal(props: ViewProps & TerminalExtras): JSX.Element {
           <pre ref={fallbackOutRef}>{fallbackLines.join("\n")}</pre>
           <div className="ttyrow">
             <em>{promptLabel}</em>
-            <input
+            <TInput
               value={fallbackInput}
               spellCheck={false}
               autoComplete="off"

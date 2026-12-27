@@ -155,9 +155,9 @@ export function AccountConnection({ profile, status, onClose, onStatusChange }: 
               <Icon name="external" size={12} />
               {prompt.opened ? "重新打开" : "在浏览器中打开"}
             </TButton>
-            <button type="button" className="set-linkish" onClick={copy}>
+            <TButton variant="ghost" size="compact" data-layout="sonnet" type="button" className="set-linkish" onClick={copy}>
               {copied ? "已复制授权地址" : "复制授权地址"}
-            </button>
+            </TButton>
           </div>
           <p className="hint">
             {prompt.needs_code

@@ -1,4 +1,4 @@
-import { TButton } from "../../components/tahoeui/sonnet/controls";
+import { TButton, TTextarea } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -1091,7 +1091,7 @@ export function Composer({
           {task.queue.map((entry, idx) => (
             <div className="queued" key={entry.id}>
               <span className="tag t-queue">排队 {idx + 1}</span>
-              {editing?.id===entry.id?<><textarea aria-label="编辑排队消息" value={editing.text} onChange={event=>setEditing({...editing,text:event.target.value})}/>
+              {editing?.id===entry.id?<><TTextarea aria-label="编辑排队消息" value={editing.text} onChange={event=>setEditing({...editing,text:event.target.value})}/>
                 <TButton variant="ghost" size="compact" disabled={!editing.text.trim()} type="button" onClick={async()=>{
                   try{await wb.editTask(task.id,{kind:"update_queued",entry:{...entry,prompt:editing.text}});setEditing(null)}
                   catch(error){wb.reportError(error)}
@@ -1188,13 +1188,13 @@ export function Composer({
             >
               <Icon name={r.kind === "note" ? "note" : "clip"} />
               <span>{refLabel(r, wb.workspace)}</span>
-              <button
+              <TButton variant="ghost" size="compact"
                 type="button"
                 aria-label="移除引用"
                 onClick={() => removeRef(i)}
               >
                 <Icon name="x" />
-              </button>
+              </TButton>
             </span>
           ))}
         </div>
@@ -1222,7 +1222,7 @@ export function Composer({
           <Icon name="clip" />
         </TButton>
         {modeLockReason ? (
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             className={`wb-pill wb-perm locked m-${mode}`}
             data-tip={modeLockReason}
@@ -1232,9 +1232,9 @@ export function Composer({
           >
             <Icon name={MODE_ICON[mode]} size={13} />
             <span>{APPROVAL_MODE_META[mode].label}</span>
-          </button>
+          </TButton>
         ) : (
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             className={`wb-pill wb-perm m-${mode}`}
             data-tip={`${APPROVAL_MODE_META[mode].desc} · Shift Tab 切换`}
@@ -1245,10 +1245,10 @@ export function Composer({
             <Icon name={MODE_ICON[mode]} size={13} />
             <span>{APPROVAL_MODE_META[mode].label}</span>
             <Icon name="down" className="wb-nopts-dd" />
-          </button>
+          </TButton>
         )}
         <span className="sp" />
-        <button
+        <TButton variant="ghost" size="compact" data-layout="sonnet"
           type="button"
           className="wb-pill wb-model"
           disabled={isRunning}
@@ -1278,7 +1278,7 @@ export function Composer({
             ) : null}
           </span>
           <Icon name="down" className="wb-nopts-dd" />
-        </button>
+        </TButton>
             </div>
           }
         />

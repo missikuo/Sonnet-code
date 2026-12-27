@@ -1,4 +1,4 @@
-import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
+import { TButton, TInput, TTextarea } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { Icon, Loader } from "../../components/visual";
@@ -247,7 +247,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
         />
-        <textarea
+        <TTextarea
           className="tarea sm"
           rows={4}
           placeholder="描述改动与验证方式…"
@@ -421,7 +421,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
 
             <div className="wb-pr-section">
               <div className="wb-pr-sec-head">添加评论</div>
-              <textarea
+              <TTextarea
                 className="tarea sm"
                 rows={2}
                 placeholder="输入评论…"
@@ -453,7 +453,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
       <div className="wb-pr-toolbar">
         <Segmented label="PR 状态筛选" className="wb-pr-seg">
           {STATE_OPTIONS.map((opt) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={opt.key}
               type="button"
               role="radio"
@@ -462,7 +462,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
               onClick={() => setFilter(opt.key)}
             >
               {opt.label}
-            </button>
+            </TButton>
           ))}
         </Segmented>
         <span className="sp" />
@@ -517,7 +517,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
       ) : (
         <div className="list wb-pr-list">
           {prs.map((pr) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={pr.number}
               type="button"
               className="wb-li-btn wb-pr-item"
@@ -536,7 +536,7 @@ export function PrPanel({ wb, task }: PrPanelProps) {
                   {pr.base_ref_name}
                 </div>
               </div>
-            </button>
+            </TButton>
           ))}
         </div>
       )}

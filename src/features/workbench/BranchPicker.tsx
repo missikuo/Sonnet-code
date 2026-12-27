@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { Icon } from "../../components/visual";
@@ -151,7 +152,7 @@ export function BranchPicker({
     ? `基于 ${base ? shortRef(base) : "HEAD"}`
     : local || task.branch || "当前分支";
   return (
-    <button
+    <TButton variant="ghost" size="compact" data-layout="sonnet"
       type="button"
       className="branch-picker"
       disabled={busy || disabled}
@@ -162,6 +163,6 @@ export function BranchPicker({
       <Icon name="branch" size={13} />
       <span>{label}</span>
       <Icon name="down" size={11} />
-    </button>
+    </TButton>
   );
 }

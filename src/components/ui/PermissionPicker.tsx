@@ -1,3 +1,4 @@
+import { TButton } from "../tahoeui/sonnet/controls";
 import { useEffect, useRef, useState } from "react";
 import type { ApprovalMode } from "../../ipc";
 import { Icon, type IconName } from "../visual";
@@ -71,7 +72,7 @@ export function PermissionPicker({ data, onError }: { data: PermissionPickerData
       <div className="pp-head">访问权限</div>
       <Segmented label="访问权限" className="pp-seg" slide>
         {data.levels.map((level) => (
-          <button
+          <TButton variant="ghost" size="compact"
             key={level.value}
             type="button"
             role="radio"
@@ -92,7 +93,7 @@ export function PermissionPicker({ data, onError }: { data: PermissionPickerData
           >
             {/* Tahoe 页签只显示文字：档位名代替原来的图标 */}
             {level.label}
-          </button>
+          </TButton>
         ))}
       </Segmented>
       <div className="pp-desc" aria-live="polite" data-warning={(!planShown && !reason && shown?.warning) || undefined}>

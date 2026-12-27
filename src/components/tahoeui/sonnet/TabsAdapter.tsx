@@ -116,7 +116,8 @@ export function TahoeNavList({ label, children }: { label: string; children: Rea
             size="compact"
             active={entry.selected}
             disabled={entry.disabled}
-            className={cn("w-full justify-start", entry.selected && "text-foreground")}
+            data-layout="sonnet"
+            className={cn("flex h-7 w-full items-center rounded-lg px-2.5 text-left text-body", entry.selected ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
             onClick={() => entry.run()}
             {...(entry.passthrough as object)}
           >

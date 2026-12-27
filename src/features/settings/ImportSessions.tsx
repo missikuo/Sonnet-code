@@ -262,7 +262,7 @@ export function ImportSessions({ props, onBack }: { props: ViewProps; onBack: ()
             </Checkbox>
             <Segmented label="按来源筛选">
               {(["all", "codex", "pi"] as const).map((value) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={value}
                   type="button"
                   role="radio"
@@ -271,7 +271,7 @@ export function ImportSessions({ props, onBack }: { props: ViewProps; onBack: ()
                   onClick={() => setSource(value)}
                 >
                   {value === "all" ? `全部 ${sessions.length}` : `${providerNames[value]} ${providerCount(value)}`}
-                </button>
+                </TButton>
               ))}
             </Segmented>
             <span className="sp" />

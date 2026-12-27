@@ -1,4 +1,5 @@
-import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
+import { ChoiceList } from "../../components/tahoeui/sonnet/ChoiceList";
+import { TButton, TInput, TTextarea } from "../../components/tahoeui/sonnet/controls";
 import {quote} from "../../ipc/excerpts";
 import { TabList, useSmoothStream } from "../../components/ui";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -151,7 +152,7 @@ function UserInputForm({
       {questions.length > 1 && (
         <TabList className="wb-qtabs edge-fade" label="问题">
           {questions.map((question, qi) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={question.id}
               type="button"
               role="tab"
@@ -162,31 +163,20 @@ function UserInputForm({
             >
               Q{qi + 1}
               {answers[question.id].length > 0 && <Icon name="check" size={10} />}
-            </button>
+            </TButton>
           ))}
         </TabList>
       )}
       {current && (
         <fieldset key={current.id} className="wb-qbody" disabled={submitting}>
           <legend className="wb-qtitle">{current.question}</legend>
-          {current.options.map((option, oi) => {
-            const selected = (choices[current.id] ?? []).includes(option.label);
-            return (
-              <label key={option.label} className={`wb-qopt ${selected ? "on" : ""}`.trim()}>
-                <input
-                  name={current.id}
-                  type={current.multiple ? "checkbox" : "radio"}
-                  checked={selected}
-                  onChange={(event) => pick(current, option.label, event.target.checked)}
-                />
-                <span className="wb-qnum">{oi < 9 ? oi + 1 : "·"}</span>
-                <span className="wb-qlabel">
-                  {option.label}
-                  {option.description && <small>{option.description}</small>}
-                </span>
-              </label>
-            );
-          })}
+          <ChoiceList
+            label={current.question}
+            multiple={current.multiple}
+            options={current.options}
+            selected={choices[current.id] ?? []}
+            onPick={(option, checked) => pick(current, option, checked)}
+          />
           <div className="wb-qother">
             {current.accepts_text ? (
               <TInput
@@ -342,7 +332,7 @@ function StepGroup({ turn, running, label }: { turn: Turn; running: boolean; lab
   const count = turn.steps.length;
   return (
     <div className={`wb-act ${open ? "open" : ""} ${running ? "running" : ""}`.trim()}>
-      <button
+      <TButton variant="ghost" size="compact" data-layout="sonnet"
         type="button"
         className="wb-act-head"
         aria-expanded={open}
@@ -351,7 +341,7 @@ function StepGroup({ turn, running, label }: { turn: Turn; running: boolean; lab
         <Icon name="term" size={13} />
         <span>{label ?? `查看 ${count} 个步骤`}</span>
         <Icon name="down" size={12} className="wb-act-chev" />
-      </button>
+      </TButton>
       {open && (
         <div className="wb-act-body">
           {/* Tahoe UI 实验：每个工具步骤用 Tahoe 的 ToolCall 行（运行中一盏光、完成打勾、可展开看输入 / 输出） */}
@@ -518,7 +508,7 @@ export function TurnItem({
           </div>
         )}
         {revision !== null && canRollback ? (
-          <textarea autoFocus aria-label="编辑消息" value={revision} disabled={revising}
+          <TTextarea autoFocus aria-label="编辑消息" value={revision} disabled={revising}
             onChange={event => setRevision(event.target.value)}
             onKeyDown={event => {
               if (event.nativeEvent.isComposing) return;
@@ -558,7 +548,7 @@ export function TurnItem({
       </div>
 
       {workHeader && (
-        <button
+        <TButton variant="ghost" size="compact" data-layout="sonnet"
           type="button"
           className={`wb-worked ${workOpen ? "open" : ""}`.trim()}
           aria-expanded={hasWork ? workOpen : undefined}
@@ -568,7 +558,7 @@ export function TurnItem({
         >
           <span>{finishedElapsed > 0 ? `工作了 ${fmtDuration(finishedElapsed)}` : "工作过程"}</span>
           {hasWork && <Icon name="chev" size={12} className="wb-worked-chev" />}
-        </button>
+        </TButton>
       )}
       {workHeader && workOpen && workSummary && turn.steps.length === 0 && (
         <div className="wb-worked-sum">{workSummary}</div>
@@ -766,7 +756,7 @@ export function TurnItem({
           </TButton>
           {turn.reply && feedbackAvailable() && (
             <>
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 className={`ib wb-fb ${feedback === "up" ? "on" : ""}`.trim()}
                 aria-label="有帮助"
@@ -775,8 +765,8 @@ export function TurnItem({
                 onClick={() => handleFeedback("up")}
               >
                 <Icon name="thumbup" />
-              </button>
-              <button
+              </TButton>
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 className={`ib wb-fb ${feedback === "down" ? "on" : ""}`.trim()}
                 aria-label="没帮助"
@@ -785,7 +775,7 @@ export function TurnItem({
                 onClick={() => handleFeedback("down")}
               >
                 <Icon name="thumbdown" />
-              </button>
+              </TButton>
             </>
           )}
           {task.kind === "root" && wb.createChildTask && turn.reply && (

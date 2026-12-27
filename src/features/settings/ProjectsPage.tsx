@@ -309,7 +309,7 @@ export function ProjectsPage({
             const running = ws.tasks.filter(live).length;
             return (
               <div key={ws.id} className="scrow set-proj-row">
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   type="button"
                   className="set-proj-main"
                   aria-label={`${ws.name} 项目设置`}
@@ -338,7 +338,7 @@ export function ProjectsPage({
                     <span className="set-proj-count">{ws.tasks.length} 个会话</span>
                     <Icon name="chev" size={13} />
                   </span>
-                </button>
+                </TButton>
                 <TButton
                   type="button"
                   variant="ghost" size="icon-compact" className="set-proj-more"
@@ -640,13 +640,13 @@ function ProjectDetail({
               {config.env_keys.map((key) => (
                 <span key={key} className="set-tag mono">
                   <span>{key}</span>
-                  <button
+                  <TButton variant="ghost" size="compact"
                     type="button"
                     aria-label={`删除环境变量 ${key}`}
                     onClick={() => save({ remove_env_keys: [key] }, `删除环境变量 ${key}`)}
                   >
                     <Icon name="x" size={10} />
-                  </button>
+                  </TButton>
                 </span>
               ))}
             </div>

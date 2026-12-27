@@ -304,14 +304,14 @@ export function DetailsCard({
         <span className="t3l">项目脚本</span>
         <span className="t3chips">
           {detectedScripts.slice(0, 6).map((item) => (
-            <button
+            <TButton variant="ghost" size="compact"
               key={item.id}
               type="button"
               data-tip={`${item.command} (${item.source})`}
               onClick={() => wb.showTerminal(true, "dev", item.command)}
             >
               {item.label}
-            </button>
+            </TButton>
           ))}
         </span>
       </div>,
@@ -373,18 +373,18 @@ export function DetailsCard({
         <Icon name="commit" />
         <span className="t3l">Git 操作</span>
         <span className="t3chips">
-          <button type="button" onClick={() => wb.showInspector("changes")}>
+          <TButton variant="ghost" size="compact" type="button" onClick={() => wb.showInspector("changes")}>
             提交
-          </button>
-          <button type="button" onClick={() => wb.showInspector("history")}>
+          </TButton>
+          <TButton variant="ghost" size="compact" type="button" onClick={() => wb.showInspector("history")}>
             历史
-          </button>
-          <button
+          </TButton>
+          <TButton variant="ghost" size="compact"
             type="button"
             onClick={() => wb.showInspector("checkpoints")}
           >
             转折点
-          </button>
+          </TButton>
         </span>
       </div>,
     );

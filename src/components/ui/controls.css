@@ -923,11 +923,11 @@ span.mid-trunc {
 }
 
 /* Tahoe Button 把子元素当一段文字放进块级标签里；Sonnet 的按钮常是「图标 + 文字」，让图标随文字排在一行 */
-[data-slot='button'] svg.i {
+[data-slot='button']:not([data-layout]) svg.i {
   display: inline-block;
   vertical-align: -0.15em;
 }
-[data-slot='button'] svg.i + * {
+[data-slot='button']:not([data-layout]) svg.i + * {
   margin-left: 0.35em;
 }
 
@@ -938,4 +938,11 @@ span.mid-trunc {
   box-shadow: none;
   padding: 0;
   border-radius: 0;
+}
+
+/* 自带布局的 Sonnet 按钮（会话行、列表行、卡片、导航项……）用 Tahoe Button 的交互层（data-layout="sonnet"，见 tahoeui/ui/button.tsx）：
+   悬停 / 按下底色和焦点圈是 Tahoe 的，排版按按钮自己的 class。底色层需要一个定位祖先：class 没指定定位时用 relative。 */
+:where([data-slot='button'][data-layout='sonnet']),
+:where([data-layout='sonnet']) {
+  position: relative;
 }

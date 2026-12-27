@@ -504,7 +504,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
 
     return (
       <article key={task.id} className="item">
-        <button
+        <TButton variant="ghost" size="compact" data-layout="sonnet"
           type="button"
           className="board-card-main"
           onClick={() => openTask(task.id, "work")}
@@ -535,7 +535,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
           </div>
 
           <div className="it3">{promptSnippet}</div>
-        </button>
+        </TButton>
 
         <div className="it4 board-item-actions">
           <div className="board-meta-group">
@@ -724,7 +724,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
               { value: "ask", label: "待回答和授权" },
             ] as const
           ).map((option) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={option.value}
               type="button"
               role="tab"
@@ -734,7 +734,7 @@ export function BoardView(props: BoardViewProps): JSX.Element {
             >
               {option.label}
               {option.value === "ask" && counts.ask > 0 && <em>{counts.ask}</em>}
-            </button>
+            </TButton>
           ))}
         </TabList>
         {archivedCount > 0 && filter === "all" && (

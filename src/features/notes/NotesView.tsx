@@ -1,4 +1,4 @@
-import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
+import { TButton, TInput, TTextarea } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TabList, Segmented, hasOpenOverlay } from "../../components/ui";
 import { Icon, Loader } from "../../components/visual";
@@ -301,7 +301,7 @@ export function NotesView(props: ViewProps) {
       {header}
       <div className="pbar">
         <TabList className="ptabs edge-fade" label="笔记范围">
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             role="tab"
             aria-selected={!recentOnly}
@@ -309,8 +309,8 @@ export function NotesView(props: ViewProps) {
             onClick={() => setRecentOnly(false)}
           >
             全部 <em>{notes.length}</em>
-          </button>
-          <button
+          </TButton>
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             role="tab"
             aria-selected={recentOnly}
@@ -318,7 +318,7 @@ export function NotesView(props: ViewProps) {
             onClick={() => setRecentOnly(true)}
           >
             最近 7 天 <em>{recentCount}</em>
-          </button>
+          </TButton>
         </TabList>
       </div>
       <div className="list rowl">
@@ -328,7 +328,7 @@ export function NotesView(props: ViewProps) {
             <label htmlFor="notes-search-input" className="notes-sr-only">
               搜索笔记
             </label>
-            <input
+            <TInput
               id="notes-search-input"
               type="search"
               placeholder="搜索标题或正文…"
@@ -365,7 +365,7 @@ export function NotesView(props: ViewProps) {
             const isSelected = edit.mode !== "new" && activeNote?.id === note.id;
             const preview = notePreview(note.body_md);
             return (
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 key={note.id}
                 type="button"
                 className={`notes-row ${isSelected ? "act" : ""}`}
@@ -381,7 +381,7 @@ export function NotesView(props: ViewProps) {
                   </div>
                   <div className="prow-sub">{preview}</div>
                 </div>
-              </button>
+              </TButton>
             );
           })
         )}
@@ -406,7 +406,7 @@ export function NotesView(props: ViewProps) {
               }
             />
             <Segmented label="编辑模式">
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 role="radio"
                 aria-checked={editorTab === "write"}
@@ -414,8 +414,8 @@ export function NotesView(props: ViewProps) {
                 onClick={() => setEditorTab("write")}
               >
                 编辑
-              </button>
-              <button
+              </TButton>
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 role="radio"
                 aria-checked={editorTab === "split"}
@@ -423,8 +423,8 @@ export function NotesView(props: ViewProps) {
                 onClick={() => setEditorTab("split")}
               >
                 分栏
-              </button>
-              <button
+              </TButton>
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 role="radio"
                 aria-checked={editorTab === "preview"}
@@ -432,7 +432,7 @@ export function NotesView(props: ViewProps) {
                 onClick={() => setEditorTab("preview")}
               >
                 预览
-              </button>
+              </TButton>
             </Segmented>
           </div>
 
@@ -441,7 +441,7 @@ export function NotesView(props: ViewProps) {
           </label>
 
           {editorTab === "write" && (
-            <textarea
+            <TTextarea
               className="tarea"
               id="nbody"
               placeholder="输入 Markdown 内容…"
@@ -466,7 +466,7 @@ export function NotesView(props: ViewProps) {
 
           {editorTab === "split" && (
             <div className="notes-split-body">
-              <textarea
+              <TTextarea
                 className="tarea"
                 id="nbody"
                 placeholder="输入 Markdown 内容…"

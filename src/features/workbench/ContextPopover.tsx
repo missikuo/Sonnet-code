@@ -130,7 +130,7 @@ export function ContextButton({ wb, task, contextUsage }: ContextButtonProps) {
 
   return (
     <>
-      <button
+      <TButton variant="ghost" size="compact" data-layout="sonnet"
         ref={triggerRef}
         type="button"
         className={open ? "on" : undefined}
@@ -159,7 +159,7 @@ export function ContextButton({ wb, task, contextUsage }: ContextButtonProps) {
             ? "未知"
             : `${contextUsage.estimated ? "约 " : ""}${contextUsage.percent}%`}
         </span>
-      </button>
+      </TButton>
 
       {open &&
         pos &&

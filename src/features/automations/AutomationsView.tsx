@@ -1,4 +1,4 @@
-import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
+import { TButton, TInput, TTextarea } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
 import { Switch, TabList, Segmented, hasOpenOverlay } from "../../components/ui";
@@ -473,7 +473,7 @@ export function AutomationsView(props: ViewProps) {
               { value: "off", label: "已暂停", count: pausedCount },
             ] as const
           ).map((option) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={option.value}
               type="button"
               role="tab"
@@ -483,7 +483,7 @@ export function AutomationsView(props: ViewProps) {
             >
               {option.label}
               <em>{option.count}</em>
-            </button>
+            </TButton>
           ))}
         </TabList>
         <div className="pchips edge-fade" aria-label="按触发条件筛选">
@@ -519,7 +519,7 @@ export function AutomationsView(props: ViewProps) {
                 role="listitem"
                 className={`auto-row ${isSelected ? "act" : ""}`}
               >
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   type="button"
                   className="auto-row-main"
                   aria-current={isSelected ? "true" : undefined}
@@ -545,7 +545,7 @@ export function AutomationsView(props: ViewProps) {
                       ) : null}
                     </div>
                   </div>
-                </button>
+                </TButton>
                 <Switch
                   checked={item.enabled}
                   label={item.enabled ? `暂停 ${item.title}` : `启用 ${item.title}`}
@@ -589,7 +589,7 @@ export function AutomationsView(props: ViewProps) {
             <dd>
               <Segmented label="触发条件" className="auto-seg-wrap">
                 {TRIGGER_OPTIONS.map((option) => (
-                  <button
+                  <TButton variant="ghost" size="compact" data-layout="sonnet"
                     key={option.value}
                     type="button"
                     role="radio"
@@ -602,7 +602,7 @@ export function AutomationsView(props: ViewProps) {
                     }
                   >
                     {option.label}
-                  </button>
+                  </TButton>
                 ))}
               </Segmented>
             </dd>
@@ -642,7 +642,7 @@ export function AutomationsView(props: ViewProps) {
             <dd>
               <Segmented label="审批模式" className="auto-seg-wrap">
                 {MODE_OPTIONS.map((option) => (
-                  <button
+                  <TButton variant="ghost" size="compact" data-layout="sonnet"
                     key={option.value}
                     type="button"
                     role="radio"
@@ -655,7 +655,7 @@ export function AutomationsView(props: ViewProps) {
                     }
                   >
                     {option.label}
-                  </button>
+                  </TButton>
                 ))}
               </Segmented>
               {form.mode === "FullAccess" && (
@@ -668,7 +668,7 @@ export function AutomationsView(props: ViewProps) {
               </label>
             </dt>
             <dd>
-              <textarea
+              <TTextarea
                 className="tarea sm"
                 id="aprompt"
                 aria-invalid={Boolean(formErrors.prompt)}

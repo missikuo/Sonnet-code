@@ -191,7 +191,7 @@ function SegRow<T extends string | number>({
       <div className="scrow-r">
         <Segmented label={title} size="md">
           {options.map((option) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={String(option.value)}
               type="button"
               role="radio"
@@ -200,7 +200,7 @@ function SegRow<T extends string | number>({
               onClick={() => onChange(option.value)}
             >
               {option.label}
-            </button>
+            </TButton>
           ))}
         </Segmented>
       </div>
@@ -537,7 +537,7 @@ export function SettingsView(props: SettingsViewProps) {
                   { value: "parchment", label: "羊皮纸" },
                 ] as const
               ).map((option) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={option.value}
                   type="button"
                   role="radio"
@@ -547,7 +547,7 @@ export function SettingsView(props: SettingsViewProps) {
                 >
                   <PaletteSwatch palette={option.value} />
                   {option.label}
-                </button>
+                </TButton>
               ))}
             </Segmented>
           </div>
@@ -806,7 +806,7 @@ export function SettingsView(props: SettingsViewProps) {
                   { value: "queue", label: "排队" },
                 ] as const
               ).map((option) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={option.value}
                   type="button"
                   role="radio"
@@ -815,7 +815,7 @@ export function SettingsView(props: SettingsViewProps) {
                   onClick={() => void patchPrefs({ send_mode: option.value })}
                 >
                   {option.label}
-                </button>
+                </TButton>
               ))}
             </Segmented>
           </div>
@@ -841,7 +841,7 @@ export function SettingsView(props: SettingsViewProps) {
           <div className="scrow-r">
             <Segmented label="默认审批模式" size="md">
               {APPROVAL_MODE_OPTIONS.map((option) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={option.value}
                   type="button"
                   role="radio"
@@ -850,7 +850,7 @@ export function SettingsView(props: SettingsViewProps) {
                   onClick={() => void patchPrefs({ default_mode: option.value })}
                 >
                   {option.label}
-                </button>
+                </TButton>
               ))}
             </Segmented>
           </div>
@@ -867,7 +867,7 @@ export function SettingsView(props: SettingsViewProps) {
           <div className="scrow-r">
             <Segmented label="自动压缩" size="md">
               {[0, 70, 85, 95].map((percent) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={percent}
                   type="button"
                   role="radio"
@@ -876,7 +876,7 @@ export function SettingsView(props: SettingsViewProps) {
                   onClick={() => void patchPrefs({ compact_percent: percent })}
                 >
                   {percent ? percent + "%" : "关闭"}
-                </button>
+                </TButton>
               ))}
             </Segmented>
           </div>
@@ -1052,10 +1052,10 @@ export function SettingsView(props: SettingsViewProps) {
             </div>
           );
         })}
-        <button type="button" className="set-add-row" onClick={openAddAccount}>
+        <TButton variant="ghost" size="compact" data-layout="sonnet" type="button" className="set-add-row" onClick={openAddAccount}>
           <Icon name="plus" size={13} />
           添加账号
-        </button>
+        </TButton>
       </div>
 
       <div className="inline-acts set-after-card">
@@ -1111,7 +1111,7 @@ export function SettingsView(props: SettingsViewProps) {
           <span className="set-form-label">提供方</span>
           <Segmented label="选择提供方" size="md">
             {(["codex", "antigravity", "pi"] as const).map((provider) => (
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 key={provider}
                 type="button"
                 role="radio"
@@ -1128,7 +1128,7 @@ export function SettingsView(props: SettingsViewProps) {
               >
                 <ProviderLogo provider={provider} size={13} />
                 {providerNames[provider]}
-              </button>
+              </TButton>
             ))}
           </Segmented>
         </div>
@@ -1438,7 +1438,7 @@ export function SettingsView(props: SettingsViewProps) {
           </h2>
           <div className="set-search">
             <Icon name="search" size={13} />
-            <input
+            <TInput
               type="search"
               aria-label="搜索设置"
               placeholder="搜索设置"
@@ -1465,7 +1465,7 @@ export function SettingsView(props: SettingsViewProps) {
                 <div key={group.label} className="set-nav-group">
                   <div className="set-nav-group-label">{group.label}</div>
                   {items.map((item) => (
-                    <button
+                    <TButton variant="ghost" size="compact" data-layout="sonnet"
                       key={item.id}
                       type="button"
                       role="tab"
@@ -1475,7 +1475,7 @@ export function SettingsView(props: SettingsViewProps) {
                     >
                       <SettingsNavIcon name={item.icon} />
                       <span>{item.label}</span>
-                    </button>
+                    </TButton>
                   ))}
                 </div>
               );

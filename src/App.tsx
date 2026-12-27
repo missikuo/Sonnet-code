@@ -1,4 +1,4 @@
-import { TButton } from "./components/tahoeui/sonnet/controls";
+import { TButton, TInput } from "./components/tahoeui/sonnet/controls";
 import { AsciiBackground } from "./components/background/AsciiBackground";
 import { useAsciiBackground, useBackgroundKind } from "./state/asciiBackground";
 import {
@@ -2687,7 +2687,7 @@ export default function App() {
         }}
       >
         {hasChildren && (
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             className={`s-chev${isCollapsed ? " collapsed" : ""}`}
             aria-label={isCollapsed ? "展开子会话" : "收起子会话"}
@@ -2703,7 +2703,7 @@ export default function App() {
             }}
           >
             <Icon name="chev" />
-          </button>
+          </TButton>
         )}
         <span className="lead">{lead}</span>
         {isChild && (
@@ -2714,7 +2714,7 @@ export default function App() {
           </span>
         )}
         {isRenaming ? (
-          <input
+          <TInput
             className="tt-edit"
             aria-label="会话名称"
             defaultValue={item.title || "新会话"}
@@ -2749,7 +2749,7 @@ export default function App() {
         {isPinnedTask(item) && <Icon name="pin" className="pin-ic" />}
         {item.unread && item.state !== "ask" && <span className="udot" />}
         {quickAct && !isRenaming && (
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             className="s-act"
             aria-label={quickAct === "settle" ? "沉淀" : "移回进行中"}
@@ -2767,7 +2767,7 @@ export default function App() {
           >
             <Icon name={quickAct === "settle" ? "check" : "undo"} size={12} />
             <span>{quickAct === "settle" ? "沉淀" : "移回"}</span>
-          </button>
+          </TButton>
         )}
         {meta}
       </div>
@@ -3185,7 +3185,7 @@ export default function App() {
       <div className="cmeta">
         {workspace && (
           <>
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               className="cmeta-ws"
               data-tip="切换项目"
@@ -3193,18 +3193,18 @@ export default function App() {
             >
               <Icon name="folder" size={13} />
               <span>{workspace.name}</span>
-            </button>
+            </TButton>
             <i aria-hidden="true">·</i>
           </>
         )}
-        <button
+        <TButton variant="ghost" size="compact"
           type="button"
           data-tip="查看工作区变更"
           onClick={() => showInspector(showInspectorHere ? null : "changes")}
         >
           <Icon name="layers" size={13} />
           <span>{task.dir === "tree" ? "独立工作树" : "本地"}</span>
-        </button>
+        </TButton>
         <i aria-hidden="true">·</i>
         <BranchPicker key={task.id} wb={viewProps} task={task} />
         {!isNewTask(task) && (
@@ -3291,7 +3291,7 @@ export default function App() {
                   <Icon name="side" />
                 </TButton>
               )}
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 className="n"
                 onClick={(event) => openWorkspaceMenu(event.currentTarget)}
@@ -3301,7 +3301,7 @@ export default function App() {
                 </span>
                 <span>{workspace?.name ?? "选择项目"}</span>
                 <Icon name="down" className="down" />
-              </button>
+              </TButton>
               <span className="sp" />
               <TButton
                 type="button"
@@ -3327,7 +3327,7 @@ export default function App() {
 
             <div className="sbbody">
               <nav className="nav" aria-label="主导航">
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   type="button"
                   className="nav-new"
                   aria-label="新任务"
@@ -3338,8 +3338,8 @@ export default function App() {
                     <Icon name="plus" />
                   </span>
                   <span className="nl">新任务</span>
-                </button>
-                <button
+                </TButton>
+                <TButton variant="ghost" size="compact"
                   type="button"
                   aria-current={view === "inbox" ? "page" : undefined}
                   aria-label="收件箱"
@@ -3352,8 +3352,8 @@ export default function App() {
                   {unreadCount > 0 && (
                     <span className="cnt">{unreadCount}</span>
                   )}
-                </button>
-                <button
+                </TButton>
+                <TButton variant="ghost" size="compact"
                   type="button"
                   aria-current={view === "notes" ? "page" : undefined}
                   aria-label="笔记"
@@ -3364,8 +3364,8 @@ export default function App() {
                   </span>
                   <span className="nl">笔记</span>
                   {notesCount > 0 && <span className="cnt">{notesCount}</span>}
-                </button>
-                <button
+                </TButton>
+                <TButton variant="ghost" size="compact"
                   type="button"
                   aria-current={view === "auto" ? "page" : undefined}
                   aria-label="自动化"
@@ -3376,8 +3376,8 @@ export default function App() {
                   </span>
                   <span className="nl">自动化</span>
                   {autosCount > 0 && <span className="cnt">{autosCount}</span>}
-                </button>
-                <button
+                </TButton>
+                <TButton variant="ghost" size="compact"
                   type="button"
                   aria-current={view === "board" ? "page" : undefined}
                   aria-label="并行看板"
@@ -3390,7 +3390,7 @@ export default function App() {
                   {runningCount > 0 && (
                     <span className="cnt">{runningCount}</span>
                   )}
-                </button>
+                </TButton>
               </nav>
 
               <div
@@ -3465,7 +3465,7 @@ export default function App() {
                   )}
                 </div>
               </div>
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 className="sz-head"
                 aria-expanded={settledOpen}
@@ -3483,14 +3483,14 @@ export default function App() {
                 </span>
                 <span className="sp" />
                 <Icon name="chev" />
-              </button>
+              </TButton>
             </div>
 
             <div className="sfoot-wrap">
               <UpdateNotice busyCount={busyTaskCount} confirm={confirm} />
               <div className="sfoot-bar">
                 <div className="thseg" role="group" aria-label="明暗">
-                  <button
+                  <TButton variant="ghost" size="compact" data-layout="sonnet"
                     type="button"
                     className="tl"
                     aria-label="浅色"
@@ -3499,8 +3499,8 @@ export default function App() {
                     onClick={() => void updatePreferences({ theme: "light" })}
                   >
                     <Icon name="sun" />
-                  </button>
-                  <button
+                  </TButton>
+                  <TButton variant="ghost" size="compact" data-layout="sonnet"
                     type="button"
                     className="td"
                     aria-label="深色"
@@ -3509,9 +3509,9 @@ export default function App() {
                     onClick={() => void updatePreferences({ theme: "dark" })}
                   >
                     <Icon name="moon" />
-                  </button>
+                  </TButton>
                 </div>
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   type="button"
                   className="acct-me"
                   aria-label="切换账号与查看额度"
@@ -3595,7 +3595,7 @@ export default function App() {
                         ? "选择账号"
                         : "添加账号"}
                   </span>
-                </button>
+                </TButton>
                 <TButton
                   type="button"
                   variant="ghost" size="icon-compact" className="gearb"
@@ -3637,13 +3637,13 @@ export default function App() {
                     if (!parent) return null;
                     return (
                       <>
-                        <button
+                        <TButton variant="ghost" size="compact" data-layout="sonnet"
                           type="button"
                           className="crumb-link"
                           onClick={() => openTask(parent.id, "work")}
                         >
                           {parent.title || "新会话"}
-                        </button>
+                        </TButton>
                         <i>/</i>
                       </>
                     );
@@ -3678,7 +3678,7 @@ export default function App() {
                 )}
                 {isExistingConversation && task && (
                   <span className="hacts">
-                    <button
+                    <TButton variant="ghost" size="compact" data-layout="sonnet"
                       type="button"
                       className={`ib ${detailsOpen ? "on" : ""}`.trim()}
                       aria-label="会话详情"
@@ -3688,8 +3688,8 @@ export default function App() {
                       onClick={toggleDetails}
                     >
                       <Icon name="details" />
-                    </button>
-                    <button
+                    </TButton>
+                    <TButton variant="ghost" size="compact" data-layout="sonnet"
                       type="button"
                       className={`ib ${codePath !== null ? "on" : ""}`.trim()}
                       aria-label="代码分栏"
@@ -3698,7 +3698,7 @@ export default function App() {
                       onClick={handleToggleCode}
                     >
                       <Icon name="code" />
-                    </button>
+                    </TButton>
                     <TButton
                       type="button"
                       variant="ghost" size="icon-compact" className="task-options"
@@ -3721,7 +3721,7 @@ export default function App() {
                   <Icon name="search" />
                 </TButton>
                 {totals.count > 0 && (view === "work" || view === "review") && (
-                  <button
+                  <TButton variant="ghost" size="compact" data-layout="sonnet"
                     type="button"
                     className={`chg ${showInspectorHere ? "on" : ""}`.trim()}
                     data-tip="变更栏 · Ctrl Shift B"
@@ -3734,9 +3734,9 @@ export default function App() {
                     <span>变更 {totals.count}</span>
                     {totals.plus > 0 && <span className="add">+{totals.plus}</span>}
                     {totals.minus > 0 && <span className="del">−{totals.minus}</span>}
-                  </button>
+                  </TButton>
                 )}
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   type="button"
                   className={`ib terminal-toggle ${terminalOpen ? "on" : ""}`.trim()}
                   data-tip="终端 · Ctrl `"
@@ -3745,7 +3745,7 @@ export default function App() {
                   onClick={() => setTerminalOpen((v) => !v)}
                 >
                   <Icon name="term" />
-                </button>
+                </TButton>
                 {(view === "work" || view === "review") &&
                   !showInspectorHere && (
                     <TButton

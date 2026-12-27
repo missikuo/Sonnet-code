@@ -1,5 +1,5 @@
 import { TSelect } from "../../components/tahoeui/sonnet/TSelect";
-import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
+import { TButton, TInput, TTextarea } from "../../components/tahoeui/sonnet/controls";
 import {durationMs} from "../../styles/tokens";
 import { MiddleEllipsis, Segmented, hasOpenOverlay } from "../../components/ui";
 import { profileModels } from "../../ipc/accounts";
@@ -210,7 +210,7 @@ function CommentComposer({
         <b>你</b>
         <span>{label}</span>
       </div>
-      <textarea
+      <TTextarea
         ref={ref}
         rows={2}
         value={value}
@@ -995,7 +995,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
     <div className="rv-scope-controls">
       <Segmented label="变更来源">
         {sourceOptions.map((option) => (
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             key={option.key}
             type="button"
             role="radio"
@@ -1006,7 +1006,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             onClick={() => pickSource(option.key)}
           >
             {option.label}
-          </button>
+          </TButton>
         ))}
       </Segmented>
       {isTauri() && (
@@ -1227,7 +1227,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             onChange={(e) => setFileQuery(e.target.value)}
           />
           {!historical && <Segmented label="文件筛选" className="rv-filter-bar">
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               role="radio"
               aria-checked={fileFilter === "all"}
@@ -1235,8 +1235,8 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
               onClick={() => setFileFilter("all")}
             >
               全部
-            </button>
-            <button
+            </TButton>
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               role="radio"
               aria-checked={fileFilter === "unreviewed"}
@@ -1244,8 +1244,8 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
               onClick={() => setFileFilter("unreviewed")}
             >
               未审
-            </button>
-            <button
+            </TButton>
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               role="radio"
               aria-checked={fileFilter === "commented"}
@@ -1253,7 +1253,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
               onClick={() => setFileFilter("commented")}
             >
               有批注
-            </button>
+            </TButton>
           </Segmented>}
         </div>
 
@@ -1289,14 +1289,14 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                   role="listitem"
                   className={`frow ${isActive ? "act" : ""}`}
                 >
-                  {!historical && <button
+                  {!historical && <TButton variant="ghost" size="compact" data-layout="sonnet"
                     type="button"
                     aria-label={file.reviewed ? `取消已审阅 ${name}` : `标记已审阅 ${name}`}
                     aria-pressed={file.reviewed}
                     className={`cb ${file.reviewed ? "on" : ""}`}
                     onClick={() => void setFileReviewed(file, !file.reviewed, false)}
                   />}
-                  <button
+                  <TButton variant="ghost" size="compact" data-layout="sonnet"
                     type="button"
                     className="rv-file-btn"
                     aria-label={`${file.path} ${file.kind} +${file.plus} −${file.minus}${file.comments.length > 0 ? ` ${file.comments.length} 条评论` : ""}`}
@@ -1320,7 +1320,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                       <span className="rv-bad">−{file.minus}</span>
                     </span>
                     <em className={file.kind}>{file.kind}</em>
-                  </button>
+                  </TButton>
                 </div>
               );
             })
@@ -1364,7 +1364,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
             </span>
           ) : null}
           <span className="sp" />
-          {!historical && <button
+          {!historical && <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             className={`rv-stage-btn ${activeSelected ? "on" : ""}`}
             aria-pressed={activeSelected}
@@ -1373,9 +1373,9 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
           >
             <span className={`cb ${activeSelected ? "on" : ""}`} aria-hidden="true" />
             <span>纳入提交</span>
-          </button>}
+          </TButton>}
           <Segmented label="视图切换">
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               role="radio"
               aria-checked={mode === "uni"}
@@ -1383,8 +1383,8 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
               onClick={() => setMode("uni")}
             >
               统一
-            </button>
-            <button
+            </TButton>
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               role="radio"
               aria-checked={mode === "sbs"}
@@ -1392,7 +1392,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
               onClick={() => setMode("sbs")}
             >
               并排
-            </button>
+            </TButton>
           </Segmented>
           <TButton
             type="button"
@@ -1475,7 +1475,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                     <div
                       className={`dline ${entry.kind === "add" ? "add" : entry.kind === "del" ? "del" : ""}`}
                     >
-                      <button
+                      <TButton variant="ghost" size="compact" data-layout="sonnet"
                         type="button"
                         className="rv-ln"
                         data-tip="点击添加行内评论"
@@ -1484,8 +1484,8 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                         onClick={() => openComposer(entry.key, entry)}
                       >
                         {entry.oldLine ?? ""}
-                      </button>
-                      <button
+                      </TButton>
+                      <TButton variant="ghost" size="compact" data-layout="sonnet"
                         type="button"
                         className="rv-ln"
                         data-tip="点击添加行内评论"
@@ -1494,21 +1494,21 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                         onClick={() => openComposer(entry.key, entry)}
                       >
                         {entry.newLine ?? ""}
-                      </button>
+                      </TButton>
                       <b>{sign}</b>
                       <HighlightedCode
                         text={entry.text}
                         filePath={activeFile.path}
                       />
                       {historical && (
-                        <button
+                        <TButton variant="ghost" size="compact" data-layout="sonnet"
                           type="button"
                           className="rv-quote-btn"
                           aria-label={`引用 ${lineLabel(entry)} 到草稿`}
                           onClick={() => void handleQuoteLine(entry)}
                         >
                           引用到草稿
-                        </button>
+                        </TButton>
                       )}
                     </div>
                     {lineComments.map(({ comment, index }) =>
@@ -1593,7 +1593,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                         <div
                           className={`sc ${left.kind === "del" ? "del" : left.kind === "add" ? "add" : ""}`}
                         >
-                          <button
+                          <TButton variant="ghost" size="compact" data-layout="sonnet"
                             type="button"
                             className="rv-ln"
                             data-tip="点击添加行内评论"
@@ -1602,20 +1602,20 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                             onClick={() => openComposer(row.key, left)}
                           >
                             {left.oldLine ?? ""}
-                          </button>
+                          </TButton>
                           <HighlightedCode
                             text={left.text}
                             filePath={activeFile.path}
                           />
                           {historical && (
-                            <button
+                            <TButton variant="ghost" size="compact" data-layout="sonnet"
                               type="button"
                               className="rv-quote-btn"
                               aria-label={`引用 ${lineLabel(left)} 到草稿`}
                               onClick={() => void handleQuoteLine(left)}
                             >
                               引用
-                            </button>
+                            </TButton>
                           )}
                         </div>
                       ) : (
@@ -1628,7 +1628,7 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                         <div
                           className={`sc ${right.kind === "add" ? "add" : right.kind === "del" ? "del" : ""}`}
                         >
-                          <button
+                          <TButton variant="ghost" size="compact" data-layout="sonnet"
                             type="button"
                             className="rv-ln"
                             data-tip="点击添加行内评论"
@@ -1637,20 +1637,20 @@ export function ReviewView(props: ViewProps & ReviewExtras): JSX.Element {
                             onClick={() => openComposer(row.key, right)}
                           >
                             {right.newLine ?? ""}
-                          </button>
+                          </TButton>
                           <HighlightedCode
                             text={right.text}
                             filePath={activeFile.path}
                           />
                           {historical && (
-                            <button
+                            <TButton variant="ghost" size="compact" data-layout="sonnet"
                               type="button"
                               className="rv-quote-btn"
                               aria-label={`引用 ${lineLabel(right)} 到草稿`}
                               onClick={() => void handleQuoteLine(right)}
                             >
                               引用
-                            </button>
+                            </TButton>
                           )}
                         </div>
                       ) : (

@@ -1,4 +1,4 @@
-import { TButton } from "../../components/tahoeui/sonnet/controls";
+import { TButton, TTextarea, TInput } from "../../components/tahoeui/sonnet/controls";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/visual";
@@ -35,7 +35,7 @@ export function SetRow({
         <b className="set-row-title">
           <span>{title}</span>
           {overridden && onReset && (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               className="set-row-reset"
               aria-label={resetLabel}
@@ -43,7 +43,7 @@ export function SetRow({
               onClick={onReset}
             >
               <Icon name="undo" size={12} />
-            </button>
+            </TButton>
           )}
         </b>
         {description && <small>{description}</small>}
@@ -180,7 +180,7 @@ export function CommitInput({
   };
   if (multiline) {
     return (
-      <textarea
+      <TTextarea
         {...shared}
         rows={3}
         onChange={(event) => setDraft(event.target.value)}
@@ -197,7 +197,7 @@ export function CommitInput({
     );
   }
   return (
-    <input
+    <TInput
       {...shared}
       type={type ?? "text"}
       spellCheck={false}
@@ -253,16 +253,16 @@ export function TagInput({
       {tags.map((tag) => (
         <span key={tag} className={`set-tag${mono ? " mono" : ""}`}>
           <span>{tag}</span>
-          <button
+          <TButton variant="ghost" size="compact"
             type="button"
             aria-label={`移除 ${tag}`}
             onClick={() => onChange(tags.filter((t) => t !== tag))}
           >
             <Icon name="x" size={10} />
-          </button>
+          </TButton>
         </span>
       ))}
-      <input
+      <TInput
         ref={inputRef}
         aria-label={label}
         placeholder={tags.length === 0 ? placeholder : ""}

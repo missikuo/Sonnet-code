@@ -361,7 +361,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             <p>控制 Agent 执行命令与修改文件前的确认策略，可在输入框随时切换。</p>
             <Segmented label="默认审批方式">
               {MODE_OPTIONS.map((option) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={option.value}
                   type="button"
                   role="radio"
@@ -370,7 +370,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   onClick={() => void handleSelectMode(option.value)}
                 >
                   {option.label}
-                </button>
+                </TButton>
               ))}
             </Segmented>
             {preferences.default_mode === "FullAccess" && (
@@ -411,7 +411,7 @@ export function OnboardingView(props: OnboardingViewProps) {
         </div>
         <div className="px-showcase" role="group" aria-label="切换预览动效">
           {SHOWCASE_KINDS.map((kind) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={kind}
               type="button"
               className={`px-sc-item${previewKind === kind ? " act" : ""}`}
@@ -420,7 +420,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             >
               <Loader kind={kind} size={22} />
               <span>{LOADER_META[kind].name}</span>
-            </button>
+            </TButton>
           ))}
         </div>
       </aside>

@@ -1,4 +1,4 @@
-import { TButton } from "../../components/tahoeui/sonnet/controls";
+import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import { MiddleEllipsis, Segmented } from "../../components/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -139,7 +139,7 @@ export function FilesDrawer({
       const isActive = !entry.is_dir && entry.path === activePath;
       return (
         <div key={entry.path}>
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             className={`wb-ft-row ${isActive ? "act" : ""}`.trim()}
             style={{ paddingLeft: `calc(var(--space-3) + ${depth} * var(--space-4))` }}
@@ -158,7 +158,7 @@ export function FilesDrawer({
               <Icon name="file" size={12} className="wb-ft-ic" />
             )}
             <span className="wb-t3-trunc">{entry.name}</span>
-          </button>
+          </TButton>
           {entry.is_dir && isOpen && renderDir(entry.path, depth + 1)}
         </div>
       );
@@ -171,7 +171,7 @@ export function FilesDrawer({
     <div className="wb-ft-drawer" role="region" aria-label="文件浏览与内容搜索">
       <div className="wb-ft-head">
         <Segmented label="文件面板模式">
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             role="radio"
             aria-checked={mode === "tree"}
@@ -179,8 +179,8 @@ export function FilesDrawer({
             onClick={() => setMode("tree")}
           >
             目录
-          </button>
-          <button
+          </TButton>
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             role="radio"
             aria-checked={mode === "search"}
@@ -188,7 +188,7 @@ export function FilesDrawer({
             onClick={() => setMode("search")}
           >
             搜索
-          </button>
+          </TButton>
         </Segmented>
         {mode === "tree" && tauri && (
           <TButton
@@ -210,7 +210,7 @@ export function FilesDrawer({
               <div className="wb-ft-note">浏览器预览暂无可列出的文件</div>
             ) : (
               previewFiles.map((path) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={path}
                   type="button"
                   className={`wb-ft-row ${path === activePath ? "act" : ""}`.trim()}
@@ -218,7 +218,7 @@ export function FilesDrawer({
                 >
                   <Icon name="file" size={12} className="wb-ft-ic" />
                   <MiddleEllipsis className="wb-t3-trunc" text={path} />
-                </button>
+                </TButton>
               ))
             )
           ) : dirError ? (
@@ -235,7 +235,7 @@ export function FilesDrawer({
             ) : (
               <Icon name="search" size={12} />
             )}
-            <input
+            <TInput
               placeholder="搜索文件内容（≥2 字）"
               aria-label="搜索文件内容"
               spellCheck={false}
@@ -254,7 +254,7 @@ export function FilesDrawer({
               <div className="wb-ft-note">没有匹配的内容</div>
             ) : (
               matches.map((m, idx) => (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={`${m.path}:${m.line}:${idx}`}
                   type="button"
                   className="wb-ft-match"
@@ -265,7 +265,7 @@ export function FilesDrawer({
                     <em className="mono">:{m.line}</em>
                   </div>
                   <div className="wb-ft-match-text">{m.text}</div>
-                </button>
+                </TButton>
               ))
             )}
           </div>

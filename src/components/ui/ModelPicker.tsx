@@ -1,3 +1,4 @@
+import { TInput, TButton } from "../tahoeui/sonnet/controls";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Icon } from "../visual";
 import { Segmented } from "./Segmented";
@@ -250,7 +251,7 @@ export function ModelPicker({
         <span className="mp-logo">
           <Icon name="search" size={14} />
         </span>
-        <input
+        <TInput
           ref={search}
           type="search"
           placeholder={data.placeholder}
@@ -314,7 +315,7 @@ export function ModelPicker({
             ) : effortValue === null ? (
               <span className="mp-effort-default">默认</span>
             ) : selected.allowDefault ? (
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 className="mp-effort-reset"
                 data-tip="使用 CLI / 模型默认力度"
@@ -324,12 +325,12 @@ export function ModelPicker({
                 }}
               >
                 恢复默认
-              </button>
+              </TButton>
             ) : null}
           </div>
           {fixedEffort ? null : <Segmented label="推理强度" className="mp-seg" slide>
             {selected.efforts.map((option) => (
-              <button
+              <TButton variant="ghost" size="compact"
                 key={option.value}
                 type="button"
                 role="radio"
@@ -343,17 +344,17 @@ export function ModelPicker({
                 }}
               >
                 {option.label}
-              </button>
+              </TButton>
             ))}
           </Segmented>}
         </div>
       ) : null}
-      <button type="button" className="mp-manage" onClick={() => choose(data.manage)}>
+      <TButton variant="ghost" size="compact" data-layout="sonnet" type="button" className="mp-manage" onClick={() => choose(data.manage)}>
         <span className="mp-logo">
           <Icon name="gear" size={14} />
         </span>
         <span>{data.manageLabel}</span>
-      </button>
+      </TButton>
     </div>
   );
 }

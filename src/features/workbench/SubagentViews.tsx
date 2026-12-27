@@ -243,19 +243,19 @@ export function SubagentActivity({ wb, parent }: { wb: WorkbenchProps; parent: T
     }
   };
   const stopButton = (
-    <button type="button" className="wb-bgw-btn" disabled={stopping} onClick={() => void stopAll()}>
+    <TButton variant="ghost" size="compact" data-layout="sonnet" type="button" className="wb-bgw-btn" disabled={stopping} onClick={() => void stopAll()}>
       {stopping ? "正在停止…" : "停止"}
-    </button>
+    </TButton>
   );
   const toggle = (row: "user" | "background") => (
-    <button
+    <TButton variant="ghost" size="compact" data-layout="sonnet"
       type="button"
       className="wb-bgw-btn"
       aria-expanded={openRow === row}
       onClick={() => setOpenRow((cur) => (cur === row ? null : row))}
     >
       {openRow === row ? "收起" : "详情"}
-    </button>
+    </TButton>
   );
 
   let userRow: ReactNode = null;
@@ -270,7 +270,7 @@ export function SubagentActivity({ wb, parent }: { wb: WorkbenchProps; parent: T
         description={waiting.map((child, index) => (
           <span key={child.id} className="wb-bgw-name">
             {index > 0 && "、"}
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               className="wb-bgw-link"
               data-child-id={child.id}
@@ -278,20 +278,20 @@ export function SubagentActivity({ wb, parent }: { wb: WorkbenchProps; parent: T
               onAuxClick={openChildAux(wb, child)}
             >
               {childTitle(child)}
-            </button>
+            </TButton>
           </span>
         ))}
         actions={
           <>
             {toggle("user")}
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               className="wb-bgw-btn info"
               onClick={(event) => openChild(wb, first, event)}
               onAuxClick={openChildAux(wb, first)}
             >
               打开审批
-            </button>
+            </TButton>
             {running.length === 0 && stopButton}
           </>
         }
@@ -340,7 +340,7 @@ export function SubagentActivity({ wb, parent }: { wb: WorkbenchProps; parent: T
             {running.map((child) => {
               const elapsed = elapsedOf(child, now);
               return (
-                <button
+                <TButton variant="ghost" size="compact" data-layout="sonnet"
                   key={child.id}
                   type="button"
                   role="listitem"
@@ -364,7 +364,7 @@ export function SubagentActivity({ wb, parent }: { wb: WorkbenchProps; parent: T
                     {stateNames[child.state]}
                     {elapsed && <span className="wb-bgw-time"> · {elapsed}</span>}
                   </span>
-                </button>
+                </TButton>
               );
             })}
           </div>
@@ -506,7 +506,7 @@ export function SubagentPanelList({
           );
           return (
             <div key={child.id} role="listitem" className="wb-subrow" data-child-id={child.id}>
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 className="wb-subrow-hit"
                 data-tip-off=""
@@ -535,7 +535,7 @@ export function SubagentPanelList({
                     {!active && <span className="wb-subrow-at">{formatDisplayTime(child.updated_at)}</span>}
                   </span>
                 </span>
-              </button>
+              </TButton>
               <span className="wb-subrow-acts">
                 {active && (
                   <TButton

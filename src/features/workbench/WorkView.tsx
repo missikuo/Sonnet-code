@@ -2,8 +2,8 @@ import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import {quote} from "../../ipc/excerpts";
 import { useProfileStatuses } from "../../ipc/accounts";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ThreadScroll, type ThreadScrollApi } from "../../components/tahoeui/sonnet/ThreadScroll";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, stepAnimKind, useDocumentVisible } from "../../components/visual";
 import type { ApprovalMode, Reference, Task, TaskDir, Turn } from "../../ipc";
 import { live, operationAccountMismatch, providerNames, type MenuEntry } from "../context";
@@ -15,7 +15,6 @@ import { SubagentActivity, SubagentReadOnlyBar } from "./SubagentViews";
 import { threadTab } from "../../state/rightPanel";
 import { DetailsCard } from "./DetailsCard";
 import { RunStrip } from "./RunStrip";
-import { ThreadRail } from "./ThreadRail";
 import { TurnItem } from "./TurnItem";
 import type { WorkbenchProps } from "./types";
 import {
@@ -37,14 +36,6 @@ import { useAutoCollapse } from "../../state/autoCollapse";
 import { draftMemory } from "../../state/draftMemory";
 import { durationMs } from "../../styles/tokens";
 import "./workbench.css";
-
-const VIRTUALIZE_THRESHOLD = 20;
-const LEAVE_LATEST_DISTANCE = 48;
-const REACH_LATEST_DISTANCE = 2;
-
-function threadPosition(el: HTMLDivElement) {
-  return { top: el.scrollTop, end: el.scrollHeight - el.clientHeight };
-}
 
 function keepsComposerOpen(target: EventTarget | null) {
   return target instanceof Element && target.closest("[data-composer-focus]") !== null;
@@ -102,12 +93,10 @@ export function WorkView(props: WorkbenchProps) {
 
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
-  const virtualListRef = useRef<HTMLDivElement | null>(null);
-  const pinnedBottomRef = useRef(true);
-  const threadPositionRef = useRef<ReturnType<typeof threadPosition> | null>(null);
+  // Tahoe UI 实验：对话滚动交给 Tahoe Conversation（跟随、发送后上滑、回到最新都由它做），这里只拿它的接口
+  const scrollApiRef = useRef<ThreadScrollApi | null>(null);
   const prevTaskIdRef = useRef<string | null>(task?.id ?? null);
   const autoFocusedTaskRef = useRef<string | null>(null);
-  const prevTurnsLenRef = useRef<number>(task?.turns.length ?? 0);
   const lastHistory = useRef<{ taskId: string; count: number; last?: string } | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const pendingDraftRef = useRef<{
@@ -116,7 +105,6 @@ export function WorkView(props: WorkbenchProps) {
     refs: Reference[];
   } | null>(null);
   const pendingSendRef = useRef<PendingSend | null>(null);
-  const scrollRafRef = useRef<number | null>(null);
   const editTaskRef = useRef(props.editTask);
   editTaskRef.current = props.editTask;
 
@@ -149,9 +137,6 @@ export function WorkView(props: WorkbenchProps) {
   useEffect(() => {
     return () => {
       flushDraftSave();
-      if (scrollRafRef.current !== null) {
-        cancelAnimationFrame(scrollRafRef.current);
-      }
     };
   }, [flushDraftSave]);
 
@@ -165,8 +150,6 @@ export function WorkView(props: WorkbenchProps) {
       setDraft(task?.draft ?? "");
       setRefs(task?.refs ?? []);
       setDismissedBannerKey(null);
-      pinnedBottomRef.current = true;
-      prevTurnsLenRef.current = task?.turns.length ?? 0;
       setShowJump(false);
     }
   }, [flushDraftSave, task?.draft, task?.id, task?.refs, task?.turns.length]);
@@ -323,108 +306,10 @@ export function WorkView(props: WorkbenchProps) {
   }, [task?.id, task?.state, pageVisible]);
 
   const turns = task?.turns ?? [];
-  const shouldVirtualize = turns.length > VIRTUALIZE_THRESHOLD;
-
-  const virtualizer = useVirtualizer({
-    count: shouldVirtualize ? turns.length : 0,
-    getScrollElement: () => threadRef.current,
-    estimateSize: () => 220,
-    overscan: 6,
-  });
-
-  // Avoid repeated scrollToIndex calls on streamed deltas.
-  const lastReplyLen = turns[turns.length - 1]?.reply.length ?? 0;
-  useEffect(() => {
-    const el = threadRef.current;
-    if (!el || !pinnedBottomRef.current) {
-      prevTurnsLenRef.current = turns.length;
-      return;
-    }
-    const turnAdded = turns.length > prevTurnsLenRef.current;
-    prevTurnsLenRef.current = turns.length;
-
-    if (scrollRafRef.current !== null) {
-      cancelAnimationFrame(scrollRafRef.current);
-    }
-    scrollRafRef.current = requestAnimationFrame(() => {
-      scrollRafRef.current = null;
-      const node = threadRef.current;
-      if (!node || !pinnedBottomRef.current) return;
-      if (shouldVirtualize && turnAdded && turns.length > 0) {
-        virtualizer.scrollToIndex(turns.length - 1, { align: "end" });
-      } else {
-        node.scrollTop = node.scrollHeight;
-      }
-      threadPositionRef.current = threadPosition(node);
-    });
-  }, [lastReplyLen, shouldVirtualize, turns.length, virtualizer]);
-
-  useLayoutEffect(() => {
-    const thread = threadRef.current;
-    if (!thread) return;
-    const top = threadPositionRef.current?.top ?? thread.scrollTop;
-    thread.style.removeProperty("--thread-end-space");
-    if (pinnedBottomRef.current) {
-      thread.scrollTop = thread.scrollHeight;
-    } else {
-      if (compCollapsed) {
-        // Reclaim reading space without letting the shorter scroll range clamp the current line.
-        const space = Math.ceil(top - threadPosition(thread).end + REACH_LATEST_DISTANCE + 1);
-        if (space > 0) thread.style.setProperty("--thread-end-space", `${space}px`);
-      }
-      thread.scrollTop = top;
-    }
-    threadPositionRef.current = threadPosition(thread);
-  }, [compCollapsed]);
-
-  useEffect(() => {
-    const thread = threadRef.current;
-    if (!thread) return;
-    const observer = new ResizeObserver(() => {
-      if (pinnedBottomRef.current) thread.scrollTop = thread.scrollHeight;
-      threadPositionRef.current = threadPosition(thread);
-    });
-    observer.observe(thread);
-    if (virtualListRef.current) observer.observe(virtualListRef.current);
-    return () => observer.disconnect();
-  }, [task?.id, turns.length > 0, shouldVirtualize]);
-
-  const readHistory = () => {
-    pinnedBottomRef.current = false;
-    setShowJump(true);
-  };
-
-  const scrollToBottom = () => {
-    const el = threadRef.current;
-    if (!el) return;
-    pinnedBottomRef.current = true;
-    setShowJump(false);
-    if (shouldVirtualize && turns.length > 0) {
-      virtualizer.scrollToIndex(turns.length - 1, { align: "end" });
-    } else {
-      el.scrollTop = el.scrollHeight;
-    }
-    threadPositionRef.current = threadPosition(el);
-  };
-
   const returnToLatest = () => {
-    scrollToBottom();
+    scrollApiRef.current?.scrollToEnd();
+    setShowJump(false);
     threadRef.current?.focus({ preventScroll: true });
-  };
-
-  const handleThreadScroll = () => {
-    const el = threadRef.current;
-    if (!el) return;
-    const previous = threadPositionRef.current;
-    const current = threadPosition(el);
-    threadPositionRef.current = current;
-    if (!previous || current.end !== previous.end) return;
-    const distance = current.end - current.top;
-    if (pinnedBottomRef.current && current.top < previous.top && distance >= LEAVE_LATEST_DISTANCE) {
-      readHistory();
-    } else if (!pinnedBottomRef.current && current.top > previous.top && distance <= REACH_LATEST_DISTANCE) {
-      scrollToBottom();
-    }
   };
 
   const expandComposer = () => {
@@ -748,7 +633,7 @@ export function WorkView(props: WorkbenchProps) {
             {STARTER_PROMPTS.map((text, index) => {
               const iconName = (["tree", "check", "spark", "review"] as const)[index % 4];
               return (
-                <button
+                <TButton variant="ghost" size="compact"
                   key={text}
                   type="button"
                   onClick={() => {
@@ -758,11 +643,11 @@ export function WorkView(props: WorkbenchProps) {
                 >
                   <Icon name={iconName} size={14} />
                   <span className="starts-label">{text}</span>
-                </button>
+                </TButton>
               );
             })}
             {workspace && workspace.notes.length > 0 && (
-              <button
+              <TButton variant="ghost" size="compact" data-layout="sonnet"
                 type="button"
                 className="starts-note"
                 onClick={() => {
@@ -777,7 +662,7 @@ export function WorkView(props: WorkbenchProps) {
                   从笔记「{workspace.notes[0].title}」开始
                 </span>
                 <span className="starts-hint">引用笔记</span>
-              </button>
+              </TButton>
             )}
           </div>
         </div>
@@ -967,14 +852,13 @@ export function WorkView(props: WorkbenchProps) {
           }}>将结论带回主会话</TButton>}
         </div>}
         <div className="wb-thread-wrap">
-          <div
+          <ThreadScroll
             className="thread"
-            id="w-thread"
-            ref={threadRef}
-            role="region"
-            aria-label="会话消息"
-            tabIndex={0}
-            onScroll={handleThreadScroll}
+            viewportId="w-thread"
+            label="会话消息"
+            scrollerRef={threadRef}
+            apiRef={scrollApiRef}
+            onAtEndChange={(atEnd) => setShowJump(!atEnd)}
           >
             {activeTask.has_earlier && (loadingEarlier ? (
               <div className="wb-skel-group" aria-label="正在加载更早的消息">
@@ -990,41 +874,10 @@ export function WorkView(props: WorkbenchProps) {
                   .finally(() => setLoadingEarlier(false));
               }}>加载更早的消息</TButton>
             ))}
-            {shouldVirtualize ? (
-              <div
-                className="wb-vlist"
-                ref={virtualListRef}
-                style={{ height: `${virtualizer.getTotalSize()}px` }}
-              >
-                {virtualizer.getVirtualItems().map((row) => {
-                  const turn = turns[row.index];
-                  return (
-                    <div
-                      key={turn.id}
-                      data-index={row.index}
-                      ref={virtualizer.measureElement}
-                      className="wb-vitem"
-                      style={{ transform: `translateY(${row.start}px)` }}
-                    >
-                      <TurnItem
-                        wb={props}
-                        task={activeTask}
-                        turn={turn}
-                        index={row.index}
-                        isLast={row.index === turns.length - 1}
-                        elapsedSeconds={elapsedSeconds}
-                        onRevise={reviseMessage}
-                        onRetry={() => void handleRetryPrompt(turn)}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
               <>
                 {turns.map((turn, idx) => (
+                  <ThreadScroll.Turn key={turn.id}>
                   <TurnItem
-                    key={turn.id}
                     wb={props}
                     task={activeTask}
                     turn={turn}
@@ -1034,6 +887,7 @@ export function WorkView(props: WorkbenchProps) {
                     onRevise={reviseMessage}
                     onRetry={() => void handleRetryPrompt(turn)}
                   />
+                  </ThreadScroll.Turn>
                 ))}
                 {workspace && (() => {
                   const kids = workspace.tasks.filter(
@@ -1065,7 +919,7 @@ export function WorkView(props: WorkbenchProps) {
                           </div>
                           <div className="rel-list">
                             {sides.map((child) => (
-                              <button
+                              <TButton variant="ghost" size="compact" data-layout="sonnet"
                                 key={child.id}
                                 type="button"
                                 className="rel-item"
@@ -1088,7 +942,7 @@ export function WorkView(props: WorkbenchProps) {
                                 <span className="rel-meta">
                                   {child.model || "默认模型"}
                                 </span>
-                              </button>
+                              </TButton>
                             ))}
                           </div>
                         </div>
@@ -1096,31 +950,10 @@ export function WorkView(props: WorkbenchProps) {
                     </>
                   );
                 })()}
-                <div className="wb-turn-spacer" />
               </>
-            )}
-          </div>
+          </ThreadScroll>
 
-          <ThreadRail
-            turns={turns}
-            threadRef={threadRef}
-            virtualizer={shouldVirtualize ? virtualizer : null}
-            onJump={readHistory}
-          />
 
-          {showJump && !compCollapsed && (
-            <div className="wb-jump-wrap">
-              <button
-                type="button"
-                className="jump"
-                data-composer-focus
-                onClick={returnToLatest}
-              >
-                <Icon name="arrowdown" />
-                <span>回到最新</span>
-              </button>
-            </div>
-          )}
         </div>
 
         <div
@@ -1150,21 +983,21 @@ export function WorkView(props: WorkbenchProps) {
             {props.composerMeta}
           </div>
           <div className="comp-mini" id="comp-mini">
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               className="cm-txt"
               aria-label="展开输入框"
               onClick={expandComposer}
             >
               {draft || "继续提问…"}
-            </button>
-            <button
+            </TButton>
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               className="cm-btn"
               onClick={returnToLatest}
             >
               回到最新 <Icon name="arrowdown" size={12} />
-            </button>
+            </TButton>
           </div>
         </div>
       </div>

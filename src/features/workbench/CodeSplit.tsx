@@ -425,7 +425,7 @@ export function CodeSplit({ wb, task, path, line, width, onWidthChange }: CodeSp
         }}
       />
       <div className="ctabs">
-        <button
+        <TButton variant="ghost" size="compact" data-layout="sonnet"
           type="button"
           className={`ib ${drawerOpen ? "on" : ""}`.trim()}
           aria-label="文件浏览与内容搜索"
@@ -434,7 +434,7 @@ export function CodeSplit({ wb, task, path, line, width, onWidthChange }: CodeSp
           onClick={() => setDrawerOpen((v) => !v)}
         >
           <Icon name="folder" />
-        </button>
+        </TButton>
         <span className="tab act" data-tip={path || undefined}>
           <span>{path ? basename(path) : "浏览文件"}</span>
         </span>
@@ -476,7 +476,7 @@ export function CodeSplit({ wb, task, path, line, width, onWidthChange }: CodeSp
             >
               <Icon name="edit" />
             </TButton>
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               type="button"
               className={`ib ${wrap ? "on" : ""}`.trim()}
               aria-pressed={wrap}
@@ -485,7 +485,7 @@ export function CodeSplit({ wb, task, path, line, width, onWidthChange }: CodeSp
               onClick={() => setWrap((w) => !w)}
             >
               <Icon name="wrap" />
-            </button>
+            </TButton>
           </>
         )}
         <TButton

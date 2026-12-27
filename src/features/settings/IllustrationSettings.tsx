@@ -1,3 +1,4 @@
+import { TButton } from "../../components/tahoeui/sonnet/controls";
 // 设置 → 外观 →「插画」：导入、预览、删除自己的插画，给每张图选用途（侧栏 / 背景 / 装裱）
 // 和明暗（浅色 / 深色，缩略图左上角的小标签，点一下切换），以及各个展示位置的开关。
 // 图片只存在这台电脑上（IndexedDB），不会上传，也不会进仓库或安装包。
@@ -159,7 +160,7 @@ export function IllustrationSettings() {
                         )}
                         {isToday && <span className="illus-today">今天</span>}
                         {tone && otherTone && (
-                          <button
+                          <TButton variant="ghost" size="compact" data-layout="sonnet"
                             type="button"
                             className={`illus-tone illus-tone-${tone.value}`}
                             aria-label={`${item.name} 的明暗：${tone.label}，点按改成${otherTone.label}`}
@@ -169,9 +170,9 @@ export function IllustrationSettings() {
                             }
                           >
                             {tone.label}
-                          </button>
+                          </TButton>
                         )}
-                        <button
+                        <TButton variant="ghost" size="compact" data-layout="sonnet"
                           type="button"
                           className="illus-del"
                           aria-label={`删除 ${item.name}`}
@@ -179,14 +180,14 @@ export function IllustrationSettings() {
                           onClick={() => void deleteIllustration(item.id)}
                         >
                           <Icon name="x" size={12} />
-                        </button>
+                        </TButton>
                       </div>
                       <Segmented
                         label={`${item.name} 的用途`}
                         className="illus-role"
                       >
                         {ILLUSTRATION_ROLES.map((role) => (
-                          <button
+                          <TButton variant="ghost" size="compact" data-layout="sonnet"
                             key={role.value}
                             type="button"
                             role="radio"
@@ -197,7 +198,7 @@ export function IllustrationSettings() {
                             }
                           >
                             {role.label}
-                          </button>
+                          </TButton>
                         ))}
                       </Segmented>
                     </li>

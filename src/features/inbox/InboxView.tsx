@@ -1,3 +1,4 @@
+import { ChoiceList } from "../../components/tahoeui/sonnet/ChoiceList";
 import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { TabList, hasOpenOverlay, useFirstMountStagger } from "../../components/ui";
@@ -219,24 +220,13 @@ function InboxQuestionForm({
             {questions.length > 1 && <span className="inbox-q-tag">Q{qi + 1}</span>}
             {question.question}
           </legend>
-          {question.options.map((option, oi) => {
-            const checked = (choices[question.id] ?? []).includes(option.label);
-            return (
-              <label key={option.label} className={`inbox-q-opt${checked ? " on" : ""}`}>
-                <input
-                  name={`${question.id}`}
-                  type={question.multiple ? "checkbox" : "radio"}
-                  checked={checked}
-                  onChange={(event) => pick(question, option.label, event.target.checked)}
-                />
-                <em>{oi + 1}</em>
-                <span>
-                  {option.label}
-                  {option.description && <small>{option.description}</small>}
-                </span>
-              </label>
-            );
-          })}
+          <ChoiceList
+            label={question.question}
+            multiple={question.multiple}
+            options={question.options}
+            selected={choices[question.id] ?? []}
+            onPick={(option, checked) => pick(question, option, checked)}
+          />
           {question.accepts_text && (
             <TInput
               type="text"
@@ -811,7 +801,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
         </p>
         <span className="sp" />
         <div className="acts">
-          <button
+          <TButton variant="ghost" size="compact" data-layout="sonnet"
             type="button"
             className="inbox-handled"
             disabled={handledToday.length === 0}
@@ -820,7 +810,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
           >
             <Icon name="check" size={12} />
             今日已处理 <b>{handledToday.length}</b>
-          </button>
+          </TButton>
           <TButton
             type="button"
             variant="secondary" size="compact"
@@ -843,7 +833,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
               { value: "failed", label: "失败", count: counts.failed },
             ] as const
           ).map((option) => (
-            <button
+            <TButton variant="ghost" size="compact" data-layout="sonnet"
               key={option.value}
               type="button"
               role="tab"
@@ -853,7 +843,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
             >
               {option.label}
               {option.count > 0 && <em>{option.count}</em>}
-            </button>
+            </TButton>
           ))}
         </TabList>
       </div>
@@ -980,7 +970,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                     )}
                   </div>
                   {pending && (
-                    <button
+                    <TButton variant="ghost" size="compact" data-layout="sonnet"
                       type="button"
                       className={`ib inbox-expand${expanded ? " on" : ""}`}
                       aria-expanded={expanded}
@@ -1005,7 +995,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
                       }}
                     >
                       <Icon name="down" size={14} />
-                    </button>
+                    </TButton>
                   )}
                 </div>
               );
