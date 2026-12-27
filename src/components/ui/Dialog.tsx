@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { DialogActions, DialogButton, DialogInput, DialogSurface, DialogText, DialogTitle } from '../tahoeui/sonnet/DialogSurface'
 
 export type DialogRequest =
   | {
@@ -157,23 +158,24 @@ export function Dialog({ request, onClose }: DialogProps) {
       <div className="scrim show" onMouseDown={dirty ? () => inputRef.current?.focus() : cancel} />
       <div
         ref={dialogRef}
-        className="dlg show"
+        className="dlg show dlg-tahoe"
         role="dialog"
         aria-modal="true"
         aria-labelledby="dlg-title"
       >
+        <DialogSurface>
         {request.kind === 'confirm' && (
           <>
-            <h3 id="dlg-title">{request.title}</h3>
-            <p>{request.body}</p>
-            <div className="inline-acts">
-              <button ref={cancelRef} type="button" className="btn ghost" onClick={cancel}>
+            <DialogTitle id="dlg-title">{request.title}</DialogTitle>
+            <DialogText>{request.body}</DialogText>
+            <DialogActions>
+              <DialogButton ref={cancelRef} type="button" variant="ghost" size="compact" onClick={cancel}>
                 取消
-              </button>
-              <button
+              </DialogButton>
+              <DialogButton
                 ref={confirmRef}
                 type="button"
-                className={`btn ${request.danger ? 'dangerf' : 'pri'}`}
+                variant={request.danger ? 'destructive' : 'primary'} size="compact"
                 onClick={() => {
                   if (settledRef.current) return
                   settledRef.current = true
@@ -182,27 +184,26 @@ export function Dialog({ request, onClose }: DialogProps) {
                 }}
               >
                 {request.action}
-              </button>
-            </div>
+              </DialogButton>
+            </DialogActions>
           </>
         )}
         {request.kind === 'prompt' && (
           <>
-            <h3 id="dlg-title">{request.title}</h3>
-            <input
+            <DialogTitle id="dlg-title">{request.title}</DialogTitle>
+            <DialogInput
               ref={inputRef}
-              className="tinput"
               value={value}
               aria-label={request.title}
               onChange={(event) => setValue(event.target.value)}
             />
-            <div className="inline-acts">
-              <button type="button" className="btn ghost" onClick={cancel}>
+            <DialogActions>
+              <DialogButton type="button" variant="ghost" size="compact" onClick={cancel}>
                 取消
-              </button>
-              <button
+              </DialogButton>
+              <DialogButton
                 type="button"
-                className="btn pri"
+                variant="primary" size="compact"
                 disabled={!trimmedPrompt}
                 onClick={() => {
                   if (!trimmedPrompt || settledRef.current) return
@@ -212,21 +213,21 @@ export function Dialog({ request, onClose }: DialogProps) {
                 }}
               >
                 {request.action}
-              </button>
-            </div>
+              </DialogButton>
+            </DialogActions>
           </>
         )}
         {request.kind === 'conflict' && (
           <>
-            <h3 id="dlg-title">当前目录已有运行中的任务</h3>
-            <p>「{request.conflictTitle}」正在使用当前工作目录，请选择如何继续：</p>
-            <div className="inline-acts wrap">
-              <button type="button" className="btn ghost" onClick={cancel}>
+            <DialogTitle id="dlg-title">当前目录已有运行中的任务</DialogTitle>
+            <DialogText>「{request.conflictTitle}」正在使用当前工作目录，请选择如何继续：</DialogText>
+            <DialogActions wrap>
+              <DialogButton type="button" variant="ghost" size="compact" onClick={cancel}>
                 取消
-              </button>
-              <button
+              </DialogButton>
+              <DialogButton
                 type="button"
-                className="btn danger"
+                variant="destructive" size="compact"
                 onClick={() => {
                   if (settledRef.current) return
                   settledRef.current = true
@@ -235,10 +236,10 @@ export function Dialog({ request, onClose }: DialogProps) {
                 }}
               >
                 仍在当前目录运行
-              </button>
-              <button
+              </DialogButton>
+              <DialogButton
                 type="button"
-                className="btn sec"
+                variant="secondary" size="compact"
                 onClick={() => {
                   if (settledRef.current) return
                   settledRef.current = true
@@ -247,11 +248,11 @@ export function Dialog({ request, onClose }: DialogProps) {
                 }}
               >
                 排队到新分支
-              </button>
-              <button
+              </DialogButton>
+              <DialogButton
                 ref={confirmRef}
                 type="button"
-                className="btn pri"
+                variant="primary" size="compact"
                 onClick={() => {
                   if (settledRef.current) return
                   settledRef.current = true
@@ -260,10 +261,11 @@ export function Dialog({ request, onClose }: DialogProps) {
                 }}
               >
                 新建工作树 · 推荐
-              </button>
-            </div>
+              </DialogButton>
+            </DialogActions>
           </>
         )}
+        </DialogSurface>
       </div>
     </>
   )

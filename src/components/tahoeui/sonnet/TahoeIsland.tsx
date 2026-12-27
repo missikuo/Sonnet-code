@@ -20,10 +20,12 @@ const fontVars = {
   "--tahoe-accent": "var(--sonnet-accent)",
 } as CSSProperties;
 
-export function TahoeIsland({ children, className }: { children: ReactNode; className?: string }) {
+export function TahoeIsland({ children, className, inline = false }: { children: ReactNode; className?: string; inline?: boolean }) {
+  // inline：放在一行文字 / 按钮之间（开关、复选框、分段控件），容器用 span 且不占整行
+  const Tag = inline ? "span" : "div";
   return (
-    <div className={cn("tahoeui", className)} style={fontVars}>
+    <Tag className={cn("tahoeui", inline && "tahoe-inline", className)} style={fontVars}>
       <TahoeProvider>{children}</TahoeProvider>
-    </div>
+    </Tag>
   );
 }

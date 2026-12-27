@@ -76,9 +76,9 @@ async function main() {
       assert.equal(await page.locator(".pop.show").count(), 0);
       const options = page.getByRole("button", { name: "会话选项" });
       await options.click();
-      const radii = await page.locator(".pop").evaluate((panel) => {
+      const radii = await page.locator('.pop [data-slot="menu-surface"]').evaluate((panel) => {
         const outer = getComputedStyle(panel);
-        const inner = getComputedStyle(panel.querySelector(".mi"));
+        const inner = getComputedStyle(panel.querySelector('[role^="menuitem"]'));
         return [
           parseFloat(outer.borderTopLeftRadius) - parseFloat(outer.paddingLeft),
           parseFloat(inner.borderTopLeftRadius),

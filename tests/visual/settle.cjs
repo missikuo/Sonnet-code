@@ -378,12 +378,12 @@ async function main() {
     // 10c. 右键菜单与 T3 对齐
     await page.locator(doneRow).click({ button: "right" });
     await page.locator(".pop.show[role=menu]").waitFor();
-    const menuLabels = await page.locator(".pop.show .mi span").allTextContents();
+    const menuLabels = await page.locator('.pop.show [role^="menuitem"] [data-label]').allTextContents();
     for (const label of ["置顶", "沉淀", "标为未读", "重命名…", "复制会话 ID", "删除…"]) {
       assert.ok(menuLabels.includes(label), `右键菜单缺少「${label}」: ${menuLabels.join(" / ")}`);
     }
-    assert.equal(await page.locator(".pop.show .mi.dg span").textContent(), "删除…", "删除应为红色危险项");
-    await page.locator(".pop.show .mi", { hasText: "沉淀" }).first().click();
+    assert.equal(await page.locator('.pop.show [role^="menuitem"][data-danger] [data-label]').textContent(), "删除…", "删除应为红色危险项");
+    await page.locator('.pop.show [role^="menuitem"]', { hasText: "沉淀" }).first().click();
     await page.waitForFunction(() => document.querySelector("#szone .s-cnt")?.textContent === "1", null, { timeout: 2500 });
     await page.waitForTimeout(420);
 
@@ -434,7 +434,7 @@ async function main() {
 
     // 10g. 删除先确认，默认焦点在「取消」，Esc 不删除
     await page.locator(doneRow).click({ button: "right" });
-    await page.locator(".pop.show .mi.dg").click();
+    await page.locator('.pop.show [role^="menuitem"][data-danger]').click();
     await page.locator(".dlg.show").waitFor();
     assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "取消", "删除确认框默认焦点应在取消");
     await page.keyboard.press("Escape");

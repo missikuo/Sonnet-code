@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { Icon } from '../visual'
 import { Picker } from './Picker'
 import { ModelPicker } from './ModelPicker'
 import { PermissionPicker } from './PermissionPicker'
 import { overlayPosition } from './overlayPosition'
 import './picker.css'
+import { TahoeIsland } from '../tahoeui/sonnet/TahoeIsland'
+import { MenuHeading, MenuRow, MenuSeparator, MenuSurface } from '../tahoeui/sonnet/MenuSurface'
 import type { MenuEntry, ViewProps } from '../../features/context'
 import type { DesktopSnapshot } from '../../ipc'
 
@@ -198,39 +199,39 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
   return (
     <div
       ref={ref}
-      className="pop show"
+      className={`pop show${modelPicker || permissionPicker || picker ? '' : ' pop-tahoe'}`}
       data-placement={pos.placement}
       role={modelPicker || permissionPicker ? 'dialog' : 'menu'}
       aria-label={modelPicker ? '选择模型' : permissionPicker ? '访问权限' : undefined}
       style={{ left: pos.left, top: pos.top, '--pop-room': pos.maxHeight === undefined ? undefined : `${pos.maxHeight}px` } as CSSProperties}
     >
-      {modelPicker ? <ModelPicker data={modelPicker} choose={chooseRun} onError={onError} /> : permissionPicker ? <PermissionPicker data={permissionPicker} onError={onError} /> : picker ? <Picker key={picker} entries={entries} choose={choose} onError={onError} /> : entries.map((entry, idx) =>
-        entry.separator ? (
-          <div key={`s-${idx}`} className="msep" role="separator" />
-        ) : entry.heading ? (
-          <div key={`h-${idx}`} className={idx > 0 ? 'mh mgap' : 'mh'} role="presentation">
-            {entry.label}
-          </div>
-        ) : (
-          <button
-            key={`i-${idx}-${entry.label}`}
-            type="button"
-            role={entry.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'}
-            aria-checked={entry.checked !== undefined ? Boolean(entry.checked) : undefined}
-            disabled={entry.disabled}
-            className={`mi ${entry.danger ? 'dg' : ''} ${entry.disabled ? 'dis' : ''}`.trim()}
-            onClick={() => choose(entry)}
-          >
-            {entry.icon}
-            <span>{entry.label}</span>
-            {entry.checked ? (
-              <span className="ck" aria-hidden="true">
-                <Icon name="check" size={13} />
-              </span>
-            ) : null}
-            {entry.hint && (!entry.checked || entry.account) && <span className="r">{entry.hint}</span>}
-          </button>
-        ),
+      {modelPicker ? <ModelPicker data={modelPicker} choose={chooseRun} onError={onError} /> : permissionPicker ? <PermissionPicker data={permissionPicker} onError={onError} /> : picker ? <Picker key={picker} entries={entries} choose={choose} onError={onError} /> : (
+        // Tahoe UI 实验：普通菜单用 Tahoe 的浮层与菜单行；模型 / 权限 / 搜索选择器保持原样
+        <TahoeIsland>
+          <MenuSurface>
+            {entries.map((entry, idx) =>
+              entry.separator ? (
+                <MenuSeparator key={`s-${idx}`} />
+              ) : entry.heading ? (
+                <MenuHeading key={`h-${idx}`} gap={idx > 0}>
+                  {entry.label}
+                </MenuHeading>
+              ) : (
+                <MenuRow
+                  key={`i-${idx}-${entry.label}`}
+                  role={entry.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'}
+                  checked={entry.checked !== undefined ? Boolean(entry.checked) : undefined}
+                  disabled={entry.disabled}
+                  danger={entry.danger}
+                  icon={entry.icon}
+                  label={entry.label}
+                  hint={entry.hint && (!entry.checked || entry.account) ? entry.hint : undefined}
+                  onClick={() => choose(entry)}
+                />
+              ),
+            )}
+          </MenuSurface>
+        </TahoeIsland>
       )}
     </div>
   )

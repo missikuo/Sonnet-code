@@ -898,3 +898,23 @@ span.mid-trunc {
     animation-timeline: scroll(self inline) !important;
   }
 }
+
+/* Tahoe UI 实验（exp/tahoeui）：普通菜单和确认对话框的面板由 Tahoe 画，外层只负责定位，不再画底色、阴影和内边距 */
+.pop.pop-tahoe,
+.dlg.dlg-tahoe {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+/* 行内的 Tahoe 控件（开关、复选框）：容器不占整行，Tahoe 开关自带的行内边距去掉 */
+.tahoe-inline {
+  display: inline-flex;
+  align-items: center;
+}
+
+.sw-tahoe > div:first-child {
+  padding: 0 !important;
+}
