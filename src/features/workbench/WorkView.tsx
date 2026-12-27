@@ -877,8 +877,8 @@ export function WorkView(props: WorkbenchProps) {
             ))}
               <>
                 {turns.map((turn, idx) => (
-                  <ThreadScroll.Turn key={turn.id}>
                   <TurnItem
+                    key={turn.id}
                     wb={props}
                     task={activeTask}
                     turn={turn}
@@ -888,7 +888,6 @@ export function WorkView(props: WorkbenchProps) {
                     onRevise={reviseMessage}
                     onRetry={() => void handleRetryPrompt(turn)}
                   />
-                  </ThreadScroll.Turn>
                 ))}
                 {workspace && (() => {
                   const kids = workspace.tasks.filter(

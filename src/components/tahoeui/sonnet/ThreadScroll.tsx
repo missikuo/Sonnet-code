@@ -7,7 +7,7 @@
  */
 import { useEffect, type MutableRefObject, type ReactNode } from "react";
 import { Conversation } from "../ui/conversation";
-import { MessageScrollerItem, useMessageScroller } from "../ui/message-scroller";
+import { useMessageScroller } from "../ui/message-scroller";
 
 export interface ThreadScrollApi {
   scrollToEnd: () => void;
@@ -52,8 +52,3 @@ export function ThreadScroll({
     </Conversation>
   );
 }
-
-/** 一轮对话：Tahoe 的锚点行，新一轮出现时滑到视图顶部，回复在它下面长出来 */
-ThreadScroll.Turn = function ThreadTurn({ children }: { children: ReactNode }) {
-  return <MessageScrollerItem anchor>{children}</MessageScrollerItem>;
-};

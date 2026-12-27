@@ -1,38 +1,26 @@
 import { ChoiceList } from "../../components/tahoeui/sonnet/ChoiceList";
 import { TButton, TInput, TTextarea } from "../../components/tahoeui/sonnet/controls";
-import {quote} from "../../ipc/excerpts";
 import { TabList, useSmoothStream } from "../../components/ui";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
   Icon,
   Loader,
-  ProviderLogo,
-  stepAnimKind,
 } from "../../components/visual";
 import { TahoeIsland } from "../../components/tahoeui/sonnet/TahoeIsland";
 import { approvalPart, stepToPart } from "../../components/tahoeui/sonnet/toolParts";
+import { Message } from "../../components/tahoeui/ui/message";
+import type { UIMessage } from "ai";
 import { ToolCall as TahoeToolCall, type ApprovalAction, type AnyToolView } from "../../components/tahoeui/ui/tool-call";
-import { RowIndex, Rows } from "../../components/tahoeui/ui/step";
-import { Reasoning } from "../../components/tahoeui/ui/reasoning";
 import { Response } from "../../components/tahoeui/ui/response";
-import { UserBubble } from "../../components/tahoeui/sonnet/UserBubble";
 import { OpenFileProvider } from "../../components/tahoeui/sonnet/fileLinks";
 import { desktop, type ApprovalDecision, type InputQuestion, type Task, type Turn } from "../../ipc";
-import { stateNames } from "../context";
 import type { WorkbenchProps } from "./types";
-import { feedbackAvailable, setTurnFeedback, useTurnFeedback } from "./feedback";
 import {
-  findProfile,
-  fmtDuration,
-  fmtMmss,
-  formatDisplayTime,
   invokeApprove,
   openRollbackMenu,
   invokeStopTurn,
   isCommandStep,
   isOverlayOpen,
-  summarizeTurnWork,
-  tagClassForState,
 } from "./utils";
 import { DelegationCard } from "./ChildCards";
 
@@ -247,58 +235,7 @@ const OK_STATUS = new Set(["completed", "accepted"]);
  * 签名一变（第一个工具步骤 / 审批 / 计划 / 正文到达）即视为推理段结束；推理再次增长则重新进入思考。
  * 用户手动展开或折叠过之后，不再自动改动。
  */
-function afterReasoningSignature(turn: Turn): string {
-  return [
-    turn.steps.length,
-    turn.reply.length > 0 ? 1 : 0,
-    turn.approval?.id ?? "",
-    turn.pending_approvals.length,
-    turn.proposed_plan ? 1 : 0,
-  ].join("|");
-}
 
-function hasContentAfterReasoning(turn: Turn): boolean {
-  return (
-    turn.steps.length > 0 ||
-    turn.reply.length > 0 ||
-    Boolean(turn.approval) ||
-    turn.pending_approvals.length > 0 ||
-    Boolean(turn.proposed_plan)
-  );
-}
-
-function ThinkingBlock({
-  turn,
-  running,
-  onOpenFile,
-}: {
-  turn: Turn;
-  running: boolean;
-  onOpenFile: (path: string) => void;
-}) {
-  const text = turn.reasoning ?? "";
-  const signature = afterReasoningSignature(turn);
-  // 推理文本最后一次增长时的签名；挂载时若后续内容已经出现，说明推理段早已结束（null）。
-  const [segment, setSegment] = useState(() => ({
-    len: text.length,
-    sig: hasContentAfterReasoning(turn) ? null : signature,
-  }));
-  if (text.length !== segment.len) {
-    // 渲染期派生状态：推理增长（新的推理段或继续流式）时记下当下签名。
-    setSegment({ len: text.length, sig: signature });
-  }
-  const live = running && segment.sig === signature;
-
-  const seconds = (turn.reasoning_ms ?? 0) / 1000;
-  // Tahoe UI 实验：深度思考换成 Tahoe 的 Reasoning（思考中滚动显示最后三行，结束后折成一行「思考了 N 秒」）
-  return (
-    <TahoeIsland className="wb-tahoe-think">
-      <OpenFileProvider value={onOpenFile}>
-        <Reasoning text={text} streaming={live} seconds={!live && seconds > 0 ? Math.max(1, seconds) : undefined} />
-      </OpenFileProvider>
-    </TahoeIsland>
-  );
-}
 
 /** 步骤行右侧的灰字：输入的前 200 个字符（Sonnet 的步骤输入是一段文本）。 */
 const STEP_VIEW = {
@@ -319,56 +256,33 @@ function TahoeReply({ text, streaming = false, onOpenFile }: { text: string; str
   );
 }
 
-function StepGroup({ turn, running, label }: { turn: Turn; running: boolean; label?: string }) {
-  const [open, setOpen] = useState(running);
-  const wasRunning = useRef(running);
-  useEffect(() => {
-    // 运行 → 结束：自动折叠；重新运行：自动展开
-    if (wasRunning.current && !running) setOpen(false);
-    if (!wasRunning.current && running) setOpen(true);
-    wasRunning.current = running;
-  }, [running]);
+/** 每个工具步骤都用同一种行视图（右侧灰字是输入的前 200 字） */
+const STEP_VIEWS = new Proxy({}, { get: () => STEP_VIEW }) as Record<string, AnyToolView>;
 
+function AssistantMessage({ turn, running, onRegenerate }: { turn: Turn; running: boolean; onRegenerate?: () => void }) {
+  const smooth = useSmoothStream(turn.reply, running);
   const count = turn.steps.length;
+  const parts: UIMessage["parts"] = [];
+  if (turn.reasoning) {
+    const reasoningLive = running && !turn.reply && count === 0;
+    parts.push({ type: "reasoning", text: turn.reasoning, state: reasoningLive ? "streaming" : "done" });
+  }
+  turn.steps.forEach((step, si) => {
+    const status = step.status ?? "";
+    const live = running && si === count - 1 && !status;
+    const failed = FAIL_STATUS.has(status);
+    const ok = OK_STATUS.has(status) || (!running && !failed && !status);
+    parts.push(stepToPart(step, { live, title: ok ? stepVerb(step.name) : step.name }) as UIMessage["parts"][number]);
+  });
+  const text = running ? smooth : turn.reply;
+  if (text) parts.push({ type: "text", text, state: running ? "streaming" : "done" });
   return (
-    <div className={`wb-act ${open ? "open" : ""} ${running ? "running" : ""}`.trim()}>
-      <TButton variant="ghost" size="compact" data-layout="sonnet"
-        type="button"
-        className="wb-act-head"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <Icon name="term" size={13} />
-        <span>{label ?? `查看 ${count} 个步骤`}</span>
-        <Icon name="down" size={12} className="wb-act-chev" />
-      </TButton>
-      {open && (
-        <div className="wb-act-body">
-          {/* Tahoe UI 实验：每个工具步骤用 Tahoe 的 ToolCall 行（运行中一盏光、完成打勾、可展开看输入 / 输出） */}
-          <TahoeIsland className="wb-act-card wb-tahoe-steps">
-            <div className="wb-act-scroll">
-              <Rows>
-                {turn.steps.map((step, si) => {
-                  const status = step.status ?? "";
-                  const live = running && si === count - 1 && !status;
-                  const failed = FAIL_STATUS.has(status);
-                  const ok = OK_STATUS.has(status) || (!running && !failed && !status);
-                  return (
-                    <RowIndex key={step.id} value={si}>
-                      <TahoeToolCall
-                        part={stepToPart(step, { live, title: ok ? stepVerb(step.name) : step.name })}
-                        active={live}
-                        view={STEP_VIEW}
-                      />
-                    </RowIndex>
-                  );
-                })}
-              </Rows>
-            </div>
-          </TahoeIsland>
-        </div>
-      )}
-    </div>
+    <Message
+      message={{ id: `a-${turn.id}`, role: "assistant", parts } as UIMessage}
+      active={running}
+      tools={STEP_VIEWS as never}
+      onRegenerate={onRegenerate}
+    />
   );
 }
 
@@ -378,7 +292,6 @@ export function TurnItem({
   turn,
   index,
   isLast,
-  elapsedSeconds,
   onRetry,
   onRevise,
   inPanel = false,
@@ -399,15 +312,11 @@ export function TurnItem({
   const [logExpanded, setLogExpanded] = useState(false);
   const [approving, setApproving] = useState(false);
   const [executingPlan, setExecutingPlan] = useState(false);
-  const feedback = useTurnFeedback(task.id)[turn.id] ?? null;
 
-  const profile = findProfile(wb.snapshot, turn.profile_id);
   const state = isLast ? task.state : turn.state;
-  const aheadKind = stepAnimKind(state, task.title, turn);
   const request = isLast && state === "ask" ? turn.approval : null;
   const showApprove = request !== null;
   const running = state === "run" && isLast;
-  const [workOpen, setWorkOpen] = useState(false);
   const canRollback =
     !inPanel && !["run", "ask", "wait", "closed"].includes(task.state);
 
@@ -438,21 +347,9 @@ export function TurnItem({
     }
   };
 
-  const handleCopy = async () => {
-    const isFallbackPrompt = !turn.reply;
-    try {
-      await navigator.clipboard.writeText(turn.reply || turn.prompt);
-      wb.notify(isFallbackPrompt ? "已复制指令" : "已复制回复");
-    } catch (err) {
-      wb.reportError(err);
-    }
-  };
 
-  const handleFeedback = (value: "up" | "down") => {
-    void setTurnFeedback(task.id, turn.id, feedback === value ? null : value).catch(
-      wb.reportError,
-    );
-  };
+
+
 
 
   const handleStop = () => {
@@ -466,15 +363,7 @@ export function TurnItem({
       ? turn.error
       : `${errLines.slice(0, 4).join("\n")}\n…`;
 
-  const displayTime = formatDisplayTime(turn.time);
   const waitingQueue = state === "wait" && isLast && !showApprove;
-  const finishedElapsed =
-    state === "done" || state === "stop" || state === "failed" ? turn.elapsed : 0;
-  // 回合结束后，思考与工具步骤收进一行折叠头「工作了 N 秒 ›」（T3 Worked for）；运行中照旧逐步展开。
-  const workSummary = summarizeTurnWork(turn);
-  const hasWork = Boolean(turn.reasoning) || turn.steps.length > 0 || Boolean(workSummary);
-  const workHeader = finishedElapsed > 0 || (!running && !isLast && hasWork);
-  const showWork = !workHeader || workOpen;
   const delegated =
     wb.workspace?.tasks.filter(
       (child) =>
@@ -486,39 +375,24 @@ export function TurnItem({
   return (
     <div className="wb-turn" data-turn={index}>
       <div className="wb-prompt">
-      {/* Tahoe UI 实验：用户消息用 Tahoe 的气泡样式 */}
-      <TahoeIsland className="wb-tahoe-user">
-      <UserBubble>
-        {turn.refs.length > 0 && (
-          <div className="chips wb-chips-inline">
-            {turn.refs.map((r) => (
-              <span
-                className="chip"
-                key={r.kind === "file" ? `f:${r.path}` : `n:${r.id}`}
-              >
-                <Icon name={r.kind === "note" ? "note" : "clip"} />
-                <span>
-                  {r.kind === "file"
-                    ? r.path.split(/[\\/]/).pop() || r.path
-                    : r.kind==="attachment"?r.name: wb.workspace?.notes.find((n) => n.id === r.id)?.title ??
-                      r.id}
-                </span>
-              </span>
-            ))}
-          </div>
-        )}
-        {revision !== null && canRollback ? (
-          <TTextarea autoFocus aria-label="编辑消息" value={revision} disabled={revising}
-            onChange={event => setRevision(event.target.value)}
-            onKeyDown={event => {
-              if (event.nativeEvent.isComposing) return;
-              event.stopPropagation();
-              if (event.key === "Escape") setRevision(null);
-              if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && (revision.trim() || turn.refs.length)) void revise(revision);
-            }} />
-        ) : <div className="wb-user-text">{turn.prompt}</div>}
-            </UserBubble>
-      </TahoeIsland>
+      {/* Tahoe 实验（方向 B）：用户消息直接用 Tahoe Message（气泡、发送时从输入框方向浮起、在对话里作为这一轮的锚点） */}
+      {revision !== null && canRollback ? (
+        <TTextarea autoFocus aria-label="编辑消息" value={revision} disabled={revising}
+          onChange={event => setRevision(event.target.value)}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return;
+            event.stopPropagation();
+            if (event.key === "Escape") setRevision(null);
+            if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && (revision.trim() || turn.refs.length)) void revise(revision);
+          }} />
+      ) : (
+        <Message message={{ id: `u-${turn.id}`, role: "user", parts: [{ type: "text", text: turn.prompt }] } as UIMessage} />
+      )}
+      {turn.refs.length > 0 && (
+        <div className="ml-auto w-fit max-w-[85%] text-caption text-muted-foreground">
+          引用：{turn.refs.map((r) => (r.kind === "file" ? r.path.split(/[\\/]/).pop() || r.path : r.kind === "attachment" ? r.name : wb.workspace?.notes.find((n) => n.id === r.id)?.title ?? r.id)).join("、")}
+        </div>
+      )}
       <div className="wb-prompt-actions">
         {revision !== null && canRollback ? <>
           <TButton variant="ghost" size="compact" disabled={revising} onClick={() => setRevision(null)}>取消</TButton>
@@ -527,59 +401,15 @@ export function TurnItem({
           <TButton variant="ghost" size="icon-compact" aria-label="撤回消息" data-tip="撤回消息" disabled={revising} onClick={() => void revise()}><Icon name="undo" /></TButton>
           <TButton variant="ghost" size="icon-compact" aria-label="编辑消息" data-tip="编辑消息" disabled={revising} onClick={() => setRevision(turn.prompt)}><Icon name="edit" /></TButton>
         </>}
-        <TButton variant="ghost" size="icon-compact" aria-label="复制消息" data-tip="复制消息" onClick={() => void navigator.clipboard.writeText(turn.prompt).then(() => wb.notify("已复制消息")).catch(wb.reportError)}><Icon name="copy" /></TButton>
       </div>
       </div>
 
-      {/* 助手头：模型 + 状态 */}
-      <div className="ahead">
-        {profile && <ProviderLogo provider={profile.provider} size={14} />}
-        <b>{turn.model}</b>
-        {state === "ask" && isLast ? (
-          <span className="wb-pulse-dot" aria-hidden="true" />
-        ) : (
-          <Loader kind={aheadKind} size={15} />
-        )}
-        <span className={`tag ${tagClassForState(state)}`}>
-          {stateNames[state]}
-          {running && ` ${fmtMmss(elapsedSeconds)}`}
-        </span>
-        <span>{displayTime}</span>
-      </div>
-
-      {workHeader && (
-        <TButton variant="ghost" size="compact" data-layout="sonnet"
-          type="button"
-          className={`wb-worked ${workOpen ? "open" : ""}`.trim()}
-          aria-expanded={hasWork ? workOpen : undefined}
-          disabled={!hasWork}
-          data-tip={finishedElapsed > 0 ? `用时 ${fmtDuration(finishedElapsed)}` : undefined}
-          onClick={() => setWorkOpen((v) => !v)}
-        >
-          <span>{finishedElapsed > 0 ? `工作了 ${fmtDuration(finishedElapsed)}` : "工作过程"}</span>
-          {hasWork && <Icon name="chev" size={12} className="wb-worked-chev" />}
-        </TButton>
-      )}
-      {workHeader && workOpen && workSummary && turn.steps.length === 0 && (
-        <div className="wb-worked-sum">{workSummary}</div>
-      )}
-
-      {/* 深度思考：只在提供方真实下发推理内容时出现 */}
-      {showWork && turn.reasoning && (
-        <ThinkingBlock
-          turn={turn}
-          running={running}
-          onOpenFile={(p) => wb.showCode(p)}
-        />
-      )}
-
-      {/* 工具组 */}
-      {showWork && turn.steps.length > 0 && (
-        <StepGroup
-          turn={turn}
-          running={running}
-          label={workHeader ? (workSummary ?? undefined) : undefined}
-        />
+      {/* Tahoe 实验（方向 B）：助手这一轮直接用 Tahoe Message——思考、工具步骤（一盏光走过）、回复正文按顺序排，
+          结束后下面是 Tahoe 的复制 / 重试。原来的模型头、状态标签、「工作了 N 秒」折叠头 Tahoe 没有，去掉。 */}
+      {!waitingQueue && (
+        <OpenFileProvider value={(p) => wb.showCode(p)}>
+          <AssistantMessage turn={turn} running={running} onRegenerate={isLast ? () => onRetry(turn.prompt) : undefined} />
+        </OpenFileProvider>
       )}
 
       {/* 本轮分派的子代理：状态字形 + 一行结果，可在右栏打开 */}
@@ -589,20 +419,6 @@ export function TurnItem({
             <DelegationCard key={child.id} wb={wb} child={child} />
           ))}
         </div>
-      )}
-
-      {/* 回答前的等待：轮次头部已经有唯一的实时字形，这里只留一行安静的文字占位。
-          300ms 内首块到达则根本不出现（CSS 延迟淡入），出现后与正文共用同一起笔位置、同一行高，
-          首块到达时原位替换，不推挤下方内容（vibedesign 017 / 028 / 030）。 */}
-      {running && !turn.reply && (
-        <div className="wb-answer-wait" role="status" aria-live="polite">
-          正在组织回答
-        </div>
-      )}
-
-      {/* 正文：运行中流式、完成后同一位置，不重新挂载 */}
-      {!waitingQueue && (
-        <TahoeReply text={turn.reply} streaming={running} onOpenFile={(p) => wb.showCode(p)} />
       )}
 
       {/* Inline approval block */}
@@ -741,106 +557,25 @@ export function TurnItem({
         </div>
       )}
 
-      {/* 回复操作行：复制 / 赞 / 踩 / 分支 / 引用 / 重试 / 回滚 … 右侧等宽耗时。
-          赞 / 踩只在有回复时出现，评价保存在本机会话库。 */}
-      {!running && !showApprove && !waitingQueue && (
-        <div className="actions wb-actions">
-          <TButton
-            type="button"
-            variant="ghost" size="icon-compact"
-            aria-label={turn.reply ? "复制回复" : "复制指令"}
-            data-tip={turn.reply ? "复制回复" : "复制指令"}
-            onClick={() => void handleCopy()}
-          >
-            <Icon name="copy" />
-          </TButton>
-          {turn.reply && feedbackAvailable() && (
-            <>
-              <TButton variant="ghost" size="compact" data-layout="sonnet"
-                type="button"
-                className={`ib wb-fb ${feedback === "up" ? "on" : ""}`.trim()}
-                aria-label="有帮助"
-                aria-pressed={feedback === "up"}
-                data-tip={feedback === "up" ? "取消评价" : "有帮助"}
-                onClick={() => handleFeedback("up")}
-              >
-                <Icon name="thumbup" />
-              </TButton>
-              <TButton variant="ghost" size="compact" data-layout="sonnet"
-                type="button"
-                className={`ib wb-fb ${feedback === "down" ? "on" : ""}`.trim()}
-                aria-label="没帮助"
-                aria-pressed={feedback === "down"}
-                data-tip={feedback === "down" ? "取消评价" : "没帮助"}
-                onClick={() => handleFeedback("down")}
-              >
-                <Icon name="thumbdown" />
-              </TButton>
-            </>
-          )}
-          {task.kind === "root" && wb.createChildTask && turn.reply && (
-            <TButton
-              type="button"
-              variant="ghost" size="icon-compact"
-              aria-label="就这条回复旁聊"
-              data-tip="就这条回复旁聊（在右栏打开）"
-              onClick={() =>
-                void wb.createChildTask?.(task.id, "side", `回复：${turn.prompt.slice(0, 16)}`, turn.id, {
-                  reply: { name: `回复 · ${displayTime}`, text: turn.reply },
-                })
-              }
-            >
-              <Icon name="comment" />
-            </TButton>
-          )}
+      {/* 只留 Tahoe 没有、但功能上需要的：分支、回滚、审阅本轮变更 */}
+      {!running && !showApprove && !waitingQueue && (task.kind === "root" || turn.changed_files.length > 0 || !inPanel) && (
+        <div className="-ml-1.5 flex items-center gap-0.5">
           {task.kind === "root" && wb.createChildTask && (
-            <TButton
-              type="button"
-              variant="ghost" size="icon-compact"
-              aria-label="从此处分支"
-              data-tip="从此处分支：旁聊带上到这一轮为止的对话（在右栏打开）"
-              onClick={() => void wb.createChildTask?.(task.id, "side", undefined, turn.id)}
-            >
+            <TButton type="button" variant="ghost" size="icon-compact" aria-label="从此处分支" data-tip="从此处分支：旁聊带上到这一轮为止的对话"
+              onClick={() => void wb.createChildTask?.(task.id, "side", undefined, turn.id)}>
               <Icon name="branch" />
             </TButton>
           )}
-          <TButton type="button" variant="ghost" size="icon-compact" aria-label="引用本轮" data-tip="引用本轮" onClick={()=>void quote(wb,task,"历史消息 · "+displayTime,[turn.id,turn.prompt,turn.reply].join("\n")).catch(wb.reportError)}><Icon name="clip"/></TButton>
-          <TButton
-            type="button"
-            variant="ghost" size="icon-compact"
-            aria-label="重新执行"
-            data-tip="重新执行"
-            onClick={() => onRetry(turn.prompt)}
-          >
-            <Icon name="retry" />
-          </TButton>
-          {!inPanel && <TButton
-            type="button"
-            variant="ghost" size="icon-compact"
-            aria-label="回滚到本轮开始前"
-            data-tip={
-              canRollback ? "回滚到本轮开始前" : "当前状态无法回滚"
-            }
-            disabled={!canRollback}
-            onClick={(event) => openRollbackMenu(wb, event.currentTarget, task, index)}
-          >
-            <Icon name="undo" />
-          </TButton>}
-          {!inPanel && <span className="volta">
-            <Icon name="volta" />
-            <span>转折点 {displayTime}</span>
-          </span>}
-          <span className="sp" />
+          {!inPanel && (
+            <TButton type="button" variant="ghost" size="icon-compact" aria-label="回滚到本轮开始前" data-tip={canRollback ? "回滚到本轮开始前" : "当前状态无法回滚"}
+              disabled={!canRollback} onClick={(event) => openRollbackMenu(wb, event.currentTarget, task, index)}>
+              <Icon name="undo" />
+            </TButton>
+          )}
+          <span className="flex-1" />
           {turn.changed_files.length > 0 && (
-            <TButton
-              type="button"
-              variant="ghost" size="compact" className="wb-turn-review"
-              onClick={() =>
-                wb.showReview(turn.changed_files[0].path, turn.id)
-              }
-            >
-              <span>审阅本轮 {turn.changed_files.length} 个变更文件</span>
-              <Icon name="chev" size={12} />
+            <TButton type="button" variant="tertiary" size="compact" onClick={() => wb.showReview(turn.changed_files[0].path, turn.id)}>
+              审阅本轮 {turn.changed_files.length} 个变更文件
             </TButton>
           )}
         </div>
