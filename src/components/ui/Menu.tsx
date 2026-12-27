@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { Picker } from './Picker'
 import { ModelPicker } from './ModelPicker'
 import { PermissionPicker } from './PermissionPicker'
 import { overlayPosition } from './overlayPosition'
 import './picker.css'
-import { TahoeIsland } from '../tahoeui/sonnet/TahoeIsland'
-import { MenuHeading, MenuRow, MenuSeparator, MenuSurface } from '../tahoeui/sonnet/MenuSurface'
+import { MenuSurface } from '../tahoeui/sonnet/MenuSurface'
+import { TahoeMenu } from '../tahoeui/sonnet/TahoeMenu'
 import type { MenuEntry, ViewProps } from '../../features/context'
 import type { DesktopSnapshot } from '../../ipc'
 
@@ -29,7 +28,9 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
   const entries = typeof state?.entries === 'function' ? state.entries(snapshot) : state?.entries ?? []
   const modelPicker = entries[0]?.modelPicker
   const permissionPicker = entries[0]?.permissionPicker
-  const picker = modelPicker ? 'model' : permissionPicker ? 'permission' : entries[0]?.searchPlaceholder
+  const picker = modelPicker ? 'model' : permissionPicker ? 'permission' : undefined
+  // 普通菜单和带搜索的菜单走 Tahoe Dropdown（见 TahoeMenu），这里只剩模型 / 权限选择器
+  const tahoe = Boolean(state) && !picker
   const close = useRef(onClose)
   close.current = onClose
   const returnFocusRef = useRef<HTMLElement | null>(null)
@@ -37,7 +38,7 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
   const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number; placement?: 'below' | 'above' }>({ left: -9999, top: -9999 })
 
   useLayoutEffect(() => {
-    if (!state || !ref.current) return
+    if (!state || tahoe || !ref.current) return
     const element = ref.current
     const position = () => {
       const anchor = state.point
@@ -53,10 +54,10 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
       observer.disconnect()
       window.removeEventListener('resize', position)
     }
-  }, [state])
+  }, [state, tahoe])
 
   useEffect(() => {
-    if (!state) return
+    if (!state || tahoe) return
     shouldRestoreRef.current = true
     returnFocusRef.current =
       state.anchorEl ??
@@ -182,7 +183,7 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
         requestAnimationFrame(() => prev.focus())
       }
     }
-  }, [state, picker])
+  }, [state, picker, tahoe])
 
   if (!state) return null
 
@@ -196,48 +197,24 @@ export function Menu({ state, snapshot, onClose, onError }: MenuProps) {
     })
   }
   const chooseRun = (run: () => void | Promise<unknown>) => choose({ label: '', run })
+  if (tahoe) {
+    const anchor = state.point
+      ? { getBoundingClientRect: () => new DOMRect(state.point!.x, state.point!.y, 0, 0) }
+      : state.anchorEl ?? { getBoundingClientRect: () => state.anchor }
+    return <TahoeMenu key={`${state.anchor.x},${state.anchor.y},${entries.length}`} entries={entries} anchor={anchor} onClose={onClose} onChoose={choose} />
+  }
   return (
     <div
       ref={ref}
       className="pop show pop-tahoe"
       data-placement={pos.placement}
-      role={modelPicker || permissionPicker ? 'dialog' : 'menu'}
-      aria-label={modelPicker ? '选择模型' : permissionPicker ? '访问权限' : undefined}
+      role="dialog"
+      aria-label={modelPicker ? '选择模型' : '访问权限'}
       style={{ left: pos.left, top: pos.top, '--pop-room': pos.maxHeight === undefined ? undefined : `${pos.maxHeight}px` } as CSSProperties}
     >
-      {modelPicker || permissionPicker || picker ? (
-        // Tahoe UI 实验：模型 / 权限 / 搜索选择器也放进 Tahoe 浮层
-        <MenuSurface>
-          {modelPicker ? <ModelPicker data={modelPicker} choose={chooseRun} onError={onError} /> : permissionPicker ? <PermissionPicker data={permissionPicker} onError={onError} /> : <Picker key={picker} entries={entries} choose={choose} onError={onError} />}
-        </MenuSurface>
-      ) : (
-        // Tahoe UI 实验：普通菜单用 Tahoe 的浮层与菜单行；模型 / 权限 / 搜索选择器保持原样
-        <TahoeIsland>
-          <MenuSurface>
-            {entries.map((entry, idx) =>
-              entry.separator ? (
-                <MenuSeparator key={`s-${idx}`} />
-              ) : entry.heading ? (
-                <MenuHeading key={`h-${idx}`} gap={idx > 0}>
-                  {entry.label}
-                </MenuHeading>
-              ) : (
-                <MenuRow
-                  key={`i-${idx}-${entry.label}`}
-                  role={entry.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'}
-                  checked={entry.checked !== undefined ? Boolean(entry.checked) : undefined}
-                  disabled={entry.disabled}
-                  danger={entry.danger}
-                  icon={entry.icon}
-                  label={entry.label}
-                  hint={entry.hint && (!entry.checked || entry.account) ? entry.hint : undefined}
-                  onClick={() => choose(entry)}
-                />
-              ),
-            )}
-          </MenuSurface>
-        </TahoeIsland>
-      )}
+      <MenuSurface>
+        {modelPicker ? <ModelPicker data={modelPicker} choose={chooseRun} onError={onError} /> : permissionPicker ? <PermissionPicker data={permissionPicker} onError={onError} /> : null}
+      </MenuSurface>
     </div>
   )
 }

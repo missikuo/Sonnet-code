@@ -1013,3 +1013,18 @@ span.mid-trunc {
 [data-fluid-list] :is(.sess, .li, .auto-row, .notes-row):not(.act):hover {
   background: transparent;
 }
+
+/* Tahoe 实验（方向 B）：设置分组不再是带描边的卡片，行之间只留空白（行本身是 Tahoe Field） */
+.set-dialog .scard {
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
+}
+.set-dialog .scard .scrow::before {
+  display: none;
+}
+.scrow-tahoe {
+  justify-content: space-between;
+  gap: var(--space-8);
+}

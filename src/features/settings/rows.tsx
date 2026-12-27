@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "../../components/visual";
 import type { MenuEntry, ViewProps } from "../context";
 import "./rows.css";
+import { Field, FieldContent, FieldDescription, FieldTitle } from "../../components/tahoeui/ui/field";
 
 /**
  * 设置页的通用行：左侧标题 + 灰色说明，右侧控件（对齐 T3 的 Settings 行）。
@@ -29,15 +30,18 @@ export function SetRow({
   stack?: boolean;
   className?: string;
 }) {
+  // Tahoe 实验（方向 B）：设置行用 Tahoe Field——左边标题 + 说明，右边控件；stack 时控件放到下面
   return (
-    <div className={`scrow${stack ? " stack" : ""}${className ? ` ${className}` : ""}`}>
-      <div className="scrow-l">
-        <b className="set-row-title">
+    <Field
+      orientation={stack ? "vertical" : "horizontal"}
+      className={`scrow-tahoe py-3${className ? ` ${className}` : ""}`}
+    >
+      <FieldContent>
+        <FieldTitle className="flex items-center gap-1">
           <span>{title}</span>
           {overridden && onReset && (
-            <TButton variant="ghost" size="compact" data-layout="sonnet"
+            <TButton variant="ghost" size="icon-compact"
               type="button"
-              className="set-row-reset"
               aria-label={resetLabel}
               data-tip={resetLabel}
               onClick={onReset}
@@ -45,11 +49,11 @@ export function SetRow({
               <Icon name="undo" size={12} />
             </TButton>
           )}
-        </b>
-        {description && <small>{description}</small>}
-      </div>
-      {children !== undefined && <div className="scrow-r">{children}</div>}
-    </div>
+        </FieldTitle>
+        {description && <FieldDescription>{description}</FieldDescription>}
+      </FieldContent>
+      {children !== undefined && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+    </Field>
   );
 }
 
