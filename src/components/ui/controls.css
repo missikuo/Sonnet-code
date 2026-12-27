@@ -946,3 +946,70 @@ span.mid-trunc {
 :where([data-layout='sonnet']) {
   position: relative;
 }
+
+/* Tahoe 实验（方向 B）：右侧面板改成弹窗后，面板内容铺满弹窗，原来的右栏定位、阴影和底色不再需要 */
+.panel-dialog .insp {
+  display: flex;
+  flex: 1;
+  margin: 0;
+  min-height: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  z-index: auto;
+}
+.panel-dialog #w-det {
+  display: block;
+  overflow: auto;
+  padding: var(--space-4);
+}
+.panel-dialog .dstack,
+.panel-dialog .dstack.off {
+  position: static;
+  display: flex;
+  width: 100%;
+}
+.panel-dialog .dstack .t3card {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.panel-dialog .codecol {
+  flex: 1;
+  min-height: 0;
+}
+.panel-dialog .codecol {
+  display: flex;
+  width: 100% !important;
+  max-width: none;
+  margin: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.panel-dialog .codecol > .drag {
+  display: none;
+}
+
+/* Tahoe 实验（方向 B）：列表、卡片、看板去掉描边和投影，只靠留白、底色和滑动悬停区分（Tahoe 的做法） */
+:is(#v-auto, #v-notes, #v-inbox, #v-board) :is(.detail, .list.rowl, .lane, .item, .dl2, .auto-run-table, .li) {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+:is(#v-auto, #v-notes, #v-inbox) .detail {
+  background: color-mix(in oklab, var(--text) 3%, transparent);
+  border-radius: 20px;
+}
+#v-board .lane {
+  background: transparent;
+}
+#v-board .item {
+  background: color-mix(in oklab, var(--text) 4%, transparent);
+  border-radius: 16px;
+}
+#v-board .item:hover {
+  background: color-mix(in oklab, var(--text) 7%, transparent);
+}
+/* 列表行的悬停底色交给 Tahoe 的滑动高亮 */
+[data-fluid-list] :is(.sess, .li, .auto-row, .notes-row):not(.act):hover {
+  background: transparent;
+}

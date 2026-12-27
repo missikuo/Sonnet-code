@@ -1,3 +1,4 @@
+import { FluidList } from "../../components/tahoeui/sonnet/FluidList";
 import { TButton, TInput, TTextarea } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TabList, Segmented, hasOpenOverlay } from "../../components/ui";
@@ -321,7 +322,7 @@ export function NotesView(props: ViewProps) {
           </TButton>
         </TabList>
       </div>
-      <div className="list rowl">
+      <FluidList rowSelector=".notes-row" className="list rowl">
         <div className="notes-search-wrap">
           <div className="notes-search">
             <Icon name="search" size={13} />
@@ -385,7 +386,7 @@ export function NotesView(props: ViewProps) {
             );
           })
         )}
-      </div>
+      </FluidList>
 
       {edit.mode !== "none" ? (
         <div className="detail">

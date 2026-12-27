@@ -1,3 +1,4 @@
+import { FluidList } from "../../components/tahoeui/sonnet/FluidList";
 import { ChoiceList } from "../../components/tahoeui/sonnet/ChoiceList";
 import { TButton, TInput } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
@@ -849,7 +850,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
       </div>
 
       <div className="inbox-list-col">
-        <div
+        <FluidList rowSelector=".li"
           ref={listRef}
           className="list rowl inbox-list-scroll"
           role="listbox"
@@ -1001,7 +1002,7 @@ export function InboxView(props: InboxViewProps): JSX.Element {
               );
             })
           )}
-        </div>
+        </FluidList>
 
         {hiddenCount > 0 && (
           <div className="inbox-hidden-bar">

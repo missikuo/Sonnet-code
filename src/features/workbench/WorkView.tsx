@@ -1,3 +1,4 @@
+import { PanelDialog } from "../../components/tahoeui/sonnet/PanelDialog";
 import { TButton } from "../../components/tahoeui/sonnet/controls";
 import { isTauri } from "@tauri-apps/api/core";
 import {quote} from "../../ipc/excerpts";
@@ -1002,7 +1003,7 @@ export function WorkView(props: WorkbenchProps) {
         </div>
       </div>
 
-      <div className="rightcol" id="rc-code">
+      <PanelDialog open={codePath !== null} onClose={() => props.showCode(null)} label="代码">
         {codePath !== null && (
           <CodeSplit
             wb={props}
@@ -1013,9 +1014,10 @@ export function WorkView(props: WorkbenchProps) {
             onWidthChange={setCodeWidth}
           />
         )}
-      </div>
+      </PanelDialog>
 
       {!codeOpen && workspace && (
+        <PanelDialog open={detailsMode === "on"} onClose={() => onCloseDetails?.()} label="会话详情" size="md" showClose={false}>
         <div id="w-det">
           <DetailsCard
             wb={props}
@@ -1026,6 +1028,7 @@ export function WorkView(props: WorkbenchProps) {
             onClose={onCloseDetails}
           />
         </div>
+        </PanelDialog>
       )}
     </section>
   );

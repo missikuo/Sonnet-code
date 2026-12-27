@@ -1,3 +1,6 @@
+import { PanelDialog } from "./components/tahoeui/sonnet/PanelDialog";
+import { SidebarNav } from "./components/tahoeui/sonnet/SidebarNav";
+import { FluidList } from "./components/tahoeui/sonnet/FluidList";
 import { TButton, TInput } from "./components/tahoeui/sonnet/controls";
 import { AsciiBackground } from "./components/background/AsciiBackground";
 import { useAsciiBackground, useBackgroundKind } from "./state/asciiBackground";
@@ -118,8 +121,6 @@ import {
   createDraftTask,
   emptySnapshot,
   subscribeToSystemTheme,
-  subscribeToWideViewport,
-  WIDE_DETAILS_QUERY,
 } from "./state/appDefaults";
 import { useToast } from "./state/useToast";
 import { ContextButton } from "./features/workbench/ContextPopover";
@@ -384,11 +385,6 @@ export default function App() {
   const reduceMotion = prefersReducedMotion || !appearance.visualEffects;
   const resolvedTheme = useSyncExternalStore(subscribeToSystemTheme, () =>
     resolveTheme(theme),
-  );
-  const isWideViewport = useSyncExternalStore(
-    subscribeToWideViewport,
-    () => window.matchMedia(WIDE_DETAILS_QUERY).matches,
-    () => true,
   );
   const pageVisible = useDocumentVisible();
   const profileStatuses = useProfileStatuses(snapshot.profiles);
@@ -1650,10 +1646,8 @@ export default function App() {
 
   // 会话详情与右侧面板不再互斥：「自动」只在宽屏且右侧面板关着时默认展开，
   // 手动打开后两者可以同时显示（详情卡浮在主区右上角，不挤占布局）。
-  const detailsOpen =
-    codePath === null &&
-    (detailsMode === "on" ||
-      (detailsMode === "auto" && isWideViewport && !showInspectorHere));
+  // Tahoe 实验（方向 B）：详情是弹窗，只在手动打开时出现，「自动」不再自己弹出来
+  const detailsOpen = codePath === null && detailsMode === "on";
   const toggleDetails = useCallback(() => {
     if (!detailsOpen) showCode(null);
     setDetailsMode(detailsOpen ? "off" : "on");
@@ -1963,7 +1957,7 @@ export default function App() {
   );
 
   const taskMenu = useCallback(
-    (anchor: HTMLElement, target: Task, at?: { x: number; y: number }) => {
+    (anchor: HTMLElement, target: Task, at?: { x: number; y: number }, lead?: MenuEntry[]) => {
       const isRoot = !target.parent_id;
       const canSettle =
         isRoot && !isNewTask(target) && target.state !== "closed";
@@ -2056,7 +2050,7 @@ export default function App() {
           run: () => deleteTaskFlow(target),
         },
       ];
-      menu(anchor, entries, at);
+      menu(anchor, lead ? [...lead, { label: "", separator: true }, ...entries] : entries, at);
     },
     [
       copyTaskId,
@@ -2472,14 +2466,6 @@ export default function App() {
     [navigate, openTask, showCode],
   );
 
-  const unreadCount = workspace
-    ? workspace.tasks.filter((t) => t.unread || t.state === "ask").length
-    : 0;
-  const notesCount = workspace ? workspace.notes.length : 0;
-  const autosCount = workspace ? workspace.automations.length : 0;
-  const runningCount = workspace
-    ? workspace.tasks.filter((t) => t.state === "run").length
-    : 0;
   const totals = diffTotals(task);
   const activeProfile =
     snapshot.profiles.find((p) => p.id === task?.profile_id) ?? null;
@@ -3237,7 +3223,7 @@ export default function App() {
         </>
       ) : (
         <div
-          className={`app ${showInspectorHere ? "withinsp" : ""} ${focusMode ? "focus" : ""} ${terminalDrawerOpen ? "tm" : ""}`.trim()}
+          className={`app ${focusMode ? "focus" : ""} ${terminalDrawerOpen ? "tm" : ""}`.trim()}
           data-sidebar={sidebar.compact ? "overlay" : "docked"}
           data-bg={activeBgKind}
         >
@@ -3325,73 +3311,12 @@ export default function App() {
               </TButton>
             </div>
 
-            <div className="sbbody">
-              <nav className="nav" aria-label="主导航">
-                <TButton variant="ghost" size="compact" data-layout="sonnet"
-                  type="button"
-                  className="nav-new"
-                  aria-label="新任务"
-                  data-tip="新任务 · Ctrl N"
-                  onClick={() => void newTask().catch(reportError)}
-                >
-                  <span className="nic">
-                    <Icon name="plus" />
-                  </span>
-                  <span className="nl">新任务</span>
-                </TButton>
-                <TButton variant="ghost" size="compact"
-                  type="button"
-                  aria-current={view === "inbox" ? "page" : undefined}
-                  aria-label="收件箱"
-                  onClick={() => navigate("inbox")}
-                >
-                  <span className="nic">
-                    <Icon name="inbox" />
-                  </span>
-                  <span className="nl">收件箱</span>
-                  {unreadCount > 0 && (
-                    <span className="cnt">{unreadCount}</span>
-                  )}
-                </TButton>
-                <TButton variant="ghost" size="compact"
-                  type="button"
-                  aria-current={view === "notes" ? "page" : undefined}
-                  aria-label="笔记"
-                  onClick={() => navigate("notes")}
-                >
-                  <span className="nic">
-                    <Icon name="note" />
-                  </span>
-                  <span className="nl">笔记</span>
-                  {notesCount > 0 && <span className="cnt">{notesCount}</span>}
-                </TButton>
-                <TButton variant="ghost" size="compact"
-                  type="button"
-                  aria-current={view === "auto" ? "page" : undefined}
-                  aria-label="自动化"
-                  onClick={() => navigate("auto")}
-                >
-                  <span className="nic">
-                    <Icon name="clock" />
-                  </span>
-                  <span className="nl">自动化</span>
-                  {autosCount > 0 && <span className="cnt">{autosCount}</span>}
-                </TButton>
-                <TButton variant="ghost" size="compact"
-                  type="button"
-                  aria-current={view === "board" ? "page" : undefined}
-                  aria-label="并行看板"
-                  onClick={() => navigate("board")}
-                >
-                  <span className="nic">
-                    <Icon name="board" />
-                  </span>
-                  <span className="nl">并行看板</span>
-                  {runningCount > 0 && (
-                    <span className="cnt">{runningCount}</span>
-                  )}
-                </TButton>
-              </nav>
+            <FluidList className="sbbody" rowSelector=".sess">
+              <SidebarNav
+                view={view}
+                onNavigate={(next) => navigate(next)}
+                onNewTask={() => void newTask().catch(reportError)}
+              />
 
               <div
                 ref={slistRef}
@@ -3442,7 +3367,7 @@ export default function App() {
                   </div>
                 )}
               </div>
-            </div>
+            </FluidList>
 
             <div
               ref={szoneRef}
@@ -3616,14 +3541,6 @@ export default function App() {
               controls="side"
             />
           )}
-          {showInspectorHere && !sidebar.drawer && (
-            <PaneResizer
-              pane="insp"
-              edge="left"
-              label="调整任务监控宽度"
-              controls="insp"
-            />
-          )}
 
           <div className="mainc" inert={sidebar.drawer}>
             <header data-tauri-drag-region>
@@ -3676,89 +3593,38 @@ export default function App() {
                     返回原草稿
                   </TButton>
                 )}
-                {isExistingConversation && task && (
-                  <span className="hacts">
-                    <TButton variant="ghost" size="compact" data-layout="sonnet"
-                      type="button"
-                      className={`ib ${detailsOpen ? "on" : ""}`.trim()}
-                      aria-label="会话详情"
-                      aria-pressed={detailsOpen}
-                      aria-controls={detailsOpen ? "dcard" : undefined}
-                      data-tip="会话详情"
-                      onClick={toggleDetails}
-                    >
-                      <Icon name="details" />
-                    </TButton>
-                    <TButton variant="ghost" size="compact" data-layout="sonnet"
-                      type="button"
-                      className={`ib ${codePath !== null ? "on" : ""}`.trim()}
-                      aria-label="代码分栏"
-                      aria-pressed={codePath !== null}
-                      data-tip="代码分栏"
-                      onClick={handleToggleCode}
-                    >
-                      <Icon name="code" />
-                    </TButton>
-                    <TButton
-                      type="button"
-                      variant="ghost" size="icon-compact" className="task-options"
-                      aria-label="会话选项"
-                      data-tip="会话选项"
-                      onClick={(event) => taskMenu(event.currentTarget, task)}
-                    >
-                      <Icon name="more" />
-                    </TButton>
-                    <span className="hsep" aria-hidden="true" />
-                  </span>
-                )}
+                {statusMeta}
                 <TButton
                   type="button"
-                  variant="ghost" size="icon-compact" className="hsearch"
-                  data-tip="全局搜索 · Ctrl K"
-                  aria-label="全局搜索"
-                  onClick={() => setPaletteOpen(true)}
+                  variant="ghost" size="icon-compact" className="task-options"
+                  aria-label="更多"
+                  data-tip="更多"
+                  onClick={(event) => {
+                    const lead: MenuEntry[] = [
+                      ...(isExistingConversation && task
+                        ? [
+                            { label: "会话详情", icon: <Icon name="details" size={14} />, checked: detailsOpen, run: toggleDetails },
+                            { label: "代码", icon: <Icon name="code" size={14} />, checked: codePath !== null, run: handleToggleCode },
+                          ]
+                        : []),
+                      ...(view === "work" || view === "review"
+                        ? [{
+                            label: totals.count > 0 ? `变更 ${totals.count} · +${totals.plus} −${totals.minus}` : "任务监控",
+                            icon: <Icon name="layers" size={14} />,
+                            hint: "Ctrl Shift B",
+                            checked: showInspectorHere,
+                            run: () => showInspector(showInspectorHere ? null : "changes"),
+                          }]
+                        : []),
+                      { label: "终端", icon: <Icon name="term" size={14} />, hint: "Ctrl `", checked: terminalOpen, run: () => setTerminalOpen((v) => !v) },
+                      { label: "搜索与快速操作", icon: <Icon name="search" size={14} />, hint: "Ctrl K", run: () => setPaletteOpen(true) },
+                    ];
+                    if (isExistingConversation && task) taskMenu(event.currentTarget, task, undefined, lead);
+                    else menu(event.currentTarget, lead);
+                  }}
                 >
-                  <Icon name="search" />
+                  <Icon name="more" />
                 </TButton>
-                {totals.count > 0 && (view === "work" || view === "review") && (
-                  <TButton variant="ghost" size="compact" data-layout="sonnet"
-                    type="button"
-                    className={`chg ${showInspectorHere ? "on" : ""}`.trim()}
-                    data-tip="变更栏 · Ctrl Shift B"
-                    aria-expanded={showInspectorHere}
-                    aria-controls={showInspectorHere ? "insp" : undefined}
-                    onClick={() =>
-                      showInspector(showInspectorHere ? null : "changes")
-                    }
-                  >
-                    <span>变更 {totals.count}</span>
-                    {totals.plus > 0 && <span className="add">+{totals.plus}</span>}
-                    {totals.minus > 0 && <span className="del">−{totals.minus}</span>}
-                  </TButton>
-                )}
-                <TButton variant="ghost" size="compact" data-layout="sonnet"
-                  type="button"
-                  className={`ib terminal-toggle ${terminalOpen ? "on" : ""}`.trim()}
-                  data-tip="终端 · Ctrl `"
-                  aria-label="切换终端"
-                  aria-pressed={terminalOpen}
-                  onClick={() => setTerminalOpen((v) => !v)}
-                >
-                  <Icon name="term" />
-                </TButton>
-                {(view === "work" || view === "review") &&
-                  !showInspectorHere && (
-                    <TButton
-                      type="button"
-                      variant="ghost" size="icon-compact" className="rp-toggle"
-                      data-tip="右侧面板 · Ctrl Alt B"
-                      aria-label="打开右侧面板"
-                      aria-expanded={false}
-                      onClick={toggleRightPanel}
-                    >
-                      <Icon name="insp" />
-                    </TButton>
-                  )}
               </div>
             </header>
 
@@ -3766,7 +3632,6 @@ export default function App() {
               {view === "work" && (
                 <WorkView
                   {...viewProps}
-                  composerMeta={statusMeta}
                   detailsMode={detailsOpen ? "on" : "off"}
                   onCloseDetails={() => setDetailsMode("off")}
                   onApprove={handleApprove}
@@ -3831,12 +3696,13 @@ export default function App() {
                 </Suspense>
               )}
             </main>
-            {view === "review" && statusMeta && (
-              <div className="cmeta-bar">{statusMeta}</div>
-            )}
           </div>
 
-          {showInspectorHere && (
+          <PanelDialog
+            open={showInspectorHere}
+            onClose={() => showInspector(null)}
+            label="任务监控"
+          >
             <Inspector
               {...viewProps}
               inspectorPinned={inspectorPinned}
@@ -3862,7 +3728,7 @@ export default function App() {
               onRefreshGit={handleRefreshGit}
               onDiff={handleDiffLines}
             />
-          )}
+          </PanelDialog>
         </div>
       )}
       {/* 窗口按钮固定在整个窗口右上角，放在 .app 之外：模态框打开时 .app 会缩放 / 模糊，按钮不跟着动 */}

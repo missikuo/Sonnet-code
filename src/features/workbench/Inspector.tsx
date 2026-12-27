@@ -1073,29 +1073,7 @@ export function Inspector(props: WorkbenchProps) {
       <div className="ihead" data-tauri-drag-region>
         <h2 data-tauri-drag-region>任务监控</h2>
         <span className="sp" data-tauri-drag-region />
-        {props.onToggleInspectorPin && (
-          <TButton variant="ghost" size="compact" data-layout="sonnet"
-            type="button"
-            className={`ib ${props.inspectorPinned ? "on" : ""}`.trim()}
-            aria-label={props.inspectorPinned ? "取消固定右侧面板" : "固定右侧面板"}
-            aria-pressed={Boolean(props.inspectorPinned)}
-            data-tip={props.inspectorPinned ? "取消固定" : "固定（切换会话时保持打开）"}
-            onClick={props.onToggleInspectorPin}
-          >
-            <Icon name="pin" />
-          </TButton>
-        )}
-        <TButton
-          type="button"
-          variant="ghost" size="icon-compact" className="on rp-toggle"
-          aria-label="收起右侧面板"
-          aria-expanded="true"
-          aria-controls="insp"
-          data-tip="收起右侧面板 · Ctrl Alt B"
-          onClick={() => props.showInspector(null)}
-        >
-          <Icon name="insp" />
-        </TButton>
+        {/* Tahoe 实验（方向 B）：面板是弹窗，固定和收起按钮去掉，关闭用弹窗右上角的 ✕ */}
       </div>
       {visibleTabs.length > 0 && (
         <div className="ptabs-row">

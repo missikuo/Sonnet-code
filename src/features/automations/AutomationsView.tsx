@@ -1,3 +1,4 @@
+import { FluidList } from "../../components/tahoeui/sonnet/FluidList";
 import { TButton, TInput, TTextarea } from "../../components/tahoeui/sonnet/controls";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Loader, ProviderLogo } from "../../components/visual";
@@ -501,7 +502,7 @@ export function AutomationsView(props: ViewProps) {
           ))}
         </div>
       </div>
-      <div className="list rowl" role="list" aria-label="自动化列表">
+      <FluidList rowSelector=".auto-row" className="list rowl" role="list" aria-label="自动化列表">
         {automations.length === 0 ? (
           <div className="blank start">
             还没有自动化
@@ -555,7 +556,7 @@ export function AutomationsView(props: ViewProps) {
             );
           })
         )}
-      </div>
+      </FluidList>
 
       {form ? (
         <form className="detail" onSubmit={(event) => void handleSave(event)}>
